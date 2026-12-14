@@ -4,6 +4,7 @@ import { Button } from '../../components/base';
 import { DataTable } from '../../components/data';
 import { AddWrittenBalanceDialog } from '../../pages/balances/AddWrittenBalanceDialog';
 import { BalanceCheckDetailsPanel } from '../../pages/balances/BalanceCheckDetailsPanel';
+import { CoverageGapMark } from '../../pages/balances/CoverageGapMark';
 import { checkColumns } from '../../pages/balances/columns';
 import type { CheckRow } from '../../pages/balances/columns';
 import { Example, Section } from '../chrome';
@@ -111,6 +112,12 @@ const details: Record<'covered' | 'gaps' | 'none' | 'empty', BalanceCheckDetails
   empty: { coverage: null, stretches: [], written: [] },
 };
 
+/** Five gaps of an account, for the warning of the page Accounts. */
+const sampleGaps = ['02', '04', '06', '08', '10'].map((month) => ({
+  from: `2026-${month}-01`,
+  to: `2026-${month}-28`,
+}));
+
 /** A details panel kept inside its example. */
 function Panel({ shown, values, year }: { shown: CheckRow; values: BalanceCheckDetails; year?: number }) {
   return (
@@ -185,6 +192,18 @@ export function BalanceCheckPage() {
         </Example>
         <Example title="No days to check">
           <Panel shown={sampleRows[3]} values={details.empty} year={2026} />
+        </Example>
+      </Section>
+
+      <Section title="Warning on Accounts">
+        <Example title="One gap">
+          <CoverageGapMark gaps={sampleGaps.slice(0, 1)} withYear={false} onOpen={ignore} />
+        </Example>
+        <Example title="Five gaps, all years">
+          <CoverageGapMark gaps={sampleGaps} withYear onOpen={ignore} />
+        </Example>
+        <Example title="No row in Balance Check">
+          <CoverageGapMark gaps={sampleGaps.slice(0, 1)} withYear={false} />
         </Example>
       </Section>
 

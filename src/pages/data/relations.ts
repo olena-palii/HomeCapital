@@ -77,11 +77,17 @@ export function relationPage(table: string, id: number): PageFilters | undefined
 }
 
 /** A page opened with filters applied, and with the details of a record open. */
-export type PageFilters = { page: PageId; filters: Record<string, unknown>; details?: number };
+export type PageFilters = {
+  page: PageId;
+  filters: Record<string, unknown>;
+  details?: number;
+  /** Keeps the year of the header on a page that follows it, for a link that is about that year. */
+  keepYear?: boolean;
+};
 
 /** How a page opens another one with filters, and the filters it was opened with itself. */
 export type PageLinks = {
-  /** Opens a page with filters applied; a page that follows the year shows every year. */
+  /** Opens a page with filters applied; a page that follows the year shows every year, or the year as it is with `keepYear`. */
   open: (target: PageFilters) => void;
   /** The filters this page was opened with; none when it was opened from the menu. */
   filters?: Record<string, unknown>;

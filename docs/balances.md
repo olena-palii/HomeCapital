@@ -143,6 +143,8 @@ Every balance is kept converted into each default currency, by the rate of its d
       none of them.
 - [ ] An account with no day to check, because it starts after the last day or is closed without a statement, has no
       coverage.
+- [ ] Accounts [warns](accounts.md#coverage-warning) about the gaps too. It leaves out the month that is not over and
+      accounts of Cash without statements, so an account that is `Partly` or `None` here may have no warning there.
 
 ---
 

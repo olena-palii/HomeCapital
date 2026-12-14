@@ -200,7 +200,7 @@ function App() {
 
   /**
    * Opens a page with filters applied, from a relation of a details panel. A page that follows the year shows every
-   * year, so it lists every related record.
+   * year, so it lists every related record, unless the link keeps the year.
    */
   const openWith = (target: PageFilters) => {
     if (target.page === page) return;
@@ -214,7 +214,7 @@ function App() {
     setReturnPoint(null);
     setRestoredScrollTop(0);
     setPageFilters(target);
-    if (yearPages.includes(target.page)) selection.setYear({ type: 'data', year: 'all' });
+    if (yearPages.includes(target.page) && !target.keepYear) selection.setYear({ type: 'data', year: 'all' });
     setPage(target.page);
     setTab(tabOf(target.page));
   };
@@ -463,7 +463,14 @@ function Page({
     );
   }
   if (page === 'data/categories') return <CategoriesPage />;
-  if (page === 'data/accounts') return <AccountsPage />;
+  if (page === 'data/accounts') {
+    const { year } = selection;
+    return (
+      <AccountsPage
+        period={year?.type === 'data' ? selection.years.find((period) => period.year === year.year) : undefined}
+      />
+    );
+  }
   if (page === 'data/cards') return <CardsPage />;
   if (page === 'data/institutions') return <InstitutionsPage />;
   if (page === 'data/statement-formats') return <StatementFormatsPage />;

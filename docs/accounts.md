@@ -16,6 +16,7 @@ places of cash. Balances point at the account they were taken from. A card only 
 - [Accounts of Cash](#accounts-of-cash) — accounts with only a name, a currency, and a status
 - [Cards of an account](#cards-of-an-account) — what the cards of an account keep it from
 - [Start balances](#start-balances) — what an account held, per currency, before its first imported transaction
+- [Coverage warning](#coverage-warning) — the accounts whose statements do not cover the selected year
 - [Picking an account](#picking-an-account) — the list the fields of the records offer
 - [Finding an account](#finding-an-account) — the stored account a row of an import file names
 - [Related records](#related-records) — the balances, transfers, transactions, and records that point at an account
@@ -51,7 +52,7 @@ places of cash. Balances point at the account they were taken from. A card only 
 - [ ] The institution of an account with related records does not change; the reason is
       `Accounts with related records cannot change the institution`. An account nothing points at moves to another
       institution.
-- [ ] Accounts do not depend on the year.
+- [ ] Accounts do not depend on the year; only the [coverage warning](#coverage-warning) does.
 
 ## Shared concept: selection model
 
@@ -221,6 +222,35 @@ transactions starts from the right amount, in each currency of the account.
 - [ ] What an account [held on a day](balances.md#balance-on-a-day) is worked out from its start balance and its
       transactions, and the days its [coverage](balances.md#coverage) is checked from begin with its earliest start
       balance or first statement.
+
+---
+
+### Coverage warning
+
+**Purpose.** Show in the list of accounts which of them miss a statement, so missing data is seen without opening
+[Balance Check](balances.md#balance-check).
+
+**Workflow.**
+
+1. Today is December 14, 2026, and the statements of Savings cover January to October.
+2. User opens Accounts for 2026: Savings has a warning that names the gap from November 1 to November 30.
+3. User clicks the warning: Balance Check opens on Savings for 2026.
+4. User imports the statement of November, and the warning is gone.
+
+**Rules.**
+
+- [ ] An account has the warning when a day checked is in no period of its statements. The days checked and the
+      statements that count are those of [coverage](balances.md#coverage), except for the next two rules.
+- [ ] The days checked end on the last day of the previous month, or on the end of the selected year when it is
+      earlier: the month that is not over is not checked.
+- [ ] An account of Cash is checked only when it has a statement of its own, in any year.
+- [ ] Every other active account is checked, also one without any statement.
+- [ ] With all years the days run from the start of each account; an account without a start and without transactions
+      has no warning.
+- [ ] The warning names the gaps, oldest first: the first three, and how many more there are.
+- [ ] The warning opens Balance Check filtered by the account, for the same year. An account that has no row there has
+      the warning without the link.
+- [ ] The warning is not exported, and accounts are not sorted or filtered by it.
 
 ---
 

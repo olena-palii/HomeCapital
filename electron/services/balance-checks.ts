@@ -1,7 +1,7 @@
 import type { AccountStatus, balances, InstitutionKind, ReadRepository, statementImports, statements } from '@db';
 import type { AccountBalanceService, HeldBalance } from './account-balances';
 import type { AccountListRow, AccountService } from './accounts';
-import { addDays, errorSortColumn, localDate, overlap } from './core';
+import { addDays, errorSortColumn, localDate, overlap, previousMonthEnd } from './core';
 import type { DateRange, Result, SortOrder } from './core';
 
 /** Whether the statements of an account cover every day checked, some of them, or none. */
@@ -55,6 +55,15 @@ export type BalanceCheckDetails = {
   stretches: BalanceCheckStretch[];
   /** Newest first. */
   written: WrittenBalanceLine[];
+};
+
+/** The days checked of an account that no statement of it covers. */
+export type AccountGaps = {
+  account_id: number;
+  /** Oldest first, never empty. */
+  gaps: DateRange[];
+  /** Whether Balance Check has a row of the account for the same period. */
+  in_balance_check: boolean;
 };
 
 export const errorAccountMissing = 'Account not found';
@@ -227,6 +236,32 @@ export class BalanceCheckService {
     };
   }
 
+  /**
+   * The accounts with a day checked that no statement covers, for the warning of the page Accounts. The days are
+   * those of the coverage, but the month that is not over is not checked, and an account of Cash is checked only
+   * when it has a statement of its own.
+   * @param period - the period of the selected year; none for all years.
+   * @returns the accounts with a gap only.
+   */
+  gaps(period?: DateRange): AccountGaps[] {
+    const pageLastDay = this.lastDay(period);
+    const finished = previousMonthEnd(localDate(this.now()));
+    const accounts = new Map(this.accounts.list({ size: ALL }).items.map((account) => [account.id, account]));
+    const held = [...this.heldOn([pageLastDay]).get(pageLastDay)!.values()];
+    const periods = this.periodsByAccount(accounts);
+    const lastDay = pageLastDay < finished ? pageLastDay : finished;
+    const stretches = this.stretchesByAccount(accounts, periods, held, period, lastDay);
+    const inBalanceCheck = new Set([
+      ...held.map((item) => item.account_id),
+      ...[...this.latestWritten(pageLastDay).values()].map((written) => written.accountId),
+    ]);
+    return [...accounts.values()].flatMap(({ id, institution_kind }) => {
+      if (institution_kind === 'cash' && !periods.has(id)) return [];
+      const gaps = (stretches(id) ?? []).filter((stretch) => !stretch.covered).map(({ from, to }) => ({ from, to }));
+      return gaps.length > 0 ? [{ account_id: id, gaps, in_balance_check: inBalanceCheck.has(id) }] : [];
+    });
+  }
+
   /** The file names of statement imports, by id. */
   private importNames(ids: number[]): Map<number, string> {
     if (ids.length === 0) return new Map();
@@ -268,10 +303,17 @@ export class BalanceCheckService {
     for (const item of held.get(lastDay)!.values())
       keys.set(heldKey(item), { accountId: item.account_id, currency: item.original_currency });
     for (const [key, { accountId, currency }] of latest) keys.set(key, { accountId, currency });
-    const coverage = this.coverageByAccount(accounts, held.get(lastDay)!.values(), period, lastDay);
+    const stretches = this.stretchesByAccount(
+      accounts,
+      this.periodsByAccount(accounts),
+      held.get(lastDay)!.values(),
+      period,
+      lastDay,
+    );
     return [...keys].map(([key, { accountId, currency }]) => {
       const now = held.get(lastDay)!.get(key);
       const written = latest.get(key);
+      const checked = stretches(accountId);
       const onThatDay = written ? (held.get(written.date)!.get(key)?.original_amount ?? 0) : null;
       return {
         ...accountColumns(accounts.get(accountId)!),
@@ -282,39 +324,44 @@ export class BalanceCheckService {
         written_on: written?.date ?? null,
         on_that_day: onThatDay,
         difference: written ? round2(onThatDay! - written.sum) : null,
-        coverage: coverage(accountId),
+        coverage: checked && coverageOf(checked),
       };
     });
   }
 
-  /**
-   * The coverage of each account over its days checked.
-   * @param accounts - the accounts by id.
-   * @param held - what they held on the last day, for the date of the first transaction.
-   * @param period - the period asked; none for all years.
-   * @param lastDay - the last day of the count.
-   * @returns the coverage of an account; null when it has no day to check.
-   */
-  private coverageByAccount(
-    accounts: Map<number, AccountListRow>,
-    held: Iterable<HeldBalance>,
-    period: DateRange | undefined,
-    lastDay: string,
-  ): (accountId: number) => StatementCoverage | null {
-    const balances = [...held];
+  /** The statements of every account that count, by account; an account without one is not in the map. */
+  private periodsByAccount(accounts: Map<number, AccountListRow>): Map<number, StatementPeriodRow[]> {
     const periods = new Map<number, StatementPeriodRow[]>();
     for (const statement of this.ownStatements(this.statements.find({}), (accountId) => accounts.get(accountId)))
       periods.set(statement.account_id, [...(periods.get(statement.account_id) ?? []), statement]);
-    return (accountId) => {
-      const stretches = stretchesChecked(
+    return periods;
+  }
+
+  /**
+   * The days checked of each account as runs of covered days and gaps.
+   * @param accounts - the accounts by id.
+   * @param periods - their statements that count.
+   * @param held - what they held on the last day, for the date of the first transaction.
+   * @param period - the period asked; none for all years.
+   * @param lastDay - the last day of the count.
+   * @returns the runs of an account; null when it has no day to check.
+   */
+  private stretchesByAccount(
+    accounts: Map<number, AccountListRow>,
+    periods: Map<number, StatementPeriodRow[]>,
+    held: Iterable<HeldBalance>,
+    period: DateRange | undefined,
+    lastDay: string,
+  ): (accountId: number) => Stretch[] | null {
+    const balances = [...held];
+    return (accountId) =>
+      stretchesChecked(
         accounts.get(accountId)!,
         periods.get(accountId) ?? [],
         firstTransactionOf(balances, accountId),
         period,
         lastDay,
       );
-      return stretches && coverageOf(stretches);
-    };
   }
 
   /**

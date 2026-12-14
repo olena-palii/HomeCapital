@@ -2451,6 +2451,49 @@ describe('relation links of a details panel', () => {
     await expect.element(screen.getByRole('button', { name: /^Back to/ })).not.toBeInTheDocument();
   });
 
+  it('the icon of an account with a gap opens Balance Check with the year of the header and the filter of the account, and Back returns', async () => {
+    const list = vi.fn<Api['balanceChecks']['list']>(() => Promise.resolve({ items: [], total: 0 }));
+    const gaps = vi.fn<Api['balanceChecks']['gaps']>(() =>
+      Promise.resolve([{ account_id: 4, gaps: [{ from: '2025-04-01', to: '2025-04-30' }], in_balance_check: true }]),
+    );
+    const black = {
+      id: 4,
+      institution_id: 1,
+      institution: 'Monobank',
+      institution_name: 'Monobank',
+      institution_kind: 'bank' as const,
+      name: 'Black',
+      currency: null,
+      account_number: null,
+      iban: null,
+      status: 'active' as const,
+      created_at: 0,
+      updated_at: 0,
+      origin: 'manual' as const,
+      start_balances: [],
+    };
+    installShellApi({
+      balanceChecks: { list, gaps },
+      accounts: { list: () => Promise.resolve({ items: [black], total: 1, totalPages: 1, page: 1, size: 10 }) },
+      institutions: { choices: () => Promise.resolve([]) },
+    });
+    const screen = await render(<App />);
+    const year = screen.getByRole('banner').getByRole('combobox', { name: 'Year' });
+    await menuItem(screen, 'Accounts', 'Accounts').click();
+    await screen.getByRole('button', { name: 'Not covered by statements' }).click();
+    expect(gaps.mock.lastCall?.[0]).toMatchObject({ from: expect.stringMatching(/^2025/) as string });
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Balance Check');
+    await expect.element(year).toHaveTextContent('2025');
+    await expect
+      .poll(() => list.mock.calls.map(([request]) => request).find((request) => request?.page))
+      .toMatchObject({ account_id: [4], period: { from: expect.stringMatching(/^2025/) as string } });
+
+    await screen.getByRole('button', { name: 'Back to Accounts' }).click();
+    await expect.element(pageTitle(screen)).toHaveTextContent('Accounts');
+    await expect.element(year).toHaveTextContent('2025');
+  });
+
   it('the Back button goes after a write on the opened page or a click in the menu, and the kept page with it', async () => {
     const expense = {
       id: 1,

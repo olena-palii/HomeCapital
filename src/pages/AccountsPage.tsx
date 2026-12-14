@@ -1,4 +1,5 @@
-import type { AccountListResult, BatchDeleteResult, InstitutionDto, Result } from '@services';
+import { useMemo } from 'react';
+import type { AccountGaps, AccountListResult, BatchDeleteResult, InstitutionDto, Result } from '@services';
 import { SearchMultiSelect, SearchSelect, TextButton, TextInput, ToggleGroup } from '../components/base';
 import { formatAmount, formatDate } from '../format/formatters';
 import { StartBalancesField } from './accounts/StartBalancesField';
@@ -19,12 +20,19 @@ import {
   statusName,
 } from './accounts/accounts';
 import type { AccountStatus } from './accounts/accounts';
+import { CoverageGapMark } from './balances/CoverageGapMark';
 import { shownNumber } from './shared/shown-number';
 import { institutionOption } from './accounts/institutions';
 import { currencyChoices } from './shared/currency-choices';
 
-/** A listed account: the stored row with the name and kind of its institution. */
-type AccountRow = AccountListResult['items'][number];
+/**
+ * A listed account: the stored row with the name and kind of its institution, and the days of the selected year, or
+ * of all years, that its statements do not cover.
+ */
+type AccountRow = AccountListResult['items'][number] & { uncovered?: AccountGaps & { allYears: boolean } };
+
+/** The days of the selected year. */
+type AccountsPeriod = { from: string; to: string };
 
 /** The filters of the page, as the panel holds them: institution ids as the dropdown holds them. */
 type AccountFilter = { institution_id: string[]; status: AccountStatus[] };
@@ -105,7 +113,18 @@ const config: DataPageConfig<
         </span>
       ),
     },
-    { id: 'name', header: 'Name', kind: 'text', sortable: true },
+    {
+      id: 'name',
+      header: 'Name',
+      kind: 'text',
+      sortable: true,
+      render: (row) => (
+        <span className="inline-flex items-center gap-1">
+          <span>{row.name}</span>
+          {row.uncovered && <AccountGapMark uncovered={row.uncovered} />}
+        </span>
+      ),
+    },
     // The account number, else the IBAN, shortened; a file has both whole.
     {
       id: 'number',
@@ -351,6 +370,35 @@ const config: DataPageConfig<
 };
 
 /**
+ * The page for the days of the selected year, or all of them: its list puts the days no statement covers on the rows.
+ * Only the list differs by the year, so another year keeps the page of rows, the filters, and the selection.
+ */
+function accountsConfig(period: AccountsPeriod | undefined): typeof config {
+  return {
+    ...config,
+    list: async (request) => {
+      const [accounts, gaps] = await Promise.all([config.list(request), window.api.balanceChecks.gaps(period)]);
+      const uncovered = new Map(gaps.map((item) => [item.account_id, { ...item, allYears: period === undefined }]));
+      return { ...accounts, items: accounts.items.map((row) => ({ ...row, uncovered: uncovered.get(row.id) })) };
+    },
+  };
+}
+
+/** The warning of an account with days no statement covers: opens its rows of Balance Check for the same year. */
+function AccountGapMark({ uncovered }: { uncovered: NonNullable<AccountRow['uncovered']> }) {
+  const links = usePageLinks();
+  const open = () =>
+    links.open({ page: 'data/balances', filters: { account_id: [String(uncovered.account_id)] }, keepYear: true });
+  return (
+    <CoverageGapMark
+      gaps={uncovered.gaps}
+      withYear={uncovered.allYears}
+      onOpen={uncovered.in_balance_check ? open : undefined}
+    />
+  );
+}
+
+/**
  * The cards of an account in its details panel, active first, each with the dot of its status; a card opens Cards
  * filtered by the account. They load with the panel and after every answer of the list; no section without cards.
  */
@@ -398,7 +446,15 @@ function AccountStartBalances({ row }: { row: AccountRow }) {
   );
 }
 
+export type AccountsPageProps = {
+  /** The days of the selected year; none with all years. */
+  period?: AccountsPeriod;
+};
+
 /** Accounts → Accounts (user-interface.md 5.12). */
-export function AccountsPage() {
-  return <DataPage config={config} />;
+export function AccountsPage({ period }: AccountsPageProps) {
+  const from = period?.from;
+  const to = period?.to;
+  const pageConfig = useMemo(() => accountsConfig(from && to ? { from, to } : undefined), [from, to]);
+  return <DataPage config={pageConfig} />;
 }

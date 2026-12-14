@@ -62,6 +62,12 @@ describe('Balance Check on 10 years of data', () => {
     expect(total).toBe(ACCOUNTS);
   });
 
+  it('gaps of a year and of all years answer quickly', () => {
+    timed(() => checks.gaps(YEAR_2025));
+    // The period of each statement ends on its last operation, some days before the next statement starts.
+    expect(timed(() => checks.gaps())).toHaveLength(ACCOUNTS);
+  });
+
   it('details of a row answers quickly', () => {
     const details = unwrap(timed(() => checks.details(first, 'EUR', YEAR_2025)));
     expect(details.written.length).toBeGreaterThan(100);

@@ -2,9 +2,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
+import type { AccountGaps } from '@services';
 import { AccountsPage } from '../../../src/pages/AccountsPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
+import type { PageFilters } from '../../../src/pages/data/relations';
+import { shownTooltip } from '../tooltip';
 
 type AccountRow = Awaited<ReturnType<Api['accounts']['list']>>['items'][number];
 
@@ -67,13 +70,17 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD']),
 };
 
-/** The fake API of the page: these `accounts` methods, Cash and Monobank, EUR and USD. */
-const installApi = (methods: Partial<Api['accounts']>) =>
+/** A `balanceChecks.gaps` that answers with these gaps and records every request. */
+const gapsStub = (gaps: AccountGaps[] = []) => vi.fn<Api['balanceChecks']['gaps']>(() => Promise.resolve(gaps));
+
+/** The fake API of the page: these `accounts` methods, Cash and Monobank, EUR and USD, and these gaps. */
+const installApi = (methods: Partial<Api['accounts']>, gaps = gapsStub()) =>
   installFakeApi({
     currencies: currencyApi,
     institutions: { choices: institutionChoices },
     accounts: { list: listStub([account(1)]), ...methods },
     cards: { cardsOf: () => Promise.resolve([]) },
+    balanceChecks: { gaps },
   });
 
 describe('Accounts page', () => {
@@ -310,6 +317,7 @@ describe('Accounts page Related Records', () => {
       'Account Number',
       'IBAN',
     ]);
+    await expect.element(panel.getByText('Black')).toBeVisible();
     await expect.element(panel.getByText('4711223344/2010')).toBeVisible();
     await expect.element(panel.getByText('CZ6508000000192000145399')).toBeVisible();
     await panel.getByRole('button', { name: '13 balances (UAH, USD)' }).click();
@@ -388,6 +396,7 @@ describe('Accounts page Related Records', () => {
     installFakeApi({
       currencies: currencyApi,
       institutions: { choices: institutionChoices },
+      balanceChecks: { gaps: gapsStub() },
       accounts: { list: listStub([account(4)]), relations: () => Promise.resolve([]) },
       cards: { cardsOf },
     });
@@ -417,6 +426,7 @@ describe('Accounts page Related Records', () => {
     installFakeApi({
       currencies: currencyApi,
       institutions: { choices: institutionChoices },
+      balanceChecks: { gaps: gapsStub() },
       accounts: { list: listStub([account(4)]), relations: () => Promise.resolve([]) },
       cards: { cardsOf: () => Promise.resolve([]) },
     });
@@ -612,6 +622,7 @@ describe('Accounts page Start Balances', () => {
       institutions: { choices: institutionChoices },
       accounts: { list: listStub([account(1, { start_balances: [EUR] })]), export: exported },
       cards: { cardsOf: () => Promise.resolve([]) },
+      balanceChecks: { gaps: gapsStub() },
       files: { saveCsv },
     });
     const screen = await render(<AccountsPage />);
@@ -630,5 +641,92 @@ describe('Accounts page Start Balances', () => {
       .poll(() => saveCsv.mock.lastCall?.[1]?.[0].slice(-3))
       .toEqual(['Start Date', 'Start Amount', 'Start Currency']);
     expect(exported.mock.lastCall?.[1].slice(-3)).toEqual(['start_date', 'start_amount', 'start_currency']);
+  });
+});
+
+describe('Accounts page coverage warning', () => {
+  const YEAR = { from: '2026-01-01', to: '2026-12-31' };
+  const mark = 'Not covered by statements';
+  const april = { from: '2026-04-01', to: '2026-04-30' };
+
+  it('an account with a gap has the icon after its name, and an account without one has none', async () => {
+    const gaps = gapsStub([{ account_id: 1, gaps: [april], in_balance_check: true }]);
+    installApi({ list: listStub([account(1), account(2, { name: 'White' })]) }, gaps);
+    const screen = await render(<AccountsPage period={YEAR} />);
+    const rows = screen.getByRole('table', { name: 'Accounts' }).getByRole('row');
+    await expect.element(rows.filter({ hasText: 'Black' }).getByRole('button', { name: mark })).toBeVisible();
+    expect(rows.filter({ hasText: 'White' }).getByRole('button', { name: mark }).query()).toBeNull();
+    expect(gaps).toHaveBeenLastCalledWith(YEAR);
+  });
+
+  it('the tooltip lists the first three gaps without the year and how many more; with all years the dates have the year', async () => {
+    const months = ['02', '04', '06', '08', '10'].map((m) => ({ from: `2026-${m}-01`, to: `2026-${m}-20` }));
+    installApi({}, gapsStub([{ account_id: 1, gaps: months, in_balance_check: true }]));
+    const screen = await render(<AccountsPage period={YEAR} />);
+    const icon = screen.getByRole('button', { name: mark });
+    await icon.hover();
+    const lines = async () =>
+      [...(await shownTooltip(screen)).element().querySelectorAll('.block')].map((line) => line.textContent);
+    await expect
+      .poll(lines)
+      .toEqual(['Not covered by statements:', '1 Feb - 20 Feb', '1 Apr - 20 Apr', '1 Jun - 20 Jun', 'and 2 more']);
+
+    await screen.rerender(<AccountsPage />);
+    await expect.poll(async () => (await lines())[1]).toBe('1 Feb 2026 - 20 Feb 2026');
+  });
+
+  it('a click on the icon asks for Balance Check of the account with the year kept, and does not open Account Details', async () => {
+    installApi({}, gapsStub([{ account_id: 1, gaps: [april], in_balance_check: true }]));
+    const open = vi.fn<(target: PageFilters) => void>();
+    const screen = await render(
+      <PageLinksContext value={{ open }}>
+        <AccountsPage period={YEAR} />
+      </PageLinksContext>,
+    );
+    await screen.getByRole('button', { name: mark }).click();
+    expect(open.mock.calls).toEqual([[{ page: 'data/balances', filters: { account_id: ['1'] }, keepYear: true }]]);
+    expect(screen.getByRole('complementary').query()).toBeNull();
+  });
+
+  it('the icon of an account without a row in Balance Check is not a button', async () => {
+    installApi({}, gapsStub([{ account_id: 1, gaps: [april], in_balance_check: false }]));
+    const screen = await render(<AccountsPage period={YEAR} />);
+    await expect.element(screen.getByRole('img', { name: mark })).toBeVisible();
+    expect(screen.getByRole('button', { name: mark }).query()).toBeNull();
+  });
+
+  it('another year loads the gaps again and keeps the page of rows and the selection', async () => {
+    const gaps = gapsStub();
+    const list = vi.fn<Api['accounts']['list']>((options) => {
+      const page = options?.page ?? 1;
+      const items = page === 1 ? Array.from({ length: 10 }, (_, i) => account(i + 1)) : [account(11, { name: 'Last' })];
+      return Promise.resolve({ items, total: 11, totalPages: 2, page, size: 10 });
+    });
+    installApi({ list }, gaps);
+    const screen = await render(<AccountsPage period={YEAR} />);
+    await screen.getByRole('button', { name: 'Next page' }).click();
+    const table = screen.getByRole('table', { name: 'Accounts' });
+    await expect.element(table.getByText('Last')).toBeVisible();
+    await table.getByRole('checkbox', { name: 'Select row' }).click();
+
+    const before = { from: '2025-01-01', to: '2025-12-31' };
+    await screen.rerender(<AccountsPage period={before} />);
+    await expect.poll(() => gaps.mock.lastCall).toEqual([before]);
+    await expect.poll(() => list.mock.lastCall?.[0]?.page).toBe(2);
+    await expect.element(table.getByText('Last')).toBeVisible();
+    await expect.element(table.getByRole('checkbox', { name: 'Select row' })).toBeChecked();
+  });
+
+  it('a write on the page loads the gaps again', async () => {
+    const gaps = gapsStub();
+    installApi(
+      { batchDelete: () => Promise.resolve({ ok: true as const, data: { deleted: 1, failed: 0, errors: [] } }) },
+      gaps,
+    );
+    const screen = await render(<AccountsPage period={YEAR} />);
+    await screen.getByRole('table', { name: 'Accounts' }).getByRole('button', { name: 'Delete' }).click();
+    const loads = gaps.mock.calls.length;
+    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+    await expect.poll(() => gaps.mock.calls.length).toBe(loads + 1);
   });
 });

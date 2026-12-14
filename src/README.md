@@ -31,7 +31,7 @@ src/
     fees/                # the links of fees and records
       RecordFees.tsx       # the fees of a record in its details panel (user-interface.md 4.1, Fees): loads them, links the chosen ones, and unlinks one; fees.tsx wires it into a page of records
       feeRecord.tsx        # the status badge, the For column, and the Link Status filter of Commissions and Taxes; FeeFor.tsx is the For section of their details panel with its chooser, UnlinkDialog.tsx the confirmation of unlinking a fee and a record, feeTypes.ts the names of fees and of records
-    balances/            # the parts of Balance Check (user-interface.md 5.7), drawn from props alone: columns.tsx the table, BalanceCheckDetailsPanel.tsx with CoverageSection.tsx and WrittenBalancesSection.tsx, AddWrittenBalanceDialog.tsx
+    balances/            # the parts of Balance Check (user-interface.md 5.7), drawn from props alone: columns.tsx the table, BalanceCheckDetailsPanel.tsx with CoverageSection.tsx and WrittenBalancesSection.tsx, AddWrittenBalanceDialog.tsx; CoverageGapMark.tsx the warning on Accounts (5.12)
     refunds/
       RefundLinks.tsx      # the links of a refund in the details panel (user-interface.md 4.1, Refunds): the record it gives back with its chooser, and the refunds of a record; records.tsx wires it into every page with refunds
     transfers/           # the dialog of a transfer, the dialog and the cards of its other side, and the values they hold

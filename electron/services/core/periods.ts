@@ -79,7 +79,7 @@ function nextMonthStart(date: string): string {
  * @param date - `YYYY-MM-DD`.
  * @returns `YYYY-MM-DD`: `2025-12-20` gives `2025-11-30`, `2026-01-10` gives `2025-12-31`.
  */
-function previousMonthEnd(date: string): string {
+export function previousMonthEnd(date: string): string {
   const year = Number(date.slice(0, 4));
   const month = Number(date.slice(5, 7));
   return month === 1 ? `${year - 1}-12-31` : monthEnd(`${year}-${String(month - 1).padStart(2, '0')}-01`);

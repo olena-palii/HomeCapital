@@ -8,10 +8,10 @@ export { unwrap };
 
 /**
  * Every service on one in-memory DB without online rates, with the bank Monobank and its multi-currency account
- * Black, and the multi-currency account Wallet of Cash; today is 2026-03-15.
+ * Black, and the multi-currency account Wallet of Cash; today is 2026-03-15 unless told otherwise.
  */
-export function balanceSetup() {
-  const services = createServices(memoryDb(), new FakeRatesClient(() => undefined), () => NOW);
+export function balanceSetup(now: Date = NOW) {
+  const services = createServices(memoryDb(), new FakeRatesClient(() => undefined), () => now);
   const bank = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
   const black = unwrap(services.accounts.create({ institution_id: bank.id, name: 'Black' }));
   const wallet = unwrap(services.accounts.create({ institution_id: CASH_INSTITUTION_ID, name: 'Wallet' }));

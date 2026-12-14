@@ -7,9 +7,9 @@ export { importOperations, unwrap };
 /** The whole calendar year 2025. */
 export const YEAR_2025 = { from: '2025-01-01', to: '2025-12-31' };
 
-/** The setup of the account balances with the balance checks; today is 2026-03-15. */
-export function checkSetup() {
-  const setup = balanceSetup();
+/** The setup of the account balances with the balance checks; today is 2026-03-15 unless told otherwise. */
+export function checkSetup(now?: Date) {
+  const setup = balanceSetup(now);
   const { services } = setup;
   const checks = services.balanceChecks;
   /** The rows of the page. */
