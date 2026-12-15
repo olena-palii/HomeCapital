@@ -62,6 +62,7 @@ import { transfersConfig } from './TransfersPage';
 import { investmentsConfig } from './InvestmentsPage';
 import { cryptoInvestmentsConfig } from './CryptoInvestmentsPage';
 import { LinkedRecords } from './transactions/LinkedRecords';
+import { historyOf } from './transactions/history';
 import { LinkedRecordDialog } from './transactions/LinkedRecordDialog';
 import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
@@ -668,6 +669,16 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     loads,
   );
   const approval = panelRow && loadedApproval?.id === panelRow.id ? loadedApproval.data : null;
+  // The history of the transaction of the details, loaded with its other sections and again after every write.
+  const historyId = detailsRow?.id;
+  const { data: loadedHistory } = usePanelLoad(
+    historyId,
+    async () => ({ id: historyId as number, data: await window.api.transactionHistory.of(historyId as number) }),
+    [state.answer],
+    loads,
+  );
+  const history =
+    panelRow && loadedHistory?.id === panelRow.id ? historyOf(loadedHistory.data, table.columns) : undefined;
   // How many writes of the page run.
   const [running, setRunning] = useState(0);
   const { data: loadedProposal } = usePanelLoad(
@@ -1113,6 +1124,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
               details={[...detailsOf(table.columns, panelRow), ...approvalDetails(approval, panelRow)]}
               relations={null}
               actions={actions}
+              history={history}
               onClose={() => setDetailsId(null)}
             >
               {shownProposal && shownProposal.matches.length > 0 && (

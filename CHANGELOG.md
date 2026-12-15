@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.95.0] - 2026-12-15 - Transaction History
+
+### Added
+
+- History of a transaction on Reconciliation too.
+
+### Changed
+
+- History of a transaction also lists its records, with who approved each and by which rules, the answer about a vacation, edits, and Ignore; it is the last section of the details.
+
 ## [0.94.0] - 2026-12-15 - Late Vacations
 
 ### Added

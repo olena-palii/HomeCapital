@@ -1,5 +1,6 @@
 import type { LinkedRecord, TransactionRecords } from '@services';
 import { TransactionRecordsSection, usePanelLoad } from '../../components/data';
+import type { LinkedRecordItem } from '../../components/data';
 import { usePageLinks } from '../data/relations';
 import { recordTarget } from './links';
 
@@ -17,6 +18,10 @@ function useTransactionRecords(id: number | undefined, version: unknown): Transa
   }, [version]);
   return data;
 }
+
+/** The record of the transaction that the section gives back: one of those it was given. */
+const recordOf = (records: TransactionRecords, item: LinkedRecordItem) =>
+  records.records.find((record) => record === item) as LinkedRecord;
 
 export type LinkedRecordsProps = {
   /** The transaction. */
@@ -45,8 +50,8 @@ export function LinkedRecords({ id, version, onEdit, onDelete }: LinkedRecordsPr
       remainder={records?.remainder ?? 0}
       records={records?.records}
       onOpenRecord={(record) => links.open(recordTarget(record.table, record.id, id))}
-      onEditRecord={onEdit && records && ((record) => onEdit(record, records))}
-      onDeleteRecord={onDelete && records && ((record) => onDelete(record, records))}
+      onEditRecord={onEdit && records && ((item) => onEdit(recordOf(records, item), records))}
+      onDeleteRecord={onDelete && records && ((item) => onDelete(recordOf(records, item), records))}
     />
   );
 }

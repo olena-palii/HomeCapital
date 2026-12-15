@@ -363,4 +363,19 @@ describe('DetailsPanel', () => {
     await expect.element(screen.getByRole('heading', { name: 'Account Details' })).toBeVisible();
     expect(screen.getByRole('region', { name: 'History' }).elements()).toHaveLength(0);
   });
+
+  it('History is the last section, after those of the page', async () => {
+    const screen = await render(
+      panel({
+        history: [{ key: '1', title: 'march.csv', time: '2026-03-31 18:40', operation: 'Created', changes: [] }],
+        children: <section aria-label="Linked Records" />,
+      }),
+    );
+    const sections = screen
+      .getByRole('complementary', { name: 'Account Details' })
+      .getByRole('region')
+      .elements()
+      .map((section) => section.getAttribute('aria-label'));
+    expect(sections).toEqual(['Related Records', 'Linked Records', 'History']);
+  });
 });

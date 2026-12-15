@@ -35,15 +35,15 @@ export type DetailsSection = {
 /** A value an import wrote, as the page names and shows it: before and after; no before when it set an empty value. */
 export type HistoryChange = { field: string; before: string | null; after: string };
 
-/** One write of the record, such as an import that changed a transaction. */
+/** One write of the record, such as an import that changed a transaction, or a record made of it. */
 export type HistoryEntry = {
   /** Unique among the entries. */
   key: string;
-  /** What wrote the record, such as the name of the file. */
+  /** What wrote the record, such as the name of the file, or the record made: "Expense · Groceries". */
   title: string;
   /** When, as the page shows it. */
   time: string;
-  /** What it did, such as "Changed". */
+  /** What it did, such as "Changed" or "Created · Automatic · Rule: Groceries". */
   operation: string;
   /** The values it wrote; none for a record it created. */
   changes: HistoryChange[];
@@ -70,9 +70,9 @@ export type DetailsPanelProps = {
   action?: DetailsAction;
   /** Custom action buttons in the action bar, such as New record and Ignore/Restore. */
   actions?: ReactNode;
-  /** The writes of the record, newest first; no section without any. */
+  /** The writes of the record, newest first, in the last section; no section without any. */
   history?: HistoryEntry[];
-  /** Sections of the record's own at the end of the panel, drawn by the page: the fees of a record. */
+  /** Sections of the record's own before History, drawn by the page: the fees of a record. */
   children?: ReactNode;
   /** Keeps the panel unseen while its sections load ([usePanelReveal](./panelLoad.ts)). */
   waiting?: boolean;
@@ -198,8 +198,8 @@ export function DetailsPanel({
             )}
           </section>
         )}
-        {history && history.length > 0 && <HistorySection entries={history} />}
         {children}
+        {history && history.length > 0 && <HistorySection entries={history} />}
       </div>
     </aside>
   );

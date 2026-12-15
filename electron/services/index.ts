@@ -46,6 +46,7 @@ export * from './rule-conditions';
 export * from './rules';
 export * from './proposals';
 export * from './approvals';
+export * from './transaction-history';
 export * from './years';
 export * from './files';
 export * from './data-transfer';

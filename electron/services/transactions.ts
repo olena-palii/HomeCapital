@@ -543,7 +543,7 @@ export type StatementImportResult = ImportResult & {
 };
 
 /** One import that wrote a transaction, with each field it wrote before and after; none for `created`. */
-export type TransactionHistoryEntry = Omit<StatementHistoryEntry, 'changes'> & {
+export type ImportHistoryEntry = Omit<StatementHistoryEntry, 'changes'> & {
   changes: { field: TransactionField; before: unknown; after: unknown }[];
 };
 
@@ -1577,8 +1577,8 @@ export class TransactionService extends ConvertedService<
    * The imports that wrote a transaction, newest first, each with the fields it wrote before and after.
    * @param id - the transaction.
    */
-  history(id: number): TransactionHistoryEntry[] {
-    return this.statements.historyOf(id) as TransactionHistoryEntry[];
+  history(id: number): ImportHistoryEntry[] {
+    return this.statements.historyOf(id) as ImportHistoryEntry[];
   }
 
   /**

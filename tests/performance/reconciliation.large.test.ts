@@ -125,14 +125,16 @@ describe('Reconciliation on 50,000 transactions', () => {
     expect(elapsed).toBeLessThan(1_000);
   });
 
-  it('opens the details of one transaction with its linked records', () => {
+  it('opens the details of one transaction with its linked records and its history', () => {
     const id = ids[0];
     const { answer, elapsed } = timed(() => ({
       row: services.transactions.list({ id: [id], currency: 'EUR' }).items[0],
       records: unwrap(services.transactionLinks.records(id)).records,
+      history: services.transactionHistory.of(id),
     }));
     expect(answer.row.status).toBe('approved');
     expect(answer.records).toHaveLength(1);
+    expect(answer.history.map((entry) => entry.kind)).toEqual(['record', 'import']);
     expect(elapsed).toBeLessThan(500);
   });
 

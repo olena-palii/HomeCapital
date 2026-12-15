@@ -197,7 +197,7 @@ describe('TransactionLinkService and investments', () => {
     const stock = link('Buy ACME', 'investments', { stock: 'ACME', quantity: 7.3, original_amount: 1000 });
     const coin = link('Buy BTC', 'crypto_investments', { asset: 'BTC', quantity: 0.001, original_amount: 100 });
 
-    expect(unwrap(services.transactionLinks.records(tx('Buy ACME'))).records).toEqual([
+    expect(unwrap(services.transactionLinks.records(tx('Buy ACME'))).records).toMatchObject([
       { table: 'investments', id: stock.id, original_amount: 1000, adds: -1000, description: null, label: 'ACME' },
     ]);
     expect(unwrap(services.transactionLinks.records(tx('Buy BTC'))).records).toMatchObject([

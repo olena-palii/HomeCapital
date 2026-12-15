@@ -49,6 +49,10 @@ export type LinkedRecord = {
   description: string | null;
   /** The category, the type, the stock, or the other account of a transfer. */
   label: string;
+  /** When it was made. */
+  created_at: number;
+  /** The time of its last write; of a side, the later one of the side and its transfer. None before any. */
+  updated_at: number | null;
 };
 
 /** The records of a transaction, with its status and what is left of its amount. */
@@ -631,6 +635,8 @@ export class TransactionLinkService {
           adds: row.adds,
           description: row.description,
           label: labels[index],
+          created_at: row.created_at,
+          updated_at: row.updated_at,
         })),
       },
     };

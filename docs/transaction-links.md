@@ -225,7 +225,8 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 **Workflow.**
 
 1. User opens Reconciliation: Pending, oldest first, with the count of every tab.
-2. User opens a transaction: its bank values, New record, Ignore or Restore, and its Linked Records.
+2. User opens a transaction: its bank values, New record, Ignore or Restore, its Linked Records, and its
+   [History](statements.md#history-of-a-transaction).
 3. User makes, edits, or deletes a record of it, or changes its amount.
 4. A transaction that leaves its tab opens the first row left, and a toast says where it went, with Open, or with Undo
    after Approve.
@@ -254,6 +255,8 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
       Ignore are disabled while the review is open; Undo approval undoes the last approval.
 - [ ] A linked record is one card: its kind with an arrow that opens it, the label and the amount on one line, and
       the description under them, two lines at most.
+- [ ] The details of a transaction end with its [History](statements.md#history-of-a-transaction), on Pending,
+      Approved, and Ignored; it loads with the other sections and again after every write of the page.
 - [ ] A transaction that stays on its tab keeps its details open, with what is left of its amount.
 - [ ] The details close when the tab is left empty.
 - [ ] An approval that also approved the other side or the target says how many: `2 transactions approved`.

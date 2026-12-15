@@ -12,7 +12,7 @@ a transaction has a history.
 - [List and browse](#list-and-browse) — one row per imported file, with its accounts, period, and counts
 - [Period of a statement](#period-of-a-statement) — change the period of one account of a file
 - [Delete and undo](#delete-and-undo) — deleting a statement undoes what it wrote
-- [History of a transaction](#history-of-a-transaction) — the statements that wrote a transaction
+- [History of a transaction](#history-of-a-transaction) — the statements that wrote a transaction, its records, and their approvals
 - [Export and all data](#export-and-all-data) — statements in an exported file and in the folder of all data
 
 ## Global rules
@@ -137,18 +137,34 @@ the account.
 
 ### History of a transaction
 
-**Purpose.** See how a transaction got its values.
+**Purpose.** See how a transaction got its values and its records.
 
 **Workflow.**
 
-1. User opens a transaction on Transactions.
+1. User opens a transaction on Transactions or on Reconciliation.
 2. The details show its history, newest first: each statement with its file name, time, and operation, and each value
-   it wrote as `Amount: 10.00 => 11.00`, or as `Bank Category => 5411` when it was empty before.
+   it wrote as `Amount: 10.00 => 11.00`, or as `Bank Category => 5411` when it was empty before; each record of the
+   transaction with when it was made, by whom, and by which rules; and its ignore.
 
 **Rules.**
 
-- [ ] A transaction imported before statements were recorded, has no history.
-- [ ] Its Related Records count the statements that wrote it.
+- [ ] The history is worked out from what is stored when the details open; nothing is written for it.
+- [ ] Each record the transaction has now, a side of a transfer too, has the entry Created at the time it was made:
+      Manual or Automatic as the approval that made it, with the names its rules had (`Rule: Groceries`,
+      `Rules: Groceries, SILPO`); a record made by New record is Manual, with no rule.
+- [ ] The answer of a [review](classification-rules.md#vacations) is the entry Approved of the same record at the time
+      of the answer, while it holds, with its source and the rule as stored (`Rule: Built-in: Vacations`).
+- [ ] A record whose last approval has the mark Edited has the entry Edited at the time of its last write. A record
+      made by New record has none.
+- [ ] An ignored transaction has the entry Ignored at the time it was ignored, Manual or Automatic with its rules;
+      Ignore by hand is Manual, with no rule.
+- [ ] A record is named by its kind and its present label in every entry: `Expense · Groceries`; the amount as its
+      table stores it is added when the transaction has several records: `Expense · Pharmacy · 20.00`. An ignored
+      transaction is `Transaction`.
+- [ ] Entries of one second stand as Edited, Approved, Created, Ignored, then the statements.
+- [ ] An undo, a restore, and a deleted record leave no entry, and the entries of what they removed go.
+- [ ] A transaction imported before statements were recorded has no entries of statements.
+- [ ] Its Related Records on Transactions count the statements that wrote it.
 
 ---
 

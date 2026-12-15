@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import { linksSetup, unwrap } from './helpers';
 
 describe('TransactionLinkService records and of', () => {
-  it('records of a transaction answer its status, what is linked, the remainder, and each record with its label', () => {
+  it('records of a transaction answer its status, what is linked, the remainder, and each record with its label and times', () => {
     const { services, salary, tx, link } = linksSetup();
     const income = link('Salary', 'incomes', { original_amount: 1000, category_id: salary.id, description: 'March' });
+    const stored = services.incomes.get(income.id);
 
     expect(unwrap(services.transactionLinks.records(tx('Salary')))).toEqual({
       status: 'pending',
@@ -13,7 +14,16 @@ describe('TransactionLinkService records and of', () => {
       linked: 1000,
       remainder: -200,
       records: [
-        { table: 'incomes', id: income.id, original_amount: 1000, adds: 1000, description: 'March', label: 'Salary' },
+        {
+          table: 'incomes',
+          id: income.id,
+          original_amount: 1000,
+          adds: 1000,
+          description: 'March',
+          label: 'Salary',
+          created_at: stored?.created_at,
+          updated_at: stored?.updated_at,
+        },
       ],
     });
     expect(unwrap(services.transactionLinks.records(tx('Card check')))).toMatchObject({

@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
-import type { LinkedRecord, Proposal, TransactionApproval, TransactionStatus, UndoApprovalCounts } from '@services';
+import type {
+  LinkedRecord,
+  Proposal,
+  TransactionApproval,
+  TransactionHistoryEntry,
+  TransactionStatus,
+  UndoApprovalCounts,
+} from '@services';
 import { ReconciliationPage } from '../../../src/pages/ReconciliationPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
@@ -143,6 +150,8 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
       adds: -expense.amount,
       description: null,
       label: 'Food',
+      created_at: 0,
+      updated_at: null,
     }));
     return {
       status: stored.status,
@@ -152,6 +161,34 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
       remainder: stored.original_amount - stored.linked_amount,
       records: items,
     };
+  };
+  /** The history of a transaction: its import, a record per expense, the last one first, and its ignore. */
+  const history = (id: number): TransactionHistoryEntry[] => {
+    const stored = transactions.find((each) => each.id === id);
+    return [
+      ...(stored?.ignored_at != null
+        ? [{ kind: 'ignored' as const, at: stored.ignored_at, source: 'manual' as const, rules: [] }]
+        : []),
+      ...recordsOf(id)
+        .reverse()
+        .map((expense) => ({
+          kind: 'record' as const,
+          at: expense.at,
+          operation: 'created' as const,
+          record: { table: 'expenses' as const, id: expense.id, label: 'Food', original_amount: expense.amount },
+          source: 'manual' as const,
+          rules: [],
+        })),
+      {
+        kind: 'import' as const,
+        at: 0,
+        statement_import_id: 1,
+        file_name: 'march.csv',
+        imported_at: 0,
+        operation: 'created' as const,
+        changes: [],
+      },
+    ];
   };
   const list = vi.fn((request: ListRequest) => {
     let items = rows();
@@ -266,6 +303,7 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
           >,
       ),
     },
+    transactionHistory: { of: vi.fn((id: number) => Promise.resolve(history(id))) },
     transactionLinks: {
       records: (id: number) => Promise.resolve({ ok: true as const, data: records(id) }),
       defaults: (id: number) => {
@@ -427,7 +465,7 @@ describe('Reconciliation page', () => {
     await expect.element(screen.getByRole('button', { name: /^Ignore/ })).not.toBeInTheDocument();
   });
 
-  it('the details show the bank fields with values, New record, and Linked Records, without statements and history', async () => {
+  it('the details show the bank fields with values, New record, Linked Records, and History as the last section, without statements', async () => {
     backend([transaction(1)]);
     const screen = await render(page());
 
@@ -439,7 +477,49 @@ describe('Reconciliation page', () => {
     await expect.element(panel.getByRole('button', { name: 'New record' })).toBeVisible();
     await expect.element(panel.getByRole('region', { name: 'Linked Records' })).toBeVisible();
     await expect.element(panel.getByText('Related Records')).not.toBeInTheDocument();
-    await expect.element(panel.getByText('History')).not.toBeInTheDocument();
+    await expect.element(panel.getByRole('region', { name: 'History' }).getByText('march.csv')).toBeVisible();
+    expect(
+      panel
+        .getByRole('region')
+        .elements()
+        .map((section) => section.getAttribute('aria-label')),
+    ).toEqual(['Linked Records', 'History']);
+  });
+
+  it('the details show the history on Pending, Approved, and Ignored', async () => {
+    const { stubs } = backend([transaction(1), transaction(2), transaction(3, { ignored_at: 5 })], { 2: [45] });
+    const screen = await render(page());
+    const history = () => details(screen).getByRole('region', { name: 'History' });
+
+    await openRow(screen, 'Payment 1');
+    await expect.element(history().getByText('march.csv')).toBeVisible();
+
+    await userEvent.keyboard('{Escape}');
+    await screen.getByRole('tab', { name: /Approved/ }).click();
+    await openRow(screen, 'Payment 2');
+    await expect.element(history().getByText('Expense · Food')).toBeVisible();
+    await expect.element(history().getByText('Created · Manual')).toBeVisible();
+
+    await userEvent.keyboard('{Escape}');
+    await screen.getByRole('tab', { name: /Ignored/ }).click();
+    await openRow(screen, 'Payment 3');
+    await expect.element(history().getByText('Ignored · Manual')).toBeVisible();
+    expect(stubs.transactionHistory.of.mock.calls.map(([id]) => id)).toEqual(expect.arrayContaining([1, 2, 3]));
+  });
+
+  it('the history loads again after a write of the page', async () => {
+    const { stubs } = backend([transaction(1), transaction(2)]);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    const history = details(screen).getByRole('region', { name: 'History' });
+    await expect.element(history.getByText('march.csv')).toBeVisible();
+    expect(history.getByText('Expense · Food').elements()).toHaveLength(0);
+    const loads = stubs.transactionHistory.of.mock.calls.length;
+
+    await saveExpense(screen, '40');
+
+    await expect.element(history.getByText('Expense · Food')).toBeVisible();
+    expect(stubs.transactionHistory.of.mock.calls.length).toBeGreaterThan(loads);
   });
 
   it('Reconciliation has no Bank Date and Bank Time columns, and the details list UTC Date Time for a transaction with a time', async () => {
@@ -670,7 +750,7 @@ describe('Reconciliation page', () => {
     expect(list.mock.lastCall?.[0]).toMatchObject({ page: 1 });
   });
 
-  it('moving to another transaction keeps the details whole on the one before until its Linked Records load', async () => {
+  it('moving to another transaction keeps the details whole on the one before until its Linked Records and its history load', async () => {
     const { stubs } = backend([transaction(1), transaction(2)], { 2: [5] });
     const records = stubs.transactionLinks.records;
     let answer: () => void = () => {};
@@ -688,6 +768,23 @@ describe('Reconciliation page', () => {
     answer();
     await expect.element(details(screen).getByText('Payment 2', { exact: true })).toBeVisible();
     await expect.element(details(screen).getByText('Food')).toBeVisible();
+
+    // The history of the next one is waited for too.
+    const of = stubs.transactionHistory.of.getMockImplementation() as (
+      id: number,
+    ) => Promise<TransactionHistoryEntry[]>;
+    let answerHistory: () => void = () => {};
+    stubs.transactionHistory.of.mockImplementation((id: number) =>
+      id === 1 ? new Promise((resolve) => (answerHistory = () => void of(id).then(resolve))) : of(id),
+    );
+    await userEvent.keyboard('{ArrowUp}');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(details(screen).getByText('Payment 2', { exact: true }).elements()).toHaveLength(1);
+    expect(details(screen).getByText('Expense · Food').elements()).toHaveLength(1);
+
+    answerHistory();
+    await expect.element(details(screen).getByText('Payment 1', { exact: true })).toBeVisible();
+    expect(details(screen).getByText('Expense · Food').elements()).toHaveLength(0);
   });
 
   it('the page is shown once the counts of its tabs loaded, so no count appears after the table', async () => {

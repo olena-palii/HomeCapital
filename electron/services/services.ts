@@ -130,6 +130,7 @@ import { DataTransferService } from './data-transfer';
 import { RuleService, RuleStore } from './rules';
 import { ProposalService } from './proposals';
 import { ApprovalService } from './approvals';
+import { TransactionHistoryService } from './transaction-history';
 import type { ChooseFolder } from './data-transfer';
 
 /** A source of stock prices that is never reached. */
@@ -652,6 +653,7 @@ export function createServices(
     rules: ruleService,
     proposals: proposalService,
     approvals: approvalService,
+    transactionHistory: new TransactionHistoryService(transactionService, transactionLinkService, approvalService),
     taxesDue: taxesDueService,
     accountBalances: accountBalanceService,
     portfolio: portfolioService,

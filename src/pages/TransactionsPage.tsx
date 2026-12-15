@@ -10,7 +10,6 @@ import type {
   StatementOperation,
   StatementStep,
   TimeZoneChoice,
-  TransactionHistoryEntry,
   TransactionStatus,
   UndoApprovalCounts,
 } from '@services';
@@ -19,7 +18,6 @@ import { FilterGroup, FormatEditor, StatementWizard, TransactionStatusBadge } fr
 import type {
   Column,
   FormatEditorProps,
-  HistoryEntry,
   ImportCount,
   StatementOutcome,
   ValueControl,
@@ -44,6 +42,7 @@ import { currencyControl, isCurrencyKey } from './shared/currencyControl';
 import { LinkedRecords } from './transactions/LinkedRecords';
 import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
 import { alsoDeletes } from './transactions/links';
+import { historyOf, operationOptions } from './transactions/history';
 
 /** A row of the table, as `transactions.list` answers it. */
 type TransactionRow = Awaited<ReturnType<typeof window.api.transactions.list>>['items'][number];
@@ -88,12 +87,6 @@ const statusOptions: { value: TransactionStatus; label: string }[] = [
   { value: 'pending', label: 'Pending' },
   { value: 'approved', label: 'Approved' },
   { value: 'ignored', label: 'Ignored' },
-];
-
-const operationOptions: { value: StatementOperation; label: string }[] = [
-  { value: 'created', label: 'Created' },
-  { value: 'updated', label: 'Updated' },
-  { value: 'changed', label: 'Changed' },
 ];
 
 /** The value of the option of no account of the file in the account control of the statement wizard. */
@@ -251,38 +244,6 @@ const columns: Column<TransactionRow>[] = [
   textColumn('bank_counterparty_account', 'Counterparty Account'),
   textColumn('bank_external_commission', 'External Commission'),
 ];
-
-/** A value an import wrote, as the column of its field shows it; an empty value as an em dash. */
-function historyValue(field: string, value: unknown): string {
-  if (isEmpty(value)) return '—';
-  if (typeof value === 'string') return value;
-  if (typeof value !== 'number') return JSON.stringify(value);
-  const column = columns.find((candidate) => candidate.id === field || candidate.original?.id === field);
-  return column?.kind === 'rate' ? formatRate(value) : formatAmount(value);
-}
-
-const isEmpty = (value: unknown) => value === null || value === undefined || value === '';
-
-/** The name of a field in the history: the header of its column, the amount and the currency as entered. */
-function historyField(field: string): string {
-  const column = columns.find((candidate) => candidate.id === field || candidate.original?.id === field);
-  return column?.original?.id === field ? column.original.header : (column?.header ?? field);
-}
-
-/** The writes of a transaction as the History section of its details shows them. */
-function historyOf(entries: TransactionHistoryEntry[]): HistoryEntry[] {
-  return entries.map((entry) => ({
-    key: String(entry.statement_import_id),
-    title: entry.file_name,
-    time: formatDateTime(entry.imported_at),
-    operation: operationOptions.find((option) => option.value === entry.operation)?.label ?? entry.operation,
-    changes: entry.changes.map((change) => ({
-      field: historyField(change.field),
-      before: isEmpty(change.before) ? null : historyValue(change.field, change.before),
-      after: historyValue(change.field, change.after),
-    })),
-  }));
-}
 
 /** The names of the import fields, as the wizard lists them. */
 const importLabels: Record<string, string> = {
@@ -751,7 +712,7 @@ const transactionsConfig = (): TransactionConfig => ({
     relations: async (id) =>
       (await window.api.transactions.relations(id)).filter((relation) => relation.table === 'statement_imports'),
     relationFilters: { statement_imports: (id) => ({ transaction_id: [String(id)] }) },
-    history: async (id) => historyOf(await window.api.transactions.history(id)),
+    history: async (id) => historyOf(await window.api.transactionHistory.of(id), columns),
     // Read only here: each record opens on its own page; records are made and changed on Reconciliation.
     extra: (row, page) => <LinkedRecords id={row.id} version={page.answer} />,
   },

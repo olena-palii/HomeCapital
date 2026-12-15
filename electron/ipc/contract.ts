@@ -49,7 +49,6 @@ export const methods = {
   // A transaction comes only from an import, and a statement import only from the import of a statement.
   transactions: [
     'list',
-    'history',
     'relations',
     'importStatement',
     'statementDates',
@@ -72,6 +71,7 @@ export const methods = {
   transactionLinks: ['records', 'defaults', 'create', 'of'],
   proposals: ['of', 'shared', 'approve', 'batchApprove', 'saveRule'],
   approvals: ['undoCounts', 'undo', 'of', 'ruleChoices'],
+  transactionHistory: ['of'],
   rules: ['list', 'get', 'conditionFields', 'create', 'update', 'delete', 'batchDelete', 'exportFile', 'importFile'],
   countries: ['list'],
   timeZones: ['choices', 'local'],

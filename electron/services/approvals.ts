@@ -2,7 +2,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import type { ApprovalSource, Relation, Repository, approvalItems, approvals } from '@db';
 import { inTransaction } from './core';
 import type { Result, Transact } from './core';
-import type { TransactionLinkService, TransactionRecordRow } from './transaction-links';
+import type { LinkTable, TransactionLinkService, TransactionRecordRow, TransferDirection } from './transaction-links';
 import type { ApprovalMark, ApprovedSource, TransactionService } from './transactions';
 
 export type { ApprovalSource };
@@ -60,6 +60,14 @@ export type TransactionApproval = {
   rules: string[];
   /** Whether the user wrote its record after the approval. */
   edited: boolean;
+};
+
+/** An approval of a transaction that still holds, for its history. */
+export type StandingApproval = TransactionApproval & {
+  /** `made` for what made the record or ignored the transaction, `category` for the answer of a review. */
+  action: ItemRow['action'];
+  /** The record it made or answered about; none for Ignore. */
+  record: { table: LinkTable; id: number; direction: TransferDirection | null } | null;
 };
 
 /** An item whose record exists, with that record. */
@@ -248,17 +256,45 @@ export class ApprovalService {
    * ignored by hand.
    */
   of(transactionId: number): TransactionApproval | null {
-    const [item] = this.standing([transactionId]);
-    if (!item) return null;
-    const [approval] = this.approvalRows.find({ id: item.approval_id });
-    const live = this.liveOf([transactionId]).find((each) => each.item.id === item.id);
-    return {
-      approval_id: approval.id,
-      approved_at: approval.created_at,
-      source: approval.source,
-      rules: item.rules.map((rule) => rule.name),
-      edited: live !== undefined && isEdited(live),
-    };
+    const standing = this.standingOf(transactionId);
+    const last = standing[standing.length - 1];
+    if (!last) return null;
+    const { approval_id, approved_at, source, rules, edited } = last;
+    return { approval_id, approved_at, source, rules, edited };
+  }
+
+  /**
+   * Every approval of a transaction that still holds: what made its record or ignored it, then the answer of a review
+   * of the record, which is its last approval. Not listed in `methods`: `TransactionHistoryService` reads them.
+   * @param transactionId - the transaction.
+   * @returns each with its time, its source, its rules, its record, and whether the record was edited after it.
+   */
+  standingOf(transactionId: number): StandingApproval[] {
+    const items = this.holding([transactionId]).sort(
+      (a, b) => Number(a.action === 'category') - Number(b.action === 'category') || a.id - b.id,
+    );
+    if (items.length === 0) return [];
+    const approvals = new Map(
+      this.approvalRows
+        .export({ selection: [...new Set(items.map((item) => item.approval_id))], sort: [] })
+        .map((approval) => [approval.id, approval]),
+    );
+    const live = new Map(this.liveOf([transactionId]).map((each) => [each.item.id, each]));
+    return items.map((item) => {
+      const approval = approvals.get(item.approval_id) as ApprovalRow;
+      const each = live.get(item.id);
+      return {
+        approval_id: approval.id,
+        approved_at: approval.created_at,
+        source: approval.source,
+        rules: item.rules.map((rule) => rule.name),
+        edited: each !== undefined && isEdited(each),
+        action: item.action,
+        record: each
+          ? { table: each.record.table, id: each.record.record_id, direction: each.record.direction ?? null }
+          : null,
+      };
+    });
   }
 
   /** The rules whose last approvals still hold for any transaction, A to Z, each by its name of the last approval. */
@@ -318,6 +354,14 @@ export class ApprovalService {
    * @param transactionIds - only these transactions; every one when not given.
    */
   private standing(transactionIds?: number[]): ItemRow[] {
+    return lastOf(this.holding(transactionIds), (item) => item);
+  }
+
+  /**
+   * Every item that still holds, oldest first: its record exists, or its transaction is ignored since it.
+   * @param transactionIds - only these transactions; every one when not given.
+   */
+  private holding(transactionIds?: number[]): ItemRow[] {
     const items = this.itemRows.export({
       selection: transactionIds ? { oneOf: [{ column: 'transaction_id', values: transactionIds }] } : {},
       sort: [{ column: 'id', order: 'asc' }],
@@ -329,12 +373,11 @@ export class ApprovalService {
         .statusesOf(items.filter((item) => item.record_key === null).map((item) => item.transaction_id))
         .map((row) => [row.id, row.ignored_at]),
     );
-    const standing = items.filter((item) =>
+    return items.filter((item) =>
       item.record_key === null
         ? item.written_at !== null && ignored.get(item.transaction_id) === item.written_at
         : records.has(item.record_key),
     );
-    return lastOf(standing, (item) => item);
   }
 
   /** What an undo of the selection deletes, restores, and gives its previous category, and what stays. */

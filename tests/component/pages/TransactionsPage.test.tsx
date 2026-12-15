@@ -187,9 +187,9 @@ const installApi = (stubs: ApiStubs = {}) =>
       originalCurrencies: () => Promise.resolve(['EUR']),
       options: (column: string) => Promise.resolve(column === 'bank_status' ? ['Done', 'Pending'] : ['1']),
       relations: () => Promise.resolve([]),
-      history: () => Promise.resolve([]),
       ...stubs.transactions,
     },
+    transactionHistory: { of: () => Promise.resolve([]), ...stubs.transactionHistory },
     statementImports: { choices: () => Promise.resolve([]), ...stubs.statementImports },
     timeZones: {
       choices: () =>
@@ -502,9 +502,13 @@ describe('Transactions page', () => {
     installApi({
       transactions: {
         relations: () => Promise.resolve([{ table: 'statement_imports', count: 2, currencies: [] }]),
-        history: () =>
+      },
+      transactionHistory: {
+        of: () =>
           Promise.resolve([
             {
+              kind: 'import' as const,
+              at: imported,
               statement_import_id: 2,
               file_name: 'april.csv',
               imported_at: imported,
@@ -515,6 +519,8 @@ describe('Transactions page', () => {
               ],
             },
             {
+              kind: 'import' as const,
+              at: imported,
               statement_import_id: 1,
               file_name: 'march.csv',
               imported_at: imported,
@@ -539,8 +545,73 @@ describe('Transactions page', () => {
     expect(open).toHaveBeenCalledWith({ page: 'data/statements', filters: { transaction_id: ['1'] } });
   });
 
+  it('the history names a record by its kind and label, with Created, Manual or Automatic, and its rules, and with its amount only when there are several', async () => {
+    const at = new Date(2026, 11, 14, 18, 10).getTime() / 1000;
+    const record = (id: number, label: string, original_amount: number) => ({
+      table: 'expenses' as const,
+      id,
+      label,
+      original_amount,
+    });
+    const created = (
+      id: number,
+      label: string,
+      original_amount: number,
+      source: 'manual' | 'auto',
+      rules: string[],
+    ) => ({
+      kind: 'record' as const,
+      at,
+      operation: 'created' as const,
+      record: record(id, label, original_amount),
+      source,
+      rules,
+    });
+    const of = vi.fn((id: number) =>
+      Promise.resolve(
+        id === 1
+          ? [
+              { ...created(1, 'Groceries', 40, 'manual', []), operation: 'edited' as const, source: null },
+              created(1, 'Groceries', 40, 'auto', ['Groceries', 'SILPO']),
+            ]
+          : [created(2, 'Pharmacy', 20, 'manual', []), created(3, 'Groceries', 30, 'auto', ['Groceries'])],
+      ),
+    );
+    installApi({
+      transactions: { list: listStub([transaction(1), transaction(2, { bank_description: 'Tea' })]) },
+      transactionHistory: { of },
+    });
+    const screen = await render(page());
+    const table = screen.getByRole('table', { name: 'Transactions' });
+    const history = screen.getByRole('complementary', { name: 'Transaction Details' }).getByRole('region', {
+      name: 'History',
+    });
+    const parts = () =>
+      history
+        .getByRole('listitem')
+        .elements()
+        .map((item) => [...item.querySelectorAll('[data-part]')].map((part) => part.textContent));
+
+    await table.getByText('Coffee').click();
+    await expect.element(history.getByText('Edited')).toBeVisible();
+    expect(parts()).toEqual([
+      ['Expense · Groceries', '2026-12-14 18:10', 'Edited'],
+      ['Expense · Groceries', '2026-12-14 18:10', 'Created · Automatic · Rules: Groceries, SILPO'],
+    ]);
+
+    await userEvent.keyboard('{ArrowDown}');
+    await expect.element(history.getByText('Expense · Pharmacy · 20.00')).toBeVisible();
+    expect(parts()).toEqual([
+      ['Expense · Pharmacy · 20.00', '2026-12-14 18:10', 'Created · Manual'],
+      ['Expense · Groceries · 30.00', '2026-12-14 18:10', 'Created · Automatic · Rule: Groceries'],
+    ]);
+    expect(of).toHaveBeenCalledWith(2);
+  });
+
   it('the history of a transaction stays until the history of the next one opened loads', async () => {
     const entry = (file_name: string) => ({
+      kind: 'import' as const,
+      at: 0,
       statement_import_id: 1,
       file_name,
       imported_at: 0,
@@ -549,9 +620,9 @@ describe('Transactions page', () => {
     });
     let answerTea: (entries: ReturnType<typeof entry>[]) => void = () => {};
     installApi({
-      transactions: {
-        list: listStub([transaction(1), transaction(2, { bank_description: 'Tea' })]),
-        history: (id: number) =>
+      transactions: { list: listStub([transaction(1), transaction(2, { bank_description: 'Tea' })]) },
+      transactionHistory: {
+        of: (id: number) =>
           id === 1
             ? Promise.resolve([entry('march.csv')])
             : new Promise((resolve) => {
@@ -833,6 +904,8 @@ describe('Transactions page and the records of a transaction', () => {
                   id: 7,
                   original_amount: 12.5,
                   adds: -12.5,
+                  created_at: 0,
+                  updated_at: null,
                   description: null,
                   label: 'Food',
                 },
@@ -901,6 +974,8 @@ describe('Transactions page and trades', () => {
                   id: 7,
                   original_amount: 1000,
                   adds: -1000,
+                  created_at: 0,
+                  updated_at: null,
                   description: null,
                   label: 'ACME',
                 },

@@ -1237,8 +1237,8 @@ export function TransactionLinksPage() {
           </div>
         </Example>
 
-        <Example title="Ignored: 0.00 EUR card verification check">
-          <div className="relative h-112 transform-gpu overflow-hidden rounded-lg border border-border">
+        <Example title="Ignored: 0.00 EUR card verification check, with its History">
+          <div className="relative h-140 transform-gpu overflow-hidden rounded-lg border border-border">
             <DetailsPanel
               title="Transaction Details"
               badge={<TransactionStatusBadge status="ignored" />}
@@ -1254,6 +1254,22 @@ export function TransactionLinksPage() {
                   Restore
                 </Button>
               }
+              history={[
+                {
+                  key: 'ignored',
+                  title: 'Transaction',
+                  time: '2026-03-14 18:10',
+                  operation: 'Ignored · Automatic · Rule: Card checks',
+                  changes: [],
+                },
+                {
+                  key: 'import-1',
+                  title: 'monobank-march.csv',
+                  time: '2026-03-14 18:10',
+                  operation: 'Created',
+                  changes: [],
+                },
+              ]}
               onClose={noop}
             >
               <TransactionRecordsSection
@@ -1267,8 +1283,8 @@ export function TransactionLinksPage() {
             </DetailsPanel>
           </div>
         </Example>
-        <Example title="Transactions page (read-only): with Related Records, History, and Linked Records">
-          <div className="relative h-168 transform-gpu overflow-hidden rounded-lg border border-border">
+        <Example title="Transactions page (read-only): with Related Records, Linked Records, and History">
+          <div className="relative h-200 transform-gpu overflow-hidden rounded-lg border border-border">
             <DetailsPanel
               title="Transaction Details"
               badge={<TransactionStatusBadge status="approved" />}
@@ -1281,7 +1297,28 @@ export function TransactionLinksPage() {
               relations={[{ key: 'statement_imports', label: '2 statements', onOpen: noop }]}
               history={[
                 {
-                  key: '2',
+                  key: 'created-commissions-301',
+                  title: 'Commission · Card FX · 5.00',
+                  time: '2026-04-01 09:12',
+                  operation: 'Created · Manual',
+                  changes: [],
+                },
+                {
+                  key: 'edited-expenses-101',
+                  title: 'Expense · Electronics · 100.00',
+                  time: '2026-04-01 09:10',
+                  operation: 'Edited',
+                  changes: [],
+                },
+                {
+                  key: 'created-expenses-101',
+                  title: 'Expense · Electronics · 100.00',
+                  time: '2026-03-31 18:41',
+                  operation: 'Created · Automatic · Rules: Amazon, Online shops',
+                  changes: [],
+                },
+                {
+                  key: 'import-2',
                   title: 'monobank-march.csv',
                   time: '2026-03-31 18:40',
                   operation: 'Created',
