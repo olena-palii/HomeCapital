@@ -6,7 +6,7 @@ import { addAccount, addBank } from '../balances/helpers';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 import { HEADER, importInto, row } from '../transactions/helpers';
 import { ruleOf } from '../rules/helpers';
-import { MARCH, reviewsSetup } from '../approvals/helpers';
+import { MARCH, bankSetup, reviewsSetup } from '../approvals/helpers';
 import { builtInSetup, proposalsSetup, unwrap } from './helpers';
 
 describe('ProposalService: stored proposals', () => {
@@ -87,10 +87,31 @@ describe('ProposalService: stored proposals', () => {
 
     expect(listed).toMatchObject({
       status: 'pending',
-      review: true,
+      review: 'vacation',
       proposal: { label: '2 options', level: 'choice' },
     });
     expect(unwrap(second.proposals.of(id))?.matches.map((match) => match.review)).toEqual(['result', 'current']);
+    expect(changes()).toBe(before);
+  });
+
+  it('services made again on the same database read the open reviews of the bank without writing a row', () => {
+    const db = memoryDb();
+    const { approved, bank, txOf } = bankSetup(db);
+    approved({ id: 'T1', description: 'SILPO' });
+    bank({ id: 'T1', description: 'UBER' });
+    const id = txOf('T1');
+    const changes = () => db.all<{ changes: number }>(sql`select total_changes() as changes`)[0].changes;
+
+    const second = createServices(db, new FakeRatesClient(() => undefined), () => NOW);
+    const before = changes();
+    const [listed] = second.transactions.list({ currency: 'EUR', size: 10 }).items;
+
+    expect(listed).toMatchObject({
+      status: 'pending',
+      review: 'bank',
+      proposal: { label: '2 options', level: 'choice' },
+    });
+    expect(unwrap(second.proposals.of(id))?.matches.map((match) => match.review ?? null)).toEqual([null, 'current']);
     expect(changes()).toBe(before);
   });
 });

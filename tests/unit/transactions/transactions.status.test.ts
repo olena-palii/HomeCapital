@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { linksSetup, unwrap } from '../transaction-links/helpers';
 import { NOW } from '../balances/helpers';
-import { MARCH, reviewsSetup } from '../approvals/helpers';
+import { MARCH, bankSetup, reviewsSetup } from '../approvals/helpers';
 
 type Setup = ReturnType<typeof linksSetup>;
 
@@ -153,7 +153,7 @@ describe('TransactionService status', () => {
     expect(services.transactions.list({ status: ['ignored'], currency: 'EUR' }).total).toBe(1);
   });
 
-  it('a transaction with an open review is pending in the list, the counts of the tabs, and the filters Status, Proposal, and Level, and its row says review', () => {
+  it('a transaction with an open review is pending in the list, the counts of the tabs, and the filters Status, Proposal, and Level, and its row says why', () => {
     const { services, approved, save, tx } = reviewsSetup();
     approved('SILPO', { bank_description: 'Later', date: '2026-03-12' });
     save({ periods: [MARCH] });
@@ -161,10 +161,10 @@ describe('TransactionService status', () => {
       services.transactions.list({ size: 10, ...options }).items.map((row) => [row.bank_description, row.review]);
 
     for (const currency of [undefined, 'EUR']) {
-      expect(listed({ currency, status: ['pending'] })).toEqual([['SILPO', true]]);
-      expect(listed({ currency, status: ['approved'] })).toEqual([['Later', false]]);
-      expect(listed({ currency, proposal: ['expenses'] })).toEqual([['SILPO', true]]);
-      expect(listed({ currency, level: ['choice'] })).toEqual([['SILPO', true]]);
+      expect(listed({ currency, status: ['pending'] })).toEqual([['SILPO', 'vacation']]);
+      expect(listed({ currency, status: ['approved'] })).toEqual([['Later', null]]);
+      expect(listed({ currency, proposal: ['expenses'] })).toEqual([['SILPO', 'vacation']]);
+      expect(listed({ currency, level: ['choice'] })).toEqual([['SILPO', 'vacation']]);
       expect(services.transactions.list({ currency, id: [tx('SILPO')] }).items[0]).toMatchObject({
         status: 'pending',
         records: 1,
@@ -174,6 +174,31 @@ describe('TransactionService status', () => {
     }
     expect(services.transactions.statusCounts({})).toEqual({ pending: 1, approved: 1, ignored: 0 });
     expect(services.rules.list({ kind: ['builtin'] }).items.find((rule) => rule.kind === 'vacation')).toMatchObject({
+      pending: 1,
+      conflicts: 0,
+    });
+  });
+
+  it('a transaction with an open review of the bank is pending in the list, the counts of the tabs, and the filters Status, Proposal, and Level, and its row gives the reason', () => {
+    const { services, approved, bank, txOf } = bankSetup();
+    approved({ id: 'T1', description: 'SILPO' }, { id: 'T2', description: 'SILPO 2' });
+    bank({ id: 'T1', description: 'UBER' });
+    const listed = (options: Parameters<typeof services.transactions.list>[0]) =>
+      services.transactions.list({ size: 10, ...options }).items.map((row) => [row.bank_transaction_id, row.review]);
+
+    for (const currency of [undefined, 'EUR']) {
+      expect(listed({ currency, status: ['pending'] })).toEqual([['T1', 'bank']]);
+      expect(listed({ currency, status: ['approved'] })).toEqual([['T2', null]]);
+      expect(listed({ currency, proposal: ['expenses'] })).toEqual([['T1', 'bank']]);
+      expect(listed({ currency, level: ['choice'] })).toEqual([['T1', 'bank']]);
+      expect(services.transactions.list({ currency, id: [txOf('T1')] }).items[0]).toMatchObject({
+        status: 'pending',
+        records: 1,
+        proposal: { label: '2 options', level: 'choice' },
+      });
+    }
+    expect(services.transactions.statusCounts({})).toEqual({ pending: 1, approved: 1, ignored: 0 });
+    expect(services.rules.list({ size: 10 }).items.find((rule) => rule.name === 'Rule UBER')).toMatchObject({
       pending: 1,
       conflicts: 0,
     });

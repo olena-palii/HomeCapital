@@ -67,7 +67,7 @@ export class TransactionHistoryService {
         original_amount: record.original_amount,
       };
       const own = standing.filter((approval) => isOf(approval, record));
-      const made = own.find((approval) => approval.action === 'made');
+      const made = own.find((approval) => approval.action === 'made' || approval.action === 'replaced');
       // The mark of the last approval, as the badge Edited shows it; a record made by hand has none.
       const last = own[own.length - 1];
       if (last?.edited && record.updated_at !== null)
@@ -79,7 +79,7 @@ export class TransactionHistoryService {
           source: null,
           rules: [],
         });
-      const answer = own.find((approval) => approval.action === 'category');
+      const answer = own.find((approval) => approval.action === 'category' || approval.action === 'kept');
       if (answer)
         entries.push({
           kind: 'record',
@@ -100,7 +100,7 @@ export class TransactionHistoryService {
     }
     if (transaction.ignored_at !== null) {
       // Ignore by hand leaves no approval.
-      const ignore = standing.find((approval) => approval.record === null);
+      const ignore = standing.find((approval) => approval.record === null && approval.action !== 'kept');
       entries.push({
         kind: 'ignored',
         at: transaction.ignored_at,

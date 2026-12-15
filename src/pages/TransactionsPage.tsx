@@ -413,6 +413,7 @@ function outcomeOf(result: StatementImportResult, approvals = approvalCounts(res
       { count: result.updated, noun: 'record', verb: 'updated' },
       { count: result.changed, noun: 'record', verb: 'changed' },
       ...approvals,
+      { count: result.reviewed, noun: 'approved transaction', verb: 'moved to Pending: changed by the bank' },
     ],
     downloads: [{ kind: 'changed', label: 'Changed Rows', rows: result.changedRows }],
   };

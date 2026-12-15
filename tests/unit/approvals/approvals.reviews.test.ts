@@ -66,6 +66,7 @@ describe('ApprovalService: the answers of reviews', () => {
       linked: 0,
       edited: 0,
       recategorized: 2,
+      replaced: 0,
       kept: 0,
       manual: 0,
       records: [],

@@ -35,7 +35,7 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   records: 0,
   linked_amount: 0,
   status: 'pending',
-  review: false,
+  review: null,
   status_at: null,
   original_amount: -12.5,
   original_currency: 'EUR',
@@ -170,6 +170,7 @@ const importResult = (counts: Partial<StatementImportResult> = {}): StatementImp
   changedRows: [],
   statement_import_id: 1,
   auto_approved: null,
+  reviewed: 0,
   steps: [],
   ...counts,
 });
@@ -1295,6 +1296,7 @@ describe('Transactions page import', () => {
       linked: 0,
       edited: 0,
       recategorized: 0,
+      replaced: 0,
       kept: 0,
       manual: 0,
       records: [{ table: 'expenses', count: 14, currencies: [] }],
@@ -1305,6 +1307,7 @@ describe('Transactions page import', () => {
     async function importedWith(
       auto_approved: StatementImportResult['auto_approved'],
       approvals: ApiStubs['approvals'] = {},
+      more: Partial<StatementImportResult> = {},
     ) {
       const list = listStub();
       installApi({
@@ -1312,7 +1315,8 @@ describe('Transactions page import', () => {
         transactions: {
           list,
           statementDates: () => Promise.resolve(null),
-          importStatement: () => Promise.resolve({ ok: true, data: importResult({ imported: 120, auto_approved }) }),
+          importStatement: () =>
+            Promise.resolve({ ok: true, data: importResult({ imported: 120, auto_approved, ...more }) }),
         },
         approvals: { undoCounts: () => Promise.resolve(counts), ...approvals },
       });
@@ -1325,6 +1329,22 @@ describe('Transactions page import', () => {
         [...wizard.getByRole('status').element().querySelectorAll('p')].slice(1).map((line) => line.textContent);
       return { screen, wizard, lines, list };
     }
+
+    it('the result of an import says how many approved transactions moved to Pending, changed by the bank, and nothing when none did', async () => {
+      const many = await importedWith(null, {}, { reviewed: 12 });
+      expect(many.lines()).toEqual([
+        'Successfully imported 120 records',
+        '12 approved transactions moved to Pending: changed by the bank',
+      ]);
+      await many.screen.unmount();
+
+      const one = await importedWith(null, {}, { reviewed: 1 });
+      expect(one.lines()).toContain('1 approved transaction moved to Pending: changed by the bank');
+      await one.screen.unmount();
+
+      const none = await importedWith(null, {}, { reviewed: 0 });
+      expect(none.lines()).toEqual(['Successfully imported 120 records']);
+    });
 
     it('the result names the records approved, ignored, and not approved automatically, each only above 0, and none of them when nothing was', async () => {
       const every = await importedWith(all);

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { addAccount, addBank, HEADER, importInto, oneStep, picked, row, setup, stored, errorOf } from './helpers';
 import { unwrap } from '../helpers';
 import { NOW } from '../rates/helpers';
+import { bankSetup } from '../approvals/helpers';
 
 describe('TransactionService.importStatement', () => {
   it('stores the rows on the account with the signed amount, the currency, and the bank values', () => {
@@ -435,5 +436,18 @@ describe('TransactionService.importStatement: the date is not in the future', ()
     expect([result.imported, result.failed]).toEqual([1, 1]);
     expect(errorOf(result.failedRows, 1)).toBe(`Date cannot be in the future: ${day(2)}`);
     expect(picked(services, ['bank_description'])).toEqual([{ bank_description: 'Tomorrow' }]);
+  });
+
+  it('the result of an import counts the transactions whose review of the bank it opened', () => {
+    const { approved, bank } = bankSetup();
+    approved(
+      { id: 'T1', description: 'SILPO' },
+      { id: 'T2', description: 'SILPO' },
+      { id: 'T3', description: 'SILPO' },
+    );
+
+    expect(bank({ id: 'T1', description: 'UBER' }, { id: 'T2', description: 'UBER' }).reviewed).toBe(2);
+    expect(bank({ id: 'T2', description: 'UBER 2' }, { id: 'T3', description: 'Bolt' }).reviewed).toBe(0);
+    expect(bank({ id: 'T4', description: 'UBER' }).reviewed).toBe(0);
   });
 });

@@ -47,7 +47,7 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   records: 0,
   linked_amount: 0,
   status: 'pending',
-  review: false,
+  review: null,
   status_at: null,
   original_amount: -45,
   original_currency: 'EUR',
@@ -96,6 +96,7 @@ const undoCounts = (values: Partial<UndoApprovalCounts> = {}): UndoApprovalCount
   linked: 0,
   edited: 0,
   recategorized: 0,
+  replaced: 0,
   kept: 0,
   manual: 0,
   records: [{ table: 'expenses', count: 1, currencies: [] }],
@@ -1305,7 +1306,7 @@ const proposalOf = (matches: Match[], choice = false): TransactionRow['proposal'
  * `batchApprove` are spies, and `shared` answers none. A row with `none` has no proposal, as a pending transaction with records.
  */
 function proposalsBackend(
-  rows: { row: TransactionRow; matches: Match[]; choice?: boolean; none?: boolean }[],
+  rows: { row: TransactionRow; matches: Match[]; choice?: boolean; none?: boolean; bank?: Proposal['bank'] }[],
   approve = vi.fn(),
   linked: Record<number, number[]> = {},
 ) {
@@ -1313,14 +1314,14 @@ function proposalsBackend(
     rows.map(({ row, matches, choice, none }) => ({ ...row, proposal: none ? null : proposalOf(matches, choice) })),
     linked,
   );
-  const byId = new Map(rows.map(({ row, matches, choice }) => [row.id, { matches, choice }]));
+  const byId = new Map(rows.map(({ row, matches, choice, bank }) => [row.id, { matches, choice, bank }]));
   const proposals = {
     of: vi.fn((id: number) => {
-      const { matches = [], choice } = byId.get(id) ?? {};
+      const { matches = [], choice, bank } = byId.get(id) ?? {};
       const proposal = proposalOf(matches, choice);
       return Promise.resolve({
         ok: true as const,
-        data: proposal && { label: proposal.label, level: proposal.level, matches },
+        data: proposal && { label: proposal.label, level: proposal.level, matches, ...(bank && { bank }) },
       });
     }),
     approve,
@@ -1595,7 +1596,7 @@ describe('Reconciliation page: proposals', () => {
     });
     const current = match({ level: 'choice', review: 'current', rules: [] });
     const { stubs } = proposalsBackend(
-      [{ row: transaction(1, { review: true }), matches: [vacation, current], choice: true }],
+      [{ row: transaction(1, { review: 'vacation' }), matches: [vacation, current], choice: true }],
       approve,
       { 1: [45] },
     );
@@ -1620,6 +1621,84 @@ describe('Reconciliation page: proposals', () => {
     await first.getByRole('button', { name: 'Approve' }).click();
     await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
     expect(approve).toHaveBeenCalledWith(1, 'create|expenses|2');
+  });
+
+  it('the details of a review of the bank show Changed by the bank with the time and the fields, the options, and Keep as is without Edit, with New record and Ignore disabled', async () => {
+    const approve = vi.fn<Api['proposals']['approve']>(() =>
+      Promise.resolve({ ok: true as const, data: { status: 'approved', approved: 1, approval_id: 7 } }),
+    );
+    const transport = match({
+      key: 'create|expenses|3',
+      label: 'Expense · Transport',
+      level: 'choice',
+      record: { category_id: 3 },
+      rules: [{ id: 8, name: 'UBER', lines: ['Description contains "UBER"'] }],
+    });
+    const keep = match({ key: 'keep|1', level: 'choice', review: 'current', record: {}, rules: [] });
+    const at = Date.UTC(2026, 11, 20, 9, 12) / 1000;
+    const bank = {
+      at,
+      changes: [
+        { field: 'bank_description', before: 'SILPO', after: 'UBER' },
+        { field: 'bank_status', before: null, after: 'Done' },
+      ],
+    };
+    const { stubs } = proposalsBackend(
+      [{ row: transaction(1, { review: 'bank' }), matches: [transport, keep], choice: true, bank }],
+      approve,
+      { 1: [45] },
+    );
+    stubs.approvals.of.mockImplementation(() =>
+      Promise.resolve({ approval_id: 3, approved_at: 1, source: 'manual', rules: ['Shops'], edited: false }),
+    );
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const section = details(screen).getByRole('region', { name: 'Proposal' });
+    const reason = section.getByRole('group', { name: 'Changed by the bank' });
+    await expect.element(reason.getByText(formatDateTime(at))).toBeVisible();
+    await expect.element(reason.getByText('Description: SILPO => UBER')).toBeVisible();
+    await expect.element(reason.getByText('Bank Status => Done')).toBeVisible();
+    await expect.element(section.getByRole('heading', { name: 'Proposal · 2 options' })).toBeVisible();
+    await expect
+      .element(section.getByRole('listitem', { name: 'Expense · Transport' }).getByText('UBER'))
+      .toBeVisible();
+    await expect
+      .element(section.getByRole('listitem', { name: 'Expense · Food' }).getByText('Keep as is'))
+      .toBeVisible();
+    await expect.element(section.getByRole('button', { name: 'Edit' })).not.toBeInTheDocument();
+    await expect.element(details(screen).getByRole('button', { name: 'New record' })).toBeDisabled();
+    await expect.element(details(screen).getByRole('button', { name: 'Ignore' })).toBeDisabled();
+
+    await section
+      .getByRole('listitem', { name: 'Expense · Transport' })
+      .getByRole('button', { name: 'Approve' })
+      .click();
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    expect(approve).toHaveBeenCalledWith(1, 'create|expenses|3');
+  });
+
+  it('the details of a transaction of several records changed by the bank show the reason and no Choice', async () => {
+    const bank = { at: 1, changes: [{ field: 'original_amount', before: -50, after: -55 }] };
+    proposalsBackend(
+      [
+        {
+          row: transaction(1, { review: 'bank', records: 2, linked_amount: -50 }),
+          matches: [],
+          bank,
+        },
+      ],
+      vi.fn(),
+      { 1: [30, 20] },
+    );
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    const section = details(screen).getByRole('region', { name: 'Proposal' });
+    await expect.element(section.getByRole('group', { name: 'Changed by the bank' })).toBeVisible();
+    await expect.element(section.getByText('Amount: -50.00 => -55.00')).toBeVisible();
+    await expect.element(section.getByRole('heading', { name: /^Proposal/ })).not.toBeInTheDocument();
+    await expect.element(details(screen).getByRole('button', { name: 'New record' })).toBeEnabled();
   });
 
   it('a double click on Approve approves the transaction once and opens no New record', async () => {
@@ -2222,6 +2301,28 @@ describe('Reconciliation page: undo of approvals', () => {
     const none = await ask({}, 'Undo 1 approval?');
     await expect.element(none.getByText('Deletes 1 expense.')).toBeVisible();
     await expect.element(none.getByText('previous category')).not.toBeInTheDocument();
+  });
+
+  it('the question of Undo says how many records are made again', async () => {
+    const { screen, stubs } = await approvedTab();
+    const ask = async (values: Partial<UndoApprovalCounts>, name: string) => {
+      stubs.approvals.undoCounts.mockResolvedValue(undoCounts(values));
+      await screen.getByRole('button', { name: 'Undo', exact: true }).click();
+      return screen.getByRole('dialog', { name });
+    };
+    await table(screen).getByRole('checkbox').last().click();
+
+    const several = await ask({ undone: 4, replaced: 3 }, 'Undo 4 approvals?');
+    await expect.element(several.getByText('Makes 3 replaced records again.')).toBeVisible();
+    await several.getByRole('button', { name: 'Cancel' }).click();
+
+    const one = await ask({ replaced: 1 }, 'Undo 1 approval?');
+    await expect.element(one.getByText('Makes 1 replaced record again.')).toBeVisible();
+    await one.getByRole('button', { name: 'Cancel' }).click();
+
+    const none = await ask({}, 'Undo 1 approval?');
+    await expect.element(none.getByText('Deletes 1 expense.')).toBeVisible();
+    await expect.element(none.getByText('replaced')).not.toBeInTheDocument();
   });
 
   it('the details of an answer that keeps the category of an expense made by hand have no line of a rule', async () => {

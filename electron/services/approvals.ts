@@ -1,5 +1,5 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { ApprovalSource, Relation, Repository, approvalItems, approvals } from '@db';
+import type { ApprovalSource, Relation, Replaced, ReplacedItem, Repository, approvalItems, approvals } from '@db';
 import { inTransaction } from './core';
 import type { Result, Transact } from './core';
 import type { LinkTable, TransactionLinkService, TransactionRecordRow, TransferDirection } from './transaction-links';
@@ -12,10 +12,14 @@ type ItemRow = InferSelectModel<typeof approvalItems>;
 
 /** What an approval did with a transaction: the rules of the match that did it, and whether it answered a review. */
 export type ApprovedMatch = {
-  /** None for the answer of a review that keeps the category. */
+  /** None for the answer of a review that keeps the category, and for Keep as is. */
   rules: { id: number; name: string }[];
-  /** Of the answer of a review: the category the expense had before it. */
+  /** Of the answer of a review of a vacation: the category the expense had before it. */
   previous_category_id?: number;
+  /** Keep as is of a review of the bank: the record, or Ignore, stays. */
+  kept?: boolean;
+  /** An option of a review of the bank: what it took back of the transaction before it made the record. */
+  replaced?: Replaced;
 };
 
 /** The transactions an approval took out of Pending. */
@@ -36,6 +40,8 @@ export type UndoApprovalCounts = {
   edited: number;
   /** Transactions whose answer of a review is undone: the expense stays and gets its previous category back. */
   recategorized: number;
+  /** The records an answer of a review of the bank replaced, made again. */
+  replaced: number;
   /** Selected transactions that stay because a record was edited, or the previous category is gone. */
   kept: number;
   /** Selected transactions whose records were made by hand. */
@@ -76,12 +82,24 @@ type LiveItem = { item: ItemRow; record: TransactionRecordRow };
 /** An undone answer of a review: the expense and the category it gets back. */
 export type UndoneAnswer = { transaction_id: number; expense_id: number; category_id: number };
 
+/** The JSON of what an option of a review of the bank replaced; none for another approval. */
+const replacedOf = (match: ApprovedMatch | undefined) => (match?.replaced ? JSON.stringify(match.replaced) : null);
+
+/** The actions of an answer of a review, which leaves the record as it was made. */
+const ANSWERS: ItemRow['action'][] = ['category', 'kept'];
+
+/** Whether an item is of what made a record: Approve, or an option of a review of the bank. */
+const isMaker = (item: ItemRow) => item.action === 'made' || item.action === 'replaced';
+
+/** Whether an item is of an answer of a review. */
+const isAnswerItem = (item: ItemRow) => ANSWERS.includes(item.action);
+
 /** Of the items of each transaction the one of its last approval: the answer of a review before what made the record. */
 function lastOf<T>(all: T[], itemOf: (each: T) => ItemRow): T[] {
   const last = new Map<number, T>();
   for (const each of all) {
-    const { transaction_id, action } = itemOf(each);
-    if (action === 'category' || !last.has(transaction_id)) last.set(transaction_id, each);
+    const item = itemOf(each);
+    if (isAnswerItem(item) || !last.has(item.transaction_id)) last.set(item.transaction_id, each);
   }
   return [...last.values()];
 }
@@ -89,8 +107,22 @@ function lastOf<T>(all: T[], itemOf: (each: T) => ItemRow): T[] {
 /** Whether the user wrote a record after its approval; what `keeping` runs leaves no such mark. */
 const isEdited = ({ item, record }: LiveItem) => record.updated_at !== item.written_at;
 
-/** What an undo deletes, restores, and gives its previous category, with its counts. */
-type UndoPlan = { counts: UndoApprovalCounts; made: LiveItem[]; ignored: ItemRow[]; answers: LiveItem[] };
+/**
+ * What an undo deletes, restores, gives its previous category, makes again, and asks about again, with its counts:
+ * `kept` are the items of Keep as is, `replaced` those of an option of a review of the bank.
+ */
+type UndoPlan = {
+  counts: UndoApprovalCounts;
+  made: LiveItem[];
+  ignored: ItemRow[];
+  answers: LiveItem[];
+  kept: ItemRow[];
+  replaced: ItemRow[];
+};
+
+/** What an item of an option of a review of the bank replaced. */
+const replacedBy = (item: ItemRow): Replaced =>
+  JSON.parse(item.replaced ?? '{"records":[],"ignored":null}') as Replaced;
 
 /**
  * What each Approve did, and its undo. The only writer of `approvals` and `approval_items`. What an approval made is
@@ -115,14 +147,18 @@ export class ApprovalService {
     links.setFollowing((ids, write) => this.keeping(ids, write));
   }
 
-  /** Gives expenses their previous categories and opens their reviews again; nothing until a source is set. */
-  private reopen: (answers: UndoneAnswer[]) => void = () => undefined;
+  /**
+   * Gives expenses their previous categories and opens their reviews again, and opens the reviews of the bank of
+   * transactions again; nothing until a source is set.
+   */
+  private reopen: (answers: UndoneAnswer[], bank: number[]) => void = () => undefined;
 
   /**
    * Sets what undoes the answers of reviews: `ProposalService`, which sets it, writes the reviews.
-   * @param reopen - given the undone answers; throws when an expense cannot take its category.
+   * @param reopen - given the undone answers of reviews of a vacation, and the transactions whose answer of a review
+   * of the bank is undone; throws when an expense cannot take its category.
    */
-  setReopening(reopen: (answers: UndoneAnswer[]) => void): void {
+  setReopening(reopen: (answers: UndoneAnswer[], bank: number[]) => void): void {
     this.reopen = reopen;
   }
 
@@ -144,18 +180,21 @@ export class ApprovalService {
     const ignored = new Map(
       this.transactions.statusesOf(ids.filter((id) => !records.has(id))).map((row) => [row.id, row.ignored_at]),
     );
-    const isAnswer = (id: number) => approved.get(id)?.previous_category_id !== undefined;
+    const isKept = (id: number) => approved.get(id)?.kept === true;
+    const isAnswer = (id: number) => approved.get(id)?.previous_category_id !== undefined || isKept(id);
     const answered = ids.filter(isAnswer);
     const makers = new Map(
       this.liveOf(answered)
-        .filter(({ item }) => item.action === 'made')
+        .filter(({ item }) => isMaker(item))
         .map(({ item }) => [item.transaction_id, item]),
     );
     // A new record leaves nothing of the approvals before it, and an answer takes the place of the answer before it.
     this.itemRows.delete({ oneOf: [{ column: 'transaction_id', values: ids.filter((id) => !isAnswer(id)) }] });
     this.itemRows.delete({
-      filter: { action: 'category' },
-      oneOf: [{ column: 'transaction_id', values: answered }],
+      oneOf: [
+        { column: 'transaction_id', values: answered },
+        { column: 'action', values: ANSWERS },
+      ],
     });
     this.itemRows.insertNew(
       [...approved].map(([id, { rules, previous_category_id }]) => {
@@ -164,11 +203,12 @@ export class ApprovalService {
         return {
           approval_id: approval.id,
           transaction_id: id,
-          action: answer ? 'category' : 'made',
+          action: isKept(id) ? 'kept' : answer ? 'category' : approved.get(id)?.replaced ? 'replaced' : 'made',
           previous_category_id: previous_category_id ?? null,
           record_key: record?.id ?? null,
-          rules: answer && rules.length === 0 ? (makers.get(id)?.rules ?? []) : rules,
+          rules: answer && !isKept(id) && rules.length === 0 ? (makers.get(id)?.rules ?? []) : rules,
           written_at: record ? record.updated_at : (ignored.get(id) ?? null),
+          replaced: replacedOf(approved.get(id)),
         };
       }),
     );
@@ -194,6 +234,59 @@ export class ApprovalService {
   }
 
   /**
+   * Takes back what a transaction is, for an option of a review of the bank, as `undo` with its edited records takes
+   * back its last approval, also of a record made by hand: its record is deleted, with the refunds, the fees, and the
+   * other side of a transfer Approve linked to it, which go back to Pending; those made by hand stay without the link.
+   * An ignored transaction is restored. Not listed in `methods`: `ProposalService` calls it in the database transaction
+   * of the answer.
+   * @param transactionId - the transaction.
+   * @returns its records with their values and their approval items, or of an ignored one the items of its Ignore.
+   * @throws Error when a record cannot be deleted.
+   */
+  takeBack(transactionId: number): Replaced {
+    const rows = this.links.recordsOf([transactionId]);
+    const live = this.liveOf([transactionId]);
+    const itemOf = (each: LiveItem): ReplacedItem => ({
+      approval_id: each.item.approval_id,
+      action: each.item.action === 'category' ? 'category' : 'made',
+      previous_category_id: each.item.previous_category_id,
+      rules: each.item.rules,
+      edited: isEdited(each),
+    });
+    const records = rows.map((record) => ({
+      ...this.links.snapshotOf(record),
+      items: live.filter((each) => each.record.id === record.id && each.item.action !== 'kept').map(itemOf),
+    }));
+    const status = this.transactions.statusesOf([transactionId])[0];
+    const ignored =
+      status?.status === 'ignored'
+        ? {
+            items: this.holding([transactionId])
+              .filter((item) => item.record_key === null && item.action !== 'kept')
+              .map((item) => ({
+                approval_id: item.approval_id,
+                action: 'made' as const,
+                previous_category_id: null,
+                rules: item.rules,
+                edited: false,
+              })),
+          }
+        : null;
+    const linked = this.linkedMade(rows);
+    this.links.deleteRecords([...rows, ...linked.map(({ record }) => record)]);
+    this.itemRows.delete({
+      oneOf: [
+        {
+          column: 'transaction_id',
+          values: [transactionId, ...linked.map(({ item }) => item.transaction_id)],
+        },
+      ],
+    });
+    if (ignored) this.transactions.restore([transactionId]);
+    return { records, ignored };
+  }
+
+  /**
    * What `undo` of the selection would do. Writes nothing.
    * @param selection - ids, or the filters of the list with `excludeIds`.
    * @param options - `edited`: as of `undo`.
@@ -216,15 +309,17 @@ export class ApprovalService {
   undo(selection: ApprovalSelection, options: { edited?: boolean } = {}): Result<UndoneApprovals> {
     try {
       return inTransaction(this.transact, () => {
-        const { counts, made, ignored, answers } = this.plan(selection, options.edited === true);
+        const { counts, made, ignored, answers, kept, replaced } = this.plan(selection, options.edited === true);
         this.links.deleteRecords(made.map(({ record }) => record));
         this.transactions.restore(ignored.map((item) => item.transaction_id));
         // The answers go with the record they are about.
         this.itemRows.delete({
           oneOf: [{ column: 'transaction_id', values: made.map(({ item }) => item.transaction_id) }],
         });
-        this.itemRows.delete([...ignored, ...answers.map(({ item }) => item)].map((item) => item.id));
-        if (answers.length > 0)
+        this.itemRows.delete([...ignored, ...kept, ...answers.map(({ item }) => item)].map((item) => item.id));
+        for (const item of replaced) this.makeAgain(item);
+        const bank = [...kept, ...replaced].map((item) => item.transaction_id);
+        if (answers.length > 0 || bank.length > 0)
           this.keeping(
             answers.map(({ item }) => item.transaction_id),
             () =>
@@ -234,6 +329,7 @@ export class ApprovalService {
                   expense_id: record.record_id,
                   category_id: item.previous_category_id as number,
                 })),
+                bank,
               ),
           );
         // A transaction without its record, or not ignored any more, is pending; one with its expense by its review.
@@ -271,7 +367,7 @@ export class ApprovalService {
    */
   standingOf(transactionId: number): StandingApproval[] {
     const items = this.holding([transactionId]).sort(
-      (a, b) => Number(a.action === 'category') - Number(b.action === 'category') || a.id - b.id,
+      (a, b) => Number(isAnswerItem(a)) - Number(isAnswerItem(b)) || a.id - b.id,
     );
     if (items.length === 0) return [];
     const approvals = new Map(
@@ -385,7 +481,7 @@ export class ApprovalService {
     const ids = this.transactions.selectedIds(selection);
     const selected = lastOf(this.liveOf(ids), ({ item }) => item);
     const own = new Set(selected.map(({ item }) => item.transaction_id));
-    const groups = this.groupsOf(selected.filter(({ item }) => item.action === 'made'));
+    const groups = this.groupsOf(selected.filter(({ item }) => isMaker(item)));
     // An edited record stays with every record it would be undone together with.
     const made = groups.filter((group) => edited || !group.some(isEdited)).flat();
     const deleted = new Set(made.map(({ item }) => item.transaction_id));
@@ -397,19 +493,29 @@ export class ApprovalService {
         each.item.previous_category_id !== null &&
         (edited || !isEdited(each)),
     );
-    const undone = new Set([...deleted, ...answers.map(({ item }) => item.transaction_id)]);
-    const ignored = this.standing(ids).filter((item) => item.record_key === null);
+    const standing = this.standing(ids);
+    const kept = standing.filter((item) => item.action === 'kept');
+    const undone = new Set([
+      ...deleted,
+      ...answers.map(({ item }) => item.transaction_id),
+      ...kept.map((item) => item.transaction_id),
+    ]);
+    const ignored = standing.filter((item) => item.record_key === null && item.action !== 'kept');
+    const replaced = [...made.map(({ item }) => item), ...ignored].filter((item) => item.action === 'replaced');
     const recorded = new Set(this.links.recordsOf(ids).map((row) => row.transaction_id));
     return {
       made,
       ignored,
       answers,
+      kept,
+      replaced,
       counts: {
-        undone: made.length + answers.length + ignored.length,
+        undone: made.length + answers.length + ignored.length + kept.length,
         restored: ignored.length,
         linked: made.filter(({ item }) => !own.has(item.transaction_id)).length,
         edited: made.filter(isEdited).length,
         recategorized: answers.length,
+        replaced: replaced.reduce((sum, item) => sum + replacedBy(item).records.length, 0),
         kept: [...own].filter((id) => !undone.has(id)).length,
         manual: [...recorded].filter((id) => !own.has(id)).length,
         records: this.links.countsPerTable(made.map(({ record }) => record)),
@@ -433,6 +539,62 @@ export class ApprovalService {
   }
 
   /**
+   * Makes again what an option of a review of the bank replaced, after its record is deleted: the records with their
+   * values and their approval items, or the Ignore with its items. A record edited before the answer stays edited.
+   */
+  private makeAgain(item: ItemRow): void {
+    const { records, ignored } = replacedBy(item);
+    const id = item.transaction_id;
+    const itemOf = (each: ReplacedItem, record_key: number | null, written_at: number | null) => ({
+      approval_id: each.approval_id,
+      transaction_id: id,
+      action: each.action,
+      previous_category_id: each.previous_category_id,
+      record_key,
+      rules: each.rules,
+      written_at,
+      replaced: null,
+    });
+    if (ignored) {
+      this.transactions.ignore([id]);
+      const at = this.transactions.statusesOf([id])[0]?.ignored_at ?? null;
+      this.itemRows.insertNew(ignored.items.map((each) => itemOf(each, null, at)));
+    }
+    for (const record of records) {
+      const row = this.links.remake(id, record);
+      this.itemRows.insertNew(
+        record.items.map((each) =>
+          itemOf(each, row.id, each.edited ? (row.updated_at === null ? 0 : null) : row.updated_at),
+        ),
+      );
+    }
+  }
+
+  /**
+   * The items of the records Approve made that are linked to records now, and to the records of those; never one of
+   * the records themselves, which the other side of a transfer links back to.
+   */
+  private linkedMade(rows: TransactionRecordRow[]): LiveItem[] {
+    const out = new Map<number, LiveItem>();
+    const own = new Set(rows.map((row) => row.id));
+    let last = rows;
+    while (last.length > 0) {
+      const dependents = this.links.dependentsOf(last);
+      const keys = new Set(dependents.map((each) => `${each.table}|${each.record_id}|${each.transaction_id}`));
+      const found = this.liveOf([...new Set(dependents.map((each) => each.transaction_id))]).filter(
+        ({ item, record }) =>
+          isMaker(item) &&
+          !own.has(record.id) &&
+          !out.has(record.id) &&
+          keys.has(`${record.table}|${record.record_id}|${record.transaction_id}`),
+      );
+      for (const each of found) out.set(each.record.id, each);
+      last = found.map(({ record }) => record);
+    }
+    return [...out.values()];
+  }
+
+  /**
    * Items with those that go with them, in groups that are undone together: of the refunds, the fees, and the other
    * sides linked to their records now, and to the records of those, when Approve made them.
    * @param items - items of what made the records, one per transaction.
@@ -452,7 +614,7 @@ export class ApprovalService {
       const dependents = this.links.dependentsOf(last.map(({ record }) => record));
       const found = new Map(
         this.liveOf([...new Set(dependents.map((each) => each.transaction_id))])
-          .filter(({ item }) => item.action === 'made')
+          .filter(({ item }) => isMaker(item))
           .map((each) => [`${each.record.table}|${each.record.record_id}|${each.record.transaction_id}`, each]),
       );
       last = [];

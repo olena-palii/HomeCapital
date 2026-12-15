@@ -30,6 +30,23 @@ function historyField(columns: FieldColumns, field: string): string {
   return column?.original?.id === field ? column.original.header : (column?.header ?? field);
 }
 
+/**
+ * The fields an import wrote, a line each, as the history shows them: `Amount: 10.00 => 11.00`, or `Bank Category =>
+ * 5411` for a value empty before.
+ * @param changes - each field with its value before and after.
+ * @param columns - the columns of the table of transactions.
+ */
+export function changeLines(
+  changes: { field: string; before: unknown; after: unknown }[],
+  columns: FieldColumns,
+): string[] {
+  return changes.map(({ field, before, after }) => {
+    const name = historyField(columns, field);
+    const value = historyValue(columns, field, after);
+    return isEmpty(before) ? `${name} => ${value}` : `${name}: ${historyValue(columns, field, before)} => ${value}`;
+  });
+}
+
 /** Who approved: the user, or a rule with auto approval. */
 const sourceNames: Record<ApprovalSource, string> = { manual: 'Manual', auto: 'Automatic' };
 

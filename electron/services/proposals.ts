@@ -14,7 +14,7 @@ import type {
   transactionReviews,
   vacationFitsView,
 } from '@db';
-import { proposalOf } from '@db';
+import { KEEP_KEY, proposalOf } from '@db';
 import type { ProposalOption, ProposalOptions } from '@db';
 import { addDays, errorNotFound, inTransaction } from './core';
 import type { RateChange, Result, Transact } from './core';
@@ -44,7 +44,7 @@ import type { RuleTransaction } from './rule-conditions';
 import type { RuleRecord, RuleRow, RuleService } from './rules';
 import type { StatementService } from './statements';
 import { errorApproveFirst, errorNotFit, errorNotFree } from './transaction-links';
-import type { TransactionLinkService } from './transaction-links';
+import type { RecordMatch, TransactionLinkService } from './transaction-links';
 import type { AutoApproval, TransactionDto, TransactionService } from './transactions';
 
 type CandidateRow = InferSelectModel<typeof proposalCandidates>;
@@ -54,7 +54,17 @@ type KindRow = (typeof transactionProposalKindsView)['$inferSelect'];
 type OptionRow = ProposalOption;
 
 type ReviewRow = InferSelectModel<typeof transactionReviews>;
+
+/** What `bankBefore` read: the transactions asked about, those with an open review, and the keys of their options. */
+type BankBefore = { asked: number[]; open: Set<number>; keys: Map<number, string> };
 type OpenReview = (typeof openReviewsView)['$inferSelect'];
+/** An open review of a vacation, with the columns of Vacations. */
+type VacationReview = OpenReview & {
+  rule_id: number;
+  expense_id: number;
+  category_id: number;
+  result_category_id: number;
+};
 
 /** The reviews of approved transactions, and what they are worked out of. */
 export type ReviewRepositories = {
@@ -111,8 +121,14 @@ export type ProposalMatch = {
   target?: MatchTarget;
 };
 
-/** The proposal of a transaction: its label and level, and its matches; none without a candidate. */
-export type Proposal = { label: string | null; level: ProposalLevel; matches: ProposalMatch[] };
+/** The last import that wrote a transaction: its time and each field it wrote, before and after. */
+export type BankChange = { at: number; changes: { field: string; before: unknown; after: unknown }[] };
+
+/**
+ * The proposal of a transaction: its label and level, and its matches; none without a candidate. With an open review
+ * of the bank, `bank` is the last import that wrote it.
+ */
+export type Proposal = { label: string | null; level: ProposalLevel; matches: ProposalMatch[]; bank?: BankChange };
 
 /** Transactions picked on a page: ids, or the filters of `TransactionService.list` with the rows left out. */
 export type ProposalSelection = Parameters<TransactionService['ignore']>[0];
@@ -174,6 +190,21 @@ const RECORD_VALUES: Record<RuleTable, (values: MatchValues) => Record<string, u
   investments: () => ({}),
   crypto_investments: () => ({}),
 };
+
+/** The key a result of a rule of the values of a record has, as `rule_result_labels` makes it. */
+const currentKey = ({ table, values }: RecordMatch) =>
+  [
+    'create',
+    table,
+    values.category_id,
+    values.income_category_id,
+    values.tax_type,
+    values.tax_base,
+    values.commission_type,
+    values.transfer_type,
+  ]
+    .map((value) => value ?? '')
+    .join('|');
 
 /** The rules of a match, as an approval remembers them. */
 const rulesOf = (match: ProposalMatch) => match.rules.map(({ id, name }) => ({ id, name }));
@@ -348,16 +379,33 @@ export class ProposalService {
     private readonly transact: Transact,
   ) {
     // The candidates a write changes are deleted and written as one database transaction.
-    transactions.onWritten((ids) => transact(() => this.refreshTransactions(ids)));
+    transactions.onWritten((ids) =>
+      transact(() => {
+        // The options as they were are read before the candidates are written again.
+        const before = this.bankBefore(ids);
+        this.refreshTransactions(ids);
+        this.reviewBank(ids, before);
+      }),
+    );
     transactions.onDeleting((ids) => transact(() => this.refreshDeleting(ids)));
+    transactions.onChanged((changes) => {
+      for (const { before, after } of changes)
+        if (before.original_amount !== after.original_amount)
+          this.amountsBefore.set(after.id, { before: before.original_amount, after: after.original_amount });
+    });
     rules.onWritten((ids, before) => transact(() => this.refreshReviewing(ids, before)));
     rates.onRatesChanged((changes) => transact(() => this.refreshRates(changes)));
     // The user had the choice when the record was made: a review of the record before it is over.
     links.onCreated((id) => void this.reviews.rows.delete({ filter: { transaction_id: id } }));
-    approvals.setReopening((answers) => this.reopen(answers));
+    approvals.setReopening((answers, bank) => this.reopen(answers, bank));
     accounts.onWritten(() => transact(() => this.refreshAccounts()));
     transactions.setProposalKinds((kinds) => this.withKinds(kinds));
     transactions.setImportApprover((created) => this.approveImported(created));
+    transactions.setReviewCounter(() => {
+      const opened = this.openedBank;
+      this.openedBank = 0;
+      return opened;
+    });
   }
 
   /**
@@ -381,10 +429,19 @@ export class ProposalService {
     // One without an option that counts is Unmatched.
     if (!this.hasProposal(transactionId)) return { ok: true, data: null };
     const options = this.optionsOf([transactionId]);
-    if (options.length === 0) return { ok: true, data: { label: null, level: 'unmatched', matches: [] } };
+    const bank = this.bankChangeOf(transactionId);
+    const own = bank ? { bank } : {};
+    if (options.length === 0) return { ok: true, data: { label: null, level: 'unmatched', matches: [], ...own } };
     const matches = this.matchesFrom(options).get(transactionId) ?? [];
     const { label, level } = proposalOf(options);
-    return { ok: true, data: { label, level, matches } };
+    return { ok: true, data: { label, level, matches, ...own } };
+  }
+
+  /** The last import that wrote a transaction with an open review of the bank; none for another. */
+  private bankChangeOf(transactionId: number): BankChange | undefined {
+    if (!this.openReviewsOf([transactionId]).some((review) => review.reason === 'bank')) return undefined;
+    const [last] = this.transactions.history(transactionId);
+    return last ? { at: last.imported_at, changes: last.changes } : undefined;
   }
 
   /** Whether a transaction has a proposal: one pending without records, or one with an open review. */
@@ -453,7 +510,8 @@ export class ProposalService {
     const ids = [...new Set(this.transactions.selectedIds(selection))];
     const byKey = new Map<string, { label: string; transactions: Set<number> }>();
     for (const { key, label, target_id, transaction_id } of this.optionsOf(ids)) {
-      if (target_id !== null) continue;
+      // Keep as is is the record of one transaction, which no other shares.
+      if (target_id !== null || key.startsWith(KEEP_KEY)) continue;
       const same = byKey.get(key);
       if (same) same.transactions.add(transaction_id);
       else byKey.set(key, { label, transactions: new Set([transaction_id]) });
@@ -694,7 +752,11 @@ export class ProposalService {
       const own: ApprovedMatches = new Map();
       const done = inTransaction(this.transact, () => this.applyMatch(id, match, own, known, approved));
       if (done.ok) {
-        if (match.action === 'ignore') ignored.set(id, { rules: rulesOf(match) });
+        // An Ignore that answered a review of the bank keeps what it replaced.
+        if (match.action === 'ignore') {
+          ignored.set(id, own.get(id) ?? { rules: rulesOf(match) });
+          own.delete(id);
+        }
         for (const [each, done] of own) approved.set(each, done);
       } else if (done.issues.some((issue) => LEFT_FOR_REVIEW.includes(issue.message))) counts.left += 1;
       else counts.failed += 1;
@@ -720,6 +782,8 @@ export class ProposalService {
     earlier: ApprovedMatches = new Map(),
   ): Result<unknown> {
     if (match.review) return this.answer(transactionId, match, approved);
+    if (this.bankRowsOf([transactionId]).length > 0)
+      return this.replace(transactionId, match, approved, known, earlier);
     const target = match.target;
     if (!target || !match.linked) {
       // The transaction gets a record or is ignored.
@@ -747,12 +811,38 @@ export class ProposalService {
   }
 
   /**
-   * Answers the open review of a transaction: gives its expense the category of the match, unless it has it, and ends
-   * the review. The write is no edit of the user.
-   * @param approved - takes the transaction, with the rules of the match and the category of before.
+   * Answers the open review of the bank of a transaction with an option of the rules: does what Undo approval of the
+   * transaction would do to its record, also to one made by hand, and then approves the option, as on Pending. Every
+   * review of the transaction ends.
+   * @param approved - takes the transaction, with the rules of the option and what it replaced.
+   */
+  private replace(
+    transactionId: number,
+    match: ProposalMatch,
+    approved: ApprovedMatches,
+    known: Map<number, ProposalMatch[]>,
+    earlier: ApprovedMatches,
+  ): Result<unknown> {
+    const replaced = this.approvals.takeBack(transactionId);
+    this.reviews.rows.delete({ filter: { transaction_id: transactionId } });
+    const done = this.applyMatch(transactionId, match, approved, known, earlier);
+    if (done.ok) approved.set(transactionId, { rules: rulesOf(match), replaced });
+    return done;
+  }
+
+  /**
+   * Answers the open reviews of a transaction with a match of a review: Keep as is of a review of the bank changes
+   * nothing; a category of a review of a vacation is given to its expense, unless it has it, and the write is no edit
+   * of the user. Either ends every review of the transaction.
+   * @param approved - takes the transaction, with the rules of the match, and the category of before or that it kept.
    */
   private answer(transactionId: number, match: ProposalMatch, approved: ApprovedMatches): Result<unknown> {
-    const [review] = this.reviews.open.find({ transaction_id: transactionId });
+    if (match.key.startsWith(KEEP_KEY)) {
+      this.reviews.rows.delete({ filter: { transaction_id: transactionId } });
+      approved.set(transactionId, { rules: [], kept: true });
+      return { ok: true, data: null };
+    }
+    const [review] = this.vacationReviewsOf([transactionId]);
     if (!review) return { ok: false, issues: [{ message: errorNoProposal }] };
     const category = match.record.category_id as number;
     if (category !== review.category_id) {
@@ -768,14 +858,15 @@ export class ProposalService {
 
   /**
    * Undoes answers of reviews: each expense gets the category it had before, and its review is open again while
-   * Vacations fits it.
+   * Vacations fits it; a review of the bank of a transaction whose answer of it is undone is open again.
    * @throws Error when an expense cannot take the category: the undo is undone.
    */
-  private reopen(answers: UndoneAnswer[]): void {
+  private reopen(answers: UndoneAnswer[], bank: number[]): void {
     for (const { expense_id, category_id } of answers)
       if (this.expenses.get(expense_id)?.category_id !== category_id)
         this.must(this.expenses.update(expense_id, { category_id }));
     this.reviews.rows.insert(answers.map(({ transaction_id }) => ({ transaction_id })));
+    this.reviews.rows.insertNew(bank.map((transaction_id) => ({ transaction_id, reason: 'bank' as const })));
   }
 
   /** The matches of a transaction whose proposal is Sure; none for another. */
@@ -815,11 +906,21 @@ export class ProposalService {
     const targets = this.targetsOf(options);
     const candidates = this.rowCandidates(options);
     const reasons = this.reasonLines(options, rules, candidates);
-    // Vacations gives an option of its own only in a review: elsewhere it is added to that of another rule.
+    // Vacations gives an option of its own only in a review: elsewhere it is added to that of another rule. Keep as
+    // is of a review of the bank is the record the transaction has.
+    const ownOfVacations = (option: OptionRow) => rules.get(option.rule_id)?.kind === 'vacation';
     const reviewOf = (option: OptionRow): ProposalMatch['review'] =>
-      rules.get(option.rule_id)?.kind === 'vacation' ? (option.position < 0 ? 'result' : 'current') : undefined;
+      option.key.startsWith(KEEP_KEY)
+        ? 'current'
+        : ownOfVacations(option)
+          ? option.position < 0
+            ? 'result'
+            : 'current'
+          : undefined;
+    // The options of the rules first, then the result category of Vacations, then the record the transaction has.
+    const groupOf = (option: OptionRow) => (option.key.startsWith(KEEP_KEY) ? 2 : ownOfVacations(option) ? 1 : 0);
     const reviewed = options.filter((option) => reviewOf(option)).map((option) => option.transaction_id);
-    const reviews = new Map(this.openReviewsOf(reviewed).map((review) => [review.transaction_id, review]));
+    const reviews = new Map(this.vacationReviewsOf(reviewed).map((review) => [review.transaction_id, review]));
     const byTransaction = new Map<number, OptionRow[]>();
     for (const option of options) {
       const own = byTransaction.get(option.transaction_id);
@@ -834,9 +935,14 @@ export class ProposalService {
         const [one, two] = [placeOf(a), placeOf(b)];
         return one !== undefined && two !== undefined ? one - two : (a.target_id ?? 0) - (b.target_id ?? 0);
       };
-      const sorted = [...own].sort(
-        (a, b) => nameOf(a).localeCompare(nameOf(b)) || a.position - b.position || byTarget(a, b),
-      );
+      // The result category of Vacations a rule gives too is the option of that rule.
+      const ruled = new Set(own.filter((option) => groupOf(option) === 0).map((option) => option.key));
+      const sorted = own
+        .filter((option) => groupOf(option) !== 1 || !ruled.has(option.key))
+        .sort(
+          (a, b) =>
+            groupOf(a) - groupOf(b) || nameOf(a).localeCompare(nameOf(b)) || a.position - b.position || byTarget(a, b),
+        );
       const byKey = new Map<string, OptionRow[]>();
       for (const option of sorted) {
         const same = byKey.get(option.key);
@@ -859,6 +965,7 @@ export class ProposalService {
         const kind = builtIn && finds(builtIn) && first.target_id !== null ? builtIn.kind : undefined;
         const linked = kind === 'cash' ? 'transfer' : kind;
         const review = reviewOf(first);
+        const keep = first.key.startsWith(KEEP_KEY);
         const asked = reviews.get(id);
         const category = review === 'current' ? asked?.category_id : asked?.result_category_id;
         return {
@@ -871,7 +978,7 @@ export class ProposalService {
             : single.length > 0
               ? 'suggestion'
               : 'choice',
-          record: review ? { category_id: category } : result ? this.recordOf(result) : {},
+          record: keep ? {} : review ? { category_id: category } : result ? this.recordOf(result) : {},
           ...(review ? { review } : {}),
           rules: same.flatMap((option) => {
             const rule = rules.get(option.rule_id);
@@ -895,6 +1002,13 @@ export class ProposalService {
       out.set(id, matches);
     }
     return out;
+  }
+
+  /** The open reviews of a vacation of transactions. */
+  private vacationReviewsOf(transactionIds: number[]): VacationReview[] {
+    return this.openReviewsOf(transactionIds).filter(
+      (review): review is VacationReview => review.reason === 'vacation',
+    );
   }
 
   /** The open reviews of transactions. */
@@ -1323,6 +1437,132 @@ export class ProposalService {
     const universe = this.universeAround(touched, builtIn);
     const written = touched.flatMap((id) => universe.byId.get(id) ?? []);
     this.writeBuiltIn(this.neighbors(touched, builtIn, universe, written), builtIn, universe);
+  }
+
+  /**
+   * What the reviews of the bank of transactions an import or its undo wrote start from, before their candidates are
+   * written again: those with one record, or ignored, each given a review so the views work out its options as Pending
+   * would, which reviews were open, and the keys of the options of the rules of each.
+   * @param ids - the transactions the write wrote.
+   */
+  private bankBefore(ids: number[]): BankBefore {
+    const asked = this.transactions
+      .statusesOf(ids)
+      .filter(({ status, records }) => status === 'ignored' || records === 1)
+      .map((row) => row.id);
+    if (asked.length === 0) return { asked, open: new Set(), keys: new Map() };
+    const open = new Set(this.bankRowsOf(asked).map((row) => row.transaction_id));
+    this.reviews.rows.insertNew(
+      asked.filter((id) => !open.has(id)).map((id) => ({ transaction_id: id, reason: 'bank' as const })),
+    );
+    return { asked, open, keys: this.ruleKeys(asked) };
+  }
+
+  /**
+   * Opens and ends the reviews of the bank of transactions an import or its undo wrote. One with one record, or
+   * ignored, is asked about when the write changed the options of the rules, as Pending has them, and they are not
+   * empty and none of them is what it is now; an open review ends once one of them is.
+   * @param ids - the transactions the write wrote.
+   * @param before - what `bankBefore` read before the write of their candidates.
+   */
+  private reviewBank(ids: number[], before: BankBefore): void {
+    const statuses = this.transactions.statusesOf(ids);
+    this.reviewParts(statuses.filter(({ status, records }) => status !== 'ignored' && records > 1));
+    this.amountsBefore.clear();
+    const { asked, open, keys } = before;
+    if (asked.length === 0) return;
+    const after = this.ruleKeys(asked);
+    const differ = this.differing(asked);
+    const asks = (id: number) => differ.has(id) && (open.has(id) || after.get(id) !== keys.get(id));
+    const ending = asked.filter((id) => !asks(id));
+    if (ending.length > 0)
+      this.reviews.rows.delete({ filter: { reason: 'bank' }, oneOf: [{ column: 'transaction_id', values: ending }] });
+    this.openedBank += asked.filter((id) => !open.has(id) && asks(id)).length;
+  }
+
+  /** The keys of the options of the rules of transactions, as one text each, A to Z; none of Keep as is or Vacations. */
+  private ruleKeys(ids: number[]): Map<number, string> {
+    const keys = new Map<number, Set<string>>();
+    for (const option of this.ruleOptionsOf(ids))
+      keys.set(option.transaction_id, (keys.get(option.transaction_id) ?? new Set<string>()).add(option.key));
+    return new Map([...keys].map(([id, own]) => [id, [...own].sort().join('\n')]));
+  }
+
+  /** The options of the rules of transactions: without Keep as is and the own options of a review of Vacations. */
+  private ruleOptionsOf(ids: number[]): OptionRow[] {
+    const vacation = this.rules.builtIn('vacation').id;
+    return this.optionsOf(ids).filter(
+      (option) => !option.key.startsWith(KEEP_KEY) && !(option.rule_id === vacation && option.with_rule_id === null),
+    );
+  }
+
+  /** How many reviews of the bank the writes of transactions opened since `importStatement` asked last. */
+  private openedBank = 0;
+
+  /**
+   * The amounts before and after of the transactions an import changed the amount of. The undo of an import tells its
+   * changes after its writes, so one of those is read only while the transaction still has the amount after.
+   */
+  private readonly amountsBefore = new Map<number, { before: number; after: number }>();
+
+  /**
+   * Opens the review of the bank of each transaction of several records whose amount the running import changed so
+   * that they no longer add up to it, and ends that of each whose records add up to it again.
+   * @param rows - transactions of several records the write wrote, with what their records add up to.
+   */
+  private reviewParts(rows: { id: number; original_amount: number; linked_amount: number }[]): void {
+    const cents = (amount: number) => Math.round(amount * 100);
+    const adding = rows.filter((row) => cents(row.linked_amount) === cents(row.original_amount)).map((row) => row.id);
+    if (adding.length > 0)
+      this.reviews.rows.delete({ filter: { reason: 'bank' }, oneOf: [{ column: 'transaction_id', values: adding }] });
+    const broken = rows.filter((row) => {
+      const change = this.amountsBefore.get(row.id);
+      return (
+        change !== undefined &&
+        cents(change.after) === cents(row.original_amount) &&
+        cents(row.linked_amount) === cents(change.before) &&
+        cents(row.linked_amount) !== cents(row.original_amount)
+      );
+    });
+    this.openedBank += this.reviews.rows.insertNew(
+      broken.map((row) => ({ transaction_id: row.id, reason: 'bank' as const })),
+    ).length;
+  }
+
+  /** The rows of the reviews of the bank of transactions, open or not. */
+  private bankRowsOf(ids: number[]): ReviewRow[] {
+    if (ids.length === 0) return [];
+    return this.reviews.rows.export({
+      selection: { filter: { reason: 'bank' }, oneOf: [{ column: 'transaction_id', values: ids }] },
+      sort: [],
+    });
+  }
+
+  /**
+   * The transactions with a review of the bank whose options of the rules are not empty and none of which is what the
+   * transaction is now: Ignore for an ignored one; for a record, an option of its table whose key names its values and,
+   * for a linked option, one of its targets.
+   * @param ids - transactions with a review of the bank, with one record or ignored.
+   */
+  private differing(ids: number[]): Set<number> {
+    const byTransaction = new Map<number, OptionRow[]>();
+    for (const option of this.ruleOptionsOf(ids))
+      byTransaction.set(option.transaction_id, [...(byTransaction.get(option.transaction_id) ?? []), option]);
+    const records = this.links.recordMatches(ids);
+    const out = new Set<number>();
+    for (const [id, options] of byTransaction) {
+      const record = records.get(id);
+      const current = record && currentKey(record);
+      const same = (option: OptionRow) =>
+        record === undefined
+          ? option.action === 'ignore'
+          : option.action === 'create' &&
+            option.table === record.table &&
+            (option.key.startsWith('builtin|') || option.key.split('|').slice(0, 8).join('|') === current) &&
+            (option.target_id === null || record.targets.includes(option.target_id));
+      if (!options.some(same)) out.add(id);
+    }
+    return out;
   }
 
   /**

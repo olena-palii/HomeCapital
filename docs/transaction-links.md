@@ -50,8 +50,10 @@ A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy 
 
 - [ ] Ignored: the user ignored the transaction.
 - [ ] Approved: the transaction has records, and what they add equals its amount, compared at two decimals.
-- [ ] Pending: every other transaction, also one whose records add up to less or more than its amount, and one whose
-      [review](classification-rules.md#vacations) is open: its expense adds up, and the app asks about its category.
+- [ ] Pending: every other transaction, also one whose records add up to less or more than its amount, one whose
+      [review](classification-rules.md#vacations) is open: its expense adds up, and the app asks about its category,
+      and one approved or ignored that the bank [changed](classification-rules.md#changes-of-the-bank) so that the rules
+      give it another result.
 - [ ] The status is worked out whenever it is read; only Ignored is kept.
 - [ ] The time of the status is when the transaction was ignored, when its review was answered, or when its newest record
       was made; a pending transaction without records has none.
@@ -231,6 +233,11 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] Undo takes back the last approval. Undo of an answer gives the expense its previous category, keeps its other
       values, deletes nothing, and opens the review again while Vacations still fits it. The approval that made the
       expense holds again, and can be undone next.
+- [ ] The answer of a review of the [bank](classification-rules.md#changes-of-the-bank) is the last approval too. Undo of
+      Keep as is opens the review again. Undo of an option of the rules deletes what it made, and makes the record it
+      replaced again, with its values, its approval, its source, and its edit; an ignored transaction is ignored again.
+      The review is open again. What went back to Pending with the old record stays there and gets its proposal again.
+      The dialog says `Makes 3 replaced records again.`
 - [ ] Undo also undoes what is linked to the record now, when Approve made it: its refunds, its commissions and its
       taxes, and the other side of its transfer. Undo of a refund, a commission, or a tax leaves the record it is linked
       to.
@@ -291,6 +298,10 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
       Approve is shown as the service gives it: `Approve the operation first`.
 - [ ] A match of a [review](classification-rules.md#vacations) has no Edit, as it makes no new record. New record and
       Ignore are disabled while the review is open; Undo approval undoes the last approval.
+- [ ] A review of the [bank](classification-rules.md#changes-of-the-bank) shows `Changed by the bank` above the matches,
+      with the time of the last import that wrote the transaction and a line per field it wrote:
+      `Description: SILPO => UBER`. No match has Edit, and Keep as is has the line `Keep as is`. A transaction of several
+      records shows only the reason, and keeps New record.
 - [ ] A linked record is one card: its kind with an arrow that opens it, the label and the amount on one line, and
       the description under them, two lines at most, with Edit, Split for an expense, an income, or a tax that is not a
       linked refund, and Delete.

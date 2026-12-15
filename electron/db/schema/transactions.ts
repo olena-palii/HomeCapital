@@ -6,6 +6,7 @@ import {
   institutionKinds,
   origins,
   proposalLevels,
+  reviewReasons,
   ruleActions,
   ruleTables,
   transactionStatuses,
@@ -124,8 +125,11 @@ const listColumns = () => ({
   /** What its records add up to, signed. */
   linked_amount: real('linked_amount').notNull(),
   status: text('status', { enum: transactionStatuses }).notNull(),
-  /** Its records add up to its amount, and it is pending only as its review is open. */
-  review: integer('review', { mode: 'boolean' }).notNull(),
+  /**
+   * Why it is pending though it is approved or ignored: `vacation` or `bank`, by the review that is open, `bank` when
+   * both are; none without an open review.
+   */
+  review: text('review', { enum: reviewReasons }),
   /**
    * When it was ignored, when the last review of its record was answered, or when its newest record was made; none for
    * a transaction without any.
@@ -145,12 +149,12 @@ const listColumns = () => ({
 });
 
 /** When the review of a transaction was answered last, while the record of that answer exists. */
-const answeredAt = `(select a.created_at from approval_items ai join approvals a on a.id = ai.approval_id where ai.transaction_id = t.id and ai.action = 'category' and exists (select 1 from transaction_records x where x.transaction_id = ai.transaction_id and x.id = ai.record_key))`;
+const answeredAt = `(select a.created_at from approval_items ai join approvals a on a.id = ai.approval_id where ai.transaction_id = t.id and ai.action in ('category', 'kept') and exists (select 1 from transaction_records x where x.transaction_id = ai.transaction_id and x.id = ai.record_key))`;
 
 /** The list of transactions without the proposal, and with it. */
-const listSelect = `select t.*, case when t.original_amount >= 0 then 'in' else 'out' end as direction, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) and v.transaction_id is null then 'approved' else 'pending' end as status, v.transaction_id is not null as review, coalesce(t.ignored_at, ${answeredAt}, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.account_number as account_number, a.iban as iban, a.currency as account_currency, a.status as account_status, o.sequence as sequence`;
-const listFrom = ` from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join transaction_order o on o.transaction_id = t.id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id left join open_reviews v on v.transaction_id = t.id`;
-const proposalSelect = `, case when p.results = 1 then p.action end as proposal_action, case when p.results = 1 then p."table" end as proposal_table, p.label as proposal_label, case when t.ignored_at is not null or (coalesce(r.records, 0) > 0 and v.transaction_id is null) then null else coalesce(p.level, 'unmatched') end as proposal_level`;
+const listSelect = `select t.*, case when t.original_amount >= 0 then 'in' else 'out' end as direction, coalesce(r.records, 0) as records, coalesce(r.linked_amount, 0) as linked_amount, case when v.transaction_id is not null then 'pending' when t.ignored_at is not null then 'ignored' when r.records > 0 and round(r.linked_amount, 2) = round(t.original_amount, 2) then 'approved' else 'pending' end as status, case when v.transaction_id is null then null when v.bank then 'bank' else 'vacation' end as review, coalesce(t.ignored_at, ${answeredAt}, r.status_at) as status_at, c.currency as currency, tc.amount as amount, tc.rate_match as rate_match, i.id as institution_id, i.name as institution_name, i.kind as institution_kind, a.name as account_name, a.account_number as account_number, a.iban as iban, a.currency as account_currency, a.status as account_status, o.sequence as sequence`;
+const listFrom = ` from transactions t join accounts a on a.id = t.account_id join institutions i on i.id = a.institution_id join transaction_order o on o.transaction_id = t.id join (select code as currency from currencies where "default" = 1) c left join transactions_converted tc on tc.source_id = t.id and tc.currency = c.currency left join (select transaction_id, count(*) as records, sum(adds) as linked_amount, max(created_at) as status_at from transaction_records group by transaction_id) r on r.transaction_id = t.id left join (select transaction_id, max(reason = 'bank') as bank from open_reviews group by transaction_id) v on v.transaction_id = t.id`;
+const proposalSelect = `, case when p.results = 1 then p.action end as proposal_action, case when p.results = 1 then p."table" end as proposal_table, p.label as proposal_label, case when (t.ignored_at is not null or coalesce(r.records, 0) > 0) and v.transaction_id is null then null else coalesce(p.level, 'unmatched') end as proposal_level`;
 const proposalJoin = ` left join transaction_proposals p on p.transaction_id = t.id`;
 
 export const transactionsView = sqliteView('transactions_list', {

@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.97.0] - 2026-12-15 - Bank Changes
+
+### Added
+
+- Question about an approved or ignored transaction that an import changed so that the rules give another result: the new option or Keep as is, with what the bank changed.
+- Count of such transactions in the result of an import, and the reason on a transaction of several records whose amount changed.
+- Undo of such an answer, which makes the replaced record again.
+
 ## [0.96.0] - 2026-12-15 - Record Split
 
 ### Added

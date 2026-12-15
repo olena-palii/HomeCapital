@@ -11,6 +11,8 @@ pending transaction and why, and the user approves one or many at once instead o
 - [Built-in rules](#built-in-rules): five rules with a fixed result that find another transaction
 - [Vacations](#vacations): a built-in rule that offers one category for the usual expenses within the dates of a
   vacation, and asks again about those approved before the vacation was added
+- [Changes of the bank](#changes-of-the-bank): ask again about an approved or ignored transaction when an import changed
+  it so that the rules give another result
 - [What a built-in rule finds](#what-a-built-in-rule-finds): the other side of a transfer, the purchase of a refund,
   the operation of a fee, and the income of a tax
 - [Rules file](#rules-file): export the rules as JSON and import them back
@@ -271,6 +273,64 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
 
 ---
 
+### Changes of the bank
+
+**Purpose.** Ask again about a transaction the user already approved or ignored when the bank changed it, such as its
+description, so that the rules now give it another result, and keep its record until the user answers.
+
+Rules: SILPO makes `Expense · Groceries`, UBER makes `Expense · Transport`. An import changes a transaction:
+
+| Before the import                            | The change                | After the import                                   |
+| -------------------------------------------- | ------------------------- | -------------------------------------------------- |
+| Approved, `Expense · Groceries` by SILPO     | description SILPO => UBER | Pending, Choice: `Expense · Transport`, Keep as is |
+| Approved, `Expense · Groceries` by hand      | description SILPO => UBER | Pending, the same Choice                           |
+| Ignored                                      | description => UBER       | Pending, Choice: `Expense · Transport`, Keep as is |
+| Approved, `Expense · Groceries` by SILPO     | amount 10.00 => 12.00     | Approved, the expense takes 12.00                  |
+| Approved, `Expense · Groceries` by hand      | description => Bolt       | Approved: no rule fits Bolt                        |
+| Approved, Groceries 30.00 and Pharmacy 20.00 | amount 50.00 => 55.00     | Pending with the reason, the parts as they are     |
+
+**Workflow.**
+
+1. User imports a statement that changes a transaction already approved or ignored.
+2. The app puts it on Pending when the rules now give it another result, and the result of the import counts it:
+   `12 approved transactions moved to Pending: changed by the bank`.
+3. The details show `Changed by the bank` with the time and the fields of the import, and the Choice of the options of
+   the rules and Keep as is.
+4. User approves one of them; Undo approval takes the answer back.
+
+**Rules.**
+
+- [ ] After every write of an import, or of the undo of an import, to a transaction, the changes that only fill values
+      or a status included, the app compares the options of the rules, as Pending would have them, before and after
+      the write with what the transaction is. It is asked about when it has one record, made by Approve or by New
+      record, or is ignored; the write changed the options; they are not empty; and none of them is what it is now:
+      Ignore for an ignored one; for a record, an option of the same table with the same category, income category,
+      tax type and base, commission type, or transfer type, and, for a linked option, the same other transaction.
+- [ ] A record the user made against the rule is not asked about while the options stay as they were, such as after an
+      import that only updates the status, and neither is a transaction answered by Keep as is.
+- [ ] A later import after which an option is what the transaction is, or the undo of the import that changed it, ends
+      the review. A write of a rule never opens or ends one.
+- [ ] A transaction of several records whose amount an import changed so that the parts no longer add up shows the
+      reason too, with no Choice: the user edits the parts, and once they add up it is approved again. A change of its
+      description is not asked about.
+- [ ] While the review is open the transaction is pending, with the level Choice and the proposal `2 options`; its
+      record stays as it is everywhere else, and as the target of a refund or a fee it counts as approved, or as
+      ignored. New record and Ignore are disabled, and a match has no Edit.
+- [ ] The matches are the options of the rules, then Keep as is, the record it has or Ignore, by no rule. With a
+      review of a [vacation](#vacations) open too, there is one Choice: the options of the rules, the result category
+      of Vacations when none of them is it, then Keep as is.
+- [ ] `Sure proposals` and auto approval leave the review, also with a Sure option of a rule with auto approval. A
+      shared proposal takes it together with other transactions of the same option, never by Keep as is.
+- [ ] Keep as is changes nothing. An option of the rules does what Undo approval of the transaction would do to its
+      record, also to a record made by hand: the record goes, the refunds, the fees, and the other side of a transfer
+      Approve linked to it go back to Pending, those made by hand stay without the link; an ignored transaction is
+      restored. Then the option is approved, as on Pending. The category of a vacation only changes the category of
+      the expense. Every answer ends every review of the transaction.
+- [ ] Each answer is a manual approval, with its time and its rules, none for Keep as is, and can be
+      [undone](transaction-links.md#undo-of-an-approval).
+
+---
+
 ### What a built-in rule finds
 
 **Purpose.** Say which other transaction, the target, a transaction belongs with, and how sure the app is of it.
@@ -426,7 +486,8 @@ the operation`), or of another row only with a condition. One that equals the co
 
 **Rules.**
 
-- [ ] Only a pending transaction without records, or with an open [review](#vacations), has a proposal. An approved or
+- [ ] Only a pending transaction without records, or with an open review of a [vacation](#vacations) or of the
+      [bank](#changes-of-the-bank), has a proposal. An approved or
       ignored one, and any other pending one with a record, has none; it has its proposal again when it is pending
       without records again.
 - [ ] Each enabled rule that fits the transaction gives a candidate. Only the candidates of the rules with the

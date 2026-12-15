@@ -23,9 +23,19 @@ export type ProposalMatchItem = {
   target?: { account: string; date: string; amount: string; description: string | null; onOpen?: () => void };
 };
 
+/** Why an approved or ignored transaction is asked about again: the last import that changed it. */
+export type ProposalChange = {
+  /** The time of the import, as the page shows times. */
+  time: string;
+  /** The fields it wrote, a line each: `Description: SILPO => UBER`. */
+  lines: string[];
+};
+
 export type ProposalSectionProps = {
   /** What the heading adds after `Proposal ·` for several matches: `3 options`, `Several matches`; none for one. */
   options?: string;
+  /** Of a review of the bank: `Changed by the bank`, before the matches; the section may then have no match. */
+  change?: ProposalChange;
   matches: ProposalMatchItem[];
   /** Whether Approve and Edit of every match are disabled: during a write, and until the proposal loads after it. */
   disabled?: boolean;
@@ -34,13 +44,38 @@ export type ProposalSectionProps = {
 };
 
 /**
- * The section Proposal of the details of a transaction: a card per match, in the order given, with its result and
- * level, the lines of the conditions of its rules, each with a check, the names of its rules, and Approve and Edit.
+ * The section Proposal of the details of a transaction: the change of a review of the bank, then a card per match, in
+ * the order given, with its result and level, the lines of the conditions of its rules, each with a check, the names
+ * of its rules, and Approve and Edit.
  */
-export function ProposalSection({ options, matches, disabled = false, onApprove, onEdit }: ProposalSectionProps) {
+export function ProposalSection({
+  options,
+  change,
+  matches,
+  disabled = false,
+  onApprove,
+  onEdit,
+}: ProposalSectionProps) {
   return (
     <section aria-label="Proposal" className="flex flex-col gap-3 border-t border-border p-5">
-      <h3 className="font-overline text-text-muted uppercase">{options ? `Proposal · ${options}` : 'Proposal'}</h3>
+      {change && (
+        <div role="group" aria-label="Changed by the bank" className="flex flex-col gap-1">
+          <span className="flex min-w-0 items-baseline justify-between gap-2">
+            <span className="font-label text-heading">Changed by the bank</span>
+            <span className="font-numeric font-caption whitespace-nowrap text-text-muted">{change.time}</span>
+          </span>
+          <ul className="flex flex-col">
+            {change.lines.map((line) => (
+              <li key={line} className="font-caption break-words text-text">
+                {line}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {matches.length > 0 && (
+        <h3 className="font-overline text-text-muted uppercase">{options ? `Proposal · ${options}` : 'Proposal'}</h3>
+      )}
       <ul className="flex flex-col gap-2">
         {matches.map((match) => (
           <li

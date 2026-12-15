@@ -305,8 +305,15 @@ export type TransactionStatus = (typeof transactionStatuses)[number];
 export const approvalSources = ['manual', 'auto'] as const;
 export type ApprovalSource = (typeof approvalSources)[number];
 
-/** What an approval did with a transaction: made its record or ignored it, or answered a review of its category. */
-export const approvalActions = ['made', 'category'] as const;
+/**
+ * What an approval did with a transaction: made its record or ignored it, answered a review of its category, kept it
+ * as it is in answer to a review of the bank, or replaced its record by an option of such a review.
+ */
+export const approvalActions = ['made', 'category', 'kept', 'replaced'] as const;
+
+/** Why an approved transaction is asked about again: Vacations fits it, or an import changed it. */
+export const reviewReasons = ['vacation', 'bank'] as const;
+export type ReviewReason = (typeof reviewReasons)[number];
 
 /** What a classification rule does with a transaction it fits: makes a record of a table, or ignores it. */
 export const ruleActions = ['create', 'ignore'] as const;

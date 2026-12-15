@@ -63,7 +63,7 @@ import { transfersConfig } from './TransfersPage';
 import { investmentsConfig } from './InvestmentsPage';
 import { cryptoInvestmentsConfig } from './CryptoInvestmentsPage';
 import { LinkedRecords } from './transactions/LinkedRecords';
-import { historyOf } from './transactions/history';
+import { changeLines, historyOf } from './transactions/history';
 import { LinkedRecordDialog } from './transactions/LinkedRecordDialog';
 import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
@@ -185,15 +185,22 @@ function undoneText({ undone, kept, manual }: UndoApprovalCounts): string {
 const matchItem = (
   match: ProposalMatch,
   open?: (id: number, status: TransactionStatus) => void,
+  bank = false,
 ): ProposalMatchItem => ({
   key: match.key,
   label: match.label,
   level: match.level,
   lines: match.rules.flatMap((rule) => rule.lines),
-  // The category an expense under review has is given by no rule.
-  rules: match.review === 'current' ? 'Current category' : match.rules.map((rule) => rule.name).join(', '),
-  // A match with a target is made only by Approve; New record makes the same by hand. One of a review makes no record.
-  editable: match.action === 'create' && !match.target && !match.review,
+  // The category an expense under review has, and the record of a review of the bank, are given by no rule.
+  rules:
+    match.review === 'current'
+      ? bank
+        ? 'Keep as is'
+        : 'Current category'
+      : match.rules.map((rule) => rule.name).join(', '),
+  // A match with a target is made only by Approve; New record makes the same by hand. One of a review makes no record,
+  // and the record of a transaction under a review of the bank is made only by Approve.
+  editable: match.action === 'create' && !match.target && !match.review && !bank,
   ...(match.target && {
     target: {
       account: match.target.account,
@@ -665,9 +672,14 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   // A load of the panel: the details move to a transaction once its proposal loaded, and that of the transaction
   // before stays until then, so the values and the matches change together.
   const pendingId = detailsRow?.status === 'pending' ? detailsRow.id : undefined;
-  const hasMatches = detailsRow?.proposal != null && detailsRow.proposal.level !== 'unmatched';
+  // A review of the bank says the change of the bank also without a match.
+  const hasMatches =
+    detailsRow?.proposal != null && (detailsRow.proposal.level !== 'unmatched' || detailsRow.review === 'bank');
   // What Approve did with the transaction of the details, for its values and Undo approval; none without records.
-  const doneId = detailsRow && (detailsRow.records > 0 || detailsRow.status === 'ignored') ? detailsRow.id : undefined;
+  const doneId =
+    detailsRow && (detailsRow.records > 0 || detailsRow.status === 'ignored' || detailsRow.review !== null)
+      ? detailsRow.id
+      : undefined;
   const { data: loadedApproval } = usePanelLoad(
     doneId,
     async () => ({ id: doneId as number, data: await window.api.approvals.of(doneId as number) }),
@@ -970,6 +982,8 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       Undo approval
     </Button>
   );
+  // A transaction of several records the bank changed is asked about without a Choice: the user edits its parts.
+  const parts = panelRow?.review === 'bank' && panelRow.records > 1;
   let actions: ReactNode = undoButton;
   if (panelRow?.status === 'pending')
     actions = (
@@ -978,7 +992,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           items={newRecordItems(panelRow.institution_kind)}
           onSelect={(value) => void newRecord(panelRow.id, value as LinkTable)}
           trigger={
-            <Button variant="primary" icon={Plus} disabled={panelRow.review}>
+            <Button variant="primary" icon={Plus} disabled={panelRow.review !== null && !parts}>
               New record
               <ChevronDown className="size-4" aria-hidden />
             </Button>
@@ -987,7 +1001,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
         <Button
           variant="secondary"
           icon={EyeOff}
-          disabled={panelRow.records > 0}
+          disabled={panelRow.records > 0 || panelRow.review !== null}
           onClick={() => void ignore([panelRow.id], panelRow.id)}
         >
           Ignore
@@ -1133,11 +1147,21 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
               history={history}
               onClose={() => setDetailsId(null)}
             >
-              {shownProposal && shownProposal.matches.length > 0 && (
+              {shownProposal && (shownProposal.matches.length > 0 || shownProposal.bank) && (
                 <ProposalSection
                   options={shownProposal.matches.length > 1 ? (shownProposal.label ?? undefined) : undefined}
+                  change={
+                    shownProposal.bank && {
+                      time: formatDateTime(shownProposal.bank.at),
+                      lines: changeLines(shownProposal.bank.changes, table.columns),
+                    }
+                  }
                   matches={shownProposal.matches.map((match) =>
-                    matchItem(match, (id, status) => (status === tab ? setDetailsId(id) : showTab(status, id))),
+                    matchItem(
+                      match,
+                      (id, status) => (status === tab ? setDetailsId(id) : showTab(status, id)),
+                      shownProposal.bank !== undefined,
+                    ),
                   )}
                   disabled={matchesDisabled}
                   onApprove={(item) => {

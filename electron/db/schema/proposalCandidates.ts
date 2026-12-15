@@ -106,7 +106,7 @@ const sourceColumns = () => ({
  * @param candidates - the table or the common table expression of the candidates.
  */
 export const baseCandidatesSql = (candidates: string) =>
-  `select id, transaction_id, rule_id, kind, priority, rule_level, result_count, target_id, exact, case when exact and sum(exact and free) over (partition by case when free then 0 else rule_id end, target_id) > (exact and free) then 'suggestion' else level end as level, same_row, certain, label, suffix, takes_transfer, takes_commission, takes_tax from (select * from (select pc.id, pc.transaction_id, pc.rule_id, case when r.kind = 'cash' then 'transfer' else r.kind end as kind, r.priority, r.level as rule_level, coalesce(ri.result_count, 0) as result_count, pc.target_transaction_id as target_id, pc.level = 'sure' as exact, pc.level, pc.same_row, null as certain, case when r.kind in ('transfer', 'cash') then 'Transfer ' || case when t.original_amount < 0 then 'to ' else 'from ' end || ti.name || ' ' || ta.name end as label, null as suffix, coalesce(ri.takes_transfer, 0) as takes_transfer, coalesce(ri.takes_commission, 0) as takes_commission, coalesce(ri.takes_tax, 0) as takes_tax, r.kind in ('transfer', 'cash') as free, max(r.kind in ('transfer', 'cash') and coalesce(pc.same_row, 0)) over (partition by pc.target_transaction_id) as target_row, max(r.kind in ('transfer', 'cash') and coalesce(pc.same_row, 0)) over (partition by pc.transaction_id) as own_row from ${candidates} pc join rules r on r.id = pc.rule_id and r.enabled = 1 and r.kind in ('custom', 'transfer', 'cash') left join (select rule_id, count(*) as result_count, max("table" = 'transfers') as takes_transfer, max("table" = 'commissions') as takes_commission, max("table" = 'taxes') as takes_tax from rule_results group by rule_id) ri on ri.rule_id = r.id join transactions t on t.id = pc.transaction_id join transaction_states ss on ss.id = pc.transaction_id and ss.free left join transaction_states s on s.id = pc.target_transaction_id left join transactions x on x.id = pc.target_transaction_id left join accounts ta on ta.id = x.account_id left join institutions ti on ti.id = ta.institution_id where r.kind = 'custom' or s.free) where not (free and not coalesce(same_row, 0) and (target_row or own_row)))`;
+  `select id, transaction_id, rule_id, kind, priority, rule_level, result_count, target_id, exact, case when exact and sum(exact and free) over (partition by case when free then 0 else rule_id end, target_id) > (exact and free) then 'suggestion' else level end as level, same_row, certain, label, suffix, takes_transfer, takes_commission, takes_tax from (select * from (select pc.id, pc.transaction_id, pc.rule_id, case when r.kind = 'cash' then 'transfer' else r.kind end as kind, r.priority, r.level as rule_level, coalesce(ri.result_count, 0) as result_count, pc.target_transaction_id as target_id, pc.level = 'sure' as exact, pc.level, pc.same_row, null as certain, case when r.kind in ('transfer', 'cash') then 'Transfer ' || case when t.original_amount < 0 then 'to ' else 'from ' end || ti.name || ' ' || ta.name end as label, null as suffix, coalesce(ri.takes_transfer, 0) as takes_transfer, coalesce(ri.takes_commission, 0) as takes_commission, coalesce(ri.takes_tax, 0) as takes_tax, r.kind in ('transfer', 'cash') as free, max(r.kind in ('transfer', 'cash') and coalesce(pc.same_row, 0)) over (partition by pc.target_transaction_id) as target_row, max(r.kind in ('transfer', 'cash') and coalesce(pc.same_row, 0)) over (partition by pc.transaction_id) as own_row from ${candidates} pc join rules r on r.id = pc.rule_id and r.enabled = 1 and r.kind in ('custom', 'transfer', 'cash') left join (select rule_id, count(*) as result_count, max("table" = 'transfers') as takes_transfer, max("table" = 'commissions') as takes_commission, max("table" = 'taxes') as takes_tax from rule_results group by rule_id) ri on ri.rule_id = r.id join transactions t on t.id = pc.transaction_id join transaction_states ss on ss.id = pc.transaction_id and (ss.free or ((ss.ignored or ss.records = 1) and pc.transaction_id in (select transaction_id from transaction_reviews where reason = 'bank'))) left join transaction_states s on s.id = pc.target_transaction_id left join transactions x on x.id = pc.target_transaction_id left join accounts ta on ta.id = x.account_id left join institutions ti on ti.id = ta.institution_id where r.kind = 'custom' or s.free) where not (free and not coalesce(same_row, 0) and (target_row or own_row)))`;
 
 /**
  * The candidates the own proposal of a target is worked out of: those of the rules of the user, and those of
@@ -190,7 +190,7 @@ export const baseProposalsSql = (options: string) =>
  * @param candidates - the table or the common table expression of the candidates.
  */
 export const linkedCandidatesSql = (base: string, proposals: string, candidates: string) =>
-  `select * from ${base} union all select id, transaction_id, rule_id, kind, priority, rule_level, result_count, target_id, exact, level, same_row, certain, case kind when 'refund' then 'Refund of ' || coalesce(part, 'purchase, ' || date_part) when 'commission' then 'Commission of ' || coalesce(part, 'operation, ' || date_part) else 'Tax of ' || coalesce(part, 'income, ' || date_part) end as label, ' of ' || coalesce(part, case kind when 'commission' then 'operation, ' else 'income, ' end || date_part) as suffix, 0 as takes_transfer, 0 as takes_commission, 0 as takes_tax from (select *, case when fit_record then 1 when pending and own_sure and own_fit then 1 when pending and not coalesce(own_sure, 0) then 0 end as certain, case when fit_record then record_part when pending and own_sure and own_fit then case when own_table = 'transfers' then 'Transfer' else own_result end end as part from (select pc.id, pc.transaction_id, pc.rule_id, r.kind, r.priority, r.level as rule_level, 0 as result_count, pc.target_transaction_id as target_id, pc.level = 'sure' as exact, pc.level, pc.same_row, s.date_part, s.record_part, bp."table" as own_table, bp.result as own_result, s.approved and s.records = 1 and case r.kind when 'refund' then s.record_table = 'expenses' and round(s.expense_left, 2) >= round(abs(t.original_amount), 2) when 'commission' then s.record_table in ('incomes', 'transfers', 'investments', 'crypto_investments', 'dividends') else s.record_table in ('dividends', 'incomes') end as fit_record, not s.ignored and s.records = 0 as pending, bp.results = 1 and bp.sure as own_sure, case r.kind when 'refund' then bp."table" = 'expenses' when 'commission' then bp."table" in ('incomes', 'transfers', 'investments', 'crypto_investments', 'dividends') else bp."table" in ('dividends', 'incomes') end as own_fit from ${candidates} pc join rules r on r.id = pc.rule_id and r.enabled = 1 and r.kind in ('refund', 'commission', 'tax') join transactions t on t.id = pc.transaction_id join transaction_states own on own.id = pc.transaction_id and not own.ignored and own.records = 0 join transaction_states s on s.id = pc.target_transaction_id left join ${proposals} bp on bp.transaction_id = pc.target_transaction_id)) where certain is not null`;
+  `select * from ${base} union all select id, transaction_id, rule_id, kind, priority, rule_level, result_count, target_id, exact, level, same_row, certain, case kind when 'refund' then 'Refund of ' || coalesce(part, 'purchase, ' || date_part) when 'commission' then 'Commission of ' || coalesce(part, 'operation, ' || date_part) else 'Tax of ' || coalesce(part, 'income, ' || date_part) end as label, ' of ' || coalesce(part, case kind when 'commission' then 'operation, ' else 'income, ' end || date_part) as suffix, 0 as takes_transfer, 0 as takes_commission, 0 as takes_tax from (select *, case when fit_record then 1 when pending and own_sure and own_fit then 1 when pending and not coalesce(own_sure, 0) then 0 end as certain, case when fit_record then record_part when pending and own_sure and own_fit then case when own_table = 'transfers' then 'Transfer' else own_result end end as part from (select pc.id, pc.transaction_id, pc.rule_id, r.kind, r.priority, r.level as rule_level, 0 as result_count, pc.target_transaction_id as target_id, pc.level = 'sure' as exact, pc.level, pc.same_row, s.date_part, s.record_part, bp."table" as own_table, bp.result as own_result, s.approved and s.records = 1 and case r.kind when 'refund' then s.record_table = 'expenses' and round(s.expense_left + coalesce((select sum(-x.original_amount) from expenses x join expenses o on o.id = x.refund_of_id where x.transaction_id = pc.transaction_id and o.transaction_id = pc.target_transaction_id and x.original_amount < 0 and x.original_currency = o.original_currency), 0), 2) >= round(abs(t.original_amount), 2) when 'commission' then s.record_table in ('incomes', 'transfers', 'investments', 'crypto_investments', 'dividends') else s.record_table in ('dividends', 'incomes') end as fit_record, not s.ignored and s.records = 0 as pending, bp.results = 1 and bp.sure as own_sure, case r.kind when 'refund' then bp."table" = 'expenses' when 'commission' then bp."table" in ('incomes', 'transfers', 'investments', 'crypto_investments', 'dividends') else bp."table" in ('dividends', 'incomes') end as own_fit from ${candidates} pc join rules r on r.id = pc.rule_id and r.enabled = 1 and r.kind in ('refund', 'commission', 'tax') join transactions t on t.id = pc.transaction_id join transaction_states own on own.id = pc.transaction_id and ((not own.ignored and own.records = 0) or ((own.ignored or own.records = 1) and pc.transaction_id in (select transaction_id from transaction_reviews where reason = 'bank'))) join transaction_states s on s.id = pc.target_transaction_id left join ${proposals} bp on bp.transaction_id = pc.target_transaction_id)) where certain is not null`;
 
 /**
  * The options that count of the rules of the user and Opposite side of transfer: the own proposal of a target. Only
@@ -232,14 +232,53 @@ export const linkedCandidatesView = sqliteView('linked_candidates', sourceColumn
  * expense has. Their keys are those `rule_result_labels` gives a result of the category, so other transactions with
  * a result of it share them.
  */
-export const REVIEW_OPTIONS = `select v.id, v.transaction_id, v.rule_id, null as with_rule_id, k.place - 1 as position, case k.place when 0 then l.key else 'create|expenses|' || v.category_id || '|||||' end as key, 'create' as action, 'expenses' as "table", 'expenses' as kind, case k.place when 0 then l.label else 'Expense · ' || c.name end as label, 'suggestion' as level, null as target_id, 0 as priority, 2 as options from open_reviews v join rule_result_labels l on l.rule_id = v.rule_id join categories c on c.id = v.category_id join (select 0 as place union all select 1) k`;
+export const REVIEW_OPTIONS = `select v.id, v.transaction_id, v.rule_id, null as with_rule_id, k.place - 1 as position, case k.place when 0 then l.key else 'create|expenses|' || v.category_id || '|||||' end as key, 'create' as action, 'expenses' as "table", 'expenses' as kind, case k.place when 0 then l.label else 'Expense · ' || c.name end as label, 'suggestion' as level, null as target_id, 0 as priority, 2 as options from open_reviews v join rule_result_labels l on l.rule_id = v.rule_id join categories c on c.id = v.category_id join (select 0 as place union all select 1) k where v.reason = 'vacation'`;
+
+/** The key of the option Keep as is of a review of the bank of a transaction: no other transaction has it. */
+export const KEEP_KEY = 'keep|';
+
+/** The transactions with a review of the bank, as a list; one of several records has no option to give. */
+const BANK = `(select transaction_id from transaction_reviews where reason = 'bank')`;
 
 /**
- * The options that count of every rule, and those of the open reviews: what the proposal of a transaction and its
- * matches are made of. Worked out of every candidate; `proposal_options` keeps its rows, and is what is read.
+ * How many options an option of a transaction with a review of the bank counts as its rule's: every one of them, so
+ * the rules agree in a Choice and nothing of it is Sure.
+ */
+export const REVIEWED_OPTIONS = 1000;
+
+/**
+ * The options that count of the transactions, with those of the open reviews, as `counting_candidates` gives them. A
+ * transaction with a review of the bank with a Choice has the options of the rules as Pending would have them, then
+ * Keep as is, the record it has or Ignore, by no rule; with a review of a vacation too, the result category of
+ * Vacations joins them, and the category it has is Keep as is. The result category is given twice when a rule gives
+ * it too: one match is made of both. Every option of such a transaction counts all of them as its rule's.
+ * @param source - the view or the common table expression of the candidates the options are worked out of.
+ * @param candidates - the table or the common table expression of the candidates, read for those of Vacations.
+ * @param scope - a list of the transactions whose options are given; every one when not given.
+ */
+export const reviewedOptions = (source: string, candidates = 'proposal_candidates', scope?: string) => {
+  const of = (column: string) => (scope ? ` and ${column} in ${scope}` : '');
+  const counted = countingOptions(source, candidates).replace(
+    'count(*) over (partition by transaction_id, rule_id) as options from ranked where priority = top',
+    `case when transaction_id in ${BANK} then ${REVIEWED_OPTIONS} else count(*) over (partition by transaction_id, rule_id) end as options from ranked where priority = top${of('transaction_id')}`,
+  );
+  const vacation = REVIEW_OPTIONS.replace(
+    '2 as options',
+    `case when v.transaction_id in ${BANK} then ${REVIEWED_OPTIONS} else 2 end as options`,
+  );
+  return [
+    counted,
+    `${vacation} and not (k.place = 1 and v.transaction_id in ${BANK})${of('v.transaction_id')}`,
+    `select -r.transaction_id as id, r.transaction_id, (select min(id) from rules) as rule_id, null as with_rule_id, 0 as position, '${KEEP_KEY}' || r.transaction_id as key, case when s.ignored then 'ignore' else 'create' end as action, s.record_table as "table", coalesce(s.record_table, 'ignore') as kind, case when s.ignored then 'Ignore' else coalesce(s.record_part, '') end as label, 'suggestion' as level, null as target_id, 0 as priority, ${REVIEWED_OPTIONS} as options from transaction_reviews r join transaction_states s on s.id = r.transaction_id where r.reason = 'bank' and (s.ignored or s.records = 1)${of('r.transaction_id')}`,
+  ].join(' union all ');
+};
+
+/**
+ * The options that count of every rule, and those of the open reviews, as `reviewedOptions` gives them: what the
+ * proposal of a transaction and its matches are made of. Worked out of every candidate; `proposal_options` keeps its rows, and is what is read.
  */
 export const countingCandidatesView = sqliteView('counting_candidates', optionColumns()).as(
-  sql.raw(`${countingOptions('linked_candidates')} union all ${REVIEW_OPTIONS}`),
+  sql.raw(reviewedOptions('linked_candidates')),
 );
 
 /**
@@ -293,7 +332,7 @@ export const transactionProposalsView = sqliteView('transaction_proposals', {
   label: text('label').notNull(),
   level: text('level', { enum: proposalLevels }).notNull(),
 }).as(
-  sql`select transaction_id as id, transaction_id, results, fewest, sure, action, "table", result, case when results = 1 then result when results > fewest then 'Several matches' else results || ' options' end as label, case when results > fewest then 'conflict' when results > 1 then 'choice' when sure then 'sure' else 'suggestion' end as level from (select c.transaction_id, count(distinct c.key) as results, min(c.options) as fewest, max(c.options = 1 and c.level = 'sure') as sure, min(c.action) as action, min(c."table") as "table", min(c.label) as result from proposal_options c join transactions t on t.id = c.transaction_id and t.ignored_at is null where (not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id) or c.transaction_id in (select transaction_id from open_reviews)) group by c.transaction_id)`,
+  sql`select transaction_id as id, transaction_id, results, fewest, sure, action, "table", result, case when results = 1 then result when results > fewest then 'Several matches' else results || ' options' end as label, case when results > fewest then 'conflict' when results > 1 then 'choice' when sure then 'sure' else 'suggestion' end as level from (select c.transaction_id, count(distinct c.key) as results, min(c.options) as fewest, max(c.options = 1 and c.level = 'sure') as sure, min(c.action) as action, min(c."table") as "table", min(c.label) as result from proposal_options c join transactions t on t.id = c.transaction_id where (t.ignored_at is null and not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id)) or c.transaction_id in (select transaction_id from open_reviews) group by c.transaction_id)`,
 );
 
 /**
@@ -306,5 +345,5 @@ export const transactionProposalKindsView = sqliteView('transaction_proposal_kin
   transaction_id: integer('transaction_id').notNull(),
   kind: text('kind').notNull(),
 }).as(
-  sql`select min(c.candidate_id) as id, c.transaction_id, c.kind from proposal_options c join transactions t on t.id = c.transaction_id and t.ignored_at is null where (not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id) or c.transaction_id in (select transaction_id from open_reviews)) group by c.transaction_id, c.kind`,
+  sql`select min(c.candidate_id) as id, c.transaction_id, c.kind from proposal_options c join transactions t on t.id = c.transaction_id where (t.ignored_at is null and not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id)) or c.transaction_id in (select transaction_id from open_reviews) group by c.transaction_id, c.kind`,
 );

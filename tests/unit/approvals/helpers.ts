@@ -155,3 +155,83 @@ export function reviewsSetup(db?: DrizzleDB) {
 }
 
 export type ReviewsSetup = ReturnType<typeof reviewsSetup>;
+
+/** A row of a statement of Black with an id of the bank: `-10 EUR` on 2026-03-03 by default. */
+export type BankRow = { id: string; description: string; amount?: number } & FileRow;
+
+/**
+ * The services of `approvalsSetup` with the category Transport and two Sure rules: `Rule SILPO`, Expense of
+ * Groceries, and `Rule UBER`, Expense of Transport. `bank` imports rows of Black with an id of the bank, so an import
+ * of the same id again changes the transaction; `approved` imports them and approves each. The other helpers read a
+ * transaction by its id of the bank: `shown` the status, the label, and the level of its row, `proposalOf` its
+ * proposal, `answer` approves its match of a label, `recordsOf` reads its records, `expenseOf` its one expense; `later`
+ * moves the clocks on.
+ * @param db - the database of the services; a new one in memory when not given.
+ */
+export function bankSetup(db?: DrizzleDB) {
+  const base = approvalsSetup(db);
+  const { services, mono, file } = base;
+  const transport = unwrap(services.categories.create({ name: 'Transport' }));
+  const silpo = base.ruleFor('SILPO');
+  const uber = base.ruleFor('UBER', {
+    results: [{ action: 'create', table: 'expenses', category_id: transport.id }],
+  });
+  const bank = (...rows: BankRow[]) =>
+    file(
+      mono,
+      rows.map(({ id, description, amount = -10, ...rest }) => ({
+        bank_transaction_id: id,
+        bank_description: description,
+        original_amount: amount,
+        ...rest,
+      })),
+    );
+  const txOf = (id: string) => {
+    const found = services.transactions.list({ size: 1000 }).items.find((t) => t.bank_transaction_id === id);
+    if (!found) throw new Error(`No transaction ${id}`);
+    return found.id;
+  };
+  const approved = (...rows: BankRow[]) => {
+    bank(...rows);
+    for (const { id } of rows) unwrap(services.proposals.approve(txOf(id)));
+  };
+  const shown = (id: string) => {
+    const [row] = services.transactions.list({ id: [txOf(id)], currency: 'EUR' }).items;
+    return [row.status, row.proposal?.label ?? null, row.proposal?.level ?? null];
+  };
+  const proposalOf = (id: string) => unwrap(services.proposals.of(txOf(id)));
+  const answer = (id: string, label: string) => {
+    const match = proposalOf(id)?.matches.find((each) => each.label === label);
+    if (!match) throw new Error(`No match ${label} of ${id}`);
+    return unwrap(services.proposals.approve(txOf(id), match.key));
+  };
+  const recordsOf = (id: string) => unwrap(services.transactionLinks.records(txOf(id))).records;
+  const expenseOf = (id: string) => {
+    const [record] = recordsOf(id);
+    const expense = record && services.expenses.get(record.id);
+    if (!expense) throw new Error(`No expense of ${id}`);
+    return expense;
+  };
+  /** Moves the clock of the writes, which a test fakes, and that of the services on. */
+  const later = (seconds = 60) => {
+    vi.setSystemTime(Date.now() + seconds * 1000);
+    base.clock.add(seconds);
+  };
+  return {
+    ...base,
+    transport,
+    silpo,
+    uber,
+    bank,
+    txOf,
+    approved,
+    shown,
+    proposalOf,
+    answer,
+    recordsOf,
+    expenseOf,
+    later,
+  };
+}
+
+export type BankSetup = ReturnType<typeof bankSetup>;

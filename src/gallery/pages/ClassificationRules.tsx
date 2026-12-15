@@ -67,6 +67,7 @@ import {
 import type {
   Column,
   ConditionFieldOption,
+  ProposalChange,
   LinkTable,
   LinkedRecordItem,
   ResultDraft,
@@ -694,6 +695,8 @@ type TransactionProposal = {
   label: string;
   level: ProposalLevel;
   candidates: ProposalCandidate[];
+  /** Of a review of the bank: the last import that changed the transaction. */
+  change?: ProposalChange;
 };
 
 type PrototypePendingTx = {
@@ -1804,6 +1807,109 @@ const reviewedTransaction: PrototypePendingTx = {
   },
 };
 
+/** The change of the bank of the reviews of the bank: the import changed the description. */
+const bankChange: ProposalChange = { time: '2026-12-20 09:12', lines: ['Description: SILPO 123 KYIV => UBER TRIP'] };
+
+/** A grocery expense whose description the bank changed so that a rule of taxis now fits it. */
+const bankReviewedTransaction: PrototypePendingTx = {
+  ...initialPendingTransactions[0],
+  id: 904,
+  bank_description: 'UBER TRIP',
+  records: [{ table: 'expenses', id: 904, original_amount: 45, adds: -45, label: 'Groceries', description: null }],
+  proposal: {
+    kind: 'choice',
+    bucket: 'expenses',
+    label: '2 options',
+    level: 'choice',
+    change: bankChange,
+    candidates: [
+      {
+        id: 'cand-bank-1',
+        action: 'create',
+        table: 'expenses',
+        resultLabel: 'Expense · Transport',
+        level: 'choice',
+        matchedConditions: ['Description contains "UBER"'],
+        sourceLabel: 'UBER',
+        review: true,
+      },
+      {
+        id: 'cand-bank-2',
+        action: 'create',
+        table: 'expenses',
+        resultLabel: 'Expense · Groceries',
+        level: 'choice',
+        sourceLabel: 'Keep as is',
+        review: true,
+      },
+    ],
+  },
+};
+
+/** A grocery expense of a vacation the bank changed so that a rule of own cards fits it: one Choice of both reviews. */
+const bankAndVacationTransaction: PrototypePendingTx = {
+  ...bankReviewedTransaction,
+  id: 905,
+  bank_description: 'TO PRIVAT CARD',
+  proposal: {
+    kind: 'choice',
+    bucket: 'transfers',
+    label: '3 options',
+    level: 'choice',
+    change: { time: '2026-12-20 09:12', lines: ['Description: SILPO 123 KYIV => TO PRIVAT CARD'] },
+    candidates: [
+      {
+        id: 'cand-joined-1',
+        action: 'create',
+        table: 'transfers',
+        resultLabel: 'Transfer to Privat card',
+        level: 'choice',
+        matchedConditions: ['Description contains "PRIVAT CARD"'],
+        sourceLabel: 'Own cards',
+        review: true,
+      },
+      {
+        id: 'cand-joined-2',
+        action: 'create',
+        table: 'expenses',
+        resultLabel: 'Expense · Vacation',
+        level: 'choice',
+        sourceLabel: 'Built-in: Vacations',
+        builtIn: true,
+        review: true,
+      },
+      {
+        id: 'cand-joined-3',
+        action: 'create',
+        table: 'expenses',
+        resultLabel: 'Expense · Groceries',
+        level: 'choice',
+        sourceLabel: 'Keep as is',
+        review: true,
+      },
+    ],
+  },
+};
+
+/** A transaction of two records whose amount the bank changed: the reason without a Choice. */
+const bankPartsTransaction: PrototypePendingTx = {
+  ...initialPendingTransactions[0],
+  id: 906,
+  original_amount: -55,
+  records: [
+    { table: 'expenses', id: 906, original_amount: 30, adds: -30, label: 'Groceries', description: null },
+    { table: 'expenses', id: 907, original_amount: 20, adds: -20, label: 'Pharmacy', description: null },
+  ],
+  proposal: {
+    kind: 'single',
+    bucket: 'expenses',
+    label: '',
+    level: 'unmatched',
+    change: { time: '2026-12-20 09:12', lines: ['Amount: -50.00 => -55.00'] },
+    candidates: [],
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Proposal section inside Transaction Details (dedicated section below actions)
 // ---------------------------------------------------------------------------
@@ -1826,6 +1932,7 @@ function ProposalView({
   const section = (
     <ProposalSection
       options={proposal.kind === 'single' ? undefined : proposal.label}
+      change={proposal.change}
       matches={proposal.candidates.map((candidate) => ({
         key: candidate.id,
         label: candidate.resultLabel,
@@ -2918,6 +3025,9 @@ export function ClassificationRulesPage() {
             { title: 'Several matches', tx: initialPendingTransactions[2] },
             { title: 'Choice of one rule', tx: initialPendingTransactions[10] },
             { title: 'Review of an approved expense (no Edit)', tx: reviewedTransaction },
+            { title: 'Changed by the bank (no Edit)', tx: bankReviewedTransaction },
+            { title: 'Changed by the bank, with a vacation', tx: bankAndVacationTransaction },
+            { title: 'Changed by the bank, several records (no Choice)', tx: bankPartsTransaction },
             {
               title: 'Long text (custom rule)',
               tx: {
@@ -3005,6 +3115,20 @@ export function ClassificationRulesPage() {
           { title: 'Several matches', tx: initialPendingTransactions[2], height: 'h-208' },
           { title: 'Choice of one rule', tx: initialPendingTransactions[10], height: 'h-232' },
           { title: 'Review of an approved expense', tx: reviewedTransaction, height: 'h-184', review: true },
+          { title: 'Changed by the bank', tx: bankReviewedTransaction, height: 'h-208', review: true },
+          {
+            title: 'Changed by the bank, with a vacation',
+            tx: bankAndVacationTransaction,
+            height: 'h-232',
+            review: true,
+          },
+          {
+            title: 'Changed by the bank, several records',
+            tx: bankPartsTransaction,
+            height: 'h-208',
+            review: true,
+            parts: true,
+          },
           {
             title: 'Built-in: Transfer (opposite transaction)',
             tx: initialPendingTransactions[6],
@@ -3021,7 +3145,7 @@ export function ClassificationRulesPage() {
             height: 'h-184',
           },
           { title: 'No proposal (section omitted)', tx: initialPendingTransactions[5], height: 'h-124' },
-        ].map(({ title, tx, height, disabled, review = false }) => (
+        ].map(({ title, tx, height, disabled, review = false, parts = false }) => (
           <Example key={title} title={title} className="w-full">
             <div className={classes('relative transform-gpu overflow-hidden rounded-lg border border-border', height)}>
               <DetailsPanel
@@ -3046,7 +3170,7 @@ export function ClassificationRulesPage() {
                       items={recordMenuItems}
                       onSelect={noop}
                       trigger={
-                        <Button variant="primary" icon={Plus} disabled={review}>
+                        <Button variant="primary" icon={Plus} disabled={review && !parts}>
                           New record
                           <ChevronDown className="size-4 shrink-0" aria-hidden />
                         </Button>
@@ -3071,8 +3195,8 @@ export function ClassificationRulesPage() {
                   status="pending"
                   amount={tx.original_amount}
                   currency={tx.original_currency}
-                  linked={review ? tx.original_amount : 0}
-                  remainder={review ? 0 : tx.original_amount}
+                  linked={parts ? -50 : review ? tx.original_amount : 0}
+                  remainder={parts ? -5 : review ? 0 : tx.original_amount}
                   records={tx.records}
                   onOpenRecord={noop}
                 />

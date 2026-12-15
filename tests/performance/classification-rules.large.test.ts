@@ -517,3 +517,62 @@ describe('Reviews of Vacations on 10,000 approved transactions', () => {
     expect(elapsed).toBeLessThan(5_000);
   }, 120_000);
 });
+
+/**
+ * 10,000 approved transactions, and an import of 2,000 of them again with other descriptions: half of them now fit a
+ * rule of another result and get a review of the bank, half of them still fit their own rule.
+ */
+describe('Reviews of the bank on 10,000 approved transactions', () => {
+  const { services, mono, black } = setup();
+  const food = unwrap(services.categories.create({ name: 'Food' }));
+  const transport = unwrap(services.categories.create({ name: 'Transport' }));
+  const CHANGED = 2_000;
+  const pending = { status: ['pending' as const] };
+
+  it('stores and approves 10,000 transactions', () => {
+    storeRates(services);
+    for (const [name, text, category] of [
+      ['Payments', 'PAYMENT', food.id],
+      ['Taxi', 'TAXI', transport.id],
+    ] as const)
+      unwrap(
+        services.rules.create({
+          name,
+          conditions: [{ field: 'description', operator: 'contains', values: [text] }],
+          results: [{ action: 'create', table: 'expenses', category_id: category }],
+          level: 'sure',
+          auto_approve: name === 'Payments',
+        }),
+      );
+    expect(importInto(services, mono.id, black.id, [HEADER, ...operations(0, STORED)])).toMatchObject({
+      imported: STORED,
+      auto_approved: { approved: STORED },
+    });
+  }, 180_000);
+
+  it('an import that changes the descriptions of 2,000 approved transactions, half of which get a review', () => {
+    const rows = operations(0, CHANGED).map(([date, amount, currency, description, id], n) => [
+      date,
+      amount,
+      currency,
+      n % 2 === 0 ? `TAXI RIDE ${n}` : `${description} AGAIN`,
+      id,
+    ]);
+    const { answer, elapsed } = timed(() => importInto(services, mono.id, black.id, [HEADER, ...rows]));
+    expect(answer).toMatchObject({ imported: 0, changed: CHANGED, reviewed: CHANGED / 2 });
+    expect(services.transactions.statusCounts({})).toMatchObject({ pending: CHANGED / 2 });
+    // Measured near 2,200 ms.
+    expect(elapsed).toBeLessThan(5_000);
+  }, 120_000);
+
+  it('Approve of a shared proposal of 1,000 reviews of the bank', () => {
+    const shared = timed(() => services.proposals.shared(pending));
+    const key = shared.answer.find(({ label }) => label === 'Expense · Transport')?.key;
+    const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(pending, key)));
+    expect(answer).toMatchObject({ approved: CHANGED / 2, left: 0, failed: 0 });
+    expect(services.transactions.statusCounts({})).toMatchObject({ pending: 0 });
+    // Measured near 30 ms and 2,100 ms.
+    expect(shared.elapsed).toBeLessThan(200);
+    expect(elapsed).toBeLessThan(5_000);
+  }, 120_000);
+});

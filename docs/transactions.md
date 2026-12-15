@@ -201,7 +201,9 @@ to date when the institution changed it.
 1. User imports a statement that covers days already imported.
 2. The app skips the operations already stored, writes the new status of those whose status changed, writes
    the new values of those the institution changed, and fills the values the stored ones lacked.
-3. The app reports the counts and offers the changed rows as a table.
+3. The app reports the counts and offers the changed rows as a table. An approved or ignored transaction the rules now
+   give another result goes back to Pending to be [asked about](classification-rules.md#changes-of-the-bank), and the
+   result counts it: `12 approved transactions moved to Pending: changed by the bank`.
 
 **Rules.**
 

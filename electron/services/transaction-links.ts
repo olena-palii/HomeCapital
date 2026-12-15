@@ -2,6 +2,7 @@ import { linkTables } from '@db';
 import type {
   LinkTable,
   ReadRepository,
+  ReplacedRecord,
   Relation,
   TransactionStatus,
   TransferDirection,
@@ -10,8 +11,8 @@ import type {
 import { capitalize, errorNotFound, inTransaction } from './core';
 import type { Issue, Result, Transact } from './core';
 import type { LinkedKind } from './built-in-rules';
-import { FEE_COLUMNS, FEE_RECORD_TABLES } from './fee-links';
-import type { FeeRecordTable } from './fee-links';
+import { FEE_COLUMNS, FEE_RECORD_TABLES, linkOf } from './fee-links';
+import type { FeeLink, FeeRecordTable } from './fee-links';
 import type { FeeService } from './fees';
 import { REFUND_TABLES } from './refunds';
 import type { RefundService, RefundTable } from './refunds';
@@ -67,6 +68,20 @@ export type TransactionRecords = {
   /** `amount - linked`. */
   remainder: number;
   records: LinkedRecord[];
+};
+
+/** The one record of a transaction, as a match of a rule names it. */
+export type RecordMatch = {
+  table: LinkTable;
+  /** The values a result of a rule gives a record of its table, by the names of the result. */
+  values: Partial<
+    Record<
+      'category_id' | 'income_category_id' | 'tax_type' | 'tax_base' | 'commission_type' | 'transfer_type',
+      string | number | null
+    >
+  >;
+  /** The transactions it is linked to. */
+  targets: number[];
 };
 
 /** A record made of a transaction that goes with another one: its refund, its fee, or the other side of its transfer. */
@@ -177,6 +192,9 @@ const SIDES = {
     transaction_id: 'received_transaction_id',
   },
 } as const;
+
+/** The columns of a record that `remake` does not take from what it was: what the database and the link set. */
+const NOT_REMADE = ['id', 'created_at', 'updated_at', 'origin', 'transaction_id', 'refund_of_id', ...FEE_COLUMNS];
 
 /** An amount rounded to two decimals; never -0. */
 const round2 = (amount: number) => Math.round(amount * 100) / 100 || 0;
@@ -334,6 +352,61 @@ export class TransactionLinkService {
           : this.services[row.table].delete(row.record_id);
       if (!result.ok) throw new Error(result.issues.map((issue) => issue.message).join('; '));
     }
+  }
+
+  /**
+   * What a record is, as `remake` makes it again: the values its table makes it with, the side of a transfer by its
+   * type, its description, and its amount, and the record it is linked to. Not listed in `methods`.
+   * @param row - a row of `transaction_records`.
+   */
+  snapshotOf(row: TransactionRecordRow): Omit<ReplacedRecord, 'items'> {
+    if (row.table === 'transfers') {
+      const transfer = this.services.transfers.get(row.record_id) as unknown as Record<string, unknown> | null;
+      const side = SIDES[row.direction as TransferDirection];
+      return {
+        table: row.table,
+        values: {
+          type: transfer?.type,
+          description: transfer?.description ?? null,
+          [side.original_amount]: transfer?.[side.original_amount],
+        },
+        direction: row.direction,
+        link: null,
+      };
+    }
+    const stored = ((this.services[row.table].get as (id: number) => unknown)(row.record_id) ?? {}) as Record<
+      string,
+      unknown
+    >;
+    const values = Object.fromEntries(Object.entries(stored).filter(([key]) => !NOT_REMADE.includes(key)));
+    const refund = typeof stored.refund_of_id === 'number' ? { table: row.table, id: stored.refund_of_id } : null;
+    const fee = linkOf(stored);
+    return { table: row.table, values, direction: null, link: refund ?? fee };
+  }
+
+  /**
+   * Makes a record of a transaction again from what `snapshotOf` read of it, linked to its record when that exists.
+   * Not listed in `methods`: the caller runs it in a database transaction.
+   * @param transactionId - the transaction.
+   * @param record - what the record was.
+   * @returns the row of the new record in `transaction_records`.
+   * @throws Error when a table refuses the record.
+   */
+  remake(transactionId: number, record: Omit<ReplacedRecord, 'items'>): TransactionRecordRow {
+    const made = this.create(transactionId, record.table, record.values);
+    if (!made.ok) throw new Error(made.issues.map((issue) => issue.message).join('; '));
+    const { link } = record;
+    if (link?.table === 'expenses' && this.services.expenses.get(link.id))
+      this.refunds.link('expenses', made.data.id, link.id);
+    else if (link && (FEE_RECORD_TABLES as readonly string[]).includes(link.table)) {
+      const kind = record.table === 'commissions' ? 'commissions' : 'taxes';
+      if ((this.services[link.table].get as (id: number) => unknown)(link.id))
+        this.fees.link(kind, [made.data.id], link.table as FeeRecordTable, link.id);
+    }
+    const [row] = this.recordsOf([transactionId]).filter(
+      (each) => each.table === record.table && each.record_id === made.data.id,
+    );
+    return row;
   }
 
   /**
@@ -664,6 +737,53 @@ export class TransactionLinkService {
         return [id, { status, record: one }];
       }),
     );
+  }
+
+  /**
+   * The one record of each transaction as a match of a rule names it: its table, the values of a result of a rule it
+   * has, and the transactions it is linked to: of the expense a refund gives back, of the record a withholding fee was
+   * charged on, of the other side of a transfer. Not listed in `methods`: `ProposalService` reads it.
+   * @param ids - the transactions.
+   * @returns by the id of each transaction with exactly one record.
+   */
+  recordMatches(ids: number[]): Map<number, RecordMatch> {
+    const byTransaction = new Map<number, TransactionRecordRow[]>();
+    for (const row of this.recordsOf(ids))
+      byTransaction.set(row.transaction_id, [...(byTransaction.get(row.transaction_id) ?? []), row]);
+    const out = new Map<number, RecordMatch>();
+    const transactionsOf = (table: LinkTable, recordId: number) =>
+      this.linked.find({ table, record_id: recordId }).map((row) => row.transaction_id);
+    const feeTargets = (fee: Partial<FeeLink> | null) => {
+      const link = fee && linkOf(fee);
+      return link ? transactionsOf(link.table, link.id) : [];
+    };
+    for (const [id, rows] of byTransaction) {
+      if (rows.length !== 1) continue;
+      const [row] = rows;
+      const values: RecordMatch['values'] = {};
+      let targets: number[] = [];
+      if (row.table === 'expenses') {
+        const expense = this.services.expenses.get(row.record_id);
+        values.category_id = expense?.category_id ?? null;
+        if (expense?.refund_of_id != null) targets = transactionsOf('expenses', expense.refund_of_id);
+      } else if (row.table === 'incomes') {
+        values.income_category_id = this.services.incomes.get(row.record_id)?.category_id ?? null;
+      } else if (row.table === 'taxes') {
+        const tax = this.services.taxes.get(row.record_id);
+        values.tax_type = tax?.type ?? null;
+        values.tax_base = tax?.base ?? null;
+        targets = feeTargets(tax);
+      } else if (row.table === 'commissions') {
+        const commission = this.services.commissions.get(row.record_id);
+        values.commission_type = commission?.type ?? null;
+        targets = feeTargets(commission);
+      } else if (row.table === 'transfers') {
+        values.transfer_type = this.services.transfers.get(row.record_id)?.type ?? null;
+        targets = transactionsOf('transfers', row.record_id).filter((each) => each !== id);
+      }
+      out.set(id, { table: row.table, values, targets });
+    }
+    return out;
   }
 
   /**

@@ -985,6 +985,19 @@ export function StatementWizardPage() {
           <Screen title="Result: a record could not be approved automatically" steps={wizardSteps} current={4}>
             <ResultStep result={withApprovals(cardResult, 1)} steps={cardResult.steps} notSaved={null} />
           </Screen>
+          <Screen title="Result: approved transactions changed by the bank" steps={wizardSteps} current={4}>
+            <ResultStep
+              result={{
+                ...cardResult,
+                counts: [
+                  { count: 2, noun: 'record', verb: 'changed' },
+                  { count: 2, noun: 'approved transaction', verb: 'moved to Pending: changed by the bank' },
+                ],
+              }}
+              steps={cardResult.steps}
+              notSaved={null}
+            />
+          </Screen>
           <Screen title="Result: the approvals undone" steps={wizardSteps} current={4}>
             <ResultStep result={undone(cardResult)} steps={cardResult.steps} notSaved={null} />
           </Screen>

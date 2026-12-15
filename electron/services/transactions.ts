@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { proposalOf, rowOrders } from '@db';
-import type { ProposalOption, ProposalOptions } from '@db';
+import type { ProposalOption, ProposalOptions, ReviewReason } from '@db';
 import type {
   ApprovalSource,
   FilterOptions,
@@ -395,8 +395,12 @@ export type TransactionStatusColumns = {
   status_at: number | null;
 };
 
-/** Whether an approved transaction is asked about again: it is then listed as pending, with a proposal. */
-export type TransactionReviewColumn = { review: boolean };
+/**
+ * Why an approved or ignored transaction is asked about again: Vacations fits it, or an import changed it, `bank` when
+ * both; it is then listed as pending, with a proposal. A transaction of several records whose amount an import changed
+ * so that they no longer add up is `bank` too, without a proposal. None for any other.
+ */
+export type TransactionReviewColumn = { review: ReviewReason | null };
 
 /** The place of a transaction among all transactions, oldest first, as the table `transaction_order` keeps it. */
 export type TransactionOrderColumns = { sequence: number };
@@ -540,6 +544,8 @@ export type StatementImportResult = ImportResult & {
   steps: StepCounts[];
   /** What the rules with auto approval did with the transactions the import created; null when they did nothing. */
   auto_approved: AutoApproval | null;
+  /** The approved or ignored transactions the import moved to Pending, as it opened their review of the bank. */
+  reviewed: number;
 };
 
 /** One import that wrote a transaction, with each field it wrote before and after; none for `created`. */
@@ -836,6 +842,7 @@ export class TransactionService extends ConvertedService<
     this.importZone = options.time_zone ?? UTC;
     // The listeners are told once, after every step and the rows of the statements are written.
     this.deferredWritten = [];
+    this.reviewedBy();
     try {
       return inTransaction(this.transact, () => {
         let created: number[] = [];
@@ -965,6 +972,7 @@ export class TransactionService extends ConvertedService<
                 failed: result.failed,
               })),
               auto_approved: null,
+              reviewed: this.reviewedBy(),
             },
           };
         });
@@ -1651,6 +1659,17 @@ export class TransactionService extends ConvertedService<
     this.approveImported = source;
   }
 
+  /** How many reviews of the bank the writes opened since it was asked last; none until a source is set. */
+  private reviewedBy: () => number = () => 0;
+
+  /**
+   * Sets what counts the reviews of the bank an import opens: `ProposalService`, which sets it, opens them.
+   * @param source - answers how many it opened since it was asked last.
+   */
+  setReviewCounter(source: () => number): void {
+    this.reviewedBy = source;
+  }
+
   /** The transactions of approvals and of rules; none until a source is set. */
   private approved: ApprovedSource = () => [];
 
@@ -1842,7 +1861,7 @@ export class TransactionService extends ConvertedService<
         records: listed?.records ?? 0,
         linked_amount: listed?.linked_amount ?? 0,
         status: listed?.status ?? 'pending',
-        review: listed?.review ?? false,
+        review: listed?.review ?? null,
         status_at: listed?.status_at ?? null,
       };
     });

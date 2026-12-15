@@ -104,7 +104,7 @@ export { ApprovalSourceLabel } from './ApprovalSourceLabel';
 export { LevelBadge } from './LevelBadge';
 export type { LevelBadgeProps, ProposalLevel } from './LevelBadge';
 export { ProposalSection } from './ProposalSection';
-export type { ProposalMatchItem, ProposalSectionProps } from './ProposalSection';
+export type { ProposalChange, ProposalMatchItem, ProposalSectionProps } from './ProposalSection';
 export { RuleLinesSection, RuleMatchesSection } from './RuleSections';
 export type { RuleLinesSectionProps, RuleMatchItem, RuleMatchesSectionProps } from './RuleSections';
 export { ConditionRowEditor, TextTagInput } from './ConditionRowEditor';
