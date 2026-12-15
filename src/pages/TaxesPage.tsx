@@ -11,6 +11,8 @@ import type { DataScope } from './data/useDataPage';
 import { catalogOptions, enumOptions } from './shared/options';
 import { recordPage } from './data/records';
 import { RecordTransaction } from './transactions/RecordTransaction';
+import { splitAction, splitApi } from './transactions/split';
+import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import type { CommonFilter } from './data/records';
 import type { PageBack } from './shared/PageTitle';
 import { feeFor, forColumn, linkStatusFilter, linkedQuery } from './fees/feeRecord';
@@ -158,6 +160,11 @@ export const taxesConfig = (api: () => typeof window.api.taxes = () => window.ap
       table: 'taxes',
       mirrored: ['type', 'base', 'country', 'year', 'withheld'],
     },
+    // A part is split off a record made of a transaction.
+    detailsAction: splitAction(
+      'Split Tax',
+      (id): LinkConfig => taxesConfig(splitApi(window.api.taxes, 'taxes', id)) as unknown as LinkConfig,
+    ),
     // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="taxes" id={row.id} version={page.answer} />,

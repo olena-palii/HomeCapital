@@ -11,6 +11,8 @@ import type { DataScope } from './data/useDataPage';
 import { yesNoAll } from './shared/options';
 import { recordPage } from './data/records';
 import { RecordTransaction } from './transactions/RecordTransaction';
+import { splitAction, splitApi } from './transactions/split';
+import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import type { CommonFilter } from './data/records';
 import {
   accountChoices,
@@ -83,6 +85,11 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
       table: 'expenses',
       mirrored: ['category_id', 'mandatory', 'regular', 'subscription'],
     },
+    // A part is split off a record made of a transaction.
+    detailsAction: splitAction(
+      'Split Expense',
+      (id): LinkConfig => expensesConfig(splitApi(window.api.expenses, 'expenses', id)) as unknown as LinkConfig,
+    ),
     // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="expenses" id={row.id} version={page.answer} />,

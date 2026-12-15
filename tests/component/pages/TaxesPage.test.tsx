@@ -1092,3 +1092,26 @@ describe('Taxes page External', () => {
     await browser.viewport(414, 896);
   });
 });
+
+describe('Taxes page and the split of a tax', () => {
+  it('the details of a tax made of a transaction have Split, which opens Split Tax with its type and splits a part off it', async () => {
+    const split = vi.fn<Api['transactionLinks']['split']>(() =>
+      Promise.resolve({ ok: true as const, data: { id: 9 } }),
+    );
+    installApi({
+      taxes: { list: listStub([tax(1, { transaction_id: 5 })]) },
+      transactionLinks: { of: () => Promise.resolve(null), split },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Taxes' }).getByText('Contribution').click();
+    await screen.getByRole('complementary', { name: 'Tax Details' }).getByRole('button', { name: 'Split' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Split Tax' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('');
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('2');
+    await dialog.getByRole('button', { name: 'Split' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(split).toHaveBeenCalledWith('taxes', 1, expect.objectContaining({ original_amount: 2, type: 'social' }));
+  });
+});

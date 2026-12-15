@@ -20,6 +20,8 @@ export type RecordDialogProps<TValues, TChoices = object> = {
   onClose: () => void;
   /** What stands above the fields, such as the notice of the fields that follow a transaction. */
   notice?: ReactNode;
+  /** The name of the primary button; Save when not given. */
+  saveLabel?: string;
 };
 
 /** The rows of the form: each run of neighbouring fields with the same `row`, every other field alone. */
@@ -53,6 +55,7 @@ export function RecordDialog<TValues, TChoices = object>({
   onSave,
   onClose,
   notice,
+  saveLabel = 'Save',
 }: RecordDialogProps<TValues, TChoices>) {
   const [values, setValues] = useState(initial);
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave(values));
@@ -114,7 +117,7 @@ export function RecordDialog<TValues, TChoices = object>({
           Cancel
         </Button>
         <Button variant="primary" type="submit" onClick={() => void save()} disabled={saving}>
-          {saving ? 'Saving...' : 'Save'}
+          {saving ? 'Saving...' : saveLabel}
         </Button>
       </DialogFooter>
     </Dialog>

@@ -1360,6 +1360,51 @@ describe('Expenses page and the transactions of expenses', () => {
     await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toBeEnabled();
   });
 
+  it('the details of an expense made of a transaction have Split, which splits a part off it; one typed by hand and a linked refund have none', async () => {
+    // Wide enough that the details leave the descriptions of the rows in sight.
+    await browser.viewport(1920, 900);
+    const split = vi.fn<Api['transactionLinks']['split']>(() =>
+      Promise.resolve({ ok: true as const, data: { id: 9 } }),
+    );
+    const list = listStub([
+      expense(1, { transaction_id: 5 }),
+      expense(2, { description: 'Typed' }),
+      expense(3, { transaction_id: 6, original_amount: -2, refund_of_id: 1, description: 'Back' }),
+    ]);
+    installApi({
+      currencies: currencyApi,
+      expenses: { list },
+      transactionLinks: { of: () => Promise.resolve(null), split },
+    });
+    const screen = await render(page());
+    const details = screen.getByRole('complementary', { name: 'Expense Details' });
+    const rows = screen.getByRole('table', { name: 'Expenses' });
+
+    await rows.getByText('Typed').click();
+    await expect.element(details.getByRole('button', { name: 'Edit' })).toBeVisible();
+    await expect.element(details.getByRole('button', { name: 'Split' })).not.toBeInTheDocument();
+    await rows.getByText('Back').click();
+    await expect.element(details.getByText('Back', { exact: true })).toBeVisible();
+    await expect.element(details.getByRole('button', { name: 'Split' })).not.toBeInTheDocument();
+
+    await rows.getByText('Lunch').click();
+    await details.getByRole('button', { name: 'Split' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Split Expense' });
+    await expect
+      .element(dialog.getByText('Account, Date, and Currency follow the transaction.', { exact: true }))
+      .toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('');
+    await expect.element(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue('Lunch');
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    const loads = list.mock.calls.length;
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
+    await dialog.getByRole('button', { name: 'Split' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(split).toHaveBeenCalledWith('expenses', 1, expect.objectContaining({ original_amount: 5, category_id: 1 }));
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
+  });
+
   it('Bulk Update reports the linked records whose locked fields it skipped', async () => {
     const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
       Promise.resolve({ ok: true as const, data: { updated: 2, locked: 3 } }),

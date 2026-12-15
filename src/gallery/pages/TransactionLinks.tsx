@@ -11,6 +11,7 @@ import {
   Receipt,
   RotateCcw,
   ShoppingBag,
+  Split,
   TrendingUp,
 } from 'lucide-react';
 import {
@@ -543,6 +544,98 @@ function EditLinkedRecordDialog({
   );
 }
 
+/** The tables whose records a part is split off. */
+const splitTables: LinkTable[] = ['expenses', 'incomes', 'taxes'];
+
+/** The records as Linked Records shows them: an expense, an income, or a tax may be split. */
+const withSplit = (records: LinkedRecordItem[]) =>
+  records.map((record) => ({ ...record, splittable: splitTables.includes(record.table) }));
+
+/**
+ * Split dialog of a linked record: Add of the same table with the values of the record and the amount empty. The part
+ * is above 0 and below the amount of the record.
+ */
+function SplitLinkedRecordDialog({
+  transaction,
+  record,
+  onSplit,
+  onClose,
+}: {
+  transaction: PrototypeTransaction;
+  record: LinkedRecordItem;
+  onSplit: (part: LinkedRecordItem) => void;
+  onClose: () => void;
+}) {
+  const [amount, setAmount] = useState('');
+  const [label, setLabel] = useState(record.label);
+  const [description, setDescription] = useState(record.description ?? '');
+  const [error, setError] = useState<string>();
+  const accountText = `${transaction.institution} - ${transaction.account}`;
+
+  const handleSplit = () => {
+    const parsed = Number(amount);
+    if (amount.trim() === '' || !Number.isFinite(parsed)) return setError('Original amount is required');
+    if (parsed <= 0) return setError('Must be greater than 0');
+    if (parsed >= record.original_amount) return setError(`Must be less than ${record.original_amount.toFixed(2)}`);
+    onSplit({
+      ...record,
+      id: Math.floor(Math.random() * 9000) + 1000,
+      original_amount: parsed,
+      adds: Math.sign(record.adds) * parsed,
+      description: description.trim() || null,
+      label,
+    });
+  };
+
+  return (
+    <Dialog title={`Split ${tableSingular[record.table]}`} onClose={onClose}>
+      <DialogBody>
+        <FormStack>
+          <LockedFieldsNotice message="Account, Date, and Currency follow the transaction." />
+          <TextInput label="Account" value={accountText} onChange={() => {}} disabled />
+          <DateField label="Date" required value={transaction.date} onChange={() => {}} disabled />
+          <FormRow>
+            <AmountInput
+              label="Amount"
+              required
+              value={amount}
+              onChange={(next) => {
+                setAmount(next);
+                setError(undefined);
+              }}
+              error={error}
+            />
+            <Select
+              label="Currency"
+              required
+              value={transaction.original_currency}
+              onChange={() => {}}
+              disabled
+              options={currencyOptions}
+            />
+          </FormRow>
+          <Select
+            label={labelFieldName[record.table]}
+            required
+            value={label}
+            onChange={setLabel}
+            options={labelOptionsByTable[record.table]}
+          />
+          <TextArea label="Description" value={description} onChange={setDescription} />
+        </FormStack>
+      </DialogBody>
+      <DialogFooter>
+        <Button variant="secondary" onClick={onClose}>
+          Cancel
+        </Button>
+        <Button variant="primary" type="submit" onClick={handleSplit}>
+          Split
+        </Button>
+      </DialogFooter>
+    </Dialog>
+  );
+}
+
 const reconciliationColumns: Column<PrototypeTransaction>[] = [
   { id: 'date', header: 'Date', kind: 'date', sortable: true },
   {
@@ -586,6 +679,7 @@ function ReconciliationPrototype() {
   const [activeId, setActiveId] = useState<number | undefined>(undefined);
   const [newRecord, setNewRecord] = useState<{ txId: number; table: LinkTable } | null>(null);
   const [editingRecord, setEditingRecord] = useState<{ txId: number; record: LinkedRecordItem } | null>(null);
+  const [splittingRecord, setSplittingRecord] = useState<{ txId: number; record: LinkedRecordItem } | null>(null);
   const [deletingRecord, setDeletingRecord] = useState<{ txId: number; record: LinkedRecordItem } | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [toast, setToast] = useState<{
@@ -911,13 +1005,14 @@ function ReconciliationPrototype() {
             currency={activeTx.original_currency}
             linked={activeSummary.linked}
             remainder={activeSummary.remainder}
-            records={activeTx.records}
+            records={withSplit(activeTx.records)}
             onOpenRecord={(record) =>
               setNotice(
                 `Opened ${tableSingular[record.table]} "${record.label}" (${formatAmount(record.original_amount)} ${activeTx.original_currency}).`,
               )
             }
             onEditRecord={(record) => setEditingRecord({ txId: activeTx.id, record })}
+            onSplitRecord={(record) => setSplittingRecord({ txId: activeTx.id, record })}
             onDeleteRecord={(record) => setDeletingRecord({ txId: activeTx.id, record })}
           />
         </DetailsPanel>
@@ -991,6 +1086,44 @@ function ReconciliationPrototype() {
           );
         })()}
 
+      {splittingRecord &&
+        (() => {
+          const tx = transactions.find((item) => item.id === splittingRecord.txId);
+          if (!tx) return null;
+          const { record } = splittingRecord;
+          const same = (rec: LinkedRecordItem) =>
+            rec.table === record.table && rec.id === record.id && rec.direction === record.direction;
+          return (
+            <SplitLinkedRecordDialog
+              transaction={tx}
+              record={record}
+              onSplit={(part) => {
+                const rest = record.original_amount - part.original_amount;
+                setTransactions((prev) =>
+                  prev.map((item) =>
+                    item.id === tx.id
+                      ? {
+                          ...item,
+                          records: [
+                            ...item.records.map((rec) =>
+                              same(rec) ? { ...rec, original_amount: rest, adds: Math.sign(rec.adds) * rest } : rec,
+                            ),
+                            part,
+                          ],
+                        }
+                      : item,
+                  ),
+                );
+                setSplittingRecord(null);
+                setNotice(
+                  `Split ${formatAmount(part.original_amount)} ${tx.original_currency} off ${tableSingular[record.table]} "${record.label}". The transaction keeps its status.`,
+                );
+              }}
+              onClose={() => setSplittingRecord(null)}
+            />
+          );
+        })()}
+
       {deletingRecord &&
         (() => {
           const tx = transactions.find((item) => item.id === deletingRecord.txId);
@@ -1050,7 +1183,7 @@ function ReconciliationPrototype() {
 
 const noop = () => {};
 
-type DialogDemo = 'newExpense' | 'newTax' | 'newRefund' | 'editLinked' | null;
+type DialogDemo = 'newExpense' | 'newTax' | 'newRefund' | 'editLinked' | 'splitLinked' | null;
 
 /** Full gallery prototype for Transaction Links (Stage 1). */
 export function TransactionLinksPage() {
@@ -1219,6 +1352,7 @@ export function TransactionLinksPage() {
                     adds: -100,
                     description: 'USB-C hub and cables',
                     label: 'Electronics',
+                    splittable: true,
                   },
                   {
                     table: 'commissions',
@@ -1231,6 +1365,64 @@ export function TransactionLinksPage() {
                 ]}
                 onOpenRecord={noop}
                 onEditRecord={noop}
+                onSplitRecord={noop}
+                onDeleteRecord={noop}
+              />
+            </DetailsPanel>
+          </div>
+        </Example>
+
+        <Example title="Approved: after Split of 30.00 off the expense, the transaction stays approved">
+          <div className="relative h-160 transform-gpu overflow-hidden rounded-lg border border-border">
+            <DetailsPanel
+              title="Transaction Details"
+              badge={<TransactionStatusBadge status="approved" />}
+              details={[
+                { label: 'Date', value: <span className="font-numeric">2026-03-02</span> },
+                { label: 'Account', value: 'Monobank - Black •• 1234' },
+                { label: 'Amount', value: <span className="font-numeric">-105.00 EUR</span> },
+                { label: 'Description', value: 'AMAZON EU S.A.R.L. LUXEMBOURG', longText: true },
+              ]}
+              relations={null}
+              onClose={noop}
+            >
+              <TransactionRecordsSection
+                status="approved"
+                amount={-105}
+                currency="EUR"
+                linked={-105}
+                remainder={0}
+                records={[
+                  {
+                    table: 'expenses',
+                    id: 101,
+                    original_amount: 70,
+                    adds: -70,
+                    description: 'USB-C hub and cables',
+                    label: 'Electronics',
+                    splittable: true,
+                  },
+                  {
+                    table: 'commissions',
+                    id: 301,
+                    original_amount: 5,
+                    adds: -5,
+                    description: 'Card FX fee',
+                    label: 'Card FX',
+                  },
+                  {
+                    table: 'expenses',
+                    id: 102,
+                    original_amount: 30,
+                    adds: -30,
+                    description: 'USB-C hub and cables',
+                    label: 'Accessories',
+                    splittable: true,
+                  },
+                ]}
+                onOpenRecord={noop}
+                onEditRecord={noop}
+                onSplitRecord={noop}
                 onDeleteRecord={noop}
               />
             </DetailsPanel>
@@ -1372,6 +1564,7 @@ export function TransactionLinksPage() {
               ]}
               relations={null}
               onEdit={noop}
+              action={{ label: 'Split', icon: Split, onClick: noop }}
               onDelete={noop}
               onClose={noop}
             >
@@ -1443,6 +1636,9 @@ export function TransactionLinksPage() {
             <Button variant="secondary" onClick={() => setOpenDialog('editLinked')}>
               Edit linked Expense
             </Button>
+            <Button variant="secondary" onClick={() => setOpenDialog('splitLinked')}>
+              Split linked Expense
+            </Button>
           </div>
           {dialogFeedback && <p className="font-body text-text-secondary">{dialogFeedback}</p>}
         </Example>
@@ -1484,6 +1680,17 @@ export function TransactionLinksPage() {
             remainder={12}
             onSave={(record) => {
               setDialogFeedback(`Saved Refund Expense: ${formatAmount(record.original_amount)} EUR (${record.label})`);
+              setOpenDialog(null);
+            }}
+            onClose={() => setOpenDialog(null)}
+          />
+        )}
+        {openDialog === 'splitLinked' && (
+          <SplitLinkedRecordDialog
+            transaction={initialTransactions[0]}
+            record={initialTransactions[0].records[0]}
+            onSplit={(part) => {
+              setDialogFeedback(`Split Expense: ${formatAmount(part.original_amount)} EUR (${part.label})`);
               setOpenDialog(null);
             }}
             onClose={() => setOpenDialog(null)}

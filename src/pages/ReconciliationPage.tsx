@@ -9,6 +9,7 @@ import type {
   Proposal,
   ProposalMatch,
   SharedProposal,
+  SplitTable,
   TransactionApproval,
   TransactionStatus,
   UndoApprovalCounts,
@@ -288,17 +289,21 @@ const recordApis = () =>
   }) satisfies Record<LinkTable, unknown>;
 
 /**
- * The config of the page of a table, whose Add makes a record of the transaction.
+ * The config of the page of a table, whose Add makes a record of the transaction, or splits a part off a record.
  * @param table - the table.
  * @param transactionId - the transaction the record is made of.
+ * @param splitId - the record a part is split off; none for a new record.
  */
-function linkConfig(table: LinkTable, transactionId: number): LinkConfig {
+function linkConfig(table: LinkTable, transactionId: number, splitId?: number): LinkConfig {
   const linked =
     <T extends object>(api: T) =>
     () =>
       ({
         ...api,
-        create: (input: Record<string, unknown>) => window.api.transactionLinks.create(transactionId, table, input),
+        create: (input: Record<string, unknown>) =>
+          splitId === undefined
+            ? window.api.transactionLinks.create(transactionId, table, input)
+            : window.api.transactionLinks.split(table as SplitTable, splitId, input),
       }) as unknown as T;
   const configs: Record<LinkTable, () => unknown> = {
     expenses: () => expensesConfig(linked(window.api.expenses)),
@@ -336,6 +341,7 @@ type Open =
       message?: string;
     }
   | { kind: 'edit'; record: LinkedRecord; transactionId: number; row: Record<string, unknown>; config: LinkConfig }
+  | { kind: 'split'; record: LinkedRecord; transactionId: number; row: Record<string, unknown>; config: LinkConfig }
   | { kind: 'undo'; selection: number[] | object; one?: number; counts: UndoApprovalCounts }
   | { kind: 'delete'; record: LinkedRecord; transactionId: number; status: TransactionStatus; currency: string }
   | null;
@@ -910,17 +916,17 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       return null;
     });
 
-  /** Opens Edit of a record of the transaction, with the record as its page lists it. */
-  const editRecord = async (transactionId: number, record: LinkedRecord) => {
+  /** Opens Edit, or Split, of a record of the transaction, with the record as its page lists it. */
+  const editRecord = async (transactionId: number, record: LinkedRecord, kind: 'edit' | 'split' = 'edit') => {
     const answer = await recordApis()[record.table].list({ transaction_id: [transactionId], size: 100 });
     const row = answer.items.find((item) => item.id === record.id);
     if (row)
       setOpen({
-        kind: 'edit',
+        kind,
         record,
         transactionId,
         row: row,
-        config: linkConfig(record.table, transactionId),
+        config: linkConfig(record.table, transactionId, kind === 'split' ? record.id : undefined),
       });
   };
 
@@ -1148,6 +1154,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                 id={detailsRow.id}
                 version={state.answer}
                 onEdit={(record) => void editRecord(panelRow.id, record)}
+                onSplit={(record) => void editRecord(panelRow.id, record, 'split')}
                 onDelete={(record, records) =>
                   setOpen({
                     kind: 'delete',
@@ -1183,6 +1190,18 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           record={open.row}
           locked={open.config.locked?.(open.row as { id: number }) ?? []}
           notice={open.config.lockedNotice ?? editLockedNotice}
+          onSaved={() => void recordWritten(open.transactionId)}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.kind === 'split' && (
+        <LinkedRecordDialog
+          config={open.config}
+          mode="split"
+          title={`Split ${recordNames[open.record.table]}`}
+          record={open.row}
+          locked={lockedOnAdd(open.record.table, open.row, open.config)}
+          notice={open.config.lockedOnAdd?.notice ?? newLockedNotice}
           onSaved={() => void recordWritten(open.transactionId)}
           onClose={() => setOpen(null)}
         />

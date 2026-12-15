@@ -10,7 +10,7 @@ import type {
 import { capitalize, errorNotFound, inTransaction } from './core';
 import type { Issue, Result, Transact } from './core';
 import type { LinkedKind } from './built-in-rules';
-import { FEE_RECORD_TABLES } from './fee-links';
+import { FEE_COLUMNS, FEE_RECORD_TABLES } from './fee-links';
 import type { FeeRecordTable } from './fee-links';
 import type { FeeService } from './fees';
 import { REFUND_TABLES } from './refunds';
@@ -53,6 +53,8 @@ export type LinkedRecord = {
   created_at: number;
   /** The time of its last write; of a side, the later one of the side and its transfer. None before any. */
   updated_at: number | null;
+  /** Whether a part may be split off it: an expense, an income, or a tax that is not a linked refund. */
+  splittable: boolean;
 };
 
 /** The records of a transaction, with its status and what is left of its amount. */
@@ -113,6 +115,25 @@ export const errorExternalRecord = 'External record has no transaction';
 export const errorNotFree = 'The other transaction is no longer free';
 export const errorApproveFirst = 'Approve the operation first';
 export const errorNotFit = 'The other transaction does not fit';
+export const errorNoTransaction = 'Record has no transaction';
+export const errorRefundFollows = 'Refund follows its original';
+export const errorNotSplit = 'Record cannot be split';
+export const errorSplitPositive = 'Must be greater than 0';
+export const errorSplitLess = (amount: number) => `Must be less than ${amount.toFixed(2)}`;
+
+/** The tables whose records are split. */
+export const SPLIT_TABLES = ['expenses', 'incomes', 'taxes'] as const;
+export type SplitTable = (typeof SPLIT_TABLES)[number];
+
+/** The values of a record that a part split off it does not take: who it is and what it is linked to. */
+const NOT_SPLIT: readonly string[] = [
+  'id',
+  'transaction_id',
+  'refund_of_id',
+  'created_at',
+  'updated_at',
+  ...FEE_COLUMNS,
+];
 
 /** The tables a record of the target of each linked kind may be of, as the built-in rules say. */
 const LINKED_TARGETS: Record<Exclude<LinkedKind, 'transfer'>, readonly string[]> = {
@@ -436,12 +457,55 @@ export class TransactionLinkService {
     return made;
   }
 
-  /** `create`, before its listeners are told. */
-  private make(transactionId: number, table: LinkTable, input: Record<string, unknown>): Result<{ id: number }> {
+  /**
+   * Splits a part off an expense, an income, or a tax made of a transaction, in one database transaction: the part is
+   * a record of the same transaction and table, made of the values sent, linked to nothing, and its amount is taken
+   * off the record split, which keeps everything else. What the records add up to does not change, so the
+   * transaction keeps its status.
+   * @param table - the table of the record.
+   * @param id - the record split.
+   * @param values - the values of the part, with `original_amount` as its table stores it: above 0 and below the
+   * amount of the record split, in its sign.
+   * @returns the id of the part, or why it was not made: nothing is written then.
+   */
+  split(table: SplitTable, id: number, values: Record<string, unknown>): Result<{ id: number }> {
+    if (!isSplit(table)) return failed(errorNotSplit);
+    const record = this.services[table].get(id);
+    if (!record) return notFound(id);
+    if (record.transaction_id === null) return failed(errorNoTransaction);
+    if (record.refund_of_id !== null) return failed(errorRefundFollows);
+    const transactionId = record.transaction_id;
+    const input = Object.fromEntries(Object.entries(values).filter(([key]) => !NOT_SPLIT.includes(key)));
+    const made = inTransaction<{ id: number }>(this.transact, () => {
+      const created = this.make(transactionId, table, input, { split: true });
+      if (!created.ok) return created;
+      // The amount as the table took it.
+      const amount = this.services[table].get(created.data.id)?.original_amount ?? 0;
+      const whole = round2(Math.abs(record.original_amount));
+      const part = round2(amount * Math.sign(record.original_amount));
+      if (part <= 0) return amountFailed(errorSplitPositive);
+      if (part >= whole) return amountFailed(errorSplitLess(whole));
+      const rest = (this.services[table].update as (id: number, patch: Record<string, unknown>) => Result<unknown>)(
+        id,
+        { original_amount: round2(record.original_amount - amount) },
+      );
+      return rest.ok ? created : { ok: false, issues: rest.issues };
+    });
+    if (made.ok) for (const listener of this.createdListeners) listener(transactionId);
+    return made;
+  }
+
+  /** `create`, before its listeners are told; a part split off a record of an approved transaction is made too. */
+  private make(
+    transactionId: number,
+    table: LinkTable,
+    input: Record<string, unknown>,
+    { split = false } = {},
+  ): Result<{ id: number }> {
     const transaction = this.transactions.statusOf(transactionId);
     if (!transaction) return notFound(transactionId);
     if (transaction.status === 'ignored') return failed(errorTransactionIgnored);
-    if (transaction.status === 'approved') return failed(errorTransactionApproved);
+    if (transaction.status === 'approved' && !split) return failed(errorTransactionApproved);
     if (EXTERNAL_TABLES.includes(table) && input.external === true) return failed(errorExternalRecord);
     const own = {
       date: transaction.date,
@@ -637,6 +701,7 @@ export class TransactionLinkService {
           label: labels[index],
           created_at: row.created_at,
           updated_at: row.updated_at,
+          splittable: this.splittable(row),
         })),
       },
     };
@@ -664,6 +729,12 @@ export class TransactionLinkService {
       bank_original_amount: transaction.bank_original_amount,
       bank_original_currency: transaction.bank_original_currency,
     };
+  }
+
+  /** Whether a part may be split off a record: an expense, an income, or a tax that is not a linked refund. */
+  private splittable(row: TransactionRecordRow): boolean {
+    if (!isSplit(row.table)) return false;
+    return this.services[row.table].get(row.record_id)?.refund_of_id === null;
   }
 
   /** The status the pages show of a transaction: pending while a review of it is open. */
@@ -769,6 +840,11 @@ export class TransactionLinkService {
   }
 }
 
+/** Whether the records of a table are split. */
+function isSplit(table: LinkTable): table is SplitTable {
+  return (SPLIT_TABLES as readonly string[]).includes(table);
+}
+
 /** Whether a table holds trades. */
 function isTrade(table: LinkTable): table is TradeTable {
   return table === 'investments' || table === 'crypto_investments';
@@ -781,6 +857,10 @@ function sideOf(remainder: number): TransferDirection {
 
 function notFound<T>(id: number): Result<T> {
   return { ok: false, issues: [{ message: errorNotFound(id) }] };
+}
+
+function amountFailed<T>(message: string): Result<T> {
+  return { ok: false, issues: [{ field: 'original_amount', message }] };
 }
 
 function failed<T>(message: string): Result<T> {

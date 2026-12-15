@@ -13,6 +13,7 @@ which transactions still wait.
 - [New record](#new-record): make a record of a table out of a transaction
 - [Ignore and restore](#ignore-and-restore): set aside a transaction that takes no record
 - [A linked record](#a-linked-record): what is locked, and what can still change
+- [Split of a record](#split-of-a-record): split a part off an expense, an income, or a tax, and the transaction stays approved
 - [The transaction changes](#the-transaction-changes): a later import or its undo
 - [The transaction goes away](#the-transaction-goes-away): its records go with it
 - [Undo of an approval](#undo-of-an-approval): take back what Approve did, for one transaction or for many
@@ -136,6 +137,43 @@ A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy 
 
 ---
 
+### Split of a record
+
+**Purpose.** Split a purchase of several kinds, or an income or a tax of several parts, into records of their own
+without making the transaction pending.
+
+**Workflow.**
+
+1. User opens a transaction on Reconciliation and chooses Split on the card of an expense, an income, or a tax;
+   alternatively, opens the record on Expenses, Incomes, or Taxes and chooses Split in its details.
+2. The dialog `Split Expense`, `Split Income`, or `Split Tax` opens with the values of the record, its description,
+   and the amount empty.
+3. User types the amount of the part, changes its category, or the type and the base of a tax, and chooses Split.
+4. The part is stored as a record of the same transaction and table, and its amount is taken off the record split.
+
+**Rules.**
+
+- [ ] Split is offered on Reconciliation and in the details of Expenses, Incomes, and Taxes, for an expense, an
+      income, and a tax that is not a linked refund; a linked refund follows its
+      original (`Refund follows its original`), and a record without a transaction has none
+      (`Record has no transaction`).
+- [ ] The amount of the part is above 0 and below that of the record split, in its sign: `Must be greater than 0`, or
+      `Must be less than 50.00` on a record of `50.00`.
+- [ ] The date, the currency, and the account of the part are those of the transaction, whatever the dialog sends.
+- [ ] The part and the new amount of the record split are written together, or neither: a refusal of the table for the
+      part writes nothing.
+- [ ] What the records add up to does not change, so the transaction keeps its status.
+- [ ] The record split keeps its refunds, its commissions and its taxes, and what it is linked to. The part is linked
+      to nothing.
+- [ ] A part may be split again, one part at a time.
+- [ ] A split is a write of the user: the record split is edited when an approval made it. The part is a record made
+      by hand: an undo of an approval never deletes it, and Undo approval of one transaction leaves it, with the
+      transaction pending.
+- [ ] The History shows the part as a record made by hand at the time of the split, and the record split as edited
+      when an approval made it.
+
+---
+
 ### The transaction changes
 
 **Purpose.** Keep records equal to a transaction a later statement changed.
@@ -227,7 +265,7 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 1. User opens Reconciliation: Pending, oldest first, with the count of every tab.
 2. User opens a transaction: its bank values, New record, Ignore or Restore, its Linked Records, and its
    [History](statements.md#history-of-a-transaction).
-3. User makes, edits, or deletes a record of it, or changes its amount.
+3. User makes, edits, splits, or deletes a record of it, or changes its amount.
 4. A transaction that leaves its tab opens the first row left, and a toast says where it went, with Open, or with Undo
    after Approve.
 
@@ -254,7 +292,8 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] A match of a [review](classification-rules.md#vacations) has no Edit, as it makes no new record. New record and
       Ignore are disabled while the review is open; Undo approval undoes the last approval.
 - [ ] A linked record is one card: its kind with an arrow that opens it, the label and the amount on one line, and
-      the description under them, two lines at most.
+      the description under them, two lines at most, with Edit, Split for an expense, an income, or a tax that is not a
+      linked refund, and Delete.
 - [ ] The details of a transaction end with its [History](statements.md#history-of-a-transaction), on Pending,
       Approved, and Ignored; it loads with the other sections and again after every write of the page.
 - [ ] A transaction that stays on its tab keeps its details open, with what is left of its amount.

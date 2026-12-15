@@ -17,12 +17,13 @@ export type LinkConfig = DataPageConfig<
 >;
 
 export type LinkedRecordDialogProps = {
-  /** The config of the page of the table, whose `create` makes the record of the transaction. */
+  /** The config of the page of the table, whose `create` makes the record of the transaction or the part split off. */
   config: LinkConfig;
-  mode: 'add' | 'edit';
-  /** "Add Expense", "Edit Transfer". */
+  /** Split: Add of a part of the record, with its values and the amount empty, saved by Split. */
+  mode: 'add' | 'edit' | 'split';
+  /** "Add Expense", "Edit Transfer", "Split Expense". */
   title: string;
-  /** Add: the values `transactionLinks.defaults` gives; Edit: the record as its list gives it. */
+  /** Add: the values `transactionLinks.defaults` gives; Edit and Split: the record as its list gives it. */
   record: Record<string, unknown>;
   /** The ids of the values that follow the transaction, disabled. */
   locked: readonly string[];
@@ -88,8 +89,8 @@ async function saveErrors(write: () => Promise<Result<unknown>>): Promise<SaveEr
 }
 
 /**
- * The Add or Edit dialog of a record made of a transaction: the dialog of its table, with the values that follow the
- * transaction disabled under the notice of locked fields. It opens once the lists of the table are loaded.
+ * The Add, Edit, or Split dialog of a record made of a transaction: the dialog of its table, with the values that
+ * follow the transaction disabled under the notice of locked fields. It opens once the lists of the table are loaded.
  */
 export function LinkedRecordDialog({
   config,
@@ -129,11 +130,12 @@ export function LinkedRecordDialog({
       {message && <MessageBox kind="error">{message}</MessageBox>}
     </>
   );
+  const own = config.valuesOf?.(record as { id: number }) ?? record;
   const initial =
-    mode === 'add' ? initialValues(config, choices, record) : (config.valuesOf?.(record as { id: number }) ?? record);
+    mode === 'add' ? initialValues(config, choices, record) : mode === 'split' ? { ...own, original_amount: '' } : own;
   const save = async (values: Record<string, unknown>) => {
     const errors = await saveErrors(() =>
-      mode === 'add'
+      mode !== 'edit'
         ? (config.create as NonNullable<LinkConfig['create']>)(values)
         : (config.update as NonNullable<LinkConfig['update']>)(record.id as number, values),
     );
@@ -141,10 +143,20 @@ export function LinkedRecordDialog({
     return errors;
   };
   return (
-    config.dialog?.({ mode, initial, locked, notice: shown, page, onSave: save, onClose }) ?? (
+    // Only the tables of a list of fields are split: the dialog of a transfer is never one of a split.
+    config.dialog?.({
+      mode: mode === 'edit' ? 'edit' : 'add',
+      initial,
+      locked,
+      notice: shown,
+      page,
+      onSave: save,
+      onClose,
+    }) ?? (
       <RecordDialog
         title={title}
-        mode={mode}
+        mode={mode === 'edit' ? 'edit' : 'add'}
+        saveLabel={mode === 'split' ? 'Split' : undefined}
         fields={lockFields(config.fields, locked)}
         page={page}
         initial={initial}

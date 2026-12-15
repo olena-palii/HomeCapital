@@ -1,4 +1,4 @@
-import { ArrowUpRight, SquarePen, Trash2 } from 'lucide-react';
+import { ArrowUpRight, Split, SquarePen, Trash2 } from 'lucide-react';
 import { CutText, RowIconButton, Tooltip } from '../base';
 import { formatAmount } from '../../format/formatters';
 import { classes, focusRing } from '../../styles/classes';
@@ -21,6 +21,8 @@ export type LinkedRecordItem = {
   description: string | null;
   /** Category, type, stock, code of a crypto currency, or the other account of a transfer. */
   label: string;
+  /** Whether a part may be split off it: an expense, an income, or a tax that is not a linked refund. */
+  splittable?: boolean;
 };
 
 export type TransactionRecordsSectionProps = {
@@ -40,6 +42,8 @@ export type TransactionRecordsSectionProps = {
   onOpenRecord?: (record: LinkedRecordItem) => void;
   /** Opens the Edit dialog of the record right from the transaction details. */
   onEditRecord?: (record: LinkedRecordItem) => void;
+  /** Opens the Split dialog of a record that may be split, right from the transaction details. */
+  onSplitRecord?: (record: LinkedRecordItem) => void;
   /** Asks to delete the record right from the transaction details. */
   onDeleteRecord?: (record: LinkedRecordItem) => void;
 };
@@ -89,13 +93,15 @@ export type LinkedItemCardProps = {
   onOpen?: () => void;
   /** Opens the Edit dialog via a SquarePen icon button on the right. */
   onEdit?: () => void;
+  /** Opens the Split dialog via a Split icon button between Edit and Delete. */
+  onSplit?: () => void;
   /** Asks to delete via a Trash2 icon button on the right. */
   onDelete?: () => void;
 };
 
 /**
  * A compact card for a linked record, transaction, or account: shows its kind, label, optional description and
- * amount, and right-side icon actions (Open with ArrowUpRight, plus optional Edit and Delete).
+ * amount, and right-side icon actions (Open with ArrowUpRight, plus optional Edit, Split, and Delete).
  */
 export function LinkedItemCard({
   kind,
@@ -105,6 +111,7 @@ export function LinkedItemCard({
   surface = 'muted',
   onOpen,
   onEdit,
+  onSplit,
   onDelete,
 }: LinkedItemCardProps) {
   return (
@@ -139,11 +146,16 @@ export function LinkedItemCard({
         </div>
         {description && <span className="font-caption line-clamp-2 break-words text-text-muted">{description}</span>}
       </div>
-      {(onEdit || onDelete) && (
+      {(onEdit || onSplit || onDelete) && (
         <div className="flex shrink-0 items-center gap-0.5">
           {onEdit && (
             <Tooltip content="Edit">
               <RowIconButton icon={SquarePen} label={`Edit ${kind} ${label}`} onClick={onEdit} />
+            </Tooltip>
+          )}
+          {onSplit && (
+            <Tooltip content="Split">
+              <RowIconButton icon={Split} label={`Split ${kind} ${label}`} onClick={onSplit} />
             </Tooltip>
           )}
           {onDelete && (
@@ -159,8 +171,8 @@ export function LinkedItemCard({
 
 /**
  * The Records section of a Transaction's details panel: every record linked to the transaction, each with an Open
- * link button (and optional Edit and Delete buttons), followed by how much of the transaction's amount is linked and
- * what is left.
+ * link button (and optional Edit, Split, and Delete buttons), followed by how much of the transaction's amount is
+ * linked and what is left.
  */
 export function TransactionRecordsSection({
   status,
@@ -172,6 +184,7 @@ export function TransactionRecordsSection({
   title = 'Linked Records',
   onOpenRecord,
   onEditRecord,
+  onSplitRecord,
   onDeleteRecord,
 }: TransactionRecordsSectionProps) {
   const hasRemainder = Math.abs(remainder) >= 0.005;
@@ -196,6 +209,7 @@ export function TransactionRecordsSection({
                   amount={formattedAmount}
                   onOpen={onOpenRecord ? () => onOpenRecord(record) : undefined}
                   onEdit={onEditRecord ? () => onEditRecord(record) : undefined}
+                  onSplit={onSplitRecord && record.splittable ? () => onSplitRecord(record) : undefined}
                   onDelete={onDeleteRecord ? () => onDeleteRecord(record) : undefined}
                 />
               </li>

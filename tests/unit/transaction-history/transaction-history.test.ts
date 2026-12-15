@@ -209,6 +209,39 @@ describe('TransactionHistoryService.of', () => {
     expect(history[0]).toMatchObject({ at: setup.now(), source: null, rules: [] });
   });
 
+  it('a part split off is Created, Manual, at the time of the split, and the record split made by an approval is Edited', () => {
+    const setup = historySetup();
+    setup.spend('SILPO');
+    setup.ruleFor('SILPO');
+    setup.approve('SILPO');
+    setup.madeAt('SILPO');
+    setup.later();
+    const [expense] = setup.records('SILPO');
+    const part = unwrap(
+      setup.services.transactionLinks.split('expenses', expense.id, {
+        original_amount: 4,
+        category_id: setup.subscriptions.id,
+      }),
+    );
+    // SQLite writes the time a record was made by its own clock.
+    setup.madeAt('SILPO', setup.now(), part.id);
+
+    const history = setup.history('SILPO');
+    expect(shortly(history)).toEqual([
+      ['edited', 'Groceries'],
+      ['created', 'Subscriptions'],
+      ['created', 'Groceries'],
+      ['import', 'created'],
+    ]);
+    expect(history[0]).toMatchObject({ at: setup.now(), record: { original_amount: 6 } });
+    expect(history[1]).toMatchObject({
+      at: setup.now(),
+      record: { id: part.id, original_amount: 4 },
+      source: 'manual',
+      rules: [],
+    });
+  });
+
   it('a record that followed its transaction changed by an import, and one made by New record and edited, have no entry Edited', () => {
     const setup = historySetup();
     const silpo = { bank_description: 'SILPO', bank_transaction_id: 'T1' };

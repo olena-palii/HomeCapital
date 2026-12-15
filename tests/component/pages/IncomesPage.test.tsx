@@ -427,3 +427,26 @@ describe('Incomes page reversal', () => {
     expect(fees.getByRole('button', { name: /^Remove/ }).elements()).toHaveLength(1);
   });
 });
+
+describe('Incomes page and the split of an income', () => {
+  it('the details of an income made of a transaction have Split, which opens Split Income and splits a part off it', async () => {
+    const split = vi.fn<Api['transactionLinks']['split']>(() =>
+      Promise.resolve({ ok: true as const, data: { id: 9 } }),
+    );
+    installApi({
+      incomes: { list: listStub([income(1, { transaction_id: 5 })]) },
+      transactionLinks: { of: () => Promise.resolve(null), split },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('table', { name: 'Incomes' }).getByText('March pay').click();
+    await screen.getByRole('complementary', { name: 'Income Details' }).getByRole('button', { name: 'Split' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Split Income' });
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('');
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('500');
+    await dialog.getByRole('button', { name: 'Split' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(split).toHaveBeenCalledWith('incomes', 1, expect.objectContaining({ original_amount: 500, category_id: 1 }));
+  });
+});

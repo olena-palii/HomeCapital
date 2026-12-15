@@ -152,6 +152,7 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
       label: 'Food',
       created_at: 0,
       updated_at: null,
+      splittable: true,
     }));
     return {
       status: stored.status,
@@ -315,6 +316,19 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
       },
       create: vi.fn((id: number, _table: string, input: Record<string, unknown>) => {
         expenses.push({ id: next++, transaction_id: id, amount: input.original_amount as number, at: clock++ });
+        return Promise.resolve({ ok: true as const, data: { id: next - 1 } });
+      }) as never,
+      // A part below the amount of the expense is split off it; another one fails on the amount.
+      split: vi.fn((_table: string, id: number, input: Record<string, unknown>) => {
+        const stored = expenses.find((expense) => expense.id === id) as (typeof expenses)[number];
+        const amount = input.original_amount as number;
+        if (amount >= stored.amount)
+          return Promise.resolve({
+            ok: false as const,
+            issues: [{ field: 'original_amount', message: `Must be less than ${stored.amount.toFixed(2)}` }],
+          });
+        stored.amount -= amount;
+        expenses.push({ id: next++, transaction_id: stored.transaction_id, amount, at: clock++ });
         return Promise.resolve({ ok: true as const, data: { id: next - 1 } });
       }) as never,
     },
@@ -651,6 +665,104 @@ describe('Reconciliation page', () => {
     await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
     await expect.element(dialog.getByRole('combobox', { name: 'Account *' })).toBeDisabled();
     await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toBeEnabled();
+  });
+
+  it('Linked Records has Split for an expense, an income, and a tax, and none for a linked refund and for other tables', async () => {
+    const { stubs } = backend([transaction(1, { original_amount: 100 })]);
+    const record = (table: LinkedRecord['table'], id: number, label: string, splittable: boolean): LinkedRecord => ({
+      table,
+      id,
+      original_amount: 20,
+      adds: 20,
+      description: null,
+      label,
+      created_at: 0,
+      updated_at: null,
+      splittable,
+    });
+    stubs.transactionLinks.records = () =>
+      Promise.resolve({
+        ok: true as const,
+        data: {
+          status: 'approved' as const,
+          amount: 100,
+          currency: 'EUR',
+          linked: 100,
+          remainder: 0,
+          records: [
+            record('expenses', 1, 'Food', true),
+            record('incomes', 2, 'Salary', true),
+            record('taxes', 3, 'Social', true),
+            record('expenses', 4, 'Returned', false),
+            record('commissions', 5, 'Banking', false),
+            record('dividends', 6, 'ACME', false),
+          ],
+        },
+      });
+    installFakeApi(stubs as never);
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    for (const name of ['Split Expense Food', 'Split Income Salary', 'Split Tax Social'])
+      await expect.element(details(screen).getByRole('button', { name })).toBeVisible();
+    for (const name of ['Split Expense Returned', 'Split Commission Banking', 'Split Dividend ACME'])
+      await expect.element(details(screen).getByRole('button', { name })).not.toBeInTheDocument();
+    await expect.element(details(screen).getByRole('button', { name: 'Edit Commission Banking' })).toBeVisible();
+  });
+
+  it('Split opens the dialog of the table titled Split Expense with the values of the record, its description, the amount empty, and the locked fields disabled', async () => {
+    const { stubs } = backend([transaction(1)], { 1: [45] });
+    const list = stubs.expenses.list as (options: object) => Promise<{ items: object[] }>;
+    stubs.expenses.list = (async (options: object) => {
+      const answer = await list(options);
+      return { ...answer, items: answer.items.map((item) => ({ ...item, description: 'Weekly' })) };
+    }) as never;
+    installFakeApi(stubs as never);
+    const screen = await render(page());
+    await screen.getByRole('tab', { name: 'Approved (1)' }).click();
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Split Expense Food' }).click();
+
+    const dialog = screen.getByRole('dialog', { name: 'Split Expense' });
+    await expect
+      .element(dialog.getByText('Account, Date, and Currency follow the transaction.', { exact: true }))
+      .toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('');
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toBeEnabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Category *' })).toHaveTextContent('Food');
+    await expect.element(dialog.getByRole('textbox', { name: 'Description' })).toHaveValue('Weekly');
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Original Currency *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('combobox', { name: 'Account *' })).toBeDisabled();
+    await expect.element(dialog.getByRole('button', { name: 'Split' })).toBeVisible();
+  });
+
+  it('Split sends the values of the part, keeps the details open with both records, and shows the refusal on the amount', async () => {
+    const { stubs } = backend([transaction(1)], { 1: [45] });
+    const screen = await render(page());
+    await screen.getByRole('tab', { name: 'Approved (1)' }).click();
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'Split Expense Food' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Split Expense' });
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('45');
+    await dialog.getByRole('button', { name: 'Split' }).click();
+    await expect.element(dialog.getByText('Must be less than 45.00')).toBeVisible();
+
+    await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('15');
+    await dialog.getByRole('button', { name: 'Split' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(stubs.transactionLinks.split).toHaveBeenLastCalledWith(
+      'expenses',
+      100,
+      expect.objectContaining({ original_amount: 15, category_id: 1 }),
+    );
+    await expect.element(details(screen).getByText('30.00 EUR')).toBeVisible();
+    await expect.element(details(screen).getByText('15.00 EUR')).toBeVisible();
+    await expect.element(details(screen).getByText('Payment 1', { exact: true })).toBeVisible();
+    expect(screen.getByRole('status').elements()).toHaveLength(0);
   });
 
   it('an Edit of a record that makes an approved transaction pending opens the first row left and says so', async () => {

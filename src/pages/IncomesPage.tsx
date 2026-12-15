@@ -7,6 +7,8 @@ import { DataPage } from './data/DataPage';
 import type { DataScope } from './data/useDataPage';
 import { recordPage } from './data/records';
 import { RecordTransaction } from './transactions/RecordTransaction';
+import { splitAction, splitApi } from './transactions/split';
+import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import type { CommonFilter } from './data/records';
 import type { PageBack } from './shared/PageTitle';
 import {
@@ -66,6 +68,11 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
       table: 'incomes',
       mirrored: ['category_id', 'passive'],
     },
+    // A part is split off a record made of a transaction.
+    detailsAction: splitAction(
+      'Split Income',
+      (id): LinkConfig => incomesConfig(splitApi(window.api.incomes, 'incomes', id)) as unknown as LinkConfig,
+    ),
     // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="incomes" id={row.id} version={page.answer} />,

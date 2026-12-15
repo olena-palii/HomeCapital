@@ -30,15 +30,17 @@ export type LinkedRecordsProps = {
   version?: unknown;
   /** Opens Edit of a record; none on a page where records are only read. */
   onEdit?: (record: LinkedRecord, records: TransactionRecords) => void;
+  /** Opens Split of a record that may be split; none on a page where records are only read. */
+  onSplit?: (record: LinkedRecord, records: TransactionRecords) => void;
   /** Asks to delete a record; none on a page where records are only read. */
   onDelete?: (record: LinkedRecord, records: TransactionRecords) => void;
 };
 
 /**
  * The section Linked Records of the details of a transaction (user-interface.md 4.1, Linked Records): each record
- * opens on its own page, with Edit and Delete where the page gives them.
+ * opens on its own page, with Edit, Split, and Delete where the page gives them.
  */
-export function LinkedRecords({ id, version, onEdit, onDelete }: LinkedRecordsProps) {
+export function LinkedRecords({ id, version, onEdit, onSplit, onDelete }: LinkedRecordsProps) {
   const links = usePageLinks();
   const records = useTransactionRecords(id, version);
   return (
@@ -51,6 +53,7 @@ export function LinkedRecords({ id, version, onEdit, onDelete }: LinkedRecordsPr
       records={records?.records}
       onOpenRecord={(record) => links.open(recordTarget(record.table, record.id, id))}
       onEditRecord={onEdit && records && ((item) => onEdit(recordOf(records, item), records))}
+      onSplitRecord={onSplit && records && ((item) => onSplit(recordOf(records, item), records))}
       onDeleteRecord={onDelete && records && ((item) => onDelete(recordOf(records, item), records))}
     />
   );

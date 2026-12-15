@@ -272,4 +272,50 @@ describe('ApprovalService.undo: edited records', () => {
 
     expect(setup.undo(['Out'])).toMatchObject({ undone: 2, kept: 0 });
   });
+
+  it('a split of a record an approval made makes it edited, and undo of a selection leaves it and its part', () => {
+    const setup = approvalsSetup();
+    setup.spend('SILPO 1', 'SILPO 2');
+    setup.ruleFor('SILPO');
+    setup.batch('SILPO 1', 'SILPO 2');
+    later();
+    const [expense] = setup.records('SILPO 2');
+
+    unwrap(
+      setup.services.transactionLinks.split('expenses', expense.id, {
+        original_amount: 4,
+        category_id: setup.subscriptions.id,
+      }),
+    );
+
+    expect(editedOf(setup, 'SILPO 2')).toBe(true);
+    expect(setup.undo(['SILPO 1', 'SILPO 2'])).toMatchObject({ undone: 1, kept: 1 });
+    expect(['SILPO 1', 'SILPO 2'].map(setup.status)).toEqual(['pending', 'approved']);
+    expect(setup.records('SILPO 2').map((record) => [record.label, record.original_amount])).toEqual([
+      ['Groceries', 6],
+      ['Subscriptions', 4],
+    ]);
+  });
+
+  it('undo approval of one transaction deletes the record the approval made and leaves the part, and the transaction is pending', () => {
+    const setup = approvalsSetup();
+    setup.spend('SILPO');
+    setup.ruleFor('SILPO');
+    setup.approve('SILPO');
+    later();
+    const [expense] = setup.records('SILPO');
+    unwrap(
+      setup.services.transactionLinks.split('expenses', expense.id, {
+        original_amount: 4,
+        category_id: setup.subscriptions.id,
+      }),
+    );
+
+    expect(setup.undo(['SILPO'], { edited: true })).toMatchObject({ undone: 1, edited: 1, kept: 0 });
+
+    expect(setup.status('SILPO')).toBe('pending');
+    expect(setup.records('SILPO').map((record) => [record.label, record.original_amount])).toEqual([
+      ['Subscriptions', 4],
+    ]);
+  });
 });

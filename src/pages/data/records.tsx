@@ -3,6 +3,7 @@
 
 import type { ReactNode } from 'react';
 import { Link2, Unlink2 } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type { BatchDeleteResult, RefundTable, Result, UpdateResult } from '@services';
 import {
   AmountInput,
@@ -240,6 +241,14 @@ export type RecordPageSpec<
   detailsBadge?: (row: RowOf<TApi>) => ReactNode;
   /** The section Transaction of the details panel: the transaction the record was made of. */
   detailsTransaction?: (row: RowOf<TApi>, page: { answer: unknown }) => ReactNode;
+  /** A button of the record's own between Edit and Delete in the details panel, with its dialog: Split of a record. */
+  detailsAction?: {
+    /** The rows the panel has no such button for. */
+    hidden?: (row: RowOf<TApi>) => boolean;
+    label: (row: RowOf<TApi>) => string;
+    icon: (row: RowOf<TApi>) => LucideIcon;
+    dialog: (row: RowOf<TApi>, onClose: (saved: boolean) => void) => ReactNode;
+  };
   /** What Confirm Deletion says after its question for the records to delete: the fees that stay. */
   deleteNote?: (selection: number[] | object, count: number) => Promise<string | null>;
 };
@@ -651,8 +660,14 @@ export function recordPage<TApi extends RecordApi, TOwnFilter extends object, TO
       return result.ok ? { ok: true as const, data: sharedAccount(result.data) } : result;
     },
     batchDelete: (selection) => api().batchDelete(selection as never),
-    details: (spec.detailsOrder || spec.detailsExtra || spec.detailsBadge || spec.detailsTransaction || refund) && {
+    details: (spec.detailsOrder ||
+      spec.detailsExtra ||
+      spec.detailsBadge ||
+      spec.detailsTransaction ||
+      spec.detailsAction ||
+      refund) && {
       order: spec.detailsOrder,
+      action: spec.detailsAction,
       // A refund says first what it gives back, then what the page adds; any other record has the sections of the
       // page first, then its refunds.
       extra: (row, page) => {

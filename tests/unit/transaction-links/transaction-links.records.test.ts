@@ -23,6 +23,7 @@ describe('TransactionLinkService records and of', () => {
           label: 'Salary',
           created_at: stored?.created_at,
           updated_at: stored?.updated_at,
+          splittable: true,
         },
       ],
     });

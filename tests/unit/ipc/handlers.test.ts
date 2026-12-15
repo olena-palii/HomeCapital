@@ -159,7 +159,7 @@ describe('registerHandlers', () => {
         ...['list', 'export', 'details', 'gaps'].map((m) => `balanceChecks:${m}`),
         ...['of', 'candidates', 'records', 'link', 'unlink', 'counts'].map((m) => `fees:${m}`),
         ...['of', 'candidates', 'link', 'unlink'].map((m) => `refunds:${m}`),
-        ...['records', 'defaults', 'create', 'of'].map((m) => `transactionLinks:${m}`),
+        ...['records', 'defaults', 'create', 'split', 'of'].map((m) => `transactionLinks:${m}`),
         ...[
           'list',
           'get',
