@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.98.1] - 2026-12-15 - Stable Tests
+
+### Changed
+
+- Performance tests run on light data by default; `npm run test:performance:heavy` runs the full data.
+
+### Fixed
+
+- Unit tests no longer depend on records written within the same second.
+- Performance tests run four files at a time and time a read by its fastest of three runs.
+
 ## [0.98.0] - 2026-12-15 - Rule from a Record
 
 ### Added

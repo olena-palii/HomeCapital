@@ -3,12 +3,13 @@ import type { ExpenseField } from '@services';
 import { unwrap } from '../unit/helpers';
 import { days } from '../unit/rates/helpers';
 import { importInto, setup } from '../unit/transactions/helpers';
+import { count, scaled } from './scale';
 
 const HEADER = ['date', 'time', 'original_amount', 'original_currency', 'bank_description', 'bank_transaction_id'];
 const STATEMENTS = 20;
-const PER_STATEMENT = 10_000;
+const PER_STATEMENT = scaled(1_000, 10_000);
 const STORED = STATEMENTS * PER_STATEMENT;
-const LINKED = 2_000;
+const LINKED = scaled(200, 2_000);
 const DATES = days('2016-01-01', '2025-12-31');
 
 /** The dates statement `index` covers: one twentieth of `DATES`, in order. */
@@ -38,10 +39,10 @@ function timed<T>(run: () => T): { answer: T; elapsed: number } {
 
 /**
  * The order of transactions, on 200,000 transactions of one card in 20 statements of half a year each, 2,000 of them
- * approved by an expense. Each read test is one request of a page that shows transactions or records made of them in
+ * approved by an expense (a tenth of them when light). Each read test is one request of a page that shows transactions or records made of them in
  * their order; each write test is a change that moves transactions in that order.
  */
-describe('The order of 200,000 transactions', () => {
+describe(`The order of ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const imports: number[] = [];
@@ -49,7 +50,7 @@ describe('The order of 200,000 transactions', () => {
   /** A transaction approved by an expense, whose details the page opens. */
   let detailsId = 0;
 
-  it('stores 200,000 transactions in 20 statements', () => {
+  it(`stores ${count(STORED)} transactions in ${STATEMENTS} statements`, () => {
     for (let index = 0; index < STATEMENTS; index++) {
       const result = importInto(
         services,
@@ -66,7 +67,7 @@ describe('The order of 200,000 transactions', () => {
     statementIds = imports.map((id) => services.statementImports.get(id)?.statements[0].id as number);
   }, 300_000);
 
-  it('makes an expense of each of 2,000 transactions', () => {
+  it(`makes an expense of each of ${count(LINKED)} transactions`, () => {
     const ids = services.transactions
       .list({ currency: 'EUR', sortBy: 'id', sortOrder: 'asc', size: LINKED })
       .items.map((t) => t.id);
@@ -129,14 +130,14 @@ describe('The order of 200,000 transactions', () => {
     expect(elapsed).toBeLessThan(3_000);
   });
 
-  it('lists the first page of the 2,000 expenses made of transactions in the default order', () => {
+  it(`lists the first page of the ${count(LINKED)} expenses made of transactions in the default order`, () => {
     const { answer, elapsed } = timed(() => services.expenses.list({ currency: 'EUR', page: 1, size: 50 }));
     expect(answer.total).toBe(LINKED);
     expect(answer.items).toHaveLength(50);
     expect(elapsed).toBeLessThan(3_000);
   });
 
-  it('exports the 2,000 expenses made of transactions in the default order', () => {
+  it(`exports the ${count(LINKED)} expenses made of transactions in the default order`, () => {
     const columns = ['date', 'category', 'original_amount', 'original_currency', 'amount', 'currency', 'description'];
     const { answer, elapsed } = timed(() =>
       unwrap(services.expenses.export({ currency: 'EUR' }, columns as ExpenseField[])),
@@ -146,7 +147,7 @@ describe('The order of 200,000 transactions', () => {
   });
 
   let middle = 0;
-  it('imports a statement of 10,000 rows into the middle of the history', () => {
+  it(`imports a statement of ${count(PER_STATEMENT)} rows into the middle of the history`, () => {
     const index = STATEMENTS / 2;
     const { answer, elapsed } = timed(() =>
       importInto(services, mono.id, black.id, [HEADER, ...statementRows(index, PER_STATEMENT, 'M')], {

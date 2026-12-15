@@ -18,6 +18,8 @@ npm run db:generate  # generate a Drizzle SQL migration from schema changes
 npm run rebuild      # rebuild native modules (better-sqlite3) for Electron
 npm test             # unit and component tests (Vitest, run once)
 npm run test:watch   # unit and component tests (Vitest, watch mode)
+npm run test:performance # performance tests on light data, about 10,000 transactions
+npm run test:performance:heavy # performance tests on the full data (up to 200,000 transactions), one file at a time
 npm run test:e2e     # end-to-end tests (Playwright), app window hidden; run `npm run build` first
 npm run test:e2e:show # end-to-end tests with the app window shown
 npm run sync:main    # bring main into the branch; version, changelog, and migration number on top of it

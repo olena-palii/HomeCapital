@@ -1,4 +1,5 @@
 import type { StatementImportOptions, StatementStep } from '@services';
+import type { DrizzleDB } from '@db';
 import { unwrap } from '../helpers';
 import { addAccount, addBank, addRate, newBalanceServices } from '../balances/helpers';
 import type { BalanceServices } from '../balances/helpers';
@@ -6,9 +7,12 @@ import type { BalanceServices } from '../balances/helpers';
 export { addAccount, addBank, addRate, newBalanceServices as newServices };
 export type Services = BalanceServices;
 
-/** Services with the bank Monobank and its EUR account Black 26••••1234 and multi-currency account Main 26••••5678. */
-export function setup() {
-  const services = newBalanceServices();
+/**
+ * Services with the bank Monobank and its EUR account Black 26••••1234 and multi-currency account Main 26••••5678.
+ * @param db - the database: a new one in memory when not given.
+ */
+export function setup(db?: DrizzleDB) {
+  const services = newBalanceServices(db);
   const mono = addBank(services, 'Monobank');
   const black = addAccount(services, {
     institution_id: mono.id,

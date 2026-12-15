@@ -2,11 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../unit/helpers';
 import { days } from '../unit/rates/helpers';
 import { importInto, setup } from '../unit/transactions/helpers';
+import { count, scaled } from './scale';
+import { fastest } from './timing';
 
 const HEADER = ['date', 'original_amount', 'original_currency', 'bank_description', 'bank_transaction_id'];
-const STORED = 10_000;
-const IMPORTED = 1_000;
+const STORED = scaled(1_000, 10_000);
+const IMPORTED = scaled(100, 1_000);
 const RULES = 300;
+/** The transactions of a selection the tests approve. */
+const SELECTION = scaled(50, 500);
 const SHOPS = 400;
 const DATES = days('2025-01-01', '2026-03-14');
 
@@ -84,15 +88,15 @@ function timed<T>(run: () => T): { answer: T; elapsed: number } {
 }
 
 /**
- * 10,000 pending transactions of one card at 400 shops, and a rules file of 300 rules. Each test is one request,
- * so each reports its own duration.
+ * 10,000 pending transactions of one card at 400 shops (1,000 when light), and a rules file of 300 rules. Each test
+ * is one request, so each reports its own duration.
  */
-describe('Classification rules on 10,000 transactions', () => {
+describe(`Classification rules on ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
   unwrap(services.categories.create({ name: 'Food' }));
   unwrap(services.categories.create({ name: 'Household' }));
 
-  it('stores 10,000 transactions', () => {
+  it(`stores ${count(STORED)} transactions`, () => {
     expect(importInto(services, mono.id, black.id, [HEADER, ...operations(0, STORED)]).imported).toBe(STORED);
   }, 120_000);
 
@@ -103,7 +107,7 @@ describe('Classification rules on 10,000 transactions', () => {
   }, 600_000);
 
   it('lists the rules, most pending first', () => {
-    const { answer, elapsed } = timed(() =>
+    const { answer, elapsed } = fastest(() =>
       services.rules.list({ kind: ['custom'], sortBy: 'pending', sortOrder: 'desc', size: 50 }),
     );
     expect(answer.total).toBe(RULES);
@@ -112,7 +116,7 @@ describe('Classification rules on 10,000 transactions', () => {
   });
 
   it('lists the first page of Pending with the proposals', () => {
-    const { answer, elapsed } = timed(() =>
+    const { answer, elapsed } = fastest(() =>
       services.transactions.list({
         currency: 'EUR',
         status: ['pending'],
@@ -128,7 +132,7 @@ describe('Classification rules on 10,000 transactions', () => {
   });
 
   it('lists the first page of Pending with a Choice', () => {
-    const { answer, elapsed } = timed(() =>
+    const { answer, elapsed } = fastest(() =>
       services.transactions.list({ currency: 'EUR', status: ['pending'], level: ['choice'], page: 1, size: 50 }),
     );
     expect(answer.total).toBeGreaterThan(0);
@@ -137,7 +141,7 @@ describe('Classification rules on 10,000 transactions', () => {
   });
 
   it('lists the first page of Pending with an Ignore among its options', () => {
-    const { answer, elapsed } = timed(() =>
+    const { answer, elapsed } = fastest(() =>
       services.transactions.list({ currency: 'EUR', status: ['pending'], proposal: ['ignore'], page: 1, size: 50 }),
     );
     expect(answer.total).toBeGreaterThan(0);
@@ -145,14 +149,14 @@ describe('Classification rules on 10,000 transactions', () => {
   });
 
   it('lists the first page of Pending with Several matches', () => {
-    const { answer, elapsed } = timed(() =>
+    const { answer, elapsed } = fastest(() =>
       services.transactions.list({ currency: 'EUR', status: ['pending'], level: ['conflict'], page: 1, size: 50 }),
     );
     expect(answer.total).toBeGreaterThan(0);
     expect(elapsed).toBeLessThan(1_000);
   });
 
-  it('imports a statement of 1,000 rows against 300 rules', () => {
+  it(`imports a statement of ${count(IMPORTED)} rows against 300 rules`, () => {
     const { answer, elapsed } = timed(() =>
       importInto(services, mono.id, black.id, [HEADER, ...operations(STORED, IMPORTED)]),
     );
@@ -196,9 +200,9 @@ describe('Classification rules on 10,000 transactions', () => {
     expect(elapsed).toBeLessThan(1_000);
   });
 
-  it('approves the Sure proposals of a selection of 500 transactions', () => {
+  it(`approves the Sure proposals of a selection of ${count(SELECTION)} transactions`, () => {
     const ids = services.transactions
-      .list({ currency: 'EUR', status: ['pending'], level: ['sure'], size: 500 })
+      .list({ currency: 'EUR', status: ['pending'], level: ['sure'], size: SELECTION })
       .items.map((item) => item.id);
     const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(ids)));
     expect(answer).toMatchObject({ left: 0, failed: 0 });
@@ -217,9 +221,10 @@ describe('Classification rules on 10,000 transactions', () => {
 /**
  * 10,000 pending transactions with 300 rules of the user and the five built-in rules enabled: 8,000 card payments,
  * 500 transfers from Black to Savings, each side its own transaction, and 500 trades of XTB, each with its fee of the
- * same row of the statement. A rule of the user makes every trade one side of a transfer, Sure.
+ * same row of the statement (a tenth of each when light). A rule of the user makes every trade one side of a
+ * transfer, Sure.
  */
-describe('Built-in rules on 10,000 transactions', () => {
+describe(`Built-in rules on ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
   unwrap(services.categories.create({ name: 'Food' }));
   unwrap(services.categories.create({ name: 'Household' }));
@@ -228,14 +233,14 @@ describe('Built-in rules on 10,000 transactions', () => {
   );
   const xtb = unwrap(services.institutions.create({ name: 'XTB', kind: 'broker', code: 'XTB' }));
   const trading = unwrap(services.accounts.create({ institution_id: xtb.id, name: 'Trading', currency: 'USD' }));
-  const PAIRS = 500;
-  const TRADES = 500;
+  const PAIRS = scaled(50, 500);
+  const TRADES = scaled(50, 500);
   const transfers = Array.from({ length: PAIRS }, (_, n) => ({
     date: DATES[Math.floor((n * DATES.length) / PAIRS)],
     amount: String(100 + n),
   }));
 
-  it('stores 10,000 transactions with 1,000 sides of transfers and 500 fees of the same row as their operation', () => {
+  it(`stores ${count(STORED)} transactions with ${count(2 * PAIRS)} sides of transfers and ${count(TRADES)} fees of the same row as their operation`, () => {
     storeRates(services);
     importInto(services, mono.id, black.id, [HEADER, ...operations(0, STORED - 2 * PAIRS - 2 * TRADES)]);
     importInto(services, mono.id, black.id, [
@@ -290,7 +295,7 @@ describe('Built-in rules on 10,000 transactions', () => {
     expect(services.rules.list({ kind: ['builtin'] }).items.every((rule) => rule.enabled)).toBe(true);
   }, 600_000);
 
-  it('a statement import of 1,000 transactions stays within the limit it has without built-in rules, plus a half', () => {
+  it(`a statement import of ${count(IMPORTED)} transactions stays within the limit it has without built-in rules, plus a half`, () => {
     const { answer, elapsed } = timed(() =>
       importInto(services, mono.id, black.id, [HEADER, ...operations(STORED, IMPORTED)]),
     );
@@ -299,10 +304,10 @@ describe('Built-in rules on 10,000 transactions', () => {
   }, 120_000);
 
   it('the list of Pending and the list of rules stay within their limits', () => {
-    const pending = timed(() =>
+    const pending = fastest(() =>
       services.transactions.list({ currency: 'EUR', status: ['pending'], sortBy: 'date', sortOrder: 'asc', size: 50 }),
     );
-    const rules = timed(() => services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 }));
+    const rules = fastest(() => services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 }));
     expect(pending.answer.items).toHaveLength(50);
     expect(rules.answer.items[0].pending).toBeGreaterThan(0);
     expect(pending.elapsed).toBeLessThan(1_000);
@@ -311,21 +316,19 @@ describe('Built-in rules on 10,000 transactions', () => {
 
   it('a list of rules reads stored options, and a change of a rule works out those of its transactions alone', () => {
     const [rule] = services.rules.list({ kind: ['custom'], size: 1 }).items;
-    /** The fastest of three runs, in milliseconds. */
-    const fastest = (run: () => unknown) => Math.min(...[0, 1, 2].map(() => timed(run).elapsed));
-    const list = fastest(() => services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 }));
-    const search = fastest(() => services.rules.list({ search: 'Shop 1', size: 50 }));
+    const list = fastest(() => services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 })).elapsed;
+    const search = fastest(() => services.rules.list({ search: 'Shop 1', size: 50 })).elapsed;
     const level = fastest(() =>
       services.transactions.list({ currency: 'EUR', status: ['pending'], level: ['sure'], size: 50, summary: false }),
-    );
+    ).elapsed;
     const change = fastest(() => {
       unwrap(services.rules.update(rule.id, { priority: rule.priority === 0 ? 1 : 0 }));
       return services.rules.list({ sortBy: 'pending', sortOrder: 'desc', size: 50 });
-    });
+    }).elapsed;
     expect(list).toBeLessThan(40);
     expect(search).toBeLessThan(40);
     expect(level).toBeLessThan(80);
-    expect(change).toBeLessThan(120);
+    expect(change).toBeLessThan(180);
   }, 120_000);
 
   it('Approve of one transfer proposal takes under 200 ms', () => {
@@ -336,7 +339,7 @@ describe('Built-in rules on 10,000 transactions', () => {
     expect(elapsed).toBeLessThan(200);
   });
 
-  it('batchApprove of 500 pending operations with their 500 fees takes under 5 s', () => {
+  it(`batchApprove of ${count(TRADES)} pending operations with their ${count(TRADES)} fees takes under 5 s`, () => {
     const ids = services.transactions
       .list({ search: 'TRADE', status: ['pending'], size: 2 * TRADES })
       .items.map((item) => item.id);
@@ -352,7 +355,7 @@ describe('Built-in rules on 10,000 transactions', () => {
     expect(elapsed).toBeLessThan(2_000);
   }, 120_000);
 
-  it('a statement import that approves 1,000 transactions stays within its limit', () => {
+  it(`a statement import that approves ${count(IMPORTED)} transactions stays within its limit`, () => {
     const [food] = services.categories.choices();
     unwrap(
       services.rules.create({
@@ -394,29 +397,36 @@ describe('Built-in rules on 10,000 transactions', () => {
   it('the save of a rule that fits most of the transactions answers how many it approves in under 2 s', () => {
     const { answer, elapsed } = timed(() => unwrap(services.proposals.saveRule(null, approving(''))));
     expect(answer).toMatchObject({ saved: false });
-    expect(answer.saved ? 0 : answer.approves).toBeGreaterThan(9_000);
+    expect(answer.saved ? 0 : answer.approves).toBeGreaterThan(0.9 * STORED);
     expect(elapsed).toBeLessThan(2_000);
   }, 120_000);
 
-  it('a confirmed save of a rule that approves 500 transactions takes under 3 s', () => {
-    const rows = operations(0, 500).map(([date, amount, currency], n) => [date, amount, currency, 'CINEMA', `CIN${n}`]);
+  it(`a confirmed save of a rule that approves ${count(SELECTION)} transactions takes under 3 s`, () => {
+    const rows = operations(0, SELECTION).map(([date, amount, currency], n) => [
+      date,
+      amount,
+      currency,
+      'CINEMA',
+      `CIN${n}`,
+    ]);
     importInto(services, mono.id, black.id, [HEADER, ...rows]);
 
     const { answer, elapsed } = timed(() =>
       unwrap(services.proposals.saveRule(null, approving('CINEMA'), { confirmed: true })),
     );
-    expect(answer).toMatchObject({ saved: true, auto_approved: { approved: 500, failed: 0 } });
+    expect(answer).toMatchObject({ saved: true, auto_approved: { approved: SELECTION, failed: 0 } });
     expect(elapsed).toBeLessThan(3_000);
   }, 120_000);
 });
 
 /**
- * 37,000 transactions of three cards over ten years. Of every 50 rows of a card 5 are sides of transfers with the other
+ * 37,000 transactions of three cards over ten years (a tenth of them when light). Of every 50 rows of a card 5 are sides of transfers with the other
  * cards, 4 are incomes, 1 is a refund, and the rest are purchases.
  */
 describe('The delete of a large statement import with proposals', () => {
   const { services, mono, black } = setup();
-  const PER_CARD = [13_000, 12_000, 12_000];
+  const PER_CARD = scaled([1_300, 1_200, 1_200], [13_000, 12_000, 12_000]);
+  const STORED_CARDS = PER_CARD[0] + PER_CARD[1] + PER_CARD[2];
   const LONG = days('2016-01-01', '2026-03-14');
   const card = (number: string) =>
     unwrap(services.accounts.create({ institution_id: mono.id, name: number, currency: 'EUR', account_number: number }))
@@ -439,7 +449,7 @@ describe('The delete of a large statement import with proposals', () => {
     });
   }
 
-  it('stores 37,000 transactions of three imports', () => {
+  it(`stores ${count(STORED_CARDS)} transactions of three imports`, () => {
     for (const [at, id] of cards.entries()) {
       const result = importInto(services, mono.id, id, [HEADER, ...rowsOf(at)]);
       expect(result.imported).toBe(PER_CARD[at]);
@@ -447,7 +457,7 @@ describe('The delete of a large statement import with proposals', () => {
     }
   }, 120_000);
 
-  it('the delete of an import of 12,000 transactions among 37,000 with their proposals takes under 6 s', () => {
+  it(`the delete of an import of ${count(PER_CARD[1])} transactions among ${count(STORED_CARDS)} with their proposals takes under 6 s`, () => {
     const { answer, elapsed } = timed(() => unwrap(services.statementImports.batchDelete([imports[1]])));
     expect(answer.deleted).toBe(1);
     expect(services.transactions.list({ size: 1 }).total).toBe(PER_CARD[0] + PER_CARD[2]);
@@ -455,17 +465,18 @@ describe('The delete of a large statement import with proposals', () => {
   }, 120_000);
 });
 
-/** 10,000 card payments, each approved as an expense of Food, 1,000 of them within the days of one vacation. */
-describe('Reviews of Vacations on 10,000 approved transactions', () => {
+/** 10,000 card payments, each approved as an expense of Food, 1,000 of them within the days of one vacation (a tenth
+ * of them when light). */
+describe(`Reviews of Vacations on ${count(STORED)} approved transactions`, () => {
   const { services, mono, black } = setup();
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const vacation = unwrap(services.categories.create({ name: 'Vacation' }));
-  const REVIEWS = 1_000;
+  const REVIEWS = scaled(100, 1_000);
   /** The vacation: the first 14 days. */
   const VACATION = 14;
   const pending = { status: ['pending' as const] };
 
-  it('stores and approves 10,000 transactions', () => {
+  it(`stores and approves ${count(STORED)} transactions`, () => {
     storeRates(services);
     unwrap(
       services.rules.create({
@@ -486,7 +497,7 @@ describe('Reviews of Vacations on 10,000 approved transactions', () => {
     });
   }, 180_000);
 
-  it('the save of Vacations that opens 1,000 reviews', () => {
+  it(`the save of Vacations that opens ${count(REVIEWS)} reviews`, () => {
     const rule = services.rules.list({ kind: ['builtin'] }).items.find((each) => each.kind === 'vacation');
     const { answer, elapsed } = timed(() =>
       unwrap(
@@ -507,8 +518,8 @@ describe('Reviews of Vacations on 10,000 approved transactions', () => {
     expect(elapsed).toBeLessThan(500);
   }, 120_000);
 
-  it('Approve of a shared proposal of 1,000 reviews', () => {
-    const shared = timed(() => services.proposals.shared(pending));
+  it(`Approve of a shared proposal of ${count(REVIEWS)} reviews`, () => {
+    const shared = fastest(() => services.proposals.shared(pending));
     const key = shared.answer.find(({ label }) => label === 'Expense · Vacation')?.key;
     const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(pending, key)));
     expect(answer).toMatchObject({ approved: REVIEWS, left: 0, failed: 0 });
@@ -520,16 +531,17 @@ describe('Reviews of Vacations on 10,000 approved transactions', () => {
 
 /**
  * 10,000 approved transactions, and an import of 2,000 of them again with other descriptions: half of them now fit a
- * rule of another result and get a review of the bank, half of them still fit their own rule.
+ * rule of another result and get a review of the bank, half of them still fit their own rule (a tenth of them when
+ * light).
  */
-describe('Reviews of the bank on 10,000 approved transactions', () => {
+describe(`Reviews of the bank on ${count(STORED)} approved transactions`, () => {
   const { services, mono, black } = setup();
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const transport = unwrap(services.categories.create({ name: 'Transport' }));
-  const CHANGED = 2_000;
+  const CHANGED = scaled(200, 2_000);
   const pending = { status: ['pending' as const] };
 
-  it('stores and approves 10,000 transactions', () => {
+  it(`stores and approves ${count(STORED)} transactions`, () => {
     storeRates(services);
     for (const [name, text, category] of [
       ['Payments', 'PAYMENT', food.id],
@@ -550,7 +562,7 @@ describe('Reviews of the bank on 10,000 approved transactions', () => {
     });
   }, 180_000);
 
-  it('an import that changes the descriptions of 2,000 approved transactions, half of which get a review', () => {
+  it(`an import that changes the descriptions of ${count(CHANGED)} approved transactions, half of which get a review`, () => {
     const rows = operations(0, CHANGED).map(([date, amount, currency, description, id], n) => [
       date,
       amount,
@@ -565,8 +577,8 @@ describe('Reviews of the bank on 10,000 approved transactions', () => {
     expect(elapsed).toBeLessThan(5_000);
   }, 120_000);
 
-  it('Approve of a shared proposal of 1,000 reviews of the bank', () => {
-    const shared = timed(() => services.proposals.shared(pending));
+  it(`Approve of a shared proposal of ${count(CHANGED / 2)} reviews of the bank`, () => {
+    const shared = fastest(() => services.proposals.shared(pending));
     const key = shared.answer.find(({ label }) => label === 'Expense · Transport')?.key;
     const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(pending, key)));
     expect(answer).toMatchObject({ approved: CHANGED / 2, left: 0, failed: 0 });

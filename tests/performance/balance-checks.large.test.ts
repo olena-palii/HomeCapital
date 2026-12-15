@@ -3,6 +3,7 @@ import { unwrap } from '../unit/helpers';
 import { days } from '../unit/rates/helpers';
 import { newBalanceServices } from '../unit/balances/helpers';
 import { importOperations, setStartBalance } from '../unit/account-balances/statements';
+import { fastest } from './timing';
 
 const LIMIT_MS = 200;
 /** Every day of the data: about 10 years before the test clock's today, 2026-03-15. */
@@ -13,12 +14,11 @@ const ACCOUNTS = 30;
 const TRANSACTIONS_PER_ACCOUNT = 2_000;
 const YEAR_2025 = { from: '2025-01-01', to: '2025-12-31' };
 
-/** Runs a read and fails when it takes `LIMIT_MS` or longer. */
+/** Runs a read and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
-  const start = performance.now();
-  const result = run();
-  expect(performance.now() - start).toBeLessThan(LIMIT_MS);
-  return result;
+  const { answer, elapsed } = fastest(run);
+  expect(elapsed).toBeLessThan(LIMIT_MS);
+  return answer;
 }
 
 /**

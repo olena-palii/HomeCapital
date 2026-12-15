@@ -1,6 +1,7 @@
 import { unwrap } from '../helpers';
 import { addAccount, HEADER, importInto, row, setup } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
+import type { DrizzleDB } from '@db';
 
 export { unwrap };
 export type { Services };
@@ -10,9 +11,10 @@ export type { Services };
  * account Gold, the category Food, the income category Salary, and a statement of Black:
  * `-45 Groceries`, `+800 Salary`, `+12 Money back`, `-105 Purchase`, `-300 To savings`, and `0 Card check`, all on
  * 2026-03-10, and `+30 Dividend` in USD on Gold.
+ * @param db - the database: a new one in memory when not given.
  */
-export function linksSetup() {
-  const base = setup();
+export function linksSetup(db?: DrizzleDB) {
+  const base = setup(db);
   const { services, mono, black } = base;
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const salary = unwrap(services.incomeCategories.create({ name: 'Salary' }));

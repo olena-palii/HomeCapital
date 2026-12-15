@@ -1,7 +1,7 @@
 {
   "name": "grand-capital",
   "private": true,
-  "version": "0.98.0",
+  "version": "0.98.1",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -29,6 +29,7 @@
     "test:watch": "vitest",
     "test:seed": "vitest run --config vitest.seed.config.ts",
     "test:performance": "vitest run --config vitest.performance.config.ts",
+    "test:performance:heavy": "PERF_HEAVY=1 vitest run --config vitest.performance.config.ts --no-file-parallelism",
     "test:contract": "vitest run --config vitest.contract.config.ts",
     "test:e2e": "playwright test",
     "test:e2e:show": "playwright test --headed"

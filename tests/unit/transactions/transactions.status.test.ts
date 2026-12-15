@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { eq } from 'drizzle-orm';
+import { expenses, memoryDb } from '@db';
 import { linksSetup, unwrap } from '../transaction-links/helpers';
 import { NOW } from '../balances/helpers';
 import { MARCH, bankSetup, reviewsSetup } from '../approvals/helpers';
@@ -110,12 +112,16 @@ describe('TransactionService status', () => {
   });
 
   it('status_at is the time of the ignore, or of the newest record, and sorts the list', () => {
-    const { services, food, tx, link } = linksSetup();
-    const at = (date: Date) => Math.floor(date.getTime() / 1000);
+    const db = memoryDb();
+    const { services, food, tx, link } = linksSetup(db);
+    const at = Math.floor(NOW.getTime() / 1000);
+    // SQLite stamps `created_at` by its own clock: the test writes it, so the order does not hang on the second.
+    const madeAt = (id: number, seconds: number) =>
+      db.update(expenses).set({ created_at: seconds }).where(eq(expenses.id, id)).run();
 
     unwrap(services.transactions.ignore([tx('Card check')]));
-    const groceries = link('Groceries', 'expenses', { original_amount: 45, category_id: food.id });
-    const purchase = link('Purchase', 'expenses', { original_amount: 105, category_id: food.id });
+    madeAt(link('Groceries', 'expenses', { original_amount: 45, category_id: food.id }).id, at + 20);
+    madeAt(link('Purchase', 'expenses', { original_amount: 105, category_id: food.id }).id, at + 10);
 
     const listed = services.transactions.list({
       currency: 'EUR',
@@ -124,9 +130,9 @@ describe('TransactionService status', () => {
       status: ['approved', 'ignored'],
     });
     expect(listed.items.map((item) => [item.bank_description, item.status_at])).toEqual([
-      ['Groceries', services.expenses.get(groceries.id)?.created_at],
-      ['Purchase', services.expenses.get(purchase.id)?.created_at],
-      ['Card check', at(NOW)],
+      ['Groceries', at + 20],
+      ['Purchase', at + 10],
+      ['Card check', at],
     ]);
   });
 

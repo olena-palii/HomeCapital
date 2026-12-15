@@ -3,6 +3,7 @@ import { unwrap } from '../unit/helpers';
 import { importedIds, linkFees } from './stored';
 import { days } from '../unit/rates/helpers';
 import { setup } from '../unit/transfers/helpers';
+import { fastest } from './timing';
 
 const LIMIT_MS = 200;
 /**
@@ -31,12 +32,11 @@ const ALL_YEARS = { currency: 'EUR', from: 2016, to: 2026, current_period: { fro
 /** The day of the `n`-th of `count` records spread evenly over the data. */
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 
-/** Runs a report and fails when it takes `limit` ms or longer. */
+/** Runs a report and fails when the fastest of three runs takes `limit` ms or longer. */
 function timed<T>(run: () => T, limit = LIMIT_MS): T {
-  const start = performance.now();
-  const result = run();
-  expect(performance.now() - start).toBeLessThan(limit);
-  return result;
+  const { answer, elapsed } = fastest(run);
+  expect(elapsed).toBeLessThan(limit);
+  return answer;
 }
 
 /** One dataset of about 10 years of every kind shared by the tests, one report per test so each reports its own duration. */

@@ -3,6 +3,7 @@ import { unwrap } from '../unit/helpers';
 import { newExpenseServices } from '../unit/expenses/helpers';
 import type { ExpenseServices } from '../unit/expenses/helpers';
 import { days } from '../unit/rates/helpers';
+import { fastest } from './timing';
 
 const HEADER = ['date', 'original_amount', 'original_currency', 'category', 'mandatory', 'regular'];
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
@@ -26,12 +27,11 @@ function expenseRows(): string[][] {
   ]);
 }
 
-/** Runs a report and fails when it takes `LIMIT_MS` or longer. */
+/** Runs a report and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
-  const start = performance.now();
-  const result = run();
-  expect(performance.now() - start).toBeLessThan(LIMIT_MS);
-  return result;
+  const { answer, elapsed } = fastest(run);
+  expect(elapsed).toBeLessThan(LIMIT_MS);
+  return answer;
 }
 
 /** EUR rates against the other default currencies for every day the expenses cover. */

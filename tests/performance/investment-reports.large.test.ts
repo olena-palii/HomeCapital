@@ -3,6 +3,7 @@ import { unwrap } from '../unit/helpers';
 import { importedIds, linkFees } from './stored';
 import { days } from '../unit/rates/helpers';
 import { setup } from '../unit/transfers/helpers';
+import { fastest } from './timing';
 
 const LIMIT_MS = 200;
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
@@ -27,12 +28,11 @@ const AS_OF = '2026-03-14';
 /** The day of the `n`-th of `count` records spread evenly over the data. */
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 
-/** Runs a report and fails when it takes `LIMIT_MS` or longer. */
+/** Runs a report and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
-  const start = performance.now();
-  const result = run();
-  expect(performance.now() - start).toBeLessThan(LIMIT_MS);
-  return result;
+  const { answer, elapsed } = fastest(run);
+  expect(elapsed).toBeLessThan(LIMIT_MS);
+  return answer;
 }
 
 /** One dataset of about 10 years shared by the tests, one report per test so each reports its own duration. */

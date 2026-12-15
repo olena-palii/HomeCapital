@@ -4,6 +4,7 @@ import { newExpenseServices } from '../unit/expenses/helpers';
 import type { ExpenseServices } from '../unit/expenses/helpers';
 import { days } from '../unit/rates/helpers';
 import type { ExpenseField } from '@services';
+import { fastest } from './timing';
 
 const HEADER = ['date', 'original_amount', 'original_currency', 'category', 'description'];
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
@@ -60,9 +61,7 @@ describe('ExpenseService on 55,000 rows', () => {
   });
 
   it('expense list of 55,000 rows in the default order returns a page of 50 quickly', () => {
-    const start = performance.now();
-    const page = services.expenses.list({ currency: 'UAH', page: 3, size: 50 });
-    const elapsed = performance.now() - start;
+    const { answer: page, elapsed } = fastest(() => services.expenses.list({ currency: 'UAH', page: 3, size: 50 }));
     expect(page.total).toBe(rows.length);
     expect(page.items).toHaveLength(50);
     expect(page.summary?.totalAmount).toBeCloseTo(uahSummary(rows).totalAmount, 2);
@@ -71,24 +70,24 @@ describe('ExpenseService on 55,000 rows', () => {
   });
 
   it('expense list of 55,000 rows sorted by description returns a page of 50 quickly', () => {
-    const start = performance.now();
-    const page = services.expenses.list({
-      currency: 'UAH',
-      sortBy: 'description',
-      sortOrder: 'asc',
-      page: 3,
-      size: 50,
-    });
-    const elapsed = performance.now() - start;
+    const { answer: page, elapsed } = fastest(() =>
+      services.expenses.list({
+        currency: 'UAH',
+        sortBy: 'description',
+        sortOrder: 'asc',
+        page: 3,
+        size: 50,
+      }),
+    );
     expect(page.total).toBe(rows.length);
     expect(page.items).toHaveLength(50);
     expect(elapsed).toBeLessThan(500);
   });
 
   it('expense list of 55,000 rows sorted by amount returns a page of 50 quickly', () => {
-    const start = performance.now();
-    const page = services.expenses.list({ currency: 'UAH', sortBy: 'amount', sortOrder: 'desc', page: 3, size: 50 });
-    const elapsed = performance.now() - start;
+    const { answer: page, elapsed } = fastest(() =>
+      services.expenses.list({ currency: 'UAH', sortBy: 'amount', sortOrder: 'desc', page: 3, size: 50 }),
+    );
     expect(page.total).toBe(rows.length);
     expect(page.items).toHaveLength(50);
     expect(page.summary?.totalAmount).toBeCloseTo(uahSummary(rows).totalAmount, 2);
@@ -98,9 +97,9 @@ describe('ExpenseService on 55,000 rows', () => {
 
   it('expense export of 55,000 rows returns all of them in the currency', () => {
     const columns = ['date', 'category', 'original_amount', 'original_currency', 'amount', 'currency', 'description'];
-    const start = performance.now();
-    const table = unwrap(services.expenses.export({ currency: 'UAH' }, columns as ExpenseField[]));
-    const elapsed = performance.now() - start;
+    const { answer: table, elapsed } = fastest(() =>
+      unwrap(services.expenses.export({ currency: 'UAH' }, columns as ExpenseField[])),
+    );
     expect(table).toHaveLength(rows.length + 1);
     expect(table.slice(1).every((row) => row[5] === 'UAH')).toBe(true);
     expect(elapsed).toBeLessThan(1000);
