@@ -1,6 +1,6 @@
 import { useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { ChevronDown, CircleAlert, CircleCheck, Clock, EyeOff, Plus, RotateCcw, Undo2 } from 'lucide-react';
+import { ChevronDown, CircleAlert, CircleCheck, Clock, EyeOff, ListPlus, Plus, RotateCcw, Undo2 } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import type {
   ApprovalSource,
@@ -8,6 +8,7 @@ import type {
   LinkTable,
   Proposal,
   ProposalMatch,
+  RuleResultInput,
   SharedProposal,
   SplitTable,
   TransactionApproval,
@@ -68,6 +69,9 @@ import { LinkedRecordDialog } from './transactions/LinkedRecordDialog';
 import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
 import { approvedText, newRecordItems, recordNames } from './transactions/links';
+import { offersRule } from '../components/settings/offers';
+import { RuleFromRecordDialog } from './rules/RuleFromRecordDialog';
+import type { RuleSaveNotice } from './rules/useRuleSave';
 
 /** A row of the table, as `transactions.list` answers it. */
 type TransactionRow = Awaited<ReturnType<typeof window.api.transactions.list>>['items'][number];
@@ -243,6 +247,8 @@ type Moved = {
   id?: number;
   /** The approval made by Approve: the toast offers its Undo instead of Open. */
   approval?: number;
+  /** The transaction New record approved with its one record: the toast offers Make a rule instead of Open. */
+  rule?: number;
 };
 
 const approvedToast = (id: number, approved = 1): Moved => ({
@@ -351,7 +357,25 @@ type Open =
   | { kind: 'split'; record: LinkedRecord; transactionId: number; row: Record<string, unknown>; config: LinkConfig }
   | { kind: 'undo'; selection: number[] | object; one?: number; counts: UndoApprovalCounts }
   | { kind: 'delete'; record: LinkedRecord; transactionId: number; status: TransactionStatus; currency: string }
+  | { kind: 'rule'; transaction: TransactionRow; result: RuleResultInput; offered: boolean }
   | null;
+
+/**
+ * The result of a rule that makes a record as this one: its table and the values of its result.
+ * @param table - the table of the record.
+ * @param row - the record as the page of its table lists it.
+ */
+function resultOfRecord(table: LinkTable, row: Record<string, unknown>): RuleResultInput {
+  const value = <T,>(key: string) => (row[key] ?? null) as T;
+  const values: Partial<Record<LinkTable, Partial<RuleResultInput>>> = {
+    expenses: { category_id: value('category_id') },
+    incomes: { income_category_id: value('category_id') },
+    taxes: { tax_type: value('type'), tax_base: value('base') },
+    commissions: { commission_type: value('type') },
+    transfers: { transfer_type: value('type') },
+  };
+  return { action: 'create', table, ...values[table] };
+}
 
 /**
  * The values of a transaction the details show: every value of the file it has.
@@ -945,24 +969,76 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
   /**
    * After a record was made, changed, or deleted: the status of its transaction says whether it left the tab.
    * @param transactionId - the transaction of the record.
-   * @param change - what was done to the record: a transaction that becomes pending says which.
+   * @param change - what was done to the record: a transaction that becomes pending says which. A record made by New
+   * that approves the transaction alone offers Make a rule while the setting is on, unless the transaction has an open
+   * review.
    */
-  const recordWritten = (transactionId: number, change: 'saved' | 'deleted' = 'saved') =>
+  const recordWritten = (transactionId: number, change: 'made' | 'saved' | 'deleted' = 'saved') =>
     run(async () => {
       setOpen(null);
+      // The review the transaction had when the record was made.
+      const reviewed = (detailsRow?.id === transactionId ? detailsRow.review : null) !== null;
       const records = await window.api.transactionLinks.records(transactionId);
       const status = records.ok ? records.data.status : tab;
       if (status === tab) return written();
       const pendingToast = change === 'deleted' ? deletedToast : changedToast;
-      moved(transactionId, status === 'approved' ? approvedToast(transactionId) : pendingToast(transactionId));
+      const offer = change === 'made' && records.ok && records.data.records.length === 1 && !reviewed && offersRule();
+      moved(
+        transactionId,
+        status === 'approved'
+          ? { ...approvedToast(transactionId), ...(offer ? { rule: transactionId } : {}) }
+          : pendingToast(transactionId),
+      );
     });
 
-  const { tab: toastTab, approval: toastApproval } = toast ?? {};
+  /**
+   * Opens Make a rule of a transaction: from its one record, or with Ignore for an ignored transaction.
+   * @param offered - opened from the toast of New record, which offers to stop the offer.
+   */
+  const openRule = async (transactionId: number, offered: boolean) => {
+    const [listed, records] = await Promise.all([
+      window.api.transactions.list({ id: [transactionId], currency: scope.currency, summary: false }),
+      window.api.transactionLinks.records(transactionId),
+    ]);
+    const row = listed.items[0];
+    if (!row || !records.ok) return;
+    if (row.status === 'ignored')
+      return setOpen({ kind: 'rule', transaction: row, result: { action: 'ignore' }, offered });
+    const [record] = records.data.records;
+    if (!record) return;
+    const answer = await recordApis()[record.table].list({ transaction_id: [transactionId], size: 100 });
+    const stored = answer.items.find((item) => item.id === record.id);
+    if (stored)
+      setOpen({
+        kind: 'rule',
+        transaction: row,
+        result: resultOfRecord(record.table, stored),
+        offered,
+      });
+  };
+
+  /** After Save of Make a rule: the proposals may have changed, and the toast says what the save approved. */
+  const ruleSaved = (notice: RuleSaveNotice | null) => {
+    setOpen(null);
+    written();
+    if (!notice || notice.reviews > 0) return;
+    const { approved } = notice;
+    setToast({
+      message: approvedText({ ...approved, left: 0 }),
+      ...(approved.failed > 0 ? { tone: 'warning', icon: CircleAlert } : { tone: 'success', icon: CircleCheck }),
+      approval: approved.approval_id ?? undefined,
+      key: Date.now(),
+    });
+  };
+
+  const { tab: toastTab, approval: toastApproval, rule: toastRule } = toast ?? {};
   const openToast = toastTab && { label: 'Open', onClick: () => showTab(toastTab, toast?.id ?? null) };
   const toastAction =
-    toastApproval === undefined
-      ? openToast
-      : { label: 'Undo', onClick: () => void askUndo({ approval_id: [toastApproval] }) };
+    toastRule !== undefined
+      ? { label: 'Make a rule', onClick: () => void openRule(toastRule, true) }
+      : toastApproval === undefined
+        ? openToast
+        : { label: 'Undo', onClick: () => void askUndo({ approval_id: [toastApproval] }) };
 
   const selectedCount = state.selection.all ? state.total - state.selection.except.length : state.selection.ids.length;
   const tabs = (Object.keys(tabViews) as TransactionStatus[]).map((value) => ({
@@ -982,9 +1058,23 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       Undo approval
     </Button>
   );
+  // A rule is made of an approved transaction with one record of its amount and of an ignored one, without a review.
+  const ruleButton = panelRow &&
+    panelRow.review === null &&
+    ((panelRow.status === 'approved' && panelRow.records === 1) || panelRow.status === 'ignored') && (
+      <Button variant="secondary" icon={ListPlus} onClick={() => void openRule(panelRow.id, false)}>
+        Make a rule
+      </Button>
+    );
   // A transaction of several records the bank changed is asked about without a Choice: the user edits its parts.
   const parts = panelRow?.review === 'bank' && panelRow.records > 1;
-  let actions: ReactNode = undoButton;
+  // Without either button the panel has no row of actions.
+  let actions: ReactNode = (undoButton || ruleButton) && (
+    <>
+      {undoButton}
+      {ruleButton}
+    </>
+  );
   if (panelRow?.status === 'pending')
     actions = (
       <>
@@ -1011,9 +1101,12 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
     );
   else if (panelRow?.status === 'ignored')
     actions = (
-      <Button variant="secondary" icon={RotateCcw} onClick={() => void restore([panelRow.id], panelRow.id)}>
-        Restore
-      </Button>
+      <>
+        <Button variant="secondary" icon={RotateCcw} onClick={() => void restore([panelRow.id], panelRow.id)}>
+          Restore
+        </Button>
+        {ruleButton}
+      </>
     );
 
   return (
@@ -1202,7 +1295,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           locked={lockedOnAdd(open.table, open.defaults, open.config)}
           notice={open.config.lockedOnAdd?.notice ?? newLockedNotice}
           message={open.message}
-          onSaved={() => void recordWritten(open.transactionId)}
+          onSaved={() => void recordWritten(open.transactionId, 'made')}
           onClose={() => setOpen(null)}
         />
       )}
@@ -1248,6 +1341,15 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
             await recordWritten(open.transactionId, 'deleted');
             return null;
           }}
+          onClose={() => setOpen(null)}
+        />
+      )}
+      {open?.kind === 'rule' && (
+        <RuleFromRecordDialog
+          transaction={open.transaction}
+          result={open.result}
+          offered={open.offered}
+          onSaved={ruleSaved}
           onClose={() => setOpen(null)}
         />
       )}

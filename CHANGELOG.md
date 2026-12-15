@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.98.0] - 2026-12-15 - Rule from a Record
+
+### Added
+
+- Make a rule from a transaction classified by hand: after New record, and from approved or ignored details.
+- Adding the values of a transaction to an existing rule of the same result.
+- Setting Offer a rule after New record.
+
 ## [0.97.0] - 2026-12-15 - Bank Changes
 
 ### Added

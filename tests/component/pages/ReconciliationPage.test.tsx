@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
@@ -621,6 +621,9 @@ describe('Reconciliation page', () => {
   });
 
   it('Open of the toast shows the tab the transaction went to, with its details', async () => {
+    // With Offer a rule after New record on, the toast offers Make a rule instead.
+    localStorage.setItem('offer-rule-after-new-record', 'off');
+    onTestFinished(() => localStorage.removeItem('offer-rule-after-new-record'));
     backend([transaction(1), transaction(2)]);
     const screen = await render(page());
     await openRow(screen, 'Payment 1');
@@ -898,6 +901,60 @@ describe('Reconciliation page', () => {
     answerHistory();
     await expect.element(details(screen).getByText('Payment 1', { exact: true })).toBeVisible();
     expect(details(screen).getByText('Expense · Food').elements()).toHaveLength(0);
+  });
+
+  it('moving to another transaction keeps the Linked Records of the one before while another section of the next one loads', async () => {
+    const { stubs } = backend([transaction(1), transaction(2)], { 2: [5] });
+    const of = stubs.transactionHistory.of.getMockImplementation() as (
+      id: number,
+    ) => Promise<TransactionHistoryEntry[]>;
+    let answerHistory: () => void = () => {};
+    stubs.transactionHistory.of.mockImplementation((id: number) =>
+      id === 2 ? new Promise((resolve) => (answerHistory = () => void of(id).then(resolve))) : of(id),
+    );
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await userEvent.keyboard('{ArrowDown}');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(details(screen).getByText('Payment 1', { exact: true }).elements()).toHaveLength(1);
+    expect(details(screen).getByRole('button', { name: 'Edit Expense Food' }).elements()).toHaveLength(0);
+
+    answerHistory();
+    await expect.element(details(screen).getByText('Payment 2', { exact: true })).toBeVisible();
+    await expect.element(details(screen).getByRole('button', { name: 'Edit Expense Food' })).toBeVisible();
+  });
+
+  it('moving back to the transaction shown before, while the next one still loads, keeps every section of it', async () => {
+    const { stubs } = backend([transaction(1), transaction(2)], { 1: [10] });
+    const records = stubs.transactionLinks.records;
+    let answerRecords: () => void = () => {};
+    stubs.transactionLinks.records = (id: number) =>
+      id === 2 ? new Promise((resolve) => (answerRecords = () => resolve(records(id)))) : records(id);
+    installFakeApi(stubs as never);
+    const of = stubs.transactionHistory.of.getMockImplementation() as (
+      id: number,
+    ) => Promise<TransactionHistoryEntry[]>;
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+    await expect.element(details(screen).getByRole('region', { name: 'History' })).toBeVisible();
+
+    await userEvent.keyboard('{ArrowDown}');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    // The history of the transaction before is asked for again, and answers late.
+    let answerHistory: () => void = () => {};
+    stubs.transactionHistory.of.mockImplementation((id: number) =>
+      id === 1 ? new Promise((resolve) => (answerHistory = () => void of(id).then(resolve))) : of(id),
+    );
+    await userEvent.keyboard('{ArrowUp}');
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(details(screen).getByText('Payment 1', { exact: true }).elements()).toHaveLength(1);
+    expect(details(screen).getByRole('region', { name: 'History' }).elements()).toHaveLength(1);
+    expect(details(screen).getByRole('button', { name: 'Edit Expense Food' }).elements()).toHaveLength(1);
+
+    answerHistory();
+    answerRecords();
+    await expect.element(details(screen).getByRole('region', { name: 'History' })).toBeVisible();
   });
 
   it('the page is shown once the counts of its tabs loaded, so no count appears after the table', async () => {
@@ -2591,5 +2648,113 @@ describe('Reconciliation page: undo of approvals', () => {
     await screen.getByRole('dialog').getByRole('button', { name: 'Undo' }).click();
 
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('approval_rule_id');
+  });
+});
+
+describe('Reconciliation page: Make a rule', () => {
+  // The table stays beside the details panel, so another row can be opened with the panel open.
+  beforeEach(async () => {
+    await browser.viewport(1600, 900);
+  });
+  afterEach(async () => {
+    localStorage.removeItem('offer-rule-after-new-record');
+    await browser.viewport(414, 896);
+  });
+
+  /** The stubs of the dialog of Make a rule over those of a backend. */
+  const withRules = (stubs: ReturnType<typeof backend>['stubs']) =>
+    installFakeApi({
+      ...stubs,
+      rules: {
+        conditionFields: () => Promise.resolve([]),
+        conditionDraft: () => Promise.resolve([]),
+        similar: () => Promise.resolve([]),
+      },
+      incomeCategories: { choices: () => Promise.resolve([]) },
+    } as never);
+  const toastButton = (screen: Screen, name: string) => screen.getByRole('status').getByRole('button', { name });
+
+  it('New record of the whole amount shows Make a rule in its toast while the setting is on, and none for a part, after Approve, after an edit, or with the setting off', async () => {
+    const { stubs } = backend([transaction(1), transaction(2), transaction(3), transaction(4)], { 3: [40] });
+    withRules(stubs);
+    const screen = await render(page());
+
+    await openRow(screen, 'Payment 1');
+    await saveExpense(screen, '45');
+    await toastButton(screen, 'Make a rule').click();
+    const dialog = screen.getByRole('dialog', { name: 'Make a rule from Payment 1 · -45.00 EUR' });
+    await expect.element(dialog.getByRole('checkbox', { name: "Don't offer this again" })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+
+    await openRow(screen, 'Payment 2');
+    await saveExpense(screen, '40');
+    await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+
+    await openRow(screen, 'Payment 3');
+    await details(screen).getByRole('button', { name: 'Edit Expense Food' }).click();
+    const edit = screen.getByRole('dialog', { name: 'Edit Expense' });
+    await edit.getByRole('textbox', { name: 'Original Amount *' }).fill('45');
+    await edit.getByRole('button', { name: 'Save' }).click();
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    await expect.element(toastButton(screen, 'Open')).toBeVisible();
+
+    localStorage.setItem('offer-rule-after-new-record', 'off');
+    await openRow(screen, 'Payment 4');
+    await saveExpense(screen, '45');
+    await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
+    await expect.element(toastButton(screen, 'Open')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Make a rule' }).elements()).toHaveLength(0);
+  });
+
+  it('Approve of a match shows no Make a rule in its toast', async () => {
+    const approve = vi.fn<Api['proposals']['approve']>(() =>
+      Promise.resolve({ ok: true as const, data: { status: 'approved', approved: 1, approval_id: 7 } }),
+    );
+    const { stubs } = proposalsBackend([{ row: transaction(1), matches: [match()] }], approve);
+    void stubs;
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' }).click();
+    await expect.element(toastButton(screen, 'Undo')).toBeVisible();
+    expect(screen.getByRole('button', { name: 'Make a rule' }).elements()).toHaveLength(0);
+  });
+
+  it('the details of an approved transaction with one record of its amount and of an ignored one have Make a rule, whatever the setting, and those of several records, of Pending, and with an open review have none', async () => {
+    localStorage.setItem('offer-rule-after-new-record', 'off');
+    const { stubs } = backend(
+      [
+        transaction(1),
+        transaction(2),
+        transaction(3, { ignored_at: 5 }),
+        transaction(4, { ignored_at: 6, review: 'bank' }),
+        transaction(5),
+      ],
+      { 1: [45], 2: [20, 25] },
+    );
+    withRules(stubs);
+    const screen = await render(page());
+    const makeRule = () => details(screen).getByRole('button', { name: 'Make a rule' });
+
+    await openRow(screen, 'Payment 5');
+    expect(makeRule().elements()).toHaveLength(0);
+
+    await screen.getByRole('tab', { name: /Approved/ }).click();
+    await openRow(screen, 'Payment 2');
+    expect(makeRule().elements()).toHaveLength(0);
+    await openRow(screen, 'Payment 1');
+    await makeRule().click();
+    const dialog = screen.getByRole('dialog', { name: 'Make a rule from Payment 1 · -45.00 EUR' });
+    await expect.element(dialog).toBeVisible();
+    expect(dialog.getByRole('checkbox', { name: "Don't offer this again" }).elements()).toHaveLength(0);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+
+    await screen.getByRole('tab', { name: /Ignored/ }).click();
+    await openRow(screen, 'Payment 4');
+    expect(makeRule().elements()).toHaveLength(0);
+    await openRow(screen, 'Payment 3');
+    await makeRule().click();
+    await expect.element(screen.getByRole('dialog', { name: 'Make a rule from Payment 3 · -45.00 EUR' })).toBeVisible();
   });
 });

@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent, page as browser } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
@@ -1337,6 +1337,42 @@ describe('Expenses page and the transactions of expenses', () => {
     await expect.element(section.getByText('45.00 EUR')).toBeVisible();
     await expect.element(section.getByRole('button', { name: 'Open transaction' })).toBeVisible();
     expect(of).toHaveBeenCalledWith('expenses', 1, undefined);
+  });
+
+  it('moving to another linked expense keeps the section Transaction of the one before until that of the next loads', async () => {
+    await browser.viewport(1600, 900);
+    onTestFinished(() => browser.viewport(414, 896));
+    const transactionOf = (id: number, bank_description: string) => ({
+      id,
+      status: 'approved' as const,
+      bank_description,
+      bank_counterparty: null,
+      bank_original_amount: null,
+      bank_original_currency: null,
+    });
+    let answer: () => void = () => {};
+    const of = vi.fn<Api['transactionLinks']['of']>((_table, id) =>
+      id === 1
+        ? Promise.resolve(transactionOf(5, 'Card payment'))
+        : new Promise((resolve) => (answer = () => resolve(transactionOf(6, 'Dinner payment')))),
+    );
+    installApi({
+      expenses: {
+        list: listStub([expense(1, { transaction_id: 5 }), expense(2, { description: 'Dinner', transaction_id: 6 })]),
+      },
+      transactionLinks: { of },
+    });
+    const screen = await render(page());
+    const panel = screen.getByRole('complementary', { name: 'Expense Details' });
+    await screen.getByRole('table', { name: 'Expenses' }).getByText('Lunch').click();
+    await expect.element(panel.getByRole('region', { name: 'Transaction' }).getByText('Card payment')).toBeVisible();
+
+    await screen.getByRole('table', { name: 'Expenses' }).getByText('Dinner').click();
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(panel.getByRole('region', { name: 'Transaction' }).getByText('Card payment').elements()).toHaveLength(1);
+
+    answer();
+    await expect.element(panel.getByRole('region', { name: 'Transaction' }).getByText('Dinner payment')).toBeVisible();
   });
 
   it('Edit of a linked expense disables the three locked fields under the notice, and the amount is enabled', async () => {

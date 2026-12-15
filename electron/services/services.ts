@@ -486,6 +486,7 @@ export function createServices(
     incomeCategoryService,
     institutionService,
     accountService,
+    transactionService,
     fileService,
     transact,
     now,

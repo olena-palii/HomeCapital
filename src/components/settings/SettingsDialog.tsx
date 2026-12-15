@@ -1,10 +1,11 @@
 import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Monitor, Moon, Palette, Sun } from 'lucide-react';
+import { Monitor, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import { Dialog, MenuItem, Select, ToggleGroup } from '../base';
+import { Dialog, MenuItem, Select, Switch, ToggleGroup } from '../base';
 import { chartPaletteOptions, darkThemes, lightThemes, themeModes } from '../../styles/theme';
 import type { Appearance, ThemeMode } from '../../styles/theme';
+import { offersRule, storeOffersRule } from './offers';
 
 export type SettingsDialogProps = {
   /** The appearance shown. */
@@ -14,11 +15,12 @@ export type SettingsDialogProps = {
   onClose: () => void;
 };
 
-type SettingsPage = 'appearance';
+type SettingsPage = 'appearance' | 'general';
 
 /** The pages of the settings, in the order of the menu. */
 const pages: readonly { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
+  { id: 'general', label: 'General', icon: SlidersHorizontal },
 ];
 
 const modeIcons: Record<ThemeMode, LucideIcon> = { system: Monitor, light: Sun, dark: Moon };
@@ -33,6 +35,12 @@ const darkChartOptions = chartPaletteOptions('dark');
 export function SettingsDialog({ appearance, onAppearanceChange, onClose }: SettingsDialogProps) {
   const [page, setPage] = useState<SettingsPage>('appearance');
   const change = (changed: Partial<Appearance>) => onAppearanceChange({ ...appearance, ...changed });
+  // Kept on the computer at once, as the appearance is; Reconciliation reads it when it shows its toast.
+  const [ruleOffer, setRuleOffer] = useState(offersRule);
+  const changeRuleOffer = (on: boolean) => {
+    storeOffersRule(on);
+    setRuleOffer(on);
+  };
   return (
     <Dialog title="Settings" size="wide" onClose={onClose}>
       <div className="flex h-120 min-h-0">
@@ -49,53 +57,63 @@ export function SettingsDialog({ appearance, onAppearanceChange, onClose }: Sett
           </ul>
         </nav>
         <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-4">
-          <SettingsGroup id="settings-general" title="General">
-            <SettingsRow label="Theme">
-              <ToggleGroup
-                type="single"
-                iconOnly
-                value={appearance.mode}
-                onChange={(mode) => change({ mode })}
-                options={modeOptions}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-          <SettingsGroup id="settings-light-theme" title="Light theme">
-            <SettingsRow label="Theme">
-              <Select
-                aria-label="Theme"
-                value={appearance.light}
-                onChange={(light) => change({ light })}
-                options={lightThemes}
-              />
-            </SettingsRow>
-            <SettingsRow label="Chart colors">
-              <Select
-                aria-label="Chart colors"
-                value={appearance.lightCharts}
-                onChange={(lightCharts) => change({ lightCharts })}
-                options={lightChartOptions}
-              />
-            </SettingsRow>
-          </SettingsGroup>
-          <SettingsGroup id="settings-dark-theme" title="Dark theme">
-            <SettingsRow label="Theme">
-              <Select
-                aria-label="Theme"
-                value={appearance.dark}
-                onChange={(dark) => change({ dark })}
-                options={darkThemes}
-              />
-            </SettingsRow>
-            <SettingsRow label="Chart colors">
-              <Select
-                aria-label="Chart colors"
-                value={appearance.darkCharts}
-                onChange={(darkCharts) => change({ darkCharts })}
-                options={darkChartOptions}
-              />
-            </SettingsRow>
-          </SettingsGroup>
+          {page === 'general' ? (
+            <SettingsGroup id="settings-offers" title="Offers">
+              <SettingsRow label="Offer a rule after New record">
+                <Switch aria-label="Offer a rule after New record" checked={ruleOffer} onChange={changeRuleOffer} />
+              </SettingsRow>
+            </SettingsGroup>
+          ) : (
+            <>
+              <SettingsGroup id="settings-general" title="General">
+                <SettingsRow label="Theme">
+                  <ToggleGroup
+                    type="single"
+                    iconOnly
+                    value={appearance.mode}
+                    onChange={(mode) => change({ mode })}
+                    options={modeOptions}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+              <SettingsGroup id="settings-light-theme" title="Light theme">
+                <SettingsRow label="Theme">
+                  <Select
+                    aria-label="Theme"
+                    value={appearance.light}
+                    onChange={(light) => change({ light })}
+                    options={lightThemes}
+                  />
+                </SettingsRow>
+                <SettingsRow label="Chart colors">
+                  <Select
+                    aria-label="Chart colors"
+                    value={appearance.lightCharts}
+                    onChange={(lightCharts) => change({ lightCharts })}
+                    options={lightChartOptions}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+              <SettingsGroup id="settings-dark-theme" title="Dark theme">
+                <SettingsRow label="Theme">
+                  <Select
+                    aria-label="Theme"
+                    value={appearance.dark}
+                    onChange={(dark) => change({ dark })}
+                    options={darkThemes}
+                  />
+                </SettingsRow>
+                <SettingsRow label="Chart colors">
+                  <Select
+                    aria-label="Chart colors"
+                    value={appearance.darkCharts}
+                    onChange={(darkCharts) => change({ darkCharts })}
+                    options={darkChartOptions}
+                  />
+                </SettingsRow>
+              </SettingsGroup>
+            </>
+          )}
         </div>
       </div>
     </Dialog>

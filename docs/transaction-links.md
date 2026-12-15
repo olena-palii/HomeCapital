@@ -273,8 +273,9 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 2. User opens a transaction: its bank values, New record, Ignore or Restore, its Linked Records, and its
    [History](statements.md#history-of-a-transaction).
 3. User makes, edits, splits, or deletes a record of it, or changes its amount.
-4. A transaction that leaves its tab opens the first row left, and a toast says where it went, with Open, or with Undo
-   after Approve.
+4. A transaction that leaves its tab opens the first row left, and a toast says where it went, with Open, with Undo
+   after Approve, or with [Make a rule](classification-rules.md#rule-from-a-record) after New record of the whole
+   amount.
 
 **Rules.**
 

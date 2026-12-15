@@ -2,21 +2,11 @@ import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import { CircleAlert, CircleCheck, Download, Lock, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
-import type {
-  AccountChoice,
-  CategoryDto,
-  IncomeCategoryDto,
-  InstitutionDto,
-  Result,
-  RuleFieldInfo,
-  RuleInput,
-  RuleResultInput,
-} from '@services';
+import type { Result, RuleInput } from '@services';
 import {
   AlertDialog,
   AmountInput,
   Button,
-  Checkbox,
   DateField,
   Dialog,
   DialogBody,
@@ -28,7 +18,6 @@ import {
   Select,
   StatusBadge,
   Switch,
-  TextInput,
   Toast,
   ToggleGroup,
   Tooltip,
@@ -38,23 +27,16 @@ import {
   ConditionRowEditor,
   FilterGroup,
   LevelBadge,
-  NUMBER_OPERATORS,
-  RANGE_OPERATORS,
-  ResultCardEditor,
   RuleLinesSection,
   RuleMatchesSection,
   startOperator,
   useSave,
-  valueKind,
 } from '../components/data';
 import type {
   Column,
-  ConditionDraft,
   ConditionFieldOption,
   PageContext,
-  ResultDraft,
   ResultKind,
-  ResultOptions,
   RuleMatchItem,
   SaveErrors,
 } from '../components/data';
@@ -63,10 +45,25 @@ import { usePageLinks } from './data/relations';
 import { classes } from '../styles/classes';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
-import { currencyChoices } from './shared/currency-choices';
-import { enumOptions } from './shared/options';
-import { commissionTypeLabels, taxTypeLabels } from './fees/feeTypes';
 import { approvedText } from './transactions/links';
+import { AutoApprovalField, RuleForm } from './rules/RuleForm';
+import {
+  fieldOptions,
+  formValuesOf,
+  inputOf,
+  keyedOf,
+  conditionLine,
+  levelOptions,
+  newKey,
+  priorityOf,
+  resultOptions,
+  ruleInputOf,
+  sentConditions,
+} from './rules/rule-form';
+import type { KeyedCondition, RuleChoices, RuleFormValues } from './rules/rule-form';
+import { ruleChoiceLoaders } from './rules/choices';
+import { useRuleSave } from './rules/useRuleSave';
+import type { SaveRule } from './rules/useRuleSave';
 
 /** A row of the table, as `rules.list` answers it. */
 type RuleRow = Awaited<ReturnType<typeof window.api.rules.list>>['items'][number];
@@ -76,9 +73,6 @@ type ListedLevel = RuleRow['level'];
 
 /** The type of a rule as the filter Type picks it: a built-in rule or a rule of the user. */
 type RuleType = 'builtin' | 'custom';
-
-/** What the save of a rule sends. */
-type RuleChanges = Parameters<typeof window.api.proposals.saveRule>[1];
 
 /** The filters of the page. */
 type RuleFilter = {
@@ -108,16 +102,6 @@ type BuiltInValues = {
   conditions: RuleInput['conditions'];
 };
 
-/** The lists the dialog of a rule picks from. */
-type RuleChoices = {
-  fields: RuleFieldInfo[];
-  institutions: InstitutionDto[];
-  accounts: AccountChoice[];
-  currencies: { code: string; name: string }[];
-  categories: CategoryDto[];
-  incomeCategories: IncomeCategoryDto[];
-};
-
 /** A period of Vacations: a first and a last date. */
 type Period = RuleRow['periods'][number];
 
@@ -137,32 +121,10 @@ type VacationValues = {
  */
 type RuleValues = { id?: number; rule?: RuleInput; builtIn?: BuiltInValues; vacation?: VacationValues };
 
-const resultOptions: SelectOption<ResultKind>[] = [
-  { value: 'expenses', label: 'Expense' },
-  { value: 'incomes', label: 'Income' },
-  { value: 'taxes', label: 'Tax' },
-  { value: 'commissions', label: 'Commission' },
-  { value: 'dividends', label: 'Dividend' },
-  { value: 'transfers', label: 'Transfer' },
-  { value: 'investments', label: 'Investment' },
-  { value: 'crypto_investments', label: 'Crypto Investment' },
-  { value: 'ignore', label: 'Ignore' },
-];
-
-const transferTypeOptions: SelectOption<string>[] = [
-  { value: 'transfer', label: 'Transfer' },
-  { value: 'atm', label: 'ATM' },
-];
-
 const typeOptions: SelectOption<RuleFilter['type']>[] = [
   { value: 'all', label: 'All' },
   { value: 'builtin', label: 'Built-in' },
   { value: 'custom', label: 'Custom' },
-];
-
-const levelOptions: SelectOption<'sure' | 'suggestion'>[] = [
-  { value: 'sure', label: 'Sure' },
-  { value: 'suggestion', label: 'Suggestion' },
 ];
 
 const levelFilterOptions: SelectOption<ListedLevel>[] = [...levelOptions, { value: 'choice', label: 'Choice' }];
@@ -172,15 +134,6 @@ const enabledOptions: SelectOption<RuleFilter['enabled']>[] = [
   { value: 'enabled', label: 'Enabled' },
   { value: 'disabled', label: 'Disabled' },
 ];
-
-const taxTypeOptions = enumOptions(taxTypeLabels);
-const taxBaseOptions = enumOptions({
-  incomes: 'Incomes',
-  investments: 'Investments',
-  dividends: 'Dividends',
-  unknown: 'Unknown',
-});
-const commissionTypeOptions = enumOptions(commissionTypeLabels);
 
 /** A disabled rule is dimmed in every column. */
 const dimmed = (row: RuleRow) => (row.enabled ? undefined : 'opacity-60');
@@ -276,112 +229,8 @@ const columns: Column<RuleRow>[] = [
   },
 ];
 
-/** A condition of the dialog with the key of its card. */
-type KeyedCondition = ConditionDraft & { key: number };
-
-/** A result of the dialog with the key of its card. */
-type KeyedResult = ResultDraft & { key: number };
-
-let nextKey = 0;
-
-/** A result of a rule as its card edits it; a new card is an expense. */
-function draftOf(result?: RuleResultInput): KeyedResult {
-  return {
-    key: ++nextKey,
-    kind: result ? (result.action === 'ignore' ? 'ignore' : (result.table ?? 'expenses')) : 'expenses',
-    category: result?.category_id ? String(result.category_id) : undefined,
-    incomeCategory: result?.income_category_id ? String(result.income_category_id) : undefined,
-    taxType: result?.tax_type ?? 'unknown',
-    taxBase: result?.tax_base ?? 'unknown',
-    commissionType: result?.commission_type ?? 'unknown',
-    transferType: result?.transfer_type ?? 'transfer',
-  };
-}
-
-/** A result of the dialog as `rules.create` takes it: the values of its kind only. */
-function resultOf(draft: ResultDraft): RuleResultInput {
-  const { kind } = draft;
-  if (kind === 'ignore') return { action: 'ignore' };
-  return {
-    action: 'create',
-    table: kind,
-    ...(kind === 'expenses' && draft.category ? { category_id: Number(draft.category) } : {}),
-    ...(kind === 'incomes' && draft.incomeCategory ? { income_category_id: Number(draft.incomeCategory) } : {}),
-    ...(kind === 'taxes'
-      ? {
-          tax_type: draft.taxType as RuleResultInput['tax_type'],
-          tax_base: draft.taxBase as RuleResultInput['tax_base'],
-        }
-      : {}),
-    ...(kind === 'commissions' ? { commission_type: draft.commissionType as RuleResultInput['commission_type'] } : {}),
-    ...(kind === 'transfers' ? { transfer_type: draft.transferType as RuleResultInput['transfer_type'] } : {}),
-  };
-}
-
-/** The fields of a condition with the choices of a choice field; a deleted institution or account is `Deleted`. */
-function fieldOptions(choices: Partial<RuleChoices>, conditions: ConditionDraft[]): ConditionFieldOption[] {
-  const currencies = (choices.currencies ?? []).map(({ code }) => ({ value: code, label: code }));
-  const lists: Record<string, SelectOption<string>[]> = {
-    institution: (choices.institutions ?? []).map(({ id, name }) => ({ value: String(id), label: name })),
-    account: (choices.accounts ?? []).map(({ id, label }) => ({ value: String(id), label })),
-    currency: currencies,
-    bank_original_currency: currencies,
-    commission_currency: currencies,
-    counterparty_currency: currencies,
-  };
-  return (choices.fields ?? []).map((field) => {
-    if (field.kind !== 'choice') return field;
-    const own = lists[field.value] ?? [];
-    const named = conditions
-      .filter((condition) => condition.field === field.value)
-      .flatMap((condition) => condition.values);
-    const gone = [...new Set(named)]
-      .filter((value) => !own.some((option) => option.value === value))
-      .map((value) => ({ value, label: 'Deleted', disabled: true }));
-    return { ...field, choices: [...own, ...gone] };
-  });
-}
-
 /**
- * The values of a condition as `rules.create` takes them: the values of a number operator, on any field, and ids as
- * numbers; those of a text operator as text. A value that is not a number goes as typed, so the service names the
- * condition.
- */
-function valuesOf(condition: ConditionDraft, fields: readonly RuleFieldInfo[]): (string | number)[] {
-  const kind = fields.find((field) => field.value === condition.field)?.kind;
-  const numeric =
-    (kind !== undefined && valueKind(kind, condition.operator) === 'number') ||
-    condition.field === 'institution' ||
-    condition.field === 'account';
-  return condition.values.map((value) => {
-    const number = Number(value);
-    return numeric && value.trim() !== '' && Number.isFinite(number) ? number : value;
-  });
-}
-
-/** The checkbox that lets a rule approve without asking, with a line of what it approves or, disabled, of who may. */
-function AutoApprovalField({
-  checked,
-  disabled,
-  onChange,
-}: {
-  checked: boolean;
-  disabled?: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return (
-    <div className="flex flex-col items-start gap-1">
-      <Checkbox label="Enable auto approval" checked={checked} disabled={disabled} onChange={onChange} />
-      <p className="font-caption text-text-muted">
-        {disabled ? 'Only for a Sure level.' : 'Sure matches are approved without asking.'}
-      </p>
-    </div>
-  );
-}
-
-/**
- * Add and Edit of a rule: Name and Enabled, Level, a disabled Suggestion with several results, with Enable auto
- * approval beside it, off and disabled for anything but the level Sure, the cards of the conditions, and the cards of the results.
+ * Add and Edit of a rule: the form of a rule, with Cancel and Save.
  */
 function RuleDialog({
   initial,
@@ -394,205 +243,23 @@ function RuleDialog({
   onSave: (values: RuleValues) => Promise<SaveErrors | null>;
   onClose: () => void;
 }) {
-  const rule = initial.rule;
   const fields = page.choices.fields ?? [];
-  const [name, setName] = useState(rule?.name ?? '');
-  const [enabled, setEnabled] = useState(rule?.enabled ?? true);
-  const [priority, setPriority] = useState(String(rule?.priority ?? 0));
-  const [conditions, setConditions] = useState<KeyedCondition[]>(() => {
-    const stored = rule?.conditions.map((condition) => ({
-      key: ++nextKey,
-      field: condition.field,
-      operator: condition.operator,
-      values: condition.values.map(String),
-    }));
-    if (stored?.length) return stored;
-    // The dialog may open before the fields have loaded: the condition then starts as one of a description.
-    const first = fields.find((field) => field.value === 'description') ?? fields[0];
-    return [
-      {
-        key: ++nextKey,
-        field: first?.value ?? 'description',
-        operator: first ? startOperator(first) : 'contains',
-        values: [],
-      },
-    ];
-  });
-  const [results, setResults] = useState<KeyedResult[]>(() =>
-    rule?.results.length ? rule.results.map(draftOf) : [draftOf()],
+  const [values, setValues] = useState<RuleFormValues>(() => formValuesOf(initial.rule, fields));
+  const { saving, fieldErrors, message, save, clearError } = useSave(() =>
+    onSave({ ...initial, rule: ruleInputOf(values, fields) }),
   );
-  const [level, setLevel] = useState<'sure' | 'suggestion'>(rule?.level ?? 'suggestion');
-  const [autoApprove, setAutoApprove] = useState(rule?.auto_approve ?? false);
-  // A rule of several results is kept as a Suggestion.
-  const several = results.length > 1;
-  const shownLevel = several ? 'suggestion' : level;
-
-  const input = (): RuleInput => ({
-    name,
-    enabled,
-    conditions: conditions.map((condition) => ({
-      field: condition.field as RuleInput['conditions'][number]['field'],
-      operator: condition.operator as RuleInput['conditions'][number]['operator'],
-      values: valuesOf(condition, fields),
-    })),
-    results: results.map(resultOf),
-    level: shownLevel,
-    auto_approve: autoApprove,
-    // An empty box is the default priority, 0; text that is no number, as a lone minus, goes as typed, and the
-    // service says what it takes.
-    priority: priorityOf(priority),
-  });
-  const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave({ ...initial, rule: input() }));
-  const options = fieldOptions(page.choices, conditions);
-  const resultChoices: ResultOptions = {
-    kinds: resultOptions,
-    categories: (page.choices.categories ?? []).map(({ id, name: label }) => ({ value: String(id), label })),
-    incomeCategories: (page.choices.incomeCategories ?? []).map(({ id, name: label }) => ({
-      value: String(id),
-      label,
-    })),
-    taxTypes: taxTypeOptions,
-    taxBases: taxBaseOptions,
-    commissionTypes: commissionTypeOptions,
-    transferTypes: transferTypeOptions,
-  };
-  const changeConditions = (next: KeyedCondition[]) => {
-    setConditions(next);
-    clearError('conditions');
-  };
-  const changeResults = (next: KeyedResult[]) => {
-    setResults(next);
-    if (next.length !== 1) setAutoApprove(false);
-    clearError('results');
-  };
-  const changeLevel = (next: 'sure' | 'suggestion') => {
-    setLevel(next);
-    if (next !== 'sure') setAutoApprove(false);
-  };
-  const unseen = Object.entries(fieldErrors)
-    .filter(([field, error]) => error && !['name', 'priority', 'conditions', 'results'].includes(field))
-    .map(([, error]) => error);
-  const top = [message, ...unseen].filter(Boolean).join('\n');
 
   return (
     <Dialog title={initial.id === undefined ? 'Add Rule' : 'Edit Rule'} size="wide" busy={saving} onClose={onClose}>
       <DialogBody>
-        <FormStack>
-          {top && <MessageBox kind="error">{top}</MessageBox>}
-          <div className="flex items-start gap-3">
-            <div className="min-w-0 flex-1">
-              <TextInput
-                label="Name"
-                required
-                placeholder="e.g. Silpo groceries"
-                value={name}
-                error={fieldErrors.name}
-                onChange={(value) => {
-                  setName(value);
-                  clearError('name');
-                }}
-              />
-            </div>
-            <div className="w-24 shrink-0">
-              <AmountInput
-                signed
-                label="Priority"
-                value={priority}
-                error={fieldErrors.priority}
-                onChange={(value) => {
-                  setPriority(value);
-                  clearError('priority');
-                }}
-              />
-            </div>
-            <span className="mt-6 inline-flex h-8.5 w-25 shrink-0 items-center gap-2">
-              <Switch checked={enabled} onChange={setEnabled} aria-label="Enabled" />
-              <span className="font-label text-text-muted select-none">{enabled ? 'Enabled' : 'Disabled'}</span>
-            </span>
-          </div>
-          <div className="flex items-start gap-6">
-            <ToggleGroup
-              label="Level"
-              type="single"
-              value={shownLevel}
-              onChange={changeLevel}
-              options={levelOptions.map((option) => ({ ...option, disabled: several }))}
-            />
-            {/* The checkbox with its line is centered on the buttons of Level, which are under its label. */}
-            <div className="mt-5">
-              <AutoApprovalField checked={autoApprove} disabled={shownLevel !== 'sure'} onChange={setAutoApprove} />
-            </div>
-          </div>
-          <div className="@container flex flex-col items-start gap-2">
-            <div className="flex w-full items-baseline justify-between gap-2">
-              <span className="font-label text-text">Conditions *</span>
-              <span className="font-caption text-text-muted">Matches when all conditions fit</span>
-            </div>
-            {fieldErrors.conditions && (
-              <div className="w-full">
-                <MessageBox kind="error">{fieldErrors.conditions}</MessageBox>
-              </div>
-            )}
-            {conditions.map((condition, index) => (
-              <ConditionRowEditor
-                key={condition.key}
-                index={index}
-                condition={condition}
-                fields={options}
-                canRemove={conditions.length > 1}
-                onChange={(next) =>
-                  changeConditions(conditions.map((each, at) => (at === index ? { ...next, key: each.key } : each)))
-                }
-                onRemove={() => changeConditions(conditions.filter((_, at) => at !== index))}
-              />
-            ))}
-            <Button
-              variant="secondary"
-              icon={Plus}
-              onClick={() => {
-                const first = options.find((field) => field.value === 'description') ?? options[0];
-                changeConditions([
-                  ...conditions,
-                  {
-                    key: ++nextKey,
-                    field: first?.value ?? 'description',
-                    operator: first ? startOperator(first) : 'contains',
-                    values: [],
-                  },
-                ]);
-              }}
-            >
-              Add condition
-            </Button>
-          </div>
-          <div className="flex flex-col items-start gap-2">
-            <div className="flex w-full items-baseline justify-between gap-2">
-              <span className="font-label text-text">Results *</span>
-              <span className="font-caption text-text-muted">Several results are offered to choose from</span>
-            </div>
-            {fieldErrors.results && (
-              <div className="w-full">
-                <MessageBox kind="error">{fieldErrors.results}</MessageBox>
-              </div>
-            )}
-            {results.map((draft, index) => (
-              <ResultCardEditor
-                key={draft.key}
-                index={index}
-                draft={draft}
-                options={resultChoices}
-                canRemove={results.length > 1}
-                onChange={(next) =>
-                  changeResults(results.map((each, at) => (at === index ? { ...next, key: each.key } : each)))
-                }
-                onRemove={() => changeResults(results.filter((_, at) => at !== index))}
-              />
-            ))}
-            <Button variant="secondary" icon={Plus} onClick={() => changeResults([...results, draftOf()])}>
-              Add result
-            </Button>
-          </div>
-        </FormStack>
+        <RuleForm
+          values={values}
+          onChange={setValues}
+          choices={page.choices}
+          fieldErrors={fieldErrors}
+          message={message}
+          clearError={clearError}
+        />
       </DialogBody>
       <DialogFooter>
         <Button variant="secondary" disabled={saving} onClick={onClose}>
@@ -605,23 +272,6 @@ function RuleDialog({
     </Dialog>
   );
 }
-
-/** The stored conditions of a rule as the cards of a dialog edit them. */
-const keyedOf = (conditions: RuleInput['conditions']): KeyedCondition[] =>
-  conditions.map((condition) => ({
-    key: ++nextKey,
-    field: condition.field,
-    operator: condition.operator,
-    values: condition.values.map(String),
-  }));
-
-/** The conditions of the cards as Save sends them. */
-const sentConditions = (conditions: KeyedCondition[], fields: readonly RuleFieldInfo[]): RuleInput['conditions'] =>
-  conditions.map((condition) => ({
-    field: condition.field as RuleInput['conditions'][number]['field'],
-    operator: condition.operator as RuleInput['conditions'][number]['operator'],
-    values: valuesOf(condition, fields),
-  }));
 
 /** Conditions (optional) of the dialog of a built-in rule: a card each, every one removable, and Add condition. */
 function OptionalConditions({
@@ -664,7 +314,7 @@ function OptionalConditions({
           onChange([
             ...conditions,
             {
-              key: ++nextKey,
+              key: newKey(),
               field: first?.value ?? 'description',
               operator: first ? startOperator(first) : 'contains',
               values: [],
@@ -1098,30 +748,6 @@ function VacationsDialog({
   );
 }
 
-/**
- * A condition as a line of the details, as the reason of a proposal says it: `Description contains "SILPO"`,
- * `Institution is one of "Monobank"`, `Amount between -50 and -40`. Text and choices are quoted; a deleted
- * institution or account is `Deleted`.
- */
-function conditionLine(condition: RuleRow['conditions'][number], choices: Partial<RuleChoices>): string {
-  const field = choices.fields?.find((each) => each.value === condition.field);
-  const kind = field?.kind;
-  const numeric = (kind === 'text' || kind === 'number') && NUMBER_OPERATORS.includes(condition.operator);
-  const names =
-    condition.field === 'institution'
-      ? new Map((choices.institutions ?? []).map(({ id, name }) => [id, name]))
-      : condition.field === 'account'
-        ? new Map((choices.accounts ?? []).map(({ id, label }) => [id, label]))
-        : undefined;
-  const values = condition.values.map((value) => {
-    if (numeric || kind === 'date') return String(value);
-    const named = names ? names.get(Number(value)) : String(value);
-    return named === undefined ? 'Deleted' : `"${named}"`;
-  });
-  const text = RANGE_OPERATORS.includes(condition.operator) ? values.join(' and ') : values.join(', ');
-  return [field?.label ?? condition.field, condition.operator, text].filter((part) => part !== '').join(' ');
-}
-
 /** `Within 1 day`, `Within 3 days`. */
 const withinDays = (days: number | null) => `Within ${days ?? 0} ${days === 1 ? 'day' : 'days'}`;
 
@@ -1184,33 +810,6 @@ function RuleSections({ row, choices }: { row: RuleRow; choices: Partial<RuleCho
   );
 }
 
-/** A stored rule as the dialog edits it. */
-function inputOf(row: RuleRow): RuleInput {
-  return {
-    name: row.name,
-    enabled: row.enabled,
-    conditions: row.conditions,
-    results: row.results.map(
-      ({ action, table, category_id, income_category_id, tax_type, tax_base, commission_type, transfer_type }) => ({
-        action,
-        table,
-        category_id,
-        income_category_id,
-        tax_type,
-        tax_base,
-        commission_type,
-        transfer_type,
-      }),
-    ),
-    level: row.level === 'sure' ? 'sure' : 'suggestion',
-    auto_approve: row.auto_approve,
-    priority: row.priority,
-  };
-}
-
-/** Stores a rule, a new one without an id, once the user confirmed what it approves. */
-type SaveRule = (id: number | null, values: RuleChanges) => Promise<Result<RuleRow>>;
-
 /**
  * The description of the page.
  * @param reloadOn - registers what loads the rows again.
@@ -1234,14 +833,7 @@ const rulesConfig = (
   columns,
   reloadOn,
   details: { extra: (row, page) => <RuleSections row={row} choices={page.choices} /> },
-  choices: {
-    fields: () => window.api.rules.conditionFields(),
-    institutions: () => window.api.institutions.choices(),
-    accounts: () => window.api.accounts.choices(),
-    currencies: () => currencyChoices(),
-    categories: () => window.api.categories.choices(),
-    incomeCategories: () => window.api.incomeCategories.choices(),
-  },
+  choices: ruleChoiceLoaders,
   filters: {
     defaults: { result: [], level: [], enabled: 'all', type: 'all' },
     render: (value, onChange) => (
@@ -1313,88 +905,11 @@ const rulesConfig = (
   deletable: (row) => row.kind === 'custom',
 });
 
-/** The priority of the box of the dialog as Save sends it. */
-function priorityOf(text: string): number {
-  const trimmed = text.trim();
-  if (trimmed === '') return 0;
-  const number = Number(trimmed);
-  return (Number.isFinite(number) ? number : trimmed) as number;
-}
-
 const noRule: Result<never> = { ok: false, issues: [{ message: 'No rule to save' }] };
 
 /** The issues of a failed call as one text. */
 const issuesOf = (result: Extract<Result<unknown>, { ok: false }>) =>
   result.issues.map((issue) => issue.message).join('\n');
-
-/** The answer of a save the user went back from: it failed with nothing to say, so its dialog stays as it was. */
-const notSaved: Result<never> = { ok: false, issues: [] };
-
-/**
- * A save that waits for the user: how many transactions it would approve and ignore, and how many approved ones
- * Vacations would put back on Pending.
- */
-type Question = { approves: number; ignores: number; reviews: number; answer: (confirmed: boolean) => void };
-
-/** Asks before the save of Vacations that puts approved transactions back on Pending, over its dialog. */
-function ReviewOnSaveDialog({ question, saving }: { question: Question; saving: boolean }) {
-  const { reviews, answer } = question;
-  return (
-    <AlertDialog
-      tone="warning"
-      icon={CircleAlert}
-      title={`Move ${countOf(reviews, 'transaction')} to Pending?`}
-      onClose={() => answer(false)}
-      busy={saving}
-      actions={
-        <>
-          <Button variant="secondary" onClick={() => answer(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={() => answer(true)} disabled={saving}>
-            {saving ? 'Saving...' : 'Save and Move'}
-          </Button>
-        </>
-      }
-    >
-      <p>
-        Saving Vacations puts {countOf(reviews, 'approved transaction')} back on Pending to choose their category again.
-        Their expenses stay as they are.
-      </p>
-    </AlertDialog>
-  );
-}
-
-/** Asks before the save of a rule that approves transactions on Pending, over the dialog of the rule. */
-function ApproveOnSaveDialog({ question, saving }: { question: Question; saving: boolean }) {
-  const { approves, ignores, answer } = question;
-  if (question.reviews > 0) return <ReviewOnSaveDialog question={question} saving={saving} />;
-  return (
-    <AlertDialog
-      tone="warning"
-      icon={CircleAlert}
-      title={`Approve ${countOf(approves + ignores, 'transaction')}?`}
-      onClose={() => answer(false)}
-      busy={saving}
-      actions={
-        <>
-          <Button variant="secondary" onClick={() => answer(false)} disabled={saving}>
-            Cancel
-          </Button>
-          <Button variant="primary" onClick={() => answer(true)} disabled={saving}>
-            {saving ? 'Saving...' : 'Save and Approve'}
-          </Button>
-        </>
-      }
-    >
-      <p>
-        This rule has auto approval. Saving it {approves > 0 ? 'approves' : 'ignores'}{' '}
-        {countOf(approves > 0 ? approves : ignores, 'pending transaction')} now.
-      </p>
-      {approves > 0 && ignores > 0 && <p>It ignores {countOf(ignores, 'pending transaction')}.</p>}
-    </AlertDialog>
-  );
-}
 
 /** What the page asks or tells after Import or Export. */
 type Notice = { kind: 'replace'; text: string; names: string[] } | { kind: 'failed'; title: string; message: string };
@@ -1403,8 +918,6 @@ type Notice = { kind: 'replace'; text: string; names: string[] } | { kind: 'fail
 export function ClassificationRulesPage() {
   // What loads the rows of the page again, registered by the data page; an import calls it.
   const [reloads] = useState(() => new Set<() => void>());
-  const [question, setQuestion] = useState<Question | null>(null);
-  const [saving, setSaving] = useState(false);
   const [toast, setToast] = useState<{
     message: string;
     tone: ToastTone;
@@ -1415,45 +928,25 @@ export function ClassificationRulesPage() {
   } | null>(null);
   const links = usePageLinks();
 
-  /**
-   * Saves a rule; when that would approve transactions on Pending, or put approved ones back on it, asks first, with
-   * the dialog of the rule still open behind. A refusal goes to that dialog. A toast says what the save approved, or how many approved transactions
-   * Vacations put back on Pending.
-   */
-  const saveRule: SaveRule = async (id, values) => {
-    const first = await window.api.proposals.saveRule(id, values);
-    if (!first.ok) return first;
-    if (first.data.saved) return { ok: true, data: first.data.rule };
-    const { approves, ignores, reviews } = first.data;
-    try {
-      const confirmed = await new Promise<boolean>((answer) => setQuestion({ approves, ignores, reviews, answer }));
-      if (!confirmed) return notSaved;
-      setSaving(true);
-      const result = await window.api.proposals.saveRule(id, values, { confirmed: true });
-      if (!result.ok) return result;
-      // A confirmed save always stores the rule.
-      if (!result.data.saved) return notSaved;
-      const { rule, auto_approved: done } = result.data;
-      if (result.data.reviews > 0)
-        setToast({
-          message: `${countOf(result.data.reviews, 'transaction')} moved to Pending`,
-          tone: 'warning',
-          icon: RotateCcw,
-          open: true,
-          key: Date.now(),
-        });
-      else if (done)
-        setToast({
-          message: approvedText({ ...done, left: 0 }),
-          ...(done.failed > 0 ? { tone: 'warning', icon: CircleAlert } : { tone: 'success', icon: CircleCheck }),
-          key: Date.now(),
-        });
-      return { ok: true, data: rule };
-    } finally {
-      setSaving(false);
-      setQuestion(null);
-    }
-  };
+  const { saveRule, question } = useRuleSave((notice) =>
+    setToast(
+      notice.reviews > 0
+        ? {
+            message: `${countOf(notice.reviews, 'transaction')} moved to Pending`,
+            tone: 'warning',
+            icon: RotateCcw,
+            open: true,
+            key: Date.now(),
+          }
+        : {
+            message: approvedText({ ...notice.approved, left: 0 }),
+            ...(notice.approved.failed > 0
+              ? { tone: 'warning', icon: CircleAlert }
+              : { tone: 'success', icon: CircleCheck }),
+            key: Date.now(),
+          },
+    ),
+  );
   const [config] = useState(() =>
     rulesConfig((reload) => {
       reloads.add(reload);
@@ -1510,7 +1003,7 @@ export function ClassificationRulesPage() {
   return (
     <>
       <DataPage config={config} fileActions={actions} />
-      {question && <ApproveOnSaveDialog question={question} saving={saving} />}
+      {question}
       {toast && (
         <Toast
           key={toast.key}

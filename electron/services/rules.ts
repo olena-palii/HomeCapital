@@ -67,8 +67,17 @@ import type { CategoryService } from './categories';
 import type { IncomeCategoryService } from './income-categories';
 import type { InstitutionService } from './institutions';
 import type { AccountService } from './accounts';
-import { RULE_FIELDS, RULE_OPERATORS, conditionIssue, errorNoCondition, valueCount } from './rule-conditions';
-import type { RuleCondition, RuleFieldKind, RuleNames } from './rule-conditions';
+import type { TransactionService } from './transactions';
+import {
+  RULE_FIELDS,
+  RULE_OPERATORS,
+  conditionDraft,
+  conditionIssue,
+  errorNoCondition,
+  takesAll,
+  valueCount,
+} from './rule-conditions';
+import type { ConditionDraft, RuleCondition, RuleFieldKind, RuleNames, RuleTransaction } from './rule-conditions';
 
 /** A rule as it is listed and read: its own values, its conditions in their order, and its result as text. */
 export type RuleRow = (typeof rulesView)['$inferSelect'];
@@ -309,6 +318,12 @@ function keptResult(input: unknown): ResultValues {
     if (out[key] == null || out[key] === '') out[key] = 'unknown';
   if (table === 'transfers' && (out.transfer_type == null || out.transfer_type === '')) out.transfer_type = 'transfer';
   return out as ResultValues;
+}
+
+/** A result as text that is equal for two equal results: its action, its table, and the values it keeps. */
+function resultKey(result: unknown): string {
+  const kept = keptResult(result);
+  return JSON.stringify([kept.action, kept.table, ...RESULT_VALUES.map((key) => kept[key] ?? null)]);
 }
 
 /** A condition of an operator of a list with each of its values once; any other as it is. */
@@ -743,6 +758,49 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
       .map(([value, { label, kind }]) => ({ value, label, kind, operators: [...RULE_OPERATORS[kind]] }))
       .sort((a, b) => a.label.localeCompare(b.label));
   }
+  /**
+   * The rows of the conditions of a rule made from a transaction: a row per field it has a value of, those shown
+   * first marked `primary`, Description checked, or Counterparty without a description.
+   * @param transactionId - the transaction; none for one that does not exist.
+   */
+  conditionDraft(transactionId: number): ConditionDraft[] {
+    const transaction = this.subject(transactionId);
+    return transaction ? conditionDraft(transaction) : [];
+  }
+
+  /**
+   * The rules of the user that the values of conditions can be added to: of one result equal to that given, with a
+   * condition of the field of each condition that takes its values, and every other condition fitting the
+   * transaction. Built-in rules are never listed.
+   * @param transactionId - the transaction the values are of.
+   * @param conditions - the conditions whose values are added; no rule for none.
+   * @param result - the result of the record, or Ignore.
+   * @returns the rules by name.
+   */
+  similar(transactionId: number, conditions: RuleCondition[], result: RuleResultInput): RuleRow[] {
+    const transaction = this.subject(transactionId);
+    if (!transaction || conditions.length === 0) return [];
+    const key = resultKey(result);
+    const ids = this.all()
+      .filter(
+        (rule) =>
+          rule.kind === 'custom' &&
+          rule.results.length === 1 &&
+          resultKey(rule.results[0]) === key &&
+          takesAll(rule.conditions as RuleCondition[], conditions, transaction),
+      )
+      .map((rule) => rule.id);
+    return ids.flatMap((id) => this.get(id) ?? []);
+  }
+
+  /** The values of a transaction as conditions read them, with the institution of its account. */
+  private subject(transactionId: number): RuleTransaction | null {
+    const transaction = this.transactions.get(transactionId);
+    if (!transaction) return null;
+    const institution = this.accounts.get(transaction.account_id)?.institution_id ?? -1;
+    return { ...transaction, institution_id: institution };
+  }
+
   /** The built-in rules first, in the order of their kinds, then the rules of the user by name. */
   protected defaultSort: SortSpec<RuleRow>[] = RULE_ORDER;
 
@@ -754,6 +812,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
     private readonly incomeCategories: IncomeCategoryService,
     private readonly institutions: InstitutionService,
     private readonly accounts: AccountService,
+    private readonly transactions: TransactionService,
     private readonly files: FileService,
     private readonly transact: Transact,
     private readonly now: () => Date = () => new Date(),

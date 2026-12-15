@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import App from '../../../src/App';
@@ -653,6 +653,31 @@ describe('application window', () => {
 
       const settings = await openSettings(screen);
       await expect.element(settings.getByRole('radio', { name: 'System' })).toBeChecked();
+    });
+
+    it('Settings has Offer a rule after New record on the page General, on by default, kept on the computer', async () => {
+      onTestFinished(() => localStorage.removeItem('offer-rule-after-new-record'));
+      const first = await render(<App />);
+      const settings = await openSettings(first);
+      const menu = settings.getByRole('navigation', { name: 'Settings' });
+      const name = { name: 'Offer a rule after New record' };
+      expect(settings.getByRole('switch', name).elements()).toHaveLength(0);
+
+      await menu.getByRole('button', { name: 'General' }).click();
+      await expect.element(menu.getByRole('button', { name: 'General' })).toHaveAttribute('aria-current', 'page');
+      const offer = settings.getByRole('region', { name: 'Offers' }).getByRole('switch', name);
+      await expect.element(offer).toBeChecked();
+      await expect.element(settings.getByRole('region', { name: 'Light theme' })).not.toBeInTheDocument();
+
+      await offer.click();
+      await expect.element(offer).not.toBeChecked();
+      expect(localStorage.getItem('offer-rule-after-new-record')).toBe('off');
+      await first.unmount();
+
+      const second = await render(<App />);
+      const again = await openSettings(second);
+      await again.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'General' }).click();
+      await expect.element(again.getByRole('switch', name)).not.toBeChecked();
     });
   });
 

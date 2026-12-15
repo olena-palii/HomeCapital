@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Trash2, X } from 'lucide-react';
+import { Plus, Trash2, X } from 'lucide-react';
 import {
   AmountInput,
   Button,
@@ -9,6 +9,7 @@ import {
   RowIconButton,
   SearchSelect,
   Select,
+  StatusBadge,
   TextInput,
 } from '../base';
 import { RANGE_OPERATORS, startOperator, valueKind } from './conditions';
@@ -83,20 +84,27 @@ export type ConditionRowEditorProps = {
   fields: readonly ConditionFieldOption[];
   /** Whether the card has a remove button: not the only card of a rule. */
   canRemove: boolean;
+  /** The values added to the condition that are not saved yet: each has the badge `New`. */
+  added?: readonly string[];
   onChange: (next: ConditionDraft) => void;
   onRemove: () => void;
 };
 
+/** The badge of a value added to a condition and not saved yet. */
+const newBadge = <StatusBadge kind="success" variant="soft" icon={Plus} label="New" />;
+
 /**
  * The card of a condition: Field, a dropdown with search; Operator, the operators of the field; and the input of the
  * value by the operator: a text box, a number box, a date picker, a list of typed values, or a picker of several
- * values. A field of another kind starts with no value.
+ * values. A field of another kind starts with no value. A value of `added` has the badge `New`: beside its tag, or
+ * for a choice under the picker, by its name.
  */
 export function ConditionRowEditor({
   condition,
   index,
   fields,
   canRemove,
+  added = [],
   onChange,
   onRemove,
 }: ConditionRowEditorProps) {
@@ -108,6 +116,7 @@ export function ConditionRowEditor({
   const tagged = input === 'text' && SEVERAL.includes(condition.operator);
   const tags = tagged ? condition.values.filter((value) => value.trim() !== '') : [];
   const set = (values: string[]) => onChange({ ...condition, values });
+  const addedChoices = kind === 'choice' ? condition.values.filter((value) => added.includes(value)) : [];
 
   const changeField = (value: string) => {
     const next = fields.find((each) => each.value === value);
@@ -177,6 +186,16 @@ export function ConditionRowEditor({
                 options={field?.choices ?? []}
                 placeholder={`Choose ${(field?.label ?? '').toLowerCase()}`}
               />
+            )}
+            {addedChoices.length > 0 && (
+              <ul aria-label="Added values" className="flex flex-wrap gap-1.5">
+                {addedChoices.map((value) => (
+                  <li key={value} className="font-caption inline-flex items-center gap-1.5 text-text">
+                    {field?.choices?.find((option) => option.value === value)?.label ?? value}
+                    {newBadge}
+                  </li>
+                ))}
+              </ul>
             )}
             {tagged && <TextTagInput values={condition.values} onChange={set} />}
             {input === 'text' && !tagged && (
@@ -249,6 +268,7 @@ export function ConditionRowEditor({
                     className="font-caption inline-flex items-center gap-1 rounded-full border border-border-strong bg-surface px-2 py-0.5 text-text"
                   >
                     {value}
+                    {added.includes(value) && newBadge}
                     <button
                       type="button"
                       aria-label={`Remove ${value}`}

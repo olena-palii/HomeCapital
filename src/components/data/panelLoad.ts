@@ -8,6 +8,8 @@ export const panelWaitMs = 300;
 export type PanelLoads = {
   /** Marks a load as started; the function it returns marks it as done, once. */
   begin: () => () => void;
+  /** Whether the panel moves to another record: its sections keep what they show until it has moved. */
+  moving: boolean;
 };
 
 /** The loads of the open details panel; outside a panel, loads tell no one. */
@@ -16,8 +18,9 @@ export const PanelLoadsContext = createContext<PanelLoads | null>(null);
 /**
  * Whether a details panel is shown (user-interface.md 4.1, Details Panel). A panel opened from closed is kept unseen
  * until every section of it loaded what it shows, so it opens whole and nothing jumps in after; when they take longer
- * than 300 ms it shows without them. Moving to another record keeps it shown, and `ready` stays the record before
- * until the sections of the new one loaded, or 300 ms passed, so the panel moves to it whole.
+ * than 300 ms it shows without them. Moving to another record keeps it shown: `ready` is none, and the loads say the
+ * panel is moving, until the sections of the new one loaded, or 300 ms passed, so the panel moves to it whole. Back to
+ * the record shown before waits for its loads too.
  * @param open - whether the panel is open, seen or not.
  * @param key - the record of the panel, such as its id.
  * @returns the loads to give the sections of the panel, whether it is shown, and the record its sections loaded for.
@@ -28,32 +31,38 @@ export function usePanelReveal<K>(open: boolean, key?: K): { loads: PanelLoads; 
   const current = useRef(key);
   const [shown, setShown] = useState(false);
   const [ready, setReady] = useState(key);
+  // The record the panel was last asked for: another one starts a move, which ends once its loads are done.
+  const [asked, setAsked] = useState(key);
+  if (asked !== key) {
+    setAsked(key);
+    setReady(undefined);
+  }
   if (!open && shown) setShown(false);
   useEffect(() => {
     isOpen.current = open;
     current.current = key;
   }, [open, key]);
-  const loads = useMemo<PanelLoads>(
-    () => ({
-      begin: () => {
-        pending.current += 1;
-        let done = false;
-        return () => {
-          if (done) return;
-          done = true;
-          pending.current -= 1;
-          // After the effects of this render: a load ended by its cleanup may be followed by the next one, which
-          // starts in the same commit; a closed panel shows nothing.
-          queueMicrotask(() => {
-            if (!isOpen.current || pending.current > 0) return;
-            setShown(true);
-            setReady(current.current);
-          });
-        };
-      },
-    }),
+  const begin = useMemo<PanelLoads['begin']>(
+    () => () => {
+      pending.current += 1;
+      let done = false;
+      return () => {
+        if (done) return;
+        done = true;
+        pending.current -= 1;
+        // After the effects of this render: a load ended by its cleanup may be followed by the next one, which
+        // starts in the same commit; a closed panel shows nothing.
+        queueMicrotask(() => {
+          if (!isOpen.current || pending.current > 0) return;
+          setShown(true);
+          setReady(current.current);
+        });
+      };
+    },
     [],
   );
+  const moving = open && ready !== key;
+  const loads = useMemo<PanelLoads>(() => ({ begin, moving }), [begin, moving]);
   useEffect(() => {
     if (!open) return;
     let live = true;
@@ -93,12 +102,13 @@ export function useHeldRecord<T extends { id: number }>(row: T | undefined, read
 /**
  * Loads what a section of a details panel shows of a record, and tells the panel, which opens once it is loaded.
  * What was loaded for the record before stays until that of the new record loads, so the section never empties and
- * fills again as the panel moves from record to record.
+ * fills again as the panel moves from record to record; while the panel moves, the section keeps what it shows, so it
+ * changes with the others.
  * @param key - the record, such as its id; `undefined` loads nothing and forgets what was loaded.
  * @param load - loads it; a failed load leaves nothing.
  * @param deps - anything else that loads it again when it changes, such as the answer of the list.
  * @param loads - the panel to tell, for the page that holds the panel itself; by default the panel around the section.
- * @returns what was loaded, and whether it is that of `key`.
+ * @returns what is shown, and whether it is that of `key`.
  */
 export function usePanelLoad<T>(
   key: number | string | undefined,
@@ -110,10 +120,15 @@ export function usePanelLoad<T>(
   const panel = loads ?? around;
   const [state, setState] = useState<{ key: number | string; data: T | undefined }>();
   if (key === undefined && state) setState(undefined);
+  // What the section shows: what was loaded last, kept as it is while the panel moves.
+  const [shown, setShown] = useState(state);
+  const moving = panel?.moving ?? false;
+  if (!moving && shown !== state) setShown(state);
+  const begin = panel?.begin;
   useEffect(() => {
     if (key === undefined) return;
     let current = true;
-    const done = panel?.begin();
+    const done = begin?.();
     void Promise.resolve()
       .then(load)
       .then(
@@ -127,6 +142,7 @@ export function usePanelLoad<T>(
     };
     // The load of the key, again whenever anything in `deps` changes; `load` is new on every render.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [key, panel, ...deps]);
-  return { data: state?.data, loaded: key !== undefined && state?.key === key };
+  }, [key, begin, ...deps]);
+  const visible = moving ? shown : state;
+  return { data: visible?.data, loaded: key !== undefined && visible?.key === key };
 }

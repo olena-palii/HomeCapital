@@ -19,6 +19,7 @@ pending transaction and why, and the user approves one or many at once instead o
 - [Proposal](#proposal): what the rules give each pending transaction
 - [Approve](#approve): do what the proposal says, for one transaction or for a selection
 - [Auto approval](#auto-approval): let a Sure rule approve its transactions without a click on Approve
+- [Rule from a record](#rule-from-a-record): make a rule, or add to one, from a transaction classified by hand
 - [Classification Rules page](#classification-rules-page): the page of the rules
 
 ## Global rules
@@ -630,6 +631,61 @@ With auto approval of Opposite side of transfer.
 - [ ] The approvals of an import, or of the save of a rule, are one approval, [Automatic](transaction-links.md#undo-of-an-approval), found by the filters Approval and Rule, shown
       in the details of a transaction, and [undone](transaction-links.md#undo-of-an-approval) as any other.
 - [ ] An import and its approvals are stored together or not at all, and so are a rule and the approvals of its save.
+
+---
+
+### Rule from a record
+
+**Purpose.** Spare retyping the values of a transaction classified by hand, so the next one like it gets a proposal.
+
+**Workflow.**
+
+1. User makes a record of the whole amount of a transaction by New record on Reconciliation; the toast offers Make a
+   rule. Alternatively, user chooses Make a rule in the details of an approved or an ignored transaction.
+2. User checks the conditions the transaction gives, changes their operators or values, and picks New rule or a rule
+   of the same result.
+3. User reviews the rule, with the added values marked `New`, and saves it.
+
+**Rules.**
+
+| What was done                              | Offered in the toast |
+| ------------------------------------------ | -------------------- |
+| New record of the whole amount, one record | yes                  |
+| New record of a part, or a second record   | no                   |
+| Approve of any match of the proposal       | no                   |
+| Edit of a record                           | no                   |
+
+| Tab                                | Make a rule in the details | Result of a new rule              |
+| ---------------------------------- | -------------------------- | --------------------------------- |
+| Approved, one record of its amount | yes                        | the record: `Expense · Transport` |
+| Approved, several records          | no                         |                                   |
+| Ignored                            | yes                        | Ignore                            |
+| Pending                            | no                         |                                   |
+
+- [ ] The toast offers Make a rule after New record that approves the transaction with that one record, while the
+      setting Offer a rule after New record is on. The setting is on by default, kept on the computer, not in the
+      database, and turned off in Settings, page General, or by `Don't offer this again`, shown only when the dialog was opened from
+      the toast, with Cancel or Save.
+- [ ] Make a rule of the details is there whatever the setting. A transaction with an open review is offered neither.
+- [ ] The conditions are a row per field of the transaction that has a value, with its operator and value:
+      Description `contains`, Counterparty `contains`, Bank Category `is one of`, Transaction Type `is one of`, and
+      Institution `is one of` first, in this order; under Show more the others, a text `is one of`, a number `equals`,
+      a choice `is one of`, and Date `between` its date and its date. Description is checked, or Counterparty when
+      there is no description; any rows may be checked.
+- [ ] The rules offered besides New rule are the rules of the user with one result equal to that of the record (its
+      table and values), or Ignore for an ignored transaction, that have for each checked field a condition whose
+      operator takes a list (`is one of`, `contains one of`, `starts with one of`, `ends with one of`) or is the one of
+      them of one value (`is`, `contains`, `starts with`, `ends with`), of the kind of the checked row, and whose other
+      conditions fit the transaction. Built-in rules are never offered. The list follows the checked rows.
+- [ ] A new rule is named by the first checked value, has the checked rows as its conditions, the result of the record
+      with its values, or Ignore, the level Sure, no auto approval, and priority 0.
+- [ ] A rule picked keeps its values as stored, with the value of each checked row added to its first condition of the
+      field that takes it, whose operator becomes that of a list (`contains` becomes `contains one of`). A value the
+      condition already has, compared ignoring case and the spaces around it, is not added again.
+- [ ] Back keeps the conditions and the rule picked, and the rule as edited while they did not change; after a change
+      the rule is filled again.
+- [ ] Save is the save of a rule on the Classification Rules page, with its question when it would approve
+      transactions on Pending, and the pending transactions the rule fits get their proposals.
 
 ---
 

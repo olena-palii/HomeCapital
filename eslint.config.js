@@ -100,9 +100,9 @@ const zones = [
     files: ['src/gallery/**/*.{ts,tsx}'],
     forbid: [
       {
-        regex: '^(\\.\\./)+pages(/(?!(transfers|accounts|balances)(/|$)).*)?$',
+        regex: '^(\\.\\./)+pages(/(?!(transfers|accounts|balances|rules)(/|$)).*)?$',
         message:
-          'The gallery shows only what pages/ draws from props alone: of pages/ it imports pages/transfers, pages/accounts, and pages/balances.',
+          'The gallery shows only what pages/ draws from props alone: of pages/ it imports pages/transfers, pages/accounts, pages/balances, and pages/rules.',
       },
       {
         regex: '^(\\.\\./)+(layout|App|main)(/|$)',
@@ -124,6 +124,12 @@ const zones = [
     extends: 'pages',
     files: ['src/pages/balances/**/*.{ts,tsx}'],
     forbid: [pagesOnly('shared', 'accounts')],
+  },
+  {
+    name: 'pages/rules',
+    extends: 'pages',
+    files: ['src/pages/rules/**/*.{ts,tsx}'],
+    forbid: [pagesOnly('shared', 'fees')],
   },
   { name: 'pages/fees', extends: 'pages', files: ['src/pages/fees/**/*.{ts,tsx}'], forbid: [pagesOnly('shared')] },
   {

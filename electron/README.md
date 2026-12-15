@@ -67,9 +67,9 @@ electron/
     cards.ts              # CardService — the cards that lead to accounts; the account of a statement row named by its card
     statement-imports.ts  # StatementImportService — the statement imports with their counts, the period of a statement, and the undo of an import when it is deleted
     refunds.ts            # RefundService — the link of a refund to its original across the five tables with refunds: both ends of it and the candidates
-    rules.ts              # RuleService: the classification rules of the user and the six built-in rules, stored with their conditions by RuleStore, and the rules file
+    rules.ts              # RuleService: the classification rules of the user and the six built-in rules, stored with their conditions by RuleStore, the rules file, and the conditions and the similar rules of a rule made from a transaction
     built-in-rules.ts     # the first values of the built-in rules, and the targets each finds for a transaction among others, with the level and the line of the reason: pure functions
-    rule-conditions.ts    # the fields of a condition with their kinds, the operators of a kind, the check of a condition, whether it fits a transaction, and a condition as a line of a reason: pure functions
+    rule-conditions.ts    # the fields of a condition with their kinds, the operators of a kind, the check of a condition, whether it fits a transaction, a condition as a line of a reason, the conditions a transaction gives, and whether a rule takes the values of conditions: pure functions
     proposals.ts          # ProposalService: the candidates of the rules and of the built-in rules, the matches of a transaction read from the views, Approve, and the reviews of approved expenses Vacations asks about
     approvals.ts          # ApprovalService: what each Approve did, the undo of approvals with what is linked to them, and the approvals and rules the filters of Reconciliation offer
     transaction-history.ts # TransactionHistoryService: the history of a transaction, worked out when it is read from its imports, its records, and their approvals

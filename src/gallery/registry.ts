@@ -5,6 +5,7 @@ import { BalanceCheckPage } from './pages/BalanceCheck';
 import { ClassificationRulesPage } from './pages/ClassificationRules';
 import { TransactionLinksPage } from './pages/TransactionLinks';
 import { DialogsPage, RecordDialogsPage } from './pages/Dialogs';
+import { RuleFromRecordPage } from './pages/RuleFromRecord';
 import { TransferCardsPage } from './pages/TransferCards';
 import { StartBalancesPage } from './pages/StartBalances';
 import { DropdownsPage } from './pages/Dropdowns';
@@ -72,6 +73,7 @@ export const galleryGroups: GalleryGroup[] = [
       { id: 'dialogs/start-balances', label: 'Start balances', component: StartBalancesPage },
       { id: 'dialogs/statement-wizard', label: 'Statement wizard', component: StatementWizardPage },
       { id: 'dialogs/format-editor', label: 'Format editor', component: FormatEditorPage },
+      { id: 'dialogs/rule-from-record', label: 'Rule from a record', component: RuleFromRecordPage },
     ],
   },
   {

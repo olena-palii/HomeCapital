@@ -19,12 +19,13 @@ export type RecordTransactionProps = {
  */
 export function RecordTransaction({ table, id, direction, version }: RecordTransactionProps) {
   const links = usePageLinks();
-  const { data, loaded } = usePanelLoad(
+  // What was loaded for the record shown stays while the panel moves to another one, as every section of it.
+  const { data } = usePanelLoad(
     `${table}-${id}-${direction ?? ''}`,
     () => window.api.transactionLinks.of(table, id, direction),
     [version],
   );
-  if (!loaded || !data) return null;
+  if (!data) return null;
   return (
     <RecordTransactionSection
       transaction={data}

@@ -368,3 +368,117 @@ export function conditionIssue(condition: unknown, index: number): string | unde
     return `${named} takes the ${spec.kind === 'date' ? 'earlier date' : 'smaller value'} first`;
   return undefined;
 }
+
+/**
+ * A row of the conditions a rule from a transaction starts with: a field of the transaction that has a value, its
+ * operator, and its value as text; whether it is among the first rows shown, and whether it is checked at first.
+ */
+export type ConditionDraft = {
+  field: RuleField;
+  operator: RuleOperator;
+  values: string[];
+  primary: boolean;
+  checked: boolean;
+};
+
+/** The fields shown first in a rule from a transaction, in their order, with the operator each starts with. */
+const PRIMARY_FIELDS: readonly [RuleField, RuleOperator][] = [
+  ['description', 'contains'],
+  ['counterparty', 'contains'],
+  ['bank_category', 'is one of'],
+  ['transaction_type', 'is one of'],
+  ['institution', 'is one of'],
+];
+
+/** The operator each kind of field starts with in a rule from a transaction, for a field not shown first. */
+const DRAFT_OPERATORS: Record<RuleFieldKind, RuleOperator> = {
+  text: 'is one of',
+  number: 'equals',
+  choice: 'is one of',
+  date: 'between',
+};
+
+/**
+ * The rows of the conditions of a rule from a transaction: one per field that has a value, Description,
+ * Counterparty, Bank Category, Transaction Type, and Institution first, the others in the order of the fields.
+ * Description is checked, or Counterparty when there is no description.
+ * @param transaction - the values of the transaction.
+ */
+export function conditionDraft(transaction: RuleTransaction): ConditionDraft[] {
+  const primary = new Map(PRIMARY_FIELDS);
+  const fields = [
+    ...PRIMARY_FIELDS.map(([field]) => field),
+    ...(Object.keys(RULE_FIELDS) as RuleField[]).filter((field) => !primary.has(field)),
+  ];
+  const rows = fields.flatMap((field): ConditionDraft[] => {
+    const { kind, column } = RULE_FIELDS[field];
+    const value = transaction[column];
+    if (missing(value)) return [];
+    const operator = primary.get(field) ?? DRAFT_OPERATORS[kind];
+    const text = String(value);
+    return [
+      {
+        field,
+        operator,
+        values: valueCount(operator) === 'two' ? [text, text] : [text],
+        primary: primary.has(field),
+        checked: false,
+      },
+    ];
+  });
+  const first = rows.find((row) => row.field === 'description') ?? rows.find((row) => row.field === 'counterparty');
+  if (first) first.checked = true;
+  return rows;
+}
+
+/** The operators of a condition that values can be added to: those of a list, and the one of them of one value. */
+const TAKING: Partial<Record<RuleOperator, RuleOperator>> = {
+  'is one of': 'is one of',
+  'contains one of': 'contains one of',
+  'starts with one of': 'starts with one of',
+  'ends with one of': 'ends with one of',
+  is: 'is one of',
+  contains: 'contains one of',
+  'starts with': 'starts with one of',
+  'ends with': 'ends with one of',
+};
+
+/** What the values of a condition are: numbers for a number operator, else those of the kind of its field. */
+function valuesKind({ field, operator }: Pick<RuleCondition, 'field' | 'operator'>): RuleFieldKind {
+  const { kind } = RULE_FIELDS[field];
+  if (kind !== 'text' && kind !== 'number') return kind;
+  return NUMBER_OPERATORS.includes(operator) ? 'number' : 'text';
+}
+
+/**
+ * Whether the values of a condition can be added to a condition of a rule: one of the same field whose operator
+ * takes several values, or is the one of them with one value, and whose values are of the same kind. The values of
+ * a negative operator, which the transaction must not hold, are never added.
+ * @param stored - the condition of the rule.
+ * @param added - the condition whose values are added.
+ */
+export function takes(stored: RuleCondition, added: Pick<RuleCondition, 'field' | 'operator'>): boolean {
+  return (
+    stored.field === added.field &&
+    TAKING[stored.operator] !== undefined &&
+    TAKING[added.operator] !== undefined &&
+    valuesKind(stored) === valuesKind(added)
+  );
+}
+
+/**
+ * Whether the values of conditions can be added to a rule: for each of them the rule has a condition that `takes`
+ * them, and every other condition of the rule fits the transaction.
+ * @param rule - the conditions of the rule.
+ * @param added - the conditions whose values are added.
+ * @param transaction - the values of the transaction.
+ */
+export function takesAll(rule: RuleCondition[], added: RuleCondition[], transaction: RuleTransaction): boolean {
+  const taken = new Set<number>();
+  for (const condition of added) {
+    const at = rule.findIndex((stored, index) => !taken.has(index) && takes(stored, condition));
+    if (at < 0) return false;
+    taken.add(at);
+  }
+  return rule.every((stored, index) => taken.has(index) || fits(stored, transaction));
+}

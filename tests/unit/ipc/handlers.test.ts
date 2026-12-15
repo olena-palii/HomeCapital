@@ -164,6 +164,8 @@ describe('registerHandlers', () => {
           'list',
           'get',
           'conditionFields',
+          'conditionDraft',
+          'similar',
           'create',
           'update',
           'delete',
