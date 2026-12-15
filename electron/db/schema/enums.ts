@@ -305,6 +305,9 @@ export type TransactionStatus = (typeof transactionStatuses)[number];
 export const approvalSources = ['manual', 'auto'] as const;
 export type ApprovalSource = (typeof approvalSources)[number];
 
+/** What an approval did with a transaction: made its record or ignored it, or answered a review of its category. */
+export const approvalActions = ['made', 'category'] as const;
+
 /** What a classification rule does with a transaction it fits: makes a record of a table, or ignores it. */
 export const ruleActions = ['create', 'ignore'] as const;
 export type RuleAction = (typeof ruleActions)[number];

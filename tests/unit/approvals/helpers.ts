@@ -1,5 +1,7 @@
+import { vi } from 'vitest';
 import type { DrizzleDB } from '@db';
-import { builtInSetup, unwrap } from '../proposals/helpers';
+import type { RulePeriod } from '@db';
+import { builtInOf, builtInSetup, unwrap } from '../proposals/helpers';
 import type { FileRow } from '../proposals/helpers';
 import { NOW } from '../balances/helpers';
 
@@ -97,3 +99,59 @@ export function incomeOf(setup: ApprovalsSetup) {
     results: [{ action: 'create', table: 'incomes', income_category_id: setup.salary.id }],
   });
 }
+
+/** The vacation of the tests of reviews: 1 to 10 March 2026. */
+export const MARCH: RulePeriod = { date_from: '2026-03-01', date_to: '2026-03-10' };
+
+/**
+ * The services of `approvalsSetup` with the category Vacation, the result of Vacations, which applies to Groceries and
+ * has no period yet. `approved` imports money out of Black, `-10 EUR` on 2026-03-03 by default, and approves each as
+ * an expense of Groceries by a rule of its own; `save` changes Vacations as its dialog does once the user confirmed it,
+ * and answers how many reviews it opened;
+ * `shown` gives the status, the label, and the level of a listed transaction; `options` the labels of its matches;
+ * `answer` approves one of them; `expenseOf` reads its expense; `later` moves the clocks on.
+ * @param db - the database of the services; a new one in memory when not given.
+ */
+export function reviewsSetup(db?: DrizzleDB) {
+  const base = approvalsSetup(db);
+  const { services, tx, groceries } = base;
+  const vacation = unwrap(services.categories.create({ name: 'Vacation' }));
+  const rule = builtInOf(base, 'vacation');
+  const save = (patch: Record<string, unknown>) => {
+    const saved = unwrap(services.proposals.saveRule(rule.id, patch, { confirmed: true }));
+    return saved.saved ? saved.reviews : null;
+  };
+  save({ category_id: vacation.id, category_ids: [groceries.id] });
+  const approved = (...rows: (string | FileRow)[]) => {
+    base.spend(...rows);
+    for (const row of rows) {
+      const description = typeof row === 'string' ? row : String(row.bank_description);
+      base.ruleFor(description);
+      base.approve(description);
+    }
+  };
+  const shown = (description: string) => {
+    const [row] = services.transactions.list({ id: [tx(description)], currency: 'EUR' }).items;
+    return [row.status, row.proposal?.label ?? null, row.proposal?.level ?? null];
+  };
+  const options = (description: string) => base.proposalOf(description)?.matches.map((match) => match.label);
+  const answer = (description: string, label: string) => {
+    const match = base.proposalOf(description)?.matches.find((each) => each.label === label);
+    if (!match) throw new Error(`No match ${label} of ${description}`);
+    return unwrap(services.proposals.approve(tx(description), match.key));
+  };
+  const expenseOf = (description: string) => {
+    const [record] = base.records(description);
+    const expense = record && services.expenses.get(record.id);
+    if (!expense) throw new Error(`No expense of ${description}`);
+    return expense;
+  };
+  /** Moves the clock of the writes, which a test fakes, and that of the services on. */
+  const later = (seconds = 60) => {
+    vi.setSystemTime(Date.now() + seconds * 1000);
+    base.clock.add(seconds);
+  };
+  return { ...base, vacation, rule, save, approved, shown, options, answer, expenseOf, later };
+}
+
+export type ReviewsSetup = ReturnType<typeof reviewsSetup>;

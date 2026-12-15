@@ -15,11 +15,18 @@ export type UndoApprovalDialogProps = {
   onClose: () => void;
 };
 
-/** What an undo deletes and restores, and what stays, a line each; a line of nothing is left out. */
-function linesOf({ restored, linked, edited, kept, manual, records }: UndoApprovalCounts): string[] {
+/** What an undo deletes, restores, and gives its previous category, and what stays, a line each; a line of nothing is left out. */
+function linesOf({ restored, linked, edited, recategorized, kept, manual, records }: UndoApprovalCounts): string[] {
   const deleted = recordCounts(records);
   return [
     ...(deleted ? [`Deletes ${deleted}.`] : []),
+    ...(recategorized > 0
+      ? [
+          recategorized === 1
+            ? '1 expense gets its previous category back.'
+            : `${countOf(recategorized, 'expense')} get their previous category back.`,
+        ]
+      : []),
     ...(restored > 0
       ? [`Restores ${formatNumber(restored, 0)} ignored ${restored === 1 ? 'transaction' : 'transactions'}.`]
       : []),

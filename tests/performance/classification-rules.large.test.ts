@@ -57,6 +57,25 @@ function rulesFile(): string {
   );
 }
 
+/**
+ * Stores the rates of every day of the data, as a sync stores them: a record is converted without a search.
+ * @param services - the services.
+ */
+function storeRates(services: ReturnType<typeof setup>['services']): void {
+  const pairs = [
+    ['EUR', 'USD'],
+    ['EUR', 'UAH'],
+    ['EUR', 'CZK'],
+    ['USD', 'EUR'],
+    ['USD', 'UAH'],
+    ['USD', 'CZK'],
+  ];
+  services.rates.import([
+    ['date', 'from_currency', 'to_currency', 'rate'],
+    ...DATES.flatMap((date) => pairs.map(([from, to]) => [date, from, to, '1.1'])),
+  ]);
+}
+
 /** Milliseconds `run` takes, with what it answers. */
 function timed<T>(run: () => T): { answer: T; elapsed: number } {
   const start = performance.now();
@@ -217,19 +236,7 @@ describe('Built-in rules on 10,000 transactions', () => {
   }));
 
   it('stores 10,000 transactions with 1,000 sides of transfers and 500 fees of the same row as their operation', () => {
-    // The rates of every day of the data are stored, as a sync stores them: a record is converted without a search.
-    const pairs = [
-      ['EUR', 'USD'],
-      ['EUR', 'UAH'],
-      ['EUR', 'CZK'],
-      ['USD', 'EUR'],
-      ['USD', 'UAH'],
-      ['USD', 'CZK'],
-    ];
-    services.rates.import([
-      ['date', 'from_currency', 'to_currency', 'rate'],
-      ...DATES.flatMap((date) => pairs.map(([from, to]) => [date, from, to, '1.1'])),
-    ]);
+    storeRates(services);
     importInto(services, mono.id, black.id, [HEADER, ...operations(0, STORED - 2 * PAIRS - 2 * TRADES)]);
     importInto(services, mono.id, black.id, [
       HEADER,
@@ -445,5 +452,68 @@ describe('The delete of a large statement import with proposals', () => {
     expect(answer.deleted).toBe(1);
     expect(services.transactions.list({ size: 1 }).total).toBe(PER_CARD[0] + PER_CARD[2]);
     expect(elapsed).toBeLessThan(6_000);
+  }, 120_000);
+});
+
+/** 10,000 card payments, each approved as an expense of Food, 1,000 of them within the days of one vacation. */
+describe('Reviews of Vacations on 10,000 approved transactions', () => {
+  const { services, mono, black } = setup();
+  const food = unwrap(services.categories.create({ name: 'Food' }));
+  const vacation = unwrap(services.categories.create({ name: 'Vacation' }));
+  const REVIEWS = 1_000;
+  /** The vacation: the first 14 days. */
+  const VACATION = 14;
+  const pending = { status: ['pending' as const] };
+
+  it('stores and approves 10,000 transactions', () => {
+    storeRates(services);
+    unwrap(
+      services.rules.create({
+        name: 'Payments',
+        conditions: [{ field: 'description', operator: 'contains', values: ['PAYMENT'] }],
+        results: [{ action: 'create', table: 'expenses', category_id: food.id }],
+        level: 'sure',
+        auto_approve: true,
+      }),
+    );
+    const rows = operations(0, STORED).map(([, ...rest], n) => [
+      DATES[n < REVIEWS ? n % VACATION : VACATION + (n % (DATES.length - VACATION))],
+      ...rest,
+    ]);
+    expect(importInto(services, mono.id, black.id, [HEADER, ...rows])).toMatchObject({
+      imported: STORED,
+      auto_approved: { approved: STORED },
+    });
+  }, 180_000);
+
+  it('the save of Vacations that opens 1,000 reviews', () => {
+    const rule = services.rules.list({ kind: ['builtin'] }).items.find((each) => each.kind === 'vacation');
+    const { answer, elapsed } = timed(() =>
+      unwrap(
+        services.proposals.saveRule(
+          rule?.id ?? 0,
+          {
+            category_id: vacation.id,
+            category_ids: [food.id],
+            periods: [{ date_from: DATES[0], date_to: DATES[VACATION - 1] }],
+          },
+          { confirmed: true },
+        ),
+      ),
+    );
+    expect(answer).toMatchObject({ saved: true, reviews: REVIEWS });
+    expect(services.transactions.statusCounts({})).toMatchObject({ pending: REVIEWS, approved: STORED - REVIEWS });
+    // Measured near 75 ms.
+    expect(elapsed).toBeLessThan(500);
+  }, 120_000);
+
+  it('Approve of a shared proposal of 1,000 reviews', () => {
+    const shared = timed(() => services.proposals.shared(pending));
+    const key = shared.answer.find(({ label }) => label === 'Expense · Vacation')?.key;
+    const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(pending, key)));
+    expect(answer).toMatchObject({ approved: REVIEWS, left: 0, failed: 0 });
+    // Measured near 30 ms and 1,900 ms.
+    expect(shared.elapsed).toBeLessThan(200);
+    expect(elapsed).toBeLessThan(5_000);
   }, 120_000);
 });

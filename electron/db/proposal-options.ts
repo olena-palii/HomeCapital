@@ -6,6 +6,7 @@ import {
   baseOptionsSql,
   baseProposalsSql,
   countingOptions,
+  REVIEW_OPTIONS,
   linkedCandidatesSql,
 } from './schema/proposalCandidates';
 import type { countingCandidatesView } from './schema/proposalCandidates';
@@ -58,7 +59,7 @@ const OPTIONS = [
   `bo as (${baseOptionsSql('bc', 'temp.scope_candidates')})`,
   `bp as (${baseProposalsSql('bo')})`,
   `lc as (${linkedCandidatesSql('bc', 'bp', 'temp.scope_candidates')})`,
-  `${countingOptions('lc', 'temp.scope_candidates').replace(/^with /, '')} and transaction_id in (select id from temp.scope_ids)`,
+  `${countingOptions('lc', 'temp.scope_candidates').replace(/^with /, '')} and transaction_id in (select id from temp.scope_ids) union all ${REVIEW_OPTIONS} where v.transaction_id in (select id from temp.scope_ids)`,
 ].join(', ');
 
 /** The columns of an option, as the table stores them. */
@@ -85,6 +86,7 @@ type Row = Record<string, unknown>;
  * - `transactions`: itself, and the transactions it is the target of when it is deleted.
  * - `candidates`: its transaction and its target.
  * - `rules` and `rule_results`: the transactions of the candidates of the rule, and their targets.
+ * - `reviews`: its transaction.
  * - `names`: a category, an income category, or an institution, whose name the labels show: every transaction.
  * - `accounts`: as `names`, and when it moves to another institution.
  */
@@ -95,6 +97,7 @@ export type OptionSource =
   | 'transfers'
   | 'transactions'
   | 'candidates'
+  | 'reviews'
   | 'rules'
   | 'rule_results'
   | 'names'
@@ -108,6 +111,7 @@ const MOVES: Record<OptionSource, string[]> = {
   transfers: [],
   transactions: [],
   candidates: ['transaction_id', 'target_transaction_id'],
+  reviews: ['transaction_id'],
   rules: [],
   rule_results: ['rule_id'],
   names: [],
@@ -313,6 +317,7 @@ export class ProposalOptions {
       );
     switch (source) {
       case 'records':
+      case 'reviews':
         return own;
       case 'expenses':
         return [

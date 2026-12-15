@@ -32,8 +32,13 @@ describe('ProposalService: the save of a rule', () => {
     const { services, spend, valuesOf, save, names, status, shown } = saveSetup();
     spend('Streaming 1', 'Streaming 2', 'Card check', 'Shoes');
 
-    expect(save(null, valuesOf('Streaming'))).toEqual({ saved: false, approves: 2, ignores: 0 });
-    expect(save(null, valuesOf('Card check', { results: IGNORE }))).toEqual({ saved: false, approves: 0, ignores: 1 });
+    expect(save(null, valuesOf('Streaming'))).toEqual({ saved: false, approves: 2, ignores: 0, reviews: 0 });
+    expect(save(null, valuesOf('Card check', { results: IGNORE }))).toEqual({
+      saved: false,
+      approves: 0,
+      ignores: 1,
+      reviews: 0,
+    });
 
     expect(names()).toEqual([]);
     expect(['Streaming 1', 'Streaming 2', 'Card check'].map(status)).toEqual(Array(3).fill('pending'));
@@ -82,11 +87,12 @@ describe('ProposalService: the save of a rule', () => {
     spend('Streaming 1', 'Streaming 2', 'Film');
     const rule = ruleFor('Streaming');
 
-    expect(save(rule.id, { auto_approve: true })).toEqual({ saved: false, approves: 2, ignores: 0 });
+    expect(save(rule.id, { auto_approve: true })).toEqual({ saved: false, approves: 2, ignores: 0, reviews: 0 });
     expect(save(rule.id, { conditions: valuesOf('Film').conditions, auto_approve: true })).toEqual({
       saved: false,
       approves: 1,
       ignores: 0,
+      reviews: 0,
     });
     expect(services.rules.get(rule.id)).toMatchObject({ auto_approve: false, conditions: rule.conditions, pending: 2 });
 
@@ -99,7 +105,7 @@ describe('ProposalService: the save of a rule', () => {
     spend('Streaming', 'Shop', 'Shop Streaming');
     ruleFor('Shop', { auto_approve: true, results: IGNORE });
 
-    expect(save(null, valuesOf('Streaming'))).toEqual({ saved: false, approves: 1, ignores: 0 });
+    expect(save(null, valuesOf('Streaming'))).toEqual({ saved: false, approves: 1, ignores: 0, reviews: 0 });
     save(null, valuesOf('Streaming'), true);
 
     expect(['Streaming', 'Shop', 'Shop Streaming'].map(status)).toEqual(['approved', 'pending', 'pending']);
@@ -109,7 +115,7 @@ describe('ProposalService: the save of a rule', () => {
     const setup = saveSetup();
     transferOf(setup);
 
-    expect(setup.builtIn('transfer')).toEqual({ saved: false, approves: 2, ignores: 0 });
+    expect(setup.builtIn('transfer')).toEqual({ saved: false, approves: 2, ignores: 0, reviews: 0 });
     expect(setup.builtIn('transfer', true)).toMatchObject({ auto_approved: { approved: 2, failed: 0 } });
 
     expect(['Out', 'In'].map(setup.status)).toEqual(['approved', 'approved']);
@@ -133,11 +139,11 @@ describe('ProposalService: the save of a rule', () => {
     expect(builtIn('commission')).toMatchObject({ saved: true, auto_approved: null });
     expect(['Income', 'Fee', 'Tax'].map(status)).toEqual(Array(3).fill('pending'));
 
-    expect(save(income.id, { auto_approve: true })).toEqual({ saved: false, approves: 2, ignores: 0 });
+    expect(save(income.id, { auto_approve: true })).toEqual({ saved: false, approves: 2, ignores: 0, reviews: 0 });
     expect(save(income.id, { auto_approve: true }, true)).toMatchObject({ auto_approved: { approved: 2, failed: 0 } });
     expect(['Income', 'Fee', 'Tax'].map(status)).toEqual(['approved', 'approved', 'pending']);
 
-    expect(builtIn('tax')).toEqual({ saved: false, approves: 1, ignores: 0 });
+    expect(builtIn('tax')).toEqual({ saved: false, approves: 1, ignores: 0, reviews: 0 });
   });
 
   it('an approval that was undone is counted and approved again by a confirmed save', () => {
@@ -148,7 +154,7 @@ describe('ProposalService: the save of a rule', () => {
     expect(status('Streaming')).toBe('pending');
     const id = stored.saved ? stored.rule.id : 0;
 
-    expect(save(id, { priority: 5 })).toEqual({ saved: false, approves: 1, ignores: 0 });
+    expect(save(id, { priority: 5 })).toEqual({ saved: false, approves: 1, ignores: 0, reviews: 0 });
     save(id, { priority: 5 }, true);
 
     expect(status('Streaming')).toBe('approved');

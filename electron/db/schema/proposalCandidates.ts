@@ -228,11 +228,18 @@ export const linkedCandidatesView = sqliteView('linked_candidates', sourceColumn
 );
 
 /**
- * The options that count of every rule: what the proposal of a transaction and its matches are made of. Worked out
- * of every candidate; `proposal_options` keeps its rows, and is what is read.
+ * The two options of each open review, both of the rule Vacations: its result category, then the category the
+ * expense has. Their keys are those `rule_result_labels` gives a result of the category, so other transactions with
+ * a result of it share them.
+ */
+export const REVIEW_OPTIONS = `select v.id, v.transaction_id, v.rule_id, null as with_rule_id, k.place - 1 as position, case k.place when 0 then l.key else 'create|expenses|' || v.category_id || '|||||' end as key, 'create' as action, 'expenses' as "table", 'expenses' as kind, case k.place when 0 then l.label else 'Expense · ' || c.name end as label, 'suggestion' as level, null as target_id, 0 as priority, 2 as options from open_reviews v join rule_result_labels l on l.rule_id = v.rule_id join categories c on c.id = v.category_id join (select 0 as place union all select 1) k`;
+
+/**
+ * The options that count of every rule, and those of the open reviews: what the proposal of a transaction and its
+ * matches are made of. Worked out of every candidate; `proposal_options` keeps its rows, and is what is read.
  */
 export const countingCandidatesView = sqliteView('counting_candidates', optionColumns()).as(
-  sql.raw(countingOptions('linked_candidates')),
+  sql.raw(`${countingOptions('linked_candidates')} union all ${REVIEW_OPTIONS}`),
 );
 
 /**
@@ -266,7 +273,8 @@ export const proposalOptions = sqliteTable(
 );
 
 /**
- * What the options that count give each transaction that has a proposal: one not ignored and without records.
+ * What the options that count give each transaction that has a proposal: one not ignored and without records, or one
+ * with an open review.
  * `results` counts the different options, and `fewest` the options of the rule with the fewest: the rules agree when
  * the two are equal, and are a Conflict otherwise. With one option, `action`, `table`, and `result` are its own, and
  * `sure` says whether any of its rules of one option is Sure.
@@ -285,7 +293,7 @@ export const transactionProposalsView = sqliteView('transaction_proposals', {
   label: text('label').notNull(),
   level: text('level', { enum: proposalLevels }).notNull(),
 }).as(
-  sql`select transaction_id as id, transaction_id, results, fewest, sure, action, "table", result, case when results = 1 then result when results > fewest then 'Several matches' else results || ' options' end as label, case when results > fewest then 'conflict' when results > 1 then 'choice' when sure then 'sure' else 'suggestion' end as level from (select c.transaction_id, count(distinct c.key) as results, min(c.options) as fewest, max(c.options = 1 and c.level = 'sure') as sure, min(c.action) as action, min(c."table") as "table", min(c.label) as result from proposal_options c join transactions t on t.id = c.transaction_id and t.ignored_at is null where not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id) group by c.transaction_id)`,
+  sql`select transaction_id as id, transaction_id, results, fewest, sure, action, "table", result, case when results = 1 then result when results > fewest then 'Several matches' else results || ' options' end as label, case when results > fewest then 'conflict' when results > 1 then 'choice' when sure then 'sure' else 'suggestion' end as level from (select c.transaction_id, count(distinct c.key) as results, min(c.options) as fewest, max(c.options = 1 and c.level = 'sure') as sure, min(c.action) as action, min(c."table") as "table", min(c.label) as result from proposal_options c join transactions t on t.id = c.transaction_id and t.ignored_at is null where (not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id) or c.transaction_id in (select transaction_id from open_reviews)) group by c.transaction_id)`,
 );
 
 /**
@@ -298,5 +306,5 @@ export const transactionProposalKindsView = sqliteView('transaction_proposal_kin
   transaction_id: integer('transaction_id').notNull(),
   kind: text('kind').notNull(),
 }).as(
-  sql`select min(c.candidate_id) as id, c.transaction_id, c.kind from proposal_options c join transactions t on t.id = c.transaction_id and t.ignored_at is null where not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id) group by c.transaction_id, c.kind`,
+  sql`select min(c.candidate_id) as id, c.transaction_id, c.kind from proposal_options c join transactions t on t.id = c.transaction_id and t.ignored_at is null where (not exists (select 1 from transaction_records tr where tr.transaction_id = c.transaction_id) or c.transaction_id in (select transaction_id from open_reviews)) group by c.transaction_id, c.kind`,
 );

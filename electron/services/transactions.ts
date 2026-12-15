@@ -354,9 +354,9 @@ export type ApprovalMark = { source: ApprovalSource; edited: boolean };
 export type ApprovalColumns = { approval_source: ApprovalSource | null; approval_edited: boolean };
 
 /**
- * The proposal of a pending transaction without records, as the view `transactions_list` works it out: the action,
- * the table, and the label of its one match, or `Several matches`, and the level; none for a transaction without a
- * candidate, which is `unmatched`.
+ * The proposal of a pending transaction without records or with an open review, as the view `transactions_list` works
+ * it out: the action, the table, and the label of its one match, or `Several matches`, and the level; none for a
+ * transaction without a candidate, which is `unmatched`.
  */
 export type TransactionProposal = {
   action: RuleAction | null;
@@ -395,6 +395,9 @@ export type TransactionStatusColumns = {
   status_at: number | null;
 };
 
+/** Whether an approved transaction is asked about again: it is then listed as pending, with a proposal. */
+export type TransactionReviewColumn = { review: boolean };
+
 /** The place of a transaction among all transactions, oldest first, as the table `transaction_order` keeps it. */
 export type TransactionOrderColumns = { sequence: number };
 
@@ -412,6 +415,7 @@ export type TransactionListRow = TransactionDto &
     rate_match: RateMatch | null;
   } & RecordAccountColumns &
   TransactionStatusColumns &
+  TransactionReviewColumn &
   TransactionOrderColumns;
 
 /** A row of the view `transactions_list` with the columns of the proposal, and the direction the summary reads. */
@@ -435,6 +439,7 @@ export type TransactionListResult = Omit<ReturnType<TransactionList>, 'items'> &
   items: (ReturnType<TransactionList>['items'][number] &
     RecordAccountColumns &
     TransactionStatusColumns &
+    TransactionReviewColumn &
     TransactionOrderColumns &
     ApprovalColumns & { proposal: TransactionProposal | null })[];
 };
@@ -1427,8 +1432,8 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
-   * A transaction with its records counted, what they add up to, and its status, as the view `transactions_list`
-   * works them out. Not listed in `methods`: `TransactionLinkService` reads it.
+   * A transaction with its records counted, what they add up to, and its status by them alone: a transaction with an
+   * open review is approved. Not listed in `methods`: `TransactionLinkService` reads it.
    * @param id - the transaction.
    * @returns the transaction; none for an unknown id.
    */
@@ -1443,6 +1448,27 @@ export class TransactionService extends ConvertedService<
    */
   statusesOf(ids: number[]): (TransactionDto & TransactionStatusColumns)[] {
     return this.statusRows(ids);
+  }
+
+  /**
+   * The status columns of transactions as the pages show them, by the view `transactions_list`: one with an open review
+   * is pending. Not listed in `methods`.
+   * @param ids - the transactions.
+   * @returns the columns by the id of each transaction found.
+   */
+  shownStatuses(ids: number[]): Map<number, TransactionStatusColumns & TransactionReviewColumn> {
+    if (ids.length === 0) return new Map();
+    const [currency] = this.currencies.defaultCodes();
+    const rows = this.statusView().export({
+      selection: { filter: { currency }, oneOf: [{ column: 'id', values: ids }] },
+      sort: [],
+    });
+    return new Map(
+      rows.map(({ id, records, linked_amount, status, review, status_at }) => [
+        id,
+        { records, linked_amount, status, review, status_at },
+      ]),
+    );
   }
 
   /**
@@ -1516,8 +1542,8 @@ export class TransactionService extends ConvertedService<
   }
 
   /**
-   * The status columns of transactions, worked out from their own records alone, by the rule of the view
-   * `transactions_list`: ignored while ignored, approved when the records add up to the amount at two decimals.
+   * The status columns of transactions, worked out from their own records alone, whatever review is open: ignored
+   * while ignored, approved when the records add up to the amount at two decimals.
    * @param ids - the transactions.
    * @returns a row per transaction found.
    */
@@ -1755,7 +1781,7 @@ export class TransactionService extends ConvertedService<
 
   /**
    * Listed rows with their proposal as one value: rows read without it get it from the options that count of the
-   * rows that can have one, the pending ones without records, read for them alone.
+   * rows that can have one, the pending ones without records and those with an open review, read for them alone.
    * @param rows - listed rows.
    */
   private withProposal<R extends { id: number }>(rows: R[]): (R & { proposal: TransactionProposal | null })[] {
@@ -1763,8 +1789,8 @@ export class TransactionService extends ConvertedService<
     const fromView = rows.every((row) => 'proposal_level' in row);
     const open = fromView
       ? []
-      : (rows as (R & Partial<TransactionStatusColumns>)[])
-          .filter((row) => (row.status ?? 'pending') === 'pending' && (row.records ?? 0) === 0)
+      : (rows as (R & Partial<TransactionStatusColumns & TransactionReviewColumn>)[])
+          .filter((row) => row.review || ((row.status ?? 'pending') === 'pending' && (row.records ?? 0) === 0))
           .map((row) => row.id);
     // The options of the open rows alone, and of each its proposal, by the rule of `transaction_proposals`.
     const options = new Map<number, ProposalOption[]>();
@@ -1806,9 +1832,9 @@ export class TransactionService extends ConvertedService<
    * @param rows - listed rows.
    * @returns the rows with their status.
    */
-  private withStatus<R extends { id: number }>(rows: R[]): (R & TransactionStatusColumns)[] {
-    if (rows.every((row) => 'status' in row)) return rows as (R & TransactionStatusColumns)[];
-    const byId = new Map(this.statusRows(rows.map((row) => row.id)).map((row) => [row.id, row]));
+  private withStatus<R extends { id: number }>(rows: R[]): (R & TransactionStatusColumns & TransactionReviewColumn)[] {
+    if (rows.every((row) => 'status' in row)) return rows as (R & TransactionStatusColumns & TransactionReviewColumn)[];
+    const byId = this.shownStatuses(rows.map((row) => row.id));
     return rows.map((row) => {
       const listed = byId.get(row.id);
       return {
@@ -1816,6 +1842,7 @@ export class TransactionService extends ConvertedService<
         records: listed?.records ?? 0,
         linked_amount: listed?.linked_amount ?? 0,
         status: listed?.status ?? 'pending',
+        review: listed?.review ?? false,
         status_at: listed?.status_at ?? null,
       };
     });

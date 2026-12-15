@@ -3,6 +3,7 @@ import { render } from 'vitest-browser-react';
 import { page as browser, userEvent } from 'vitest/browser';
 import type { Locator } from 'vitest/browser';
 import type { Api } from '@ipc/contract';
+import { PageLinksContext } from '../../../src/pages/data/relations';
 import { ClassificationRulesPage } from '../../../src/pages/ClassificationRulesPage';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
@@ -101,7 +102,7 @@ const plainSave =
   async (id, values) => {
     const stored = await (id === null ? create?.(values) : update?.(id, values));
     if (!stored) throw new Error('No stub of the save');
-    return stored.ok ? { ok: true, data: { saved: true, rule: stored.data, auto_approved: null } } : stored;
+    return stored.ok ? { ok: true, data: { saved: true, rule: stored.data, reviews: 0, auto_approved: null } } : stored;
   };
 
 /** Sets `window.api` with the lists of the page, these stubs of `rules`, and the save of a rule, by default by them. */
@@ -455,7 +456,7 @@ describe('Classification Rules page', () => {
   });
 
   describe('Save of a rule that approves transactions on Pending', () => {
-    const asks = { saved: false as const, approves: 37, ignores: 5 };
+    const asks = { saved: false as const, approves: 37, ignores: 5, reviews: 0 };
     const done = { approved: 37, ignored: 4, failed: 1, approval_id: 9 };
 
     /** Opens Edit of Silpo groceries, names it `Shops`, turns auto approval on, and saves it. */
@@ -477,7 +478,7 @@ describe('Classification Rules page', () => {
       const saveRule = vi.fn<SaveRule>((_id, _values, options) =>
         Promise.resolve({
           ok: true,
-          data: options?.confirmed ? { saved: true, rule: silpo, auto_approved: done } : asks,
+          data: options?.confirmed ? { saved: true, rule: silpo, reviews: 0, auto_approved: done } : asks,
         }),
       );
       const { screen, question } = await editAndSave(saveRule);
@@ -542,9 +543,9 @@ describe('Classification Rules page', () => {
       const { screen, question } = await editAndSave((_id, _values, options) =>
         options?.confirmed
           ? new Promise((resolve) => {
-              finish = () => resolve({ ok: true, data: { saved: true, rule: silpo, auto_approved: null } });
+              finish = () => resolve({ ok: true, data: { saved: true, rule: silpo, reviews: 0, auto_approved: null } });
             })
-          : Promise.resolve({ ok: true, data: { saved: false, approves: 0, ignores: 42 } }),
+          : Promise.resolve({ ok: true, data: { saved: false, approves: 0, ignores: 42, reviews: 0 } }),
       );
       await expect
         .element(question.getByText('This rule has auto approval. Saving it ignores 42 pending transactions now.'))
@@ -1207,9 +1208,10 @@ describe('Classification Rules page', () => {
             ? {
                 saved: true,
                 rule: transfer,
+                reviews: 0,
                 auto_approved: { approved: 2, ignored: 0, failed: 0, approval_id: 1 },
               }
-            : { saved: false, approves: 2, ignores: 0 },
+            : { saved: false, approves: 2, ignores: 0, reviews: 0 },
         }),
       );
       const { screen, dialog } = await openBuiltIn('Opposite side of transfer', {}, saveRule);
@@ -1276,8 +1278,8 @@ describe('Classification Rules page', () => {
     });
 
     /** Renders the page with Vacations and the categories Groceries, Vacation, and Transport. */
-    async function renderPage(stubs: ApiStubs['rules'] = {}) {
-      installApi({ list: listOf([vacations, silpo]), ...stubs });
+    async function renderPage(stubs: ApiStubs['rules'] = {}, saveRule?: SaveRule) {
+      installApi({ list: listOf([vacations, silpo]), ...stubs }, saveRule);
       window.api.categories.choices = () =>
         Promise.resolve([category(1, 'Groceries'), category(2, 'Vacation'), category(3, 'Transport')]) as never;
       const screen = await render(<ClassificationRulesPage />);
@@ -1287,21 +1289,21 @@ describe('Classification Rules page', () => {
     }
 
     /** Opens Edit of Vacations. */
-    async function openVacations(stubs: ApiStubs['rules'] = {}) {
-      const { screen, table } = await renderPage(stubs);
+    async function openVacations(stubs: ApiStubs['rules'] = {}, saveRule?: SaveRule) {
+      const { screen, table } = await renderPage(stubs, saveRule);
       await table.getByRole('row').filter({ hasText: 'Vacations' }).getByRole('button', { name: 'Edit' }).click();
       const dialog = screen.getByRole('dialog', { name: 'Vacations' });
       await expect.element(dialog).toBeVisible();
       return { screen, dialog };
     }
 
-    /** The periods the dialog lists, in their order. */
+    /** The periods the dialog lists, in their order, without their badges. */
     const periods = (dialog: Locator) =>
       dialog
         .getByRole('list', { name: 'Dates' })
         .getByRole('listitem')
         .elements()
-        .map((item) => item.textContent);
+        .map((item) => item.firstElementChild?.textContent);
 
     it('Edit of Vacations opens its dialog with Enabled, Result category, Categories, Dates, and Conditions, and no Priority and no matches', async () => {
       const { dialog } = await openVacations();
@@ -1349,6 +1351,31 @@ describe('Classification Rules page', () => {
       ]);
     });
 
+    it('a period added and not saved yet has the badge New, and a stored one, also removed and added again, has none', async () => {
+      const { dialog } = await openVacations();
+      const add = async (from: string, to: string) => {
+        await dialog.getByRole('textbox', { name: 'First date' }).fill(from);
+        await dialog.getByRole('textbox', { name: 'Last date' }).fill(to);
+        await dialog.getByRole('button', { name: 'Add', exact: true }).click();
+      };
+      const fresh = () =>
+        dialog
+          .getByRole('list', { name: 'Dates' })
+          .getByRole('listitem')
+          .elements()
+          .filter((item) => item.textContent?.includes('New'))
+          .map((item) => item.firstElementChild?.textContent);
+      expect(fresh()).toEqual([]);
+
+      await add('2027-03-01', '2027-03-09');
+      await dialog.getByRole('button', { name: 'Remove 2026-12-24 to 2026-12-31' }).click();
+      await add('2026-12-24', '2026-12-31');
+
+      expect(fresh()).toEqual(['2027-03-01 to 2027-03-09']);
+      const badge = dialog.getByRole('listitem').filter({ hasText: '2027-03-01' }).getByText('New');
+      await expect.element(badge).toBeVisible();
+    });
+
     it('Result category offers No category, and Save then sends no category', async () => {
       const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: vacations }));
       const { dialog } = await openVacations({ update });
@@ -1380,6 +1407,74 @@ describe('Classification Rules page', () => {
         periods: [july],
         conditions: [{ field: 'description', operator: 'does not contain', values: ['rent'] }],
       });
+    });
+
+    it('Save of Vacations that would put transactions back on Pending asks first with their number, and Cancel goes back to the dialog with nothing stored', async () => {
+      const saveRule = vi.fn<SaveRule>(() =>
+        Promise.resolve({ ok: true, data: { saved: false, approves: 0, ignores: 0, reviews: 12 } }),
+      );
+      const { screen, dialog } = await openVacations({}, saveRule);
+
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const question = screen.getByRole('dialog', { name: 'Move 12 transactions to Pending?' });
+      await expect
+        .element(
+          question.getByText(
+            'Saving Vacations puts 12 approved transactions back on Pending to choose their category again. Their expenses stay as they are.',
+          ),
+        )
+        .toBeVisible();
+      await question.getByRole('button', { name: 'Cancel' }).click();
+
+      await expect.element(question).not.toBeInTheDocument();
+      await expect.element(dialog).toBeVisible();
+      expect(saveRule).toHaveBeenCalledTimes(1);
+      expect(saveRule.mock.calls[0][2]).toBeUndefined();
+    });
+
+    it('Save and Move stores Vacations, and the toast says how many transactions moved to Pending, with Open to Reconciliation', async () => {
+      const saveRule = vi.fn<SaveRule>((_id, _values, options) =>
+        Promise.resolve({
+          ok: true,
+          data: options?.confirmed
+            ? { saved: true, rule: vacations, reviews: 12, auto_approved: null }
+            : { saved: false, approves: 0, ignores: 0, reviews: 12 },
+        }),
+      );
+      const open = vi.fn();
+      installApi({ list: listOf([vacations, silpo]) }, saveRule);
+      window.api.categories.choices = () =>
+        Promise.resolve([category(1, 'Groceries'), category(2, 'Vacation'), category(3, 'Transport')]) as never;
+      const screen = await render(
+        <PageLinksContext value={{ open }}>
+          <ClassificationRulesPage />
+        </PageLinksContext>,
+      );
+      await screen.getByRole('row').filter({ hasText: 'Vacations' }).getByRole('button', { name: 'Edit' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Vacations' });
+      await dialog.getByRole('button', { name: 'Save' }).click();
+      const question = screen.getByRole('dialog', { name: 'Move 12 transactions to Pending?' });
+
+      await question.getByRole('button', { name: 'Save and Move' }).click();
+
+      await expect.element(screen.getByText('12 transactions moved to Pending')).toBeVisible();
+      expect(screen.getByRole('dialog').elements()).toHaveLength(0);
+      expect(saveRule).toHaveBeenLastCalledWith(16, expect.any(Object), { confirmed: true });
+      await screen.getByRole('status').getByRole('button', { name: 'Open' }).click();
+      expect(open).toHaveBeenCalledWith({ page: 'data/reconciliation', filters: {} });
+    });
+
+    it('Save of Vacations that puts no transaction back on Pending asks nothing and shows no toast', async () => {
+      const saveRule = vi.fn<SaveRule>(() =>
+        Promise.resolve({ ok: true, data: { saved: true, rule: vacations, reviews: 0, auto_approved: null } }),
+      );
+      const { screen, dialog } = await openVacations({}, saveRule);
+
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      await expect.element(dialog).not.toBeInTheDocument();
+      await expect.element(screen.getByRole('status')).not.toBeInTheDocument();
+      expect(saveRule).toHaveBeenCalledTimes(1);
     });
 
     it('a message of the service is shown under its field', async () => {

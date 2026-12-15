@@ -11,10 +11,12 @@ describe('ApprovalService.undo', () => {
     setup.approve('SILPO 1');
 
     expect(setup.undo(['SILPO 1'])).toEqual({
+      status: 'pending',
       undone: 1,
       restored: 0,
       linked: 0,
       edited: 0,
+      recategorized: 0,
       kept: 0,
       manual: 0,
       records: [{ table: 'expenses', count: 1, currencies: [] }],
@@ -61,13 +63,14 @@ describe('ApprovalService.undo', () => {
       restored: 1,
       linked: 0,
       edited: 0,
+      recategorized: 0,
       kept: 0,
       manual: 0,
       records: [{ table: 'expenses', count: 1, currencies: [] }],
     };
     expect(setup.services.approvals.undoCounts(selection)).toEqual(counts);
     expect(setup.status('Check 1')).toBe('ignored');
-    expect(unwrap(setup.services.approvals.undo(selection))).toEqual(counts);
+    expect(unwrap(setup.services.approvals.undo(selection))).toEqual({ ...counts, status: 'pending' });
 
     expect(['SILPO 1', 'Check 1', 'Check 2', 'Check 3', 'Check 4'].map(setup.status)).toEqual([
       'pending',
@@ -203,7 +206,7 @@ describe('ApprovalService.undo', () => {
 
     expect(counts).toMatchObject({ undone: 2, manual: 1 });
     expect(setup.services.expenses.list({}).total).toBe(3);
-    expect(unwrap(setup.services.approvals.undo(ids))).toEqual(counts);
+    expect(unwrap(setup.services.approvals.undo(ids))).toEqual({ ...counts, status: 'pending' });
   });
 
   it('an undo that a table refuses changes nothing and answers the reason', () => {

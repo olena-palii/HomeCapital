@@ -202,6 +202,17 @@ export class TransactionLinkService {
     this.following = run;
   }
 
+  /** Called after a record was made of a transaction. */
+  private readonly createdListeners: ((transactionId: number) => void)[] = [];
+
+  /**
+   * Adds a listener that is told of every transaction a record was made of.
+   * @param listener - called with the transaction.
+   */
+  onCreated(listener: (transactionId: number) => void): void {
+    this.createdListeners.push(listener);
+  }
+
   /** The records made of transactions, oldest first. Not listed in `methods`: `ApprovalService` reads them. */
   recordsOf(ids: number[]): TransactionRecordRow[] {
     if (ids.length === 0) return [];
@@ -416,6 +427,13 @@ export class TransactionLinkService {
    * @returns the id of the record (of the transfer for a side), or why it was not made.
    */
   create(transactionId: number, table: LinkTable, input: Record<string, unknown>): Result<{ id: number }> {
+    const made = this.make(transactionId, table, input);
+    if (made.ok) for (const listener of this.createdListeners) listener(transactionId);
+    return made;
+  }
+
+  /** `create`, before its listeners are told. */
+  private make(transactionId: number, table: LinkTable, input: Record<string, unknown>): Result<{ id: number }> {
     const transaction = this.transactions.statusOf(transactionId);
     if (!transaction) return notFound(transactionId);
     if (transaction.status === 'ignored') return failed(errorTransactionIgnored);
@@ -600,7 +618,7 @@ export class TransactionLinkService {
     return {
       ok: true,
       data: {
-        status: transaction.status,
+        status: this.shownStatusOf(transaction),
         amount: transaction.original_amount,
         currency: transaction.original_currency,
         linked: round2(transaction.linked_amount),
@@ -634,12 +652,17 @@ export class TransactionLinkService {
     if (!transaction) return null;
     return {
       id: transaction.id,
-      status: transaction.status,
+      status: this.shownStatusOf(transaction),
       bank_description: transaction.bank_description,
       bank_counterparty: transaction.bank_counterparty,
       bank_original_amount: transaction.bank_original_amount,
       bank_original_currency: transaction.bank_original_currency,
     };
+  }
+
+  /** The status the pages show of a transaction: pending while a review of it is open. */
+  private shownStatusOf({ id, status }: { id: number; status: TransactionStatus }): TransactionStatus {
+    return this.transactions.shownStatuses([id]).get(id)?.status ?? status;
   }
 
   /**

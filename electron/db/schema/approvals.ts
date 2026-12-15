@@ -1,6 +1,7 @@
 import { index, integer, text, unique } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
-import { approvalSources } from './enums';
+import { categories } from './categories';
+import { approvalActions, approvalSources } from './enums';
 import { transactions } from './transactions';
 
 /**
@@ -13,9 +14,10 @@ export const approvals = baseTable('approvals', {
 });
 
 /**
- * What an approval did with one transaction: the record it made, or Ignore. Written only by `ApprovalService`. The
- * item counts while the record exists, or, for Ignore, while the transaction is ignored since then: that is worked
- * out on every read, so nothing cleans up after a record deleted by hand.
+ * What an approval did with one transaction: the record it made, Ignore, or the answer of a review, the category of its
+ * expense. Written only by `ApprovalService`. A transaction has one item of each action at most, and is told by the
+ * answer while it counts. The item counts while the record exists, or, for Ignore, while the transaction is ignored
+ * since then: that is worked out on every read, so nothing cleans up after a record deleted by hand.
  */
 export const approvalItems = baseTable(
   'approval_items',
@@ -26,6 +28,10 @@ export const approvalItems = baseTable(
     transaction_id: integer('transaction_id')
       .notNull()
       .references(() => transactions.id, { onDelete: 'cascade' }),
+    /** `category` for the answer of a review, `made` otherwise. */
+    action: text('action', { enum: approvalActions }).notNull().default('made'),
+    /** Of `category`: the category the expense had before the answer; null once that category is deleted. */
+    previous_category_id: integer('previous_category_id').references(() => categories.id, { onDelete: 'set null' }),
     /** The `id` of the record in `transaction_records`, which no other record ever gets; null for Ignore. */
     record_key: integer('record_key'),
     /** The rules of the match, with their names of then. */
@@ -37,7 +43,7 @@ export const approvalItems = baseTable(
     written_at: integer('written_at'),
   },
   (t) => [
-    unique('approval_items_transaction').on(t.transaction_id),
+    unique('approval_items_transaction').on(t.transaction_id, t.action),
     index('approval_items_approval').on(t.approval_id),
   ],
 );

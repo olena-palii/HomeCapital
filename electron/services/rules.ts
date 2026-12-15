@@ -76,6 +76,9 @@ export type RuleRow = (typeof rulesView)['$inferSelect'];
 /** A rule with its conditions and its result, without the counts of `RuleRow`: what candidates are worked out of. */
 export type RuleRecord = (typeof rulesWithConditionsView)['$inferSelect'];
 
+/** Is told which rules were written, and what Vacations was before the write when it is one of them. */
+type RulesListener = (ids: number[], vacationsBefore?: RuleRecord) => void;
+
 /** A result of a rule as a caller sends it: an action, and with `create` a table and its values. */
 export type RuleResultInput = {
   action: RuleAction;
@@ -978,7 +981,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
           return { id, patch: patch as RuleInsert };
         }),
       );
-      if (written.length > 0) this.tell(written);
+      if (written.length > 0) this.tell(written, builtIns.get('vacation'));
       return {
         ok: true,
         data: {
@@ -1181,7 +1184,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
     const checked = this.checkVacation(stored, patch);
     if (!checked.ok) return checked;
     const { updated } = this.store.update([stored.id], checked.data);
-    if (updated.length > 0) this.afterWrite(updated);
+    if (updated.length > 0) this.tell([stored.id], stored);
     return { ok: true, data: updated[0] };
   }
 
@@ -1286,18 +1289,22 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
       },
     }));
     const written = this.store.write([], changed);
-    if (written.length > 0) this.tell(written);
+    if (written.length > 0)
+      this.tell(
+        written,
+        builtIn.find((rule) => rule.kind === 'vacation'),
+      );
   }
 
   /** Called after rules were written. */
-  private readonly writtenListeners: ((ids: number[]) => void)[] = [];
+  private readonly writtenListeners: RulesListener[] = [];
 
   /**
    * Adds a listener that is told which rules `create`, `update`, or an import wrote: their candidates change. A
    * deleted rule takes its candidates with it.
-   * @param listener - called with the ids of the rules.
+   * @param listener - called with the ids of the rules, and with Vacations as it was when it is one of them.
    */
-  onWritten(listener: (ids: number[]) => void): void {
+  onWritten(listener: RulesListener): void {
     this.writtenListeners.push(listener);
   }
 
@@ -1306,9 +1313,14 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
     this.tell(rows.map((row) => row.id));
   }
 
-  /** Tells the listeners which rules were written. */
-  private tell(ids: number[]): void {
-    for (const listener of this.writtenListeners) listener(ids);
+  /**
+   * Tells the listeners which rules were written.
+   * @param ids - the rules.
+   * @param vacations - Vacations as it was before the write; passed on only when it was written.
+   */
+  private tell(ids: number[], vacations?: RuleRecord): void {
+    const before = vacations && ids.includes(vacations.id) ? vacations : undefined;
+    for (const listener of this.writtenListeners) listener(ids, before);
   }
 
   /**

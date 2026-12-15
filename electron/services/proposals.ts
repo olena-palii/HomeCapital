@@ -8,8 +8,11 @@ import type {
   RuleTable,
   StoredRuleResult,
   TransactionStatus,
+  openReviewsView,
   proposalCandidates,
   transactionProposalKindsView,
+  transactionReviews,
+  vacationFitsView,
 } from '@db';
 import { proposalOf } from '@db';
 import type { ProposalOption, ProposalOptions } from '@db';
@@ -17,7 +20,7 @@ import { addDays, errorNotFound, inTransaction } from './core';
 import type { RateChange, Result, Transact } from './core';
 import { numberKey } from './accounts';
 import type { AccountService } from './accounts';
-import type { ApprovalService, ApprovedRules } from './approvals';
+import type { ApprovalService, ApprovedMatches, UndoneAnswer } from './approvals';
 import {
   dayNumber,
   equalKey,
@@ -34,6 +37,7 @@ import {
 } from './built-in-rules';
 import type { BuiltInKind, BuiltInRule, BuiltInTransaction, LinkedKind, OwnAccounts, RateOf } from './built-in-rules';
 import type { CurrencyService } from './currencies';
+import type { ExpenseService } from './expenses';
 import type { RateService } from './rates';
 import { fits, reasonOf } from './rule-conditions';
 import type { RuleTransaction } from './rule-conditions';
@@ -46,9 +50,20 @@ import type { AutoApproval, TransactionDto, TransactionService } from './transac
 type CandidateRow = InferSelectModel<typeof proposalCandidates>;
 type CandidateInsert = InferInsertModel<typeof proposalCandidates>;
 type KindRow = (typeof transactionProposalKindsView)['$inferSelect'];
-/** The proposal of a pending transaction without records, as `transaction_proposals` gives it. */
 /** An option that counts, as `counting_candidates` gives it. */
 type OptionRow = ProposalOption;
+
+type ReviewRow = InferSelectModel<typeof transactionReviews>;
+type OpenReview = (typeof openReviewsView)['$inferSelect'];
+
+/** The reviews of approved transactions, and what they are worked out of. */
+export type ReviewRepositories = {
+  rows: Repository<ReviewRow, InferInsertModel<typeof transactionReviews>>;
+  /** The reviews that are open. */
+  open: ReadRepository<OpenReview>;
+  /** The approved transactions Vacations fits. */
+  fits: ReadRepository<(typeof vacationFitsView)['$inferSelect']>;
+};
 
 /** The values of a result of a rule that a record of its table takes. */
 export type MatchValues = Pick<
@@ -86,6 +101,8 @@ export type ProposalMatch = {
   level: 'sure' | 'suggestion' | 'choice';
   /** The values of the rule as a record of its table takes them; none for Ignore and for a built-in rule. */
   record: Record<string, unknown>;
+  /** Of an open review: the result category of Vacations, or the category the expense has, which no rule gives. */
+  review?: 'result' | 'current';
   /** Each rule with the lines of its reason: a built-in rule with the line of the match first. */
   rules: { id: number; name: string; lines: string[] }[];
   /** What the match links its target as: the kind of the linked record Approve makes. */
@@ -105,7 +122,7 @@ export type SharedProposal = { key: string; label: string };
 
 /** What `batchApprove` did with the selection. */
 export type BatchApproveResult = {
-  /** Records made of Sure proposals, or of the match of the key. */
+  /** Transactions that got a record of a Sure proposal or of the match of the key, or whose review the key answered. */
   approved: number;
   /** Transactions ignored by Sure proposals of Ignore, or by the match of the key. */
   ignored: number;
@@ -117,7 +134,10 @@ export type BatchApproveResult = {
   approval_id: number | null;
 };
 
-/** What `saveRule` did: stored the rule, or stored nothing as the user must confirm what it would approve first. */
+/**
+ * What `saveRule` did: stored the rule, or stored nothing as the user must confirm first what it would approve, or
+ * which approved transactions it would put back on Pending.
+ */
 export type RuleSave =
   | {
       saved: false;
@@ -125,10 +145,14 @@ export type RuleSave =
       approves: number;
       /** Transactions on Pending that would be ignored. */
       ignores: number;
+      /** Approved transactions Vacations would put back on Pending to ask about them. */
+      reviews: number;
     }
   | {
       saved: true;
       rule: RuleRow;
+      /** How many approved transactions it put back on Pending to ask about them; 0 for every rule but Vacations. */
+      reviews: number;
       /** What it did with the transactions on Pending; null when it approved, ignored, and was refused nothing. */
       auto_approved: AutoApproval | null;
     };
@@ -319,13 +343,18 @@ export class ProposalService {
     private readonly accounts: AccountService,
     private readonly currencies: CurrencyService,
     private readonly approvals: ApprovalService,
+    private readonly reviews: ReviewRepositories,
+    private readonly expenses: ExpenseService,
     private readonly transact: Transact,
   ) {
     // The candidates a write changes are deleted and written as one database transaction.
     transactions.onWritten((ids) => transact(() => this.refreshTransactions(ids)));
     transactions.onDeleting((ids) => transact(() => this.refreshDeleting(ids)));
-    rules.onWritten((ids) => transact(() => this.refreshRules(ids)));
+    rules.onWritten((ids, before) => transact(() => this.refreshReviewing(ids, before)));
     rates.onRatesChanged((changes) => transact(() => this.refreshRates(changes)));
+    // The user had the choice when the record was made: a review of the record before it is over.
+    links.onCreated((id) => void this.reviews.rows.delete({ filter: { transaction_id: id } }));
+    approvals.setReopening((answers) => this.reopen(answers));
     accounts.onWritten(() => transact(() => this.refreshAccounts()));
     transactions.setProposalKinds((kinds) => this.withKinds(kinds));
     transactions.setImportApprover((created) => this.approveImported(created));
@@ -343,14 +372,14 @@ export class ProposalService {
   /**
    * The proposal of a transaction with its level and its matches, each with its result, level, and rules.
    * @param transactionId - the transaction.
-   * @returns the proposal; none for a transaction that is not pending or has records; not found for an unknown id.
+   * @returns the proposal; none for a transaction that is not pending or has records and no open review; not found for
+   * an unknown id.
    */
   of(transactionId: number): Result<Proposal | null> {
     if (this.transactionRows.find({ id: transactionId }).length === 0)
       return { ok: false, issues: [{ message: errorNotFound(transactionId) }] };
-    const status = this.transactions.statusOf(transactionId);
-    // Only a pending transaction without records has a proposal; one without an option that counts is Unmatched.
-    if (status?.status !== 'pending' || status.records > 0) return { ok: true, data: null };
+    // One without an option that counts is Unmatched.
+    if (!this.hasProposal(transactionId)) return { ok: true, data: null };
     const options = this.optionsOf([transactionId]);
     if (options.length === 0) return { ok: true, data: { label: null, level: 'unmatched', matches: [] } };
     const matches = this.matchesFrom(options).get(transactionId) ?? [];
@@ -358,12 +387,23 @@ export class ProposalService {
     return { ok: true, data: { label, level, matches } };
   }
 
+  /** Whether a transaction has a proposal: one pending without records, or one with an open review. */
+  private hasProposal(transactionId: number): boolean {
+    const status = this.transactions.statusOf(transactionId);
+    return (status?.status === 'pending' && status.records === 0) || this.isReviewed(transactionId);
+  }
+
+  /** Whether a review of a transaction is open. */
+  private isReviewed(transactionId: number): boolean {
+    return this.reviews.open.find({ transaction_id: transactionId }).length > 0;
+  }
+
   /**
    * Does what the proposal of a transaction says: makes the record of its match through `TransactionLinkService`,
    * with the amount that is left in the sign of the table and the values of the rule, or ignores the transaction. A
    * match with a target makes the linked record; a pending target of a refund, a commission, or a tax is approved
-   * first by its own Sure proposal, in the same database transaction. The match of `key` is taken, or the one
-   * match without a key.
+   * first by its own Sure proposal, in the same database transaction. A match of an open review ends it: the expense
+   * gets the category, or is not written when it has it. The match of `key` is taken, or the one match without a key.
    * @param transactionId - the transaction.
    * @param key - the key of the chosen match; needed with several matches, and a key of no match fails.
    * @returns the status of the transaction after it, how many transactions left Pending, and the approval it made, or
@@ -375,19 +415,21 @@ export class ProposalService {
   ): Result<{ status: TransactionStatus; approved: number; approval_id: number | null }> {
     if (this.transactionRows.find({ id: transactionId }).length === 0)
       return { ok: false, issues: [{ message: errorNotFound(transactionId) }] };
-    const status = this.transactions.statusOf(transactionId);
-    const pending = status?.status === 'pending' && status.records === 0;
-    const matches = pending ? (this.matchesOf([transactionId]).get(transactionId) ?? []) : [];
+    const matches = this.hasProposal(transactionId) ? (this.matchesOf([transactionId]).get(transactionId) ?? []) : [];
     if (matches.length === 0) return { ok: false, issues: [{ message: errorNoProposal }] };
     const chosen =
       key === undefined ? (matches.length === 1 ? matches[0] : undefined) : matches.find((match) => match.key === key);
     if (!chosen) return { ok: false, issues: [{ message: errorChooseMatch }] };
-    const approved: ApprovedRules = new Map();
+    const approved: ApprovedMatches = new Map();
     let approvalId: number | null = null;
     const done = inTransaction(this.transact, () => {
       const applied = this.applyMatch(transactionId, chosen, approved, new Map());
       if (applied.ok)
-        approvalId = this.approvals.record(new Map([...approved, [transactionId, rulesOf(chosen)]]), 'manual');
+        approvalId = this.approvals.record(
+          // An ignored transaction is none of `approved`.
+          approved.has(transactionId) ? approved : new Map([...approved, [transactionId, { rules: rulesOf(chosen) }]]),
+          'manual',
+        );
       return applied;
     });
     if (!done.ok) return done;
@@ -420,9 +462,13 @@ export class ProposalService {
       .filter(([, { transactions }]) => transactions.size === ids.length)
       .map(([key, { label }]) => ({ key, label }))
       .sort((a, b) => a.label.localeCompare(b.label));
-    // An approved transfer of one side keeps its options, but only a pending transaction without records has a proposal.
-    const open = (): boolean =>
-      this.transactions.statusesOf(ids).every(({ status, records }) => status === 'pending' && records === 0);
+    // An approved transfer of one side keeps its options, but has no proposal.
+    const open = (): boolean => {
+      const reviewed = new Set(this.openReviewsOf(ids).map((review) => review.transaction_id));
+      return this.transactions
+        .statusesOf(ids)
+        .every(({ id, status, records }) => (status === 'pending' && records === 0) || reviewed.has(id));
+    };
     return shared.length > 0 && open() ? shared : [];
   }
 
@@ -482,12 +528,13 @@ export class ProposalService {
   /**
    * Stores a rule as `create` and `update` of `RuleService` do. An enabled one with auto approval also approves the
    * transactions on Pending it allows, as one approval of a selection, with the refunds, the commissions, and the taxes
-   * that waited for them: the user confirms it first. All of it is one database transaction.
+   * that waited for them, and Vacations opens the reviews of approved transactions: the user confirms either first. All
+   * of it is one database transaction.
    * @param id - the rule; null for a new one.
    * @param values - the values that change; every value of a new rule.
-   * @param options.confirmed - true once the user confirmed what is approved.
-   * @returns the stored rule and what was approved; or, when it would approve something that is not confirmed, how
-   * many, with nothing stored; or the issues that refused the rule.
+   * @param options.confirmed - true once the user confirmed what is approved and what goes back on Pending.
+   * @returns the stored rule, how many reviews the write opened, and what was approved; or, when it would approve or
+   * open reviews that are not confirmed, how many, with nothing stored; or the issues that refused the rule.
    */
   saveRule(
     id: number | null,
@@ -497,18 +544,23 @@ export class ProposalService {
     let asked: RuleSave | null = null;
     const done = inTransaction(this.transact, (): Result<RuleSave> => {
       // `create` checks that every value it needs is there.
+      this.opened = 0;
       const stored = id === null ? this.rules.create(values) : this.rules.update(id, values);
       if (!stored.ok) return stored;
       const rule = stored.data;
+      const reviews = this.opened;
       const allowed = this.allowedOf(rule);
-      if (allowed.size === 0) return { ok: true, data: { saved: true, rule, auto_approved: null } };
-      if (!confirmed) {
-        asked = { saved: false, ...countsOf(allowed) };
+      if (!confirmed && (allowed.size > 0 || reviews > 0)) {
+        asked = { saved: false, ...countsOf(allowed), reviews };
         // The numbers are those of the stored rule, which is undone: the issue is never answered.
         return { ok: false, issues: [] };
       }
+      if (allowed.size === 0) return { ok: true, data: { saved: true, rule, reviews, auto_approved: null } };
       const approved = this.approveAllowed(allowed);
-      return { ok: true, data: { saved: true, rule: this.rules.get(rule.id) ?? rule, auto_approved: approved } };
+      return {
+        ok: true,
+        data: { saved: true, rule: this.rules.get(rule.id) ?? rule, reviews, auto_approved: approved },
+      };
     });
     return asked ? { ok: true, data: asked } : done;
   }
@@ -629,8 +681,8 @@ export class ProposalService {
     source: ApprovalSource,
   ): BatchApproveResult {
     const counts: BatchApproveResult = { approved: 0, ignored: 0, left: 0, failed: 0, approval_id: null };
-    const approved: ApprovedRules = new Map();
-    const ignored: ApprovedRules = new Map();
+    const approved: ApprovedMatches = new Map();
+    const ignored: ApprovedMatches = new Map();
     for (const id of chosen) {
       // A transaction approved earlier as the other side or the target of another one is counted once.
       if (approved.has(id)) continue;
@@ -639,11 +691,11 @@ export class ProposalService {
         counts.failed += 1;
         continue;
       }
-      const own: ApprovedRules = new Map();
+      const own: ApprovedMatches = new Map();
       const done = inTransaction(this.transact, () => this.applyMatch(id, match, own, known, approved));
       if (done.ok) {
-        if (match.action === 'ignore') ignored.set(id, rulesOf(match));
-        for (const [each, rules] of own) approved.set(each, rules);
+        if (match.action === 'ignore') ignored.set(id, { rules: rulesOf(match) });
+        for (const [each, done] of own) approved.set(each, done);
       } else if (done.issues.some((issue) => LEFT_FOR_REVIEW.includes(issue.message))) counts.left += 1;
       else counts.failed += 1;
     }
@@ -663,15 +715,16 @@ export class ProposalService {
   private applyMatch(
     transactionId: number,
     match: ProposalMatch,
-    approved: ApprovedRules,
+    approved: ApprovedMatches,
     known: Map<number, ProposalMatch[]>,
-    earlier: ApprovedRules = new Map(),
+    earlier: ApprovedMatches = new Map(),
   ): Result<unknown> {
+    if (match.review) return this.answer(transactionId, match, approved);
     const target = match.target;
     if (!target || !match.linked) {
       // The transaction gets a record or is ignored.
       const done = this.apply(transactionId, match);
-      if (done.ok && match.action !== 'ignore') approved.set(transactionId, rulesOf(match));
+      if (done.ok && match.action !== 'ignore') approved.set(transactionId, { rules: rulesOf(match) });
       return done;
     }
     const pending = target.status === 'pending' && !earlier.has(target.id) && !approved.has(target.id);
@@ -688,9 +741,41 @@ export class ProposalService {
     // A transfer approved earlier gets its other side: this write of it is no change of the user.
     const done = linked === 'transfer' && !pending ? this.approvals.keeping([target.id], link) : link();
     if (!done.ok) return done;
-    approved.set(transactionId, rulesOf(match));
-    if (match.linked === 'transfer' && pending) approved.set(target.id, rulesOf(match));
+    approved.set(transactionId, { rules: rulesOf(match) });
+    if (match.linked === 'transfer' && pending) approved.set(target.id, { rules: rulesOf(match) });
     return done;
+  }
+
+  /**
+   * Answers the open review of a transaction: gives its expense the category of the match, unless it has it, and ends
+   * the review. The write is no edit of the user.
+   * @param approved - takes the transaction, with the rules of the match and the category of before.
+   */
+  private answer(transactionId: number, match: ProposalMatch, approved: ApprovedMatches): Result<unknown> {
+    const [review] = this.reviews.open.find({ transaction_id: transactionId });
+    if (!review) return { ok: false, issues: [{ message: errorNoProposal }] };
+    const category = match.record.category_id as number;
+    if (category !== review.category_id) {
+      const done = this.approvals.keeping([transactionId], () =>
+        this.expenses.update(review.expense_id, { category_id: category }),
+      );
+      if (!done.ok) return done;
+    }
+    this.reviews.rows.delete({ filter: { transaction_id: transactionId } });
+    approved.set(transactionId, { rules: rulesOf(match), previous_category_id: review.category_id });
+    return { ok: true, data: null };
+  }
+
+  /**
+   * Undoes answers of reviews: each expense gets the category it had before, and its review is open again while
+   * Vacations fits it.
+   * @throws Error when an expense cannot take the category: the undo is undone.
+   */
+  private reopen(answers: UndoneAnswer[]): void {
+    for (const { expense_id, category_id } of answers)
+      if (this.expenses.get(expense_id)?.category_id !== category_id)
+        this.must(this.expenses.update(expense_id, { category_id }));
+    this.reviews.rows.insert(answers.map(({ transaction_id }) => ({ transaction_id })));
   }
 
   /** The matches of a transaction whose proposal is Sure; none for another. */
@@ -730,6 +815,11 @@ export class ProposalService {
     const targets = this.targetsOf(options);
     const candidates = this.rowCandidates(options);
     const reasons = this.reasonLines(options, rules, candidates);
+    // Vacations gives an option of its own only in a review: elsewhere it is added to that of another rule.
+    const reviewOf = (option: OptionRow): ProposalMatch['review'] =>
+      rules.get(option.rule_id)?.kind === 'vacation' ? (option.position < 0 ? 'result' : 'current') : undefined;
+    const reviewed = options.filter((option) => reviewOf(option)).map((option) => option.transaction_id);
+    const reviews = new Map(this.openReviewsOf(reviewed).map((review) => [review.transaction_id, review]));
     const byTransaction = new Map<number, OptionRow[]>();
     for (const option of options) {
       const own = byTransaction.get(option.transaction_id);
@@ -768,6 +858,9 @@ export class ProposalService {
         // A match of Opposite side of cash transfer links as a transfer does.
         const kind = builtIn && finds(builtIn) && first.target_id !== null ? builtIn.kind : undefined;
         const linked = kind === 'cash' ? 'transfer' : kind;
+        const review = reviewOf(first);
+        const asked = reviews.get(id);
+        const category = review === 'current' ? asked?.category_id : asked?.result_category_id;
         return {
           key: first.key,
           action: first.action,
@@ -778,14 +871,15 @@ export class ProposalService {
             : single.length > 0
               ? 'suggestion'
               : 'choice',
-          record: result ? this.recordOf(result) : {},
+          record: review ? { category_id: category } : result ? this.recordOf(result) : {},
+          ...(review ? { review } : {}),
           rules: same.flatMap((option) => {
             const rule = rules.get(option.rule_id);
-            if (!rule) return [];
+            if (!rule || review === 'current') return [];
             const lines = rule.conditions.map((condition) => reasonOf(condition, names));
             const reason = reasons.get(pairKey(option)) ?? '';
             if (rule.kind !== 'custom')
-              return [{ id: rule.id, name: `Built-in: ${rule.name}`, lines: [reason, ...lines] }];
+              return [{ id: rule.id, name: `Built-in: ${rule.name}`, lines: review ? lines : [reason, ...lines] }];
             const own = { id: rule.id, name: rule.name, lines };
             const taken = option.with_rule_id === null ? undefined : rules.get(option.with_rule_id);
             if (!taken) return [own];
@@ -801,6 +895,15 @@ export class ProposalService {
       out.set(id, matches);
     }
     return out;
+  }
+
+  /** The open reviews of transactions. */
+  private openReviewsOf(transactionIds: number[]): OpenReview[] {
+    if (transactionIds.length === 0) return [];
+    return this.reviews.open.export({
+      selection: { oneOf: [{ column: 'transaction_id', values: [...new Set(transactionIds)] }] },
+      sort: [],
+    });
   }
 
   /** The other transactions of the options, with their accounts and their one record. */
@@ -1270,6 +1373,37 @@ export class ProposalService {
     if (touched.length === 0) return;
     const ids = touched.map((row) => row.id);
     this.writeBuiltIn(this.neighbors(ids, transfer, universe, touched), transfer, universe);
+  }
+
+  /** How many reviews the last write of rules opened, for `saveRule`. */
+  private opened = 0;
+
+  /**
+   * Writes the candidates of written rules again, and opens the review of every approved transaction Vacations fits
+   * after the write and did not fit before it.
+   * @param ids - the rules that were written.
+   * @param before - Vacations before the write, when it is one of them.
+   */
+  private refreshReviewing(ids: number[], before?: RuleRecord): void {
+    if (!before) return this.refreshRules(ids);
+    const candidates = this.candidates.export({
+      selection: { oneOf: [{ column: 'rule_id', values: [before.id] }] },
+      sort: [],
+    });
+    const fitted = new Set(candidates.map((row) => row.transaction_id));
+    const [result] = before.results;
+    // The write changed no expense, so each has the category it had before it.
+    const fittedBefore = (transactionId: number, category: number) =>
+      fitted.has(transactionId) &&
+      result !== undefined &&
+      result.category_id !== category &&
+      before.vacation_category_ids.includes(category);
+    this.refreshRules(ids);
+    const asked = this.reviews.fits
+      .export({ selection: {}, sort: [] })
+      .filter((row) => !fittedBefore(row.transaction_id, row.category_id));
+    this.reviews.rows.insert(asked.map((row) => ({ transaction_id: row.transaction_id })));
+    this.opened = asked.length;
   }
 
   /**

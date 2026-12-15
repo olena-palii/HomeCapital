@@ -188,9 +188,10 @@ const matchItem = (
   label: match.label,
   level: match.level,
   lines: match.rules.flatMap((rule) => rule.lines),
-  rules: match.rules.map((rule) => rule.name).join(', '),
-  // A match with a target is made only by Approve; New record makes the same by hand.
-  editable: match.action === 'create' && !match.target,
+  // The category an expense under review has is given by no rule.
+  rules: match.review === 'current' ? 'Current category' : match.rules.map((rule) => rule.name).join(', '),
+  // A match with a target is made only by Approve; New record makes the same by hand. One of a review makes no record.
+  editable: match.action === 'create' && !match.target && !match.review,
   ...(match.target && {
     target: {
       account: match.target.account,
@@ -452,7 +453,7 @@ function approvalFilters<T extends ApprovalFilter>(
 
 /**
  * The values of the approval of a transaction in its details: when it was approved or ignored, by whom, and by which
- * rules; one approved or ignored without an approval says only by whom.
+ * rules, when any did; one approved or ignored without an approval says only by whom.
  */
 function approvalDetails(approval: TransactionApproval | null, row: TransactionRow): Detail[] {
   const source = approval?.source ?? row.approval_source;
@@ -470,7 +471,7 @@ function approvalDetails(approval: TransactionApproval | null, row: TransactionR
       label: 'Approval',
       value: <ApprovalSourceLabel source={source} edited={approval?.edited ?? row.approval_edited} />,
     },
-    ...(approval
+    ...(approval && approval.rules.length > 0
       ? [
           {
             label: approval.rules.length === 1 ? 'Rule' : 'Rules',
@@ -892,7 +893,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       state.setSelection(noSelection);
       moved(
         one ?? detailsId ?? undefined,
-        { message: undoneText(result.data), tone: 'warning', icon: Undo2, tab: 'pending', id: one },
+        { message: undoneText(result.data), tone: 'warning', icon: Undo2, tab: result.data.status, id: one },
         true,
       );
       return null;
@@ -960,7 +961,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
           items={newRecordItems(panelRow.institution_kind)}
           onSelect={(value) => void newRecord(panelRow.id, value as LinkTable)}
           trigger={
-            <Button variant="primary" icon={Plus}>
+            <Button variant="primary" icon={Plus} disabled={panelRow.review}>
               New record
               <ChevronDown className="size-4" aria-hidden />
             </Button>

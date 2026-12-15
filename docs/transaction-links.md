@@ -49,10 +49,11 @@ A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy 
 
 - [ ] Ignored: the user ignored the transaction.
 - [ ] Approved: the transaction has records, and what they add equals its amount, compared at two decimals.
-- [ ] Pending: every other transaction, also one whose records add up to less or more than its amount.
+- [ ] Pending: every other transaction, also one whose records add up to less or more than its amount, and one whose
+      [review](classification-rules.md#vacations) is open: its expense adds up, and the app asks about its category.
 - [ ] The status is worked out whenever it is read; only Ignored is kept.
-- [ ] The time of the status is when the transaction was ignored, or when its newest record was made; a pending
-      transaction without records has none.
+- [ ] The time of the status is when the transaction was ignored, when its review was answered, or when its newest record
+      was made; a pending transaction without records has none.
 - [ ] Transactions can be filtered by status, and counted per status within any filter.
 
 ---
@@ -86,7 +87,7 @@ A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy 
       the dialog sends. It starts with the quantity of the transaction without its sign, and the stock whose ticker,
       or the crypto currency whose code, is the asset of the transaction; an asset none has starts as the bank wrote
       it, and Save adds it. A value the transaction lacks is left empty.
-- [ ] An approved transaction takes no record (`Transaction is approved`), an ignored one neither
+- [ ] An approved transaction takes no record (`Transaction is approved`), also while its review is open, an ignored one neither
       (`Transaction is ignored`).
 - [ ] An External tax or commission takes no transaction (`External record has no transaction`).
 - [ ] Any other rule of the table answers as when the record is added on its own page.
@@ -186,6 +187,12 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
       otherwise. A transaction approved by New record, or ignored by Ignore, is Manual.
 - [ ] Undo deletes the record Approve made of a transaction, which is pending again and gets the proposal the rules
       give now. The rules stay as they are.
+- [ ] The answer of a [review](classification-rules.md#vacations) is the last approval of its transaction: the source, the
+      rules, the time, and the edit are those of the answer. An answer that keeps the category has the rules of the
+      approval that made the expense; an expense made by New record has none then.
+- [ ] Undo takes back the last approval. Undo of an answer gives the expense its previous category, keeps its other
+      values, deletes nothing, and opens the review again while Vacations still fits it. The approval that made the
+      expense holds again, and can be undone next.
 - [ ] Undo also undoes what is linked to the record now, when Approve made it: its refunds, its commissions and its
       taxes, and the other side of its transfer. Undo of a refund, a commission, or a tax leaves the record it is linked
       to.
@@ -194,8 +201,12 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] A record is edited when the user wrote it after its approval: by an edit, a bulk update, or a link, a merge, or a
       split made by hand; a merge and a split are an edit of both sides. One that only follows a transaction is not: its
       own or the one of a record linked to it, changed by an import or by the undo of one, or deleted.
-- [ ] Undo of a selection leaves an edited record, with every record it would undo together with it. Undo approval of
-      one transaction deletes an edited record too, after a warning.
+- [ ] An answer and its undo are no edit of the expense.
+- [ ] Undo of a selection leaves an edited record, with every record it would undo together with it, and the category of
+      an expense edited after its answer. Undo approval of one transaction deletes an edited record too, after a
+      warning, and gives an edited expense its previous category.
+- [ ] An expense whose previous category was deleted is left as it is, and counted with those that stay. An answered
+      expense that goes with a record it is linked to is deleted with its answer.
 - [ ] A stock or a crypto currency Approve added stays on its list.
 - [ ] An undo is done whole or not at all.
 - [ ] Undo in the toast of Approve also restores the transactions the approval ignored. One restored since, and ignored
@@ -230,8 +241,8 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] Approve and Ignore are offered for the selection on Pending, without a count, Undo on Approved, and Restore on
       Ignored; Approve
       follows [Approve for a selection](classification-rules.md#approve).
-- [ ] Approved and Ignored have the filters Approval and Rule, and the details of a transaction name its approval: the
-      time and the rules. The toast of Approve has Undo of that approval.
+- [ ] Approved and Ignored have the filters Approval and Rule, and the details of a transaction name its last approval: the
+      time, the source, and the rules. The toast of Approve has Undo of that approval.
 - [ ] The details of a pending transaction with a proposal have the section Proposal under New record and Ignore,
       above Linked Records: `Proposal`, `Proposal · 3 options`, or `Proposal · Several matches`, with a card per
       match, in the order of the matches, with its result, its level, the lines of the conditions of its rules, the
@@ -239,6 +250,8 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 - [ ] A match with a target also has the card of the other transaction: its account, its date, its amount, and its
       description, with an arrow that opens it. It has no Edit: New record makes the same by hand. A refusal of its
       Approve is shown as the service gives it: `Approve the operation first`.
+- [ ] A match of a [review](classification-rules.md#vacations) has no Edit, as it makes no new record. New record and
+      Ignore are disabled while the review is open; Undo approval undoes the last approval.
 - [ ] A linked record is one card: its kind with an arrow that opens it, the label and the amount on one line, and
       the description under them, two lines at most.
 - [ ] A transaction that stays on its tab keeps its details open, with what is left of its amount.

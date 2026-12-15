@@ -178,7 +178,7 @@ describe('Reconciliation on 50,000 transactions', () => {
     const counts = timed(() => services.approvals.undoCounts(filter));
     const undone = timed(() => unwrap(services.approvals.undo(filter)));
 
-    expect(undone.answer).toEqual(counts.answer);
+    expect(undone.answer).toEqual({ ...counts.answer, status: 'pending' });
     expect(undone.answer).toMatchObject({ undone: 2 * pairs, linked: 0, kept: 0 });
     expect(counts.elapsed).toBeLessThan(1_000);
     // Measured near 300 ms.

@@ -75,6 +75,9 @@ import {
   transactionProposalKindsView,
   approvals,
   approvalItems,
+  transactionReviews,
+  openReviewsView,
+  vacationFitsView,
 } from '@db';
 import type { DrizzleDB, OptionSource, ReadRepository, TableSource } from '@db';
 import { ClientError } from './clients';
@@ -507,6 +510,12 @@ export function createServices(
     accountService,
     currencyService,
     approvalService,
+    {
+      rows: keeping(transactionReviews, 'reviews'),
+      open: new DrizzleReadRepository(db, openReviewsView),
+      fits: new DrizzleReadRepository(db, vacationFitsView),
+    },
+    expenseService,
     transact,
   );
   const taxesDueService = new TaxesDueService(

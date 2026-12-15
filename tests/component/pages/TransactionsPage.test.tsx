@@ -35,6 +35,7 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   records: 0,
   linked_amount: 0,
   status: 'pending',
+  review: false,
   status_at: null,
   original_amount: -12.5,
   original_currency: 'EUR',
@@ -1216,6 +1217,7 @@ describe('Transactions page import', () => {
       restored: 2,
       linked: 0,
       edited: 0,
+      recategorized: 0,
       kept: 0,
       manual: 0,
       records: [{ table: 'expenses', count: 14, currencies: [] }],
@@ -1268,7 +1270,9 @@ describe('Transactions page import', () => {
 
     it('Undo Approvals asks with what it does, undoes the approval of the import, and the result says 16 approvals undone', async () => {
       const undoCounts = vi.fn<Api['approvals']['undoCounts']>(() => Promise.resolve(counts));
-      const undo = vi.fn<Api['approvals']['undo']>(() => Promise.resolve({ ok: true, data: counts }));
+      const undo = vi.fn<Api['approvals']['undo']>(() =>
+        Promise.resolve({ ok: true, data: { ...counts, status: 'pending' } }),
+      );
       const { screen, wizard, lines, list } = await importedWith(all, { undoCounts, undo });
       const loads = list.mock.calls.length;
 

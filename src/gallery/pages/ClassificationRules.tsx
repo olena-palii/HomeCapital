@@ -37,6 +37,7 @@ import {
   MultiSelect,
   RowIconButton,
   Select,
+  StatusBadge,
   Switch,
   Tabs,
   TextInput,
@@ -678,6 +679,8 @@ type ProposalCandidate = {
     label: string;
     description?: string;
   };
+  /** An option of a review of an approved expense: Approve changes its category, so there is no Edit. */
+  review?: boolean;
   /** Simulated table refusal on Approve (e.g. missing stock ticker). */
   refusal?: string;
 };
@@ -1706,6 +1709,9 @@ function VacationsDialog({
                 {periods.map((period, index) => (
                   <li key={`${periodText(period)}-${index}`} className="group flex items-center gap-2">
                     <span className="font-numeric text-text">{periodText(period)}</span>
+                    {!settings.periods.some((each) => periodText(each) === periodText(period)) && (
+                      <StatusBadge kind="success" variant="soft" icon={Plus} label="New" />
+                    )}
                     <RowIconButton
                       icon={Trash2}
                       label={`Remove ${periodText(period)}`}
@@ -1764,6 +1770,40 @@ function VacationsDialog({
   );
 }
 
+/** A grocery expense approved before its vacation was added to Vacations, which asks about its category. */
+const reviewedTransaction: PrototypePendingTx = {
+  ...initialPendingTransactions[0],
+  id: 903,
+  records: [{ table: 'expenses', id: 903, original_amount: 45, adds: -45, label: 'Groceries', description: 'Picnic' }],
+  proposal: {
+    kind: 'choice',
+    bucket: 'expenses',
+    label: '2 options',
+    level: 'choice',
+    candidates: [
+      {
+        id: 'cand-review-1',
+        action: 'create',
+        table: 'expenses',
+        resultLabel: 'Expense · Vacation',
+        level: 'choice',
+        sourceLabel: 'Built-in: Vacations',
+        builtIn: true,
+        review: true,
+      },
+      {
+        id: 'cand-review-2',
+        action: 'create',
+        table: 'expenses',
+        resultLabel: 'Expense · Groceries',
+        level: 'choice',
+        sourceLabel: 'Current category',
+        review: true,
+      },
+    ],
+  },
+};
+
 // ---------------------------------------------------------------------------
 // Proposal section inside Transaction Details (dedicated section below actions)
 // ---------------------------------------------------------------------------
@@ -1792,7 +1832,7 @@ function ProposalView({
         level: candidate.level,
         lines: candidate.matchedConditions ?? [],
         rules: candidate.sourceLabel,
-        editable: candidate.action === 'create' && !candidate.target,
+        editable: candidate.action === 'create' && !candidate.target && !candidate.review,
         ...(candidate.target && {
           target: {
             account: candidate.target.kind,
@@ -2017,6 +2057,8 @@ export function ClassificationRulesPage() {
     store();
     setRuleDialog(null);
   };
+  // --- Save of Vacations with a period added: approved expenses of its dates go back on Pending, after a question ---
+  const [reviewQuestion, setReviewQuestion] = useState<{ reviews: number; store: () => void } | null>(null);
   const updateRule = (updated: PrototypeRule) =>
     saveRule(updated, () => setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r))));
 
@@ -2875,6 +2917,7 @@ export function ClassificationRulesPage() {
             { title: 'Built-in: Commission (target Transaction)', tx: initialPendingTransactions[8] },
             { title: 'Several matches', tx: initialPendingTransactions[2] },
             { title: 'Choice of one rule', tx: initialPendingTransactions[10] },
+            { title: 'Review of an approved expense (no Edit)', tx: reviewedTransaction },
             {
               title: 'Long text (custom rule)',
               tx: {
@@ -2961,6 +3004,7 @@ export function ClassificationRulesPage() {
           { title: 'Disabled during a write', tx: initialPendingTransactions[0], height: 'h-168', disabled: true },
           { title: 'Several matches', tx: initialPendingTransactions[2], height: 'h-208' },
           { title: 'Choice of one rule', tx: initialPendingTransactions[10], height: 'h-232' },
+          { title: 'Review of an approved expense', tx: reviewedTransaction, height: 'h-184', review: true },
           {
             title: 'Built-in: Transfer (opposite transaction)',
             tx: initialPendingTransactions[6],
@@ -2977,7 +3021,7 @@ export function ClassificationRulesPage() {
             height: 'h-184',
           },
           { title: 'No proposal (section omitted)', tx: initialPendingTransactions[5], height: 'h-124' },
-        ].map(({ title, tx, height, disabled }) => (
+        ].map(({ title, tx, height, disabled, review = false }) => (
           <Example key={title} title={title} className="w-full">
             <div className={classes('relative transform-gpu overflow-hidden rounded-lg border border-border', height)}>
               <DetailsPanel
@@ -3002,13 +3046,13 @@ export function ClassificationRulesPage() {
                       items={recordMenuItems}
                       onSelect={noop}
                       trigger={
-                        <Button variant="primary" icon={Plus}>
+                        <Button variant="primary" icon={Plus} disabled={review}>
                           New record
                           <ChevronDown className="size-4 shrink-0" aria-hidden />
                         </Button>
                       }
                     />
-                    <Button variant="secondary" icon={EyeOff} onClick={noop}>
+                    <Button variant="secondary" icon={EyeOff} disabled={review} onClick={noop}>
                       Ignore
                     </Button>
                   </>
@@ -3027,9 +3071,9 @@ export function ClassificationRulesPage() {
                   status="pending"
                   amount={tx.original_amount}
                   currency={tx.original_currency}
-                  linked={0}
-                  remainder={tx.original_amount}
-                  records={[]}
+                  linked={review ? tx.original_amount : 0}
+                  remainder={review ? 0 : tx.original_amount}
+                  records={tx.records}
                   onOpenRecord={noop}
                 />
               </DetailsPanel>
@@ -3060,6 +3104,12 @@ export function ClassificationRulesPage() {
           <Button variant="secondary" onClick={() => showToast('5 left for review.', 'warning', CircleAlert)}>
             Preview: nothing moved
           </Button>
+          <Button
+            variant="secondary"
+            onClick={() => showToast('12 transactions moved to Pending', 'warning', RotateCcw, 'pending')}
+          >
+            Preview: save of Vacations
+          </Button>
         </div>
       </Section>
 
@@ -3081,7 +3131,11 @@ export function ClassificationRulesPage() {
         <VacationsDialog
           rule={ruleDialog.rule}
           onSave={(updated) => {
-            setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            const store = () => setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
+            const added = (updated.vacation?.periods.length ?? 0) > (ruleDialog.rule.vacation?.periods.length ?? 0);
+            // The prototype puts 12 approved expenses back on Pending for any period added.
+            if (added && updated.enabled) return setReviewQuestion({ reviews: 12, store });
+            store();
             setRuleDialog(null);
           }}
           onClose={() => setRuleDialog(null)}
@@ -3123,6 +3177,43 @@ export function ClassificationRulesPage() {
         >
           <p>
             This rule has auto approval. Saving it approves {countOf(saveQuestion.approves, 'pending transaction')} now.
+          </p>
+        </AlertDialog>
+      )}
+
+      {reviewQuestion && (
+        <AlertDialog
+          tone="warning"
+          icon={CircleAlert}
+          title={`Move ${countOf(reviewQuestion.reviews, 'transaction')} to Pending?`}
+          onClose={() => setReviewQuestion(null)}
+          actions={
+            <>
+              <Button variant="secondary" onClick={() => setReviewQuestion(null)}>
+                Cancel
+              </Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  reviewQuestion.store();
+                  setReviewQuestion(null);
+                  setRuleDialog(null);
+                  showToast(
+                    `${countOf(reviewQuestion.reviews, 'transaction')} moved to Pending`,
+                    'warning',
+                    RotateCcw,
+                    'pending',
+                  );
+                }}
+              >
+                Save and Move
+              </Button>
+            </>
+          }
+        >
+          <p>
+            Saving Vacations puts {countOf(reviewQuestion.reviews, 'approved transaction')} back on Pending to choose
+            their category again. Their expenses stay as they are.
           </p>
         </AlertDialog>
       )}

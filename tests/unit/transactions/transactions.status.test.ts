@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { linksSetup, unwrap } from '../transaction-links/helpers';
 import { NOW } from '../balances/helpers';
+import { MARCH, reviewsSetup } from '../approvals/helpers';
 
 type Setup = ReturnType<typeof linksSetup>;
 
@@ -150,5 +151,31 @@ describe('TransactionService status', () => {
     expect(services.transactions.list({ id: ids }).total).toBe(1);
     expect(unwrap(services.transactions.ignore(ids))).toEqual({ ignored: 1, skipped: 0 });
     expect(services.transactions.list({ status: ['ignored'], currency: 'EUR' }).total).toBe(1);
+  });
+
+  it('a transaction with an open review is pending in the list, the counts of the tabs, and the filters Status, Proposal, and Level, and its row says review', () => {
+    const { services, approved, save, tx } = reviewsSetup();
+    approved('SILPO', { bank_description: 'Later', date: '2026-03-12' });
+    save({ periods: [MARCH] });
+    const listed = (options: Parameters<typeof services.transactions.list>[0]) =>
+      services.transactions.list({ size: 10, ...options }).items.map((row) => [row.bank_description, row.review]);
+
+    for (const currency of [undefined, 'EUR']) {
+      expect(listed({ currency, status: ['pending'] })).toEqual([['SILPO', true]]);
+      expect(listed({ currency, status: ['approved'] })).toEqual([['Later', false]]);
+      expect(listed({ currency, proposal: ['expenses'] })).toEqual([['SILPO', true]]);
+      expect(listed({ currency, level: ['choice'] })).toEqual([['SILPO', true]]);
+      expect(services.transactions.list({ currency, id: [tx('SILPO')] }).items[0]).toMatchObject({
+        status: 'pending',
+        records: 1,
+        approval_source: null,
+        proposal: { label: '2 options', level: 'choice' },
+      });
+    }
+    expect(services.transactions.statusCounts({})).toEqual({ pending: 1, approved: 1, ignored: 0 });
+    expect(services.rules.list({ kind: ['builtin'] }).items.find((rule) => rule.kind === 'vacation')).toMatchObject({
+      pending: 1,
+      conflicts: 0,
+    });
   });
 });

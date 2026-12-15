@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { CircleAlert, CircleCheck, Download, Lock, Plus, Trash2, Upload } from 'lucide-react';
+import { CircleAlert, CircleCheck, Download, Lock, Plus, RotateCcw, Trash2, Upload } from 'lucide-react';
+import type { LucideIcon } from 'lucide-react';
 import type {
   AccountChoice,
   CategoryDto,
@@ -25,13 +26,14 @@ import {
   MultiSelect,
   RowIconButton,
   Select,
+  StatusBadge,
   Switch,
   TextInput,
   Toast,
   ToggleGroup,
   Tooltip,
 } from '../components/base';
-import type { SelectOption } from '../components/base';
+import type { SelectOption, ToastTone } from '../components/base';
 import {
   ConditionRowEditor,
   FilterGroup,
@@ -57,6 +59,7 @@ import type {
   SaveErrors,
 } from '../components/data';
 import { countOf } from '../format/formatters';
+import { usePageLinks } from './data/relations';
 import { classes } from '../styles/classes';
 import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
@@ -957,7 +960,8 @@ function vacationPatch({ enabled, category_id, category_ids, periods, conditions
 
 /**
  * Edit of Vacations: Enabled, the category of its result, the categories of expenses it applies to, its dates, the
- * latest first, and its conditions, none needed. It has no priority and no matches.
+ * latest first, a period not saved yet with the badge New, and its conditions, none needed. It has no priority and no
+ * matches.
  */
 function VacationsDialog({
   initial,
@@ -991,6 +995,8 @@ function VacationsDialog({
   });
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave({ ...initial, vacation: saved() }));
   const options = fieldOptions(page.choices, conditions);
+  // A period is new while no stored period has its dates.
+  const stored = new Set(values.periods.map(periodLine));
   const changePeriods = (next: Period[]) => {
     setPeriods(latestFirst(next));
     clearError('periods');
@@ -1056,6 +1062,9 @@ function VacationsDialog({
                 {periods.map((period, index) => (
                   <li key={`${periodLine(period)}-${index}`} className="group flex items-center gap-2">
                     <span className="font-numeric text-text">{periodLine(period)}</span>
+                    {!stored.has(periodLine(period)) && (
+                      <StatusBadge kind="success" variant="soft" icon={Plus} label="New" />
+                    )}
                     <RowIconButton
                       icon={Trash2}
                       label={`Remove ${periodLine(period)}`}
@@ -1321,12 +1330,45 @@ const issuesOf = (result: Extract<Result<unknown>, { ok: false }>) =>
 /** The answer of a save the user went back from: it failed with nothing to say, so its dialog stays as it was. */
 const notSaved: Result<never> = { ok: false, issues: [] };
 
-/** A save that waits for the user: how many transactions it would approve and ignore. */
-type Question = { approves: number; ignores: number; answer: (confirmed: boolean) => void };
+/**
+ * A save that waits for the user: how many transactions it would approve and ignore, and how many approved ones
+ * Vacations would put back on Pending.
+ */
+type Question = { approves: number; ignores: number; reviews: number; answer: (confirmed: boolean) => void };
+
+/** Asks before the save of Vacations that puts approved transactions back on Pending, over its dialog. */
+function ReviewOnSaveDialog({ question, saving }: { question: Question; saving: boolean }) {
+  const { reviews, answer } = question;
+  return (
+    <AlertDialog
+      tone="warning"
+      icon={CircleAlert}
+      title={`Move ${countOf(reviews, 'transaction')} to Pending?`}
+      onClose={() => answer(false)}
+      busy={saving}
+      actions={
+        <>
+          <Button variant="secondary" onClick={() => answer(false)} disabled={saving}>
+            Cancel
+          </Button>
+          <Button variant="primary" onClick={() => answer(true)} disabled={saving}>
+            {saving ? 'Saving...' : 'Save and Move'}
+          </Button>
+        </>
+      }
+    >
+      <p>
+        Saving Vacations puts {countOf(reviews, 'approved transaction')} back on Pending to choose their category again.
+        Their expenses stay as they are.
+      </p>
+    </AlertDialog>
+  );
+}
 
 /** Asks before the save of a rule that approves transactions on Pending, over the dialog of the rule. */
 function ApproveOnSaveDialog({ question, saving }: { question: Question; saving: boolean }) {
   const { approves, ignores, answer } = question;
+  if (question.reviews > 0) return <ReviewOnSaveDialog question={question} saving={saving} />;
   return (
     <AlertDialog
       tone="warning"
@@ -1363,19 +1405,28 @@ export function ClassificationRulesPage() {
   const [reloads] = useState(() => new Set<() => void>());
   const [question, setQuestion] = useState<Question | null>(null);
   const [saving, setSaving] = useState(false);
-  const [toast, setToast] = useState<{ message: string; failed: boolean; key: number } | null>(null);
+  const [toast, setToast] = useState<{
+    message: string;
+    tone: ToastTone;
+    icon: LucideIcon;
+    /** Opens Reconciliation, where the transactions went. */
+    open?: boolean;
+    key: number;
+  } | null>(null);
+  const links = usePageLinks();
 
   /**
-   * Saves a rule; when that would approve transactions on Pending, asks first, with the dialog of the rule still open
-   * behind. A refusal goes to that dialog.
+   * Saves a rule; when that would approve transactions on Pending, or put approved ones back on it, asks first, with
+   * the dialog of the rule still open behind. A refusal goes to that dialog. A toast says what the save approved, or how many approved transactions
+   * Vacations put back on Pending.
    */
   const saveRule: SaveRule = async (id, values) => {
     const first = await window.api.proposals.saveRule(id, values);
     if (!first.ok) return first;
     if (first.data.saved) return { ok: true, data: first.data.rule };
-    const { approves, ignores } = first.data;
+    const { approves, ignores, reviews } = first.data;
     try {
-      const confirmed = await new Promise<boolean>((answer) => setQuestion({ approves, ignores, answer }));
+      const confirmed = await new Promise<boolean>((answer) => setQuestion({ approves, ignores, reviews, answer }));
       if (!confirmed) return notSaved;
       setSaving(true);
       const result = await window.api.proposals.saveRule(id, values, { confirmed: true });
@@ -1383,7 +1434,20 @@ export function ClassificationRulesPage() {
       // A confirmed save always stores the rule.
       if (!result.data.saved) return notSaved;
       const { rule, auto_approved: done } = result.data;
-      if (done) setToast({ message: approvedText({ ...done, left: 0 }), failed: done.failed > 0, key: Date.now() });
+      if (result.data.reviews > 0)
+        setToast({
+          message: `${countOf(result.data.reviews, 'transaction')} moved to Pending`,
+          tone: 'warning',
+          icon: RotateCcw,
+          open: true,
+          key: Date.now(),
+        });
+      else if (done)
+        setToast({
+          message: approvedText({ ...done, left: 0 }),
+          ...(done.failed > 0 ? { tone: 'warning', icon: CircleAlert } : { tone: 'success', icon: CircleCheck }),
+          key: Date.now(),
+        });
       return { ok: true, data: rule };
     } finally {
       setSaving(false);
@@ -1450,9 +1514,14 @@ export function ClassificationRulesPage() {
       {toast && (
         <Toast
           key={toast.key}
-          tone={toast.failed ? 'warning' : 'success'}
-          icon={toast.failed ? CircleAlert : CircleCheck}
+          tone={toast.tone}
+          icon={toast.icon}
           message={toast.message}
+          action={
+            toast.open
+              ? { label: 'Open', onClick: () => links.open({ page: 'data/reconciliation', filters: {} }) }
+              : undefined
+          }
           onClose={() => setToast(null)}
         />
       )}

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { MARCH, reviewsSetup } from '../approvals/helpers';
 import { linksSetup, unwrap } from './helpers';
 import { HEADER, importInto, row } from '../transactions/helpers';
 
@@ -171,5 +172,32 @@ describe('TransactionLinkService.create', () => {
     expect(
       services.transactionLinks.create(tx('Purchase'), 'commissions', { original_amount: 5, external: true }),
     ).toEqual({ ok: false, issues: [{ message: 'External record has no transaction' }] });
+  });
+
+  it('a transaction with an open review takes no new record, and stays a target of a refund and of a commission', () => {
+    const { services, approved, save, spend, tx, groceries, shown, expenseOf } = reviewsSetup();
+    approved({ bank_description: 'SILPO', original_amount: -45, date: '2026-03-02', bank_commission_amount: 2 });
+    spend(
+      { bank_description: 'SILPO back', original_amount: 45, date: '2026-03-12' },
+      { bank_description: 'Fee', original_amount: -2, date: '2026-03-02' },
+    );
+    const ofTargets = () => ['SILPO back', 'Fee'].map((each) => unwrap(services.proposals.of(tx(each))));
+    const before = ofTargets();
+
+    save({ periods: [MARCH] });
+
+    expect(shown('SILPO')[0]).toBe('pending');
+    expect(
+      services.transactionLinks.create(tx('SILPO'), 'expenses', { original_amount: 1, category_id: groceries.id }),
+    ).toEqual({ ok: false, issues: [{ message: 'Transaction is approved' }] });
+    // As approved, it gives the refund its expense, and no commission, which an expense never has.
+    expect(ofTargets()).toEqual(before);
+    expect(before).toMatchObject([
+      { label: 'Refund of Expense · Groceries', level: 'sure' },
+      { label: null, level: 'unmatched' },
+    ]);
+    unwrap(services.proposals.approve(tx('SILPO back')));
+    expect(services.expenses.list({ refund_of_id: [expenseOf('SILPO').id] }).items).toHaveLength(1);
+    expect(shown('SILPO')[0]).toBe('pending');
   });
 });

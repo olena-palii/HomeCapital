@@ -10,7 +10,7 @@ pending transaction and why, and the user approves one or many at once instead o
 - [Rules](#rules): add, edit, enable, and delete the rules of the user, each with one result or several to choose from
 - [Built-in rules](#built-in-rules): five rules with a fixed result that find another transaction
 - [Vacations](#vacations): a built-in rule that offers one category for the usual expenses within the dates of a
-  vacation
+  vacation, and asks again about those approved before the vacation was added
 - [What a built-in rule finds](#what-a-built-in-rule-finds): the other side of a transfer, the purchase of a refund,
   the operation of a fee, and the income of a tax
 - [Rules file](#rules-file): export the rules as JSON and import them back
@@ -192,6 +192,8 @@ the vacation, while at any other time the same rules stay Sure.
    vacation, a future one too, and saves.
 3. A pending transaction dated within a vacation, proposed as an expense of one of the categories, is a Choice with
    the category of Vacations first.
+4. An expense approved before the vacation was added is on Pending again, and the user chooses the category of the
+   vacation or the one the expense has.
 
 **Rules.**
 
@@ -220,8 +222,7 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
 - [ ] The option counts at the priority of the rule it is added to: a rule of a higher priority covers it with its
       rule.
 - [ ] The rule gives nothing while it is disabled, has no result category, no category, or no period. A proposal
-      of a category that is not chosen, of an income, or of a transfer stays as it is. An approved expense is not
-      changed.
+      of a category that is not chosen, of an income, or of a transfer stays as it is.
 - [ ] The match of the option names both rules: the rule of the user and `Built-in: Vacations`. Approve of it makes
       the expense with the result category.
 - [ ] Pending and Conflicts of Vacations count the transactions it added an option to.
@@ -232,6 +233,41 @@ With the result Vacation, the categories Groceries, Restaurants, and Transport, 
       categories, or periods sent to another rule fail: `Only Vacations has categories and periods`.
 - [ ] A category Vacations has as its result or among its categories is not deleted; the reason names rules.
 - [ ] Remove All Data gives Vacations no category, no categories, no periods, and no conditions.
+
+**Reviews of approved expenses.**
+
+| Expense approved before the vacation was saved         | After the save                        |
+| ------------------------------------------------------ | ------------------------------------- |
+| SILPO, Groceries, 2027-07-03                           | Pending, Choice: Vacation, Groceries  |
+| Cafe, 2027-07-05, proposed Restaurants, made Groceries | Pending, Choice: Vacation, Groceries  |
+| SILPO, Groceries, 2027-07-20                           | Approved: outside the period          |
+| Rent, Housing, 2027-07-02                              | Approved: not a category of Vacations |
+| Hotel, Vacation, 2027-07-02                            | Approved: has the category already    |
+| Receipt, 2027-07-06, Groceries 30 and Pharmacy 20      | Approved: split by the user           |
+
+- [ ] Vacations fits an approved transaction when the rule gives the transaction its category, as above, and its one
+      record is an expense of one of the categories, not of the result category and not a linked refund, made by
+      Approve or by New record.
+- [ ] A write of Vacations, by its dialog or by the import of a rules file, opens a review of every transaction it fits
+      after the write and did not fit before it: by a new or a longer period, a new category, a removed condition, or the
+      rule enabled again. An expense approved while Vacations already fitted it is never asked about.
+- [ ] A save in the dialog of Vacations that would open reviews asks first how many transactions it moves to Pending;
+      until it is confirmed nothing is stored. A save that opens none asks nothing. After the save a toast says
+      `12 transactions moved to Pending`, with Open to Reconciliation. The import of a rules file asks nothing.
+- [ ] While its review is open, a transaction is pending with the level Choice, the proposal `2 options`, and two
+      matches: the result category, by `Built-in: Vacations`, then the category the expense has, by no rule, with the
+      line `Current category`. Pending of Vacations counts it.
+- [ ] The expense stays as it is everywhere else, with its refunds. As the target of a refund or a commission the
+      transaction counts as approved. It takes no new record and is not ignored; its expense can be edited and deleted.
+- [ ] `Sure proposals` and auto approval leave a review. A shared proposal takes it together with other pending
+      transactions that have the same option.
+- [ ] Approve of the result category changes only the category of the expense; its linked refunds follow it. Approve of
+      the current category writes nothing. Both end the review, and are an approval that can be
+      [undone](transaction-links.md#undo-of-an-approval).
+- [ ] A review ends without an answer when Vacations no longer fits: its period is removed or shortened, the rule is
+      disabled, or the expense gets a category outside the rule. The transaction is approved again. An expense that
+      already took the category of the vacation keeps it.
+- [ ] A record made of the transaction again, after its expense was deleted, is not asked about.
 
 ---
 
@@ -390,8 +426,9 @@ the operation`), or of another row only with a condition. One that equals the co
 
 **Rules.**
 
-- [ ] Only a pending transaction without records has a proposal. An approved or ignored one, and a pending one with
-      a record, has none; it has its proposal again when it is pending without records again.
+- [ ] Only a pending transaction without records, or with an open [review](#vacations), has a proposal. An approved or
+      ignored one, and any other pending one with a record, has none; it has its proposal again when it is pending
+      without records again.
 - [ ] Each enabled rule that fits the transaction gives a candidate. Only the candidates of the rules with the
       highest priority count: a rule of a lower priority is left out of the proposal, its matches, and Approve, a
       rule with several results included. A fee whose description names a shop takes the result of the fee rule at
@@ -559,5 +596,5 @@ With auto approval of Opposite side of transfer.
       `A close match needs a condition` while it has none, and the close match of a transfer `Sure on a named account.`
 - [ ] Edit of Vacations opens its own dialog: Enabled, Result category, Categories, Dates, and its conditions. First
       date and Last date with Add put a period in the list under them, the latest first; each period has a remove
-      button. Rule Details of Vacations shows Result, Categories, Dates, and Conditions.
-- [ ] Save shows no toast: a failure, and the rules of a file that were not stored, are shown in an alert dialog.
+      button, and one not saved yet the badge `New`. Rule Details of Vacations shows Result, Categories, Dates, and Conditions.
+- [ ] Save shows no toast, but for what it approved and for the reviews Vacations opened: a failure, and the rules of a file that were not stored, are shown in an alert dialog.
