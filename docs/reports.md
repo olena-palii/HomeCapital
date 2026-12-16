@@ -262,7 +262,9 @@ The capital reports show what is owned on a day. Crypto is not part of the capit
 From them:
 
 - The **liquid cash before taxes** is the banks plus the cash; the **liquid cash** is it less the taxes due; the
-  **net worth** is the investments plus the liquid cash. Both keep their sign when more is due than is held.
+  **debts** are what the Borrowed debts open on the day still owe (see [Debts](debts.md#debts-in-the-capital)); the
+  **net worth** is the investments plus the liquid cash less the debts. Both keep their sign when more is due than is
+  held.
 - The taxes due of a tax year are asked of the [taxes due](taxes.md#taxes-due) through `TaxesDueService.due`: a
   settled tax year is due nothing, so the tax year before counts only until May 1.
 - The capital of a period is that of its last day; its start is the day before the period.
@@ -964,7 +966,8 @@ long it would last, and what made the change.
 - [ ] The composition splits the capital before taxes by type (investments, banks, cash), by institution (a broker
       with its portfolio and its money, Cash as one), and by currency (a stock by its trading currency, a balance by
       its original currency); each part has its [share](#global-rules). A part of 0 is not listed by institution or
-      currency, which come largest first.
+      currency, which come largest first. By type it has the part Debts too, below zero, while something is owed; the
+      page names it under the chart.
 - [ ] It gives the average spending per month, the runway of the net worth and of the liquid cash, and the change of
       each runway against the start in months; none when either has no runway.
 - [ ] The change is split so that the start plus the **cash flow** plus the **market gain** is the final net worth:

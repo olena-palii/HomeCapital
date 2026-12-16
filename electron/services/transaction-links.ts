@@ -21,6 +21,7 @@ import type { CategoryService } from './categories';
 import type { CommissionService } from './commissions';
 import type { CryptoCurrencyService } from './crypto-currencies';
 import type { CryptoInvestmentService } from './crypto-investments';
+import type { DebtRecordService } from './debt-records';
 import type { DividendService } from './dividends';
 import type { ExpenseService } from './expenses';
 import type { IncomeCategoryService } from './income-categories';
@@ -113,9 +114,10 @@ export type LinkServices = {
   transfers: TransferService;
   investments: InvestmentService;
   crypto_investments: CryptoInvestmentService;
+  debt_records: DebtRecordService;
 };
 
-/** What names the records of the eight tables. */
+/** What names the records of the nine tables. */
 export type LinkLabels = {
   categories: CategoryService;
   incomeCategories: IncomeCategoryService;
@@ -167,7 +169,7 @@ const TRADE_INSTITUTIONS: Record<TradeTable, string> = { investments: 'broker_id
  * What a record of each table adds to its transaction, by the sign of its amount; a side of a transfer by its
  * direction, and a trade by its operation.
  */
-const SIGNS: Record<Exclude<LinkTable, 'transfers' | TradeTable>, 1 | -1> = {
+const SIGNS: Record<Exclude<LinkTable, 'transfers' | TradeTable | 'debt_records'>, 1 | -1> = {
   expenses: -1,
   incomes: 1,
   taxes: -1,
@@ -422,31 +424,43 @@ export class TransactionLinkService {
       const rows = this.recordsOf([after.id]);
       const whole = rows.length === 1 && round2(rows[0].adds) === round2(before.original_amount);
       for (const row of rows) {
-        const result = isTrade(row.table)
-          ? this.services[row.table].follow(row.record_id, {
-              date: after.date,
-              original_currency: after.original_currency,
-              ...this.institutionOf(row.table, after.account_id),
-              // A trade keeps its operation: an amount of the other sign is not one it can take.
-              ...(whole &&
-                Math.sign(after.original_amount) === Math.sign(before.original_amount) && {
-                  original_amount: Math.abs(after.original_amount),
-                }),
-            })
-          : row.table === 'transfers'
-            ? this.services.transfers.follow(
-                row.record_id,
-                this.sideValues(row.direction as TransferDirection, after, whole),
-              )
-            : (this.services[row.table].follow as (id: number, values: Record<string, unknown>) => Result<unknown>)(
-                row.record_id,
-                {
+        const result =
+          row.table === 'debt_records'
+            ? this.services.debt_records.follow(row.record_id, {
+                date: after.date,
+                original_currency: after.original_currency,
+                account_id: after.account_id,
+                // A debt record keeps the sign of its transaction: an amount of the other sign is not one it takes.
+                ...(whole &&
+                  Math.sign(after.original_amount) === Math.sign(before.original_amount) && {
+                    original_amount: Math.abs(after.original_amount),
+                  }),
+              })
+            : isTrade(row.table)
+              ? this.services[row.table].follow(row.record_id, {
                   date: after.date,
                   original_currency: after.original_currency,
-                  account_id: after.account_id,
-                  ...(whole && { original_amount: round2(SIGNS[row.table] * after.original_amount) }),
-                },
-              );
+                  ...this.institutionOf(row.table, after.account_id),
+                  // A trade keeps its operation: an amount of the other sign is not one it can take.
+                  ...(whole &&
+                    Math.sign(after.original_amount) === Math.sign(before.original_amount) && {
+                      original_amount: Math.abs(after.original_amount),
+                    }),
+                })
+              : row.table === 'transfers'
+                ? this.services.transfers.follow(
+                    row.record_id,
+                    this.sideValues(row.direction as TransferDirection, after, whole),
+                  )
+                : (this.services[row.table].follow as (id: number, values: Record<string, unknown>) => Result<unknown>)(
+                    row.record_id,
+                    {
+                      date: after.date,
+                      original_currency: after.original_currency,
+                      account_id: after.account_id,
+                      ...(whole && { original_amount: round2(SIGNS[row.table] * after.original_amount) }),
+                    },
+                  );
         if (!result.ok) throw new Error(result.issues.map((issue) => issue.message).join('; '));
       }
     }
@@ -492,6 +506,12 @@ export class TransactionLinkService {
         },
       };
     }
+    // A debt that money out opens is Lent, one that money in opens Borrowed.
+    if (table === 'debt_records')
+      return {
+        ok: true,
+        data: { ...own, original_amount: Math.abs(remainder), direction: remainder < 0 ? 'lent' : 'borrowed' },
+      };
     if (isTrade(table))
       return {
         ok: true,
@@ -595,6 +615,19 @@ export class TransactionLinkService {
       };
       const result = (this.services[table].create as (input: Record<string, unknown>) => Result<{ id: number }>)(
         values,
+      );
+      return result.ok ? { ok: true, data: { id: result.data.id } } : result;
+    }
+    if (table === 'debt_records') {
+      const remainder = round2(transaction.original_amount - transaction.linked_amount);
+      const result = this.services.debt_records.make(
+        {
+          ...input,
+          original_amount: input.original_amount ?? Math.abs(remainder),
+          ...own,
+          transaction_id: transactionId,
+        },
+        { moneyIn: transaction.original_amount > 0, bankDescription: transaction.bank_description },
       );
       return result.ok ? { ok: true, data: { id: result.data.id } } : result;
     }
@@ -939,6 +972,8 @@ export class TransactionLinkService {
           const dividend = this.services.dividends.get(row.record_id);
           return names('stocks', () => stocks.labelsBy(STOCK_LABEL)).get(dividend?.stock_id ?? 0) ?? '';
         }
+        case 'debt_records':
+          return this.services.debt_records.labelOf(row.record_id);
         case 'taxes':
           return capitalize(this.services.taxes.get(row.record_id)?.type ?? '');
         case 'commissions':

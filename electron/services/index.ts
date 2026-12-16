@@ -37,6 +37,7 @@ export * from './refunds';
 export * from './record-accounts';
 export * from './balances';
 export * from './transfers';
+export * from './debts';
 export * from './statements';
 export * from './statement-imports';
 export * from './statement-formats';

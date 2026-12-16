@@ -284,6 +284,14 @@ export type CategoryIcon = (typeof categoryIcons)[number];
 /** The icon of a category that was given none. */
 export const defaultCategoryIcon: CategoryIcon = 'tag';
 
+/** Who owes a debt: `lent` is owed to the user, `borrowed` is owed by the user. */
+export const debtDirections = ['lent', 'borrowed'] as const;
+export type DebtDirection = (typeof debtDirections)[number];
+
+/** What a debt record is: the money that opened its debt, or money that repaid it. */
+export const debtRecordKinds = ['opening', 'repayment'] as const;
+export type DebtRecordKind = (typeof debtRecordKinds)[number];
+
 /** The tables whose records are made of a transaction. */
 export const linkTables = [
   'expenses',
@@ -294,6 +302,7 @@ export const linkTables = [
   'transfers',
   'investments',
   'crypto_investments',
+  'debt_records',
 ] as const;
 export type LinkTable = (typeof linkTables)[number];
 
@@ -329,6 +338,7 @@ export const ruleTables = [
   'transfers',
   'investments',
   'crypto_investments',
+  'debts',
 ] as const;
 export type RuleTable = (typeof ruleTables)[number];
 
@@ -415,11 +425,11 @@ export type RuleOperator = (typeof ruleOperators)[number];
  * purchase, the commission of an operation, and the tax withheld from an income; and `vacation`, which finds no
  * transaction and adds its category to the options of the rules of the user within its periods.
  */
-export const ruleKinds = ['custom', 'transfer', 'cash', 'refund', 'commission', 'tax', 'vacation'] as const;
+export const ruleKinds = ['custom', 'transfer', 'cash', 'refund', 'commission', 'tax', 'vacation', 'debt'] as const;
 export type RuleKind = (typeof ruleKinds)[number];
 
 /** The kinds of the built-in rules. */
-export const builtInRuleKinds = ['transfer', 'cash', 'refund', 'commission', 'tax', 'vacation'] as const;
+export const builtInRuleKinds = ['transfer', 'cash', 'refund', 'commission', 'tax', 'vacation', 'debt'] as const;
 export type BuiltInRuleKind = (typeof builtInRuleKinds)[number];
 
 /**

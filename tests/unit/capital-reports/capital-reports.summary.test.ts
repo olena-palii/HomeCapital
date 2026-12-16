@@ -20,6 +20,7 @@ describe('CapitalReportService.summary', () => {
       liquid_before_taxes: 850,
       taxes_due: 0,
       liquid_cash: 850,
+      debts: 0,
       net_worth: 2050,
     });
   });

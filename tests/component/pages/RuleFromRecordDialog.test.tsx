@@ -61,6 +61,8 @@ const rule = (id: number, values: Partial<RuleRow> = {}): RuleRow => ({
       tax_base: null,
       commission_type: null,
       transfer_type: null,
+      debt_direction: null,
+      debt_deadline_days: null,
       label: 'Expense · Transport',
       key: 'expenses|7',
     },

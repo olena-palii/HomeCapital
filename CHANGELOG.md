@@ -5,6 +5,23 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.99.0] - 2026-12-16 - Debts and Loans
+
+### Added
+
+- Debts page: money lent and borrowed, with Repaid, Progress, Status, Close and Reopen.
+- New record on Reconciliation opens a debt of a transaction, or repays an open one.
+- Rule result Debt, and the built-in rule Debt repayment proposing repayments of open debts.
+- Capital takes off what Borrowed debts still owe, shown as the part Debts.
+
+### Changed
+
+- The totals of the records of each transaction are stored, so proposals stay within SQLite limits.
+
+### Fixed
+
+- Details of a transaction approved without an approval no longer fail to load.
+
 ## [0.98.1] - 2026-12-15 - Stable Tests
 
 ### Changed

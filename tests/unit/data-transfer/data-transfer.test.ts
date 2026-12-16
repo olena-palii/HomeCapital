@@ -1,9 +1,12 @@
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { DATA_TRANSFER_TABLES as TABLES } from '@services';
+import { createBackup, openDb, runMigrations } from '@db';
+import { createServices, DATA_TRANSFER_TABLES as TABLES } from '@services';
 import { unwrap } from '../helpers';
-import { oneStep } from '../transactions/helpers';
+import { HEADER, oneStep, row } from '../transactions/helpers';
+import { tempFolder } from '../db/files';
+import { FakeRatesClient, NOW } from '../rates/helpers';
 import type { Services } from '@services';
 import { DATA, FILES, exported, filesOf, fill, newFolder, newDataTransferServices, readCsv } from './helpers';
 
@@ -77,9 +80,10 @@ describe('DataTransferService.exportAll', () => {
         commissions: 1,
         balances: 1,
         transfers: 2,
+        debts: 1,
       },
       formats: 0,
-      rules: 6,
+      rules: 7,
     });
   });
 
@@ -385,7 +389,7 @@ describe('DataTransferService.removeAll', () => {
       path: folder,
       rows: Object.fromEntries(TABLES.map((table) => [table, 0])),
       formats: 0,
-      rules: 6,
+      rules: 7,
     });
   });
 
@@ -531,7 +535,7 @@ describe('DataTransferService: rules', () => {
     const source = newDataTransferServices(folder);
     fill(source);
     addRule(source);
-    expect(unwrap(await source.dataTransfer.exportAll())).toMatchObject({ rules: 7 });
+    expect(unwrap(await source.dataTransfer.exportAll())).toMatchObject({ rules: 8 });
     const file = JSON.parse(readFileSync(path.join(folder, 'rules.json'), 'utf8')) as { name: string; kind?: string }[];
     expect(file.filter((rule) => rule.kind === undefined).map((rule) => rule.name)).toEqual(['Food at Monobank']);
   });
@@ -596,6 +600,45 @@ describe('DataTransferService: rules', () => {
       { name: 'Commission of transaction', enabled: true, priority: 80, limits: [null, 0, 10], conditions: [] },
       { name: 'Tax withheld of income', enabled: true, priority: 80, limits: [0, 3, null], conditions: [] },
       { name: 'Vacations', enabled: true, priority: 0, limits: [null, null, null], conditions: [] },
+      { name: 'Debt repayment', enabled: true, priority: -1, limits: [null, null, 5], conditions: [] },
     ]);
+  });
+});
+
+describe('A backup of debts', () => {
+  const temp = tempFolder();
+
+  it('carries the debts with their records: the copy lists them as the database did', () => {
+    const paths = temp.at(path.resolve('electron/db/migrations'));
+    runMigrations(paths);
+    const db = openDb(paths.dbPath);
+    const services = createServices(db, new FakeRatesClient(() => undefined), () => NOW);
+    const bank = unwrap(services.institutions.create({ name: 'Northbank', kind: 'bank' }));
+    const account = unwrap(services.accounts.create({ institution_id: bank.id, name: 'Current' }));
+    unwrap(
+      services.transactions.importStatement(
+        oneStep([HEADER, row({ bank_description: 'Anna', original_amount: '-500' })]),
+        {
+          institution_id: bank.id,
+          account_id: account.id,
+          file_name: 'statement.csv',
+        },
+      ),
+    );
+    const [lent] = services.transactions.list({}).items;
+    unwrap(services.transactionLinks.create(lent.id, 'debt_records', { kind: 'opening', to_repay: 550 }));
+    unwrap(
+      services.debts.create({ name: 'Ivan', direction: 'borrowed', currency: 'USD', amount: 90, start: '2026-02-01' }),
+    );
+    const listed = services.debts.list().items;
+    const file = path.join(temp.dir, 'backup.db');
+
+    createBackup(paths.dbPath, file);
+    db.close();
+
+    const copy = openDb(file);
+    expect(createServices(copy, new FakeRatesClient(() => undefined), () => NOW).debts.list().items).toEqual(listed);
+    expect(listed.map((debt) => debt.name)).toEqual(['Anna', 'Ivan']);
+    copy.close();
   });
 });

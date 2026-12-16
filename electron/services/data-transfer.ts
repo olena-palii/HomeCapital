@@ -28,6 +28,7 @@ export const DATA_TRANSFER_TABLES = [
   'commissions',
   'balances',
   'transfers',
+  'debts',
 ] as const;
 
 export type DataTransferTable = (typeof DATA_TRANSFER_TABLES)[number];
@@ -57,6 +58,7 @@ export const DATA_TRANSFER_FILES: Record<DataTransferTable, string> = {
   commissions: 'commissions.csv',
   balances: 'balances.csv',
   transfers: 'transfers.csv',
+  debts: 'debts.csv',
 };
 
 /** File of the statement formats inside the folder: JSON, as the page Statement Formats exports them. */

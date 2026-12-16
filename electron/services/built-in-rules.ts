@@ -1,7 +1,7 @@
 import type { BuiltInRuleKind } from '@db';
 
-/** The built-in rules that find another transaction: every one but Vacations. */
-export type BuiltInKind = Exclude<BuiltInRuleKind, 'vacation'>;
+/** The built-in rules that find another transaction: every one but Vacations and Debt repayment. */
+export type BuiltInKind = Exclude<BuiltInRuleKind, 'vacation' | 'debt'>;
 
 /** What a match of a built-in rule links as: a pair of Opposite side of cash transfer is linked as a transfer. */
 export type LinkedKind = Exclude<BuiltInKind, 'cash'>;
@@ -31,7 +31,54 @@ export const BUILT_IN_FIRST: Record<BuiltInRuleKind, BuiltInFirst> = {
     close_days: null,
     close_percent: null,
   },
+  // The lowest priority: any other option of a transaction wins.
+  debt: { enabled: true, auto_approve: false, priority: -1, exact_days: null, close_days: null, close_percent: 5 },
 };
+
+/** An open debt with an opening as Debt repayment reads it: what is left of it in its currency. */
+export type OpenDebt = {
+  id: number;
+  direction: 'lent' | 'borrowed';
+  currency: string;
+  /** To repay less Repaid, above zero. */
+  rest: number;
+};
+
+/** A debt Debt repayment found for a transaction: Sure for the exact rest, Suggestion otherwise. */
+export type FoundDebt = { debt: number; level: 'sure' | 'suggestion' };
+
+/**
+ * The debts a transaction may repay: those of the sign it repays, money in for Lent and money out for Borrowed,
+ * whose rest plus the close percent is at least its amount at the stored rate of its date in the currency of the
+ * debt. The exact rest at two decimals is Sure; a part of the rest or a close match above it is a Suggestion.
+ * @param closePercent - the close percent of the rule.
+ * @param transaction - the transaction.
+ * @param debts - the open debts with an opening.
+ * @param rate - the stored rates.
+ * @returns the debts found, in the order given.
+ */
+export function debtsOf(
+  closePercent: number | null,
+  transaction: Pick<BuiltInTransaction, 'date' | 'original_amount' | 'original_currency'>,
+  debts: OpenDebt[],
+  rate: RateOf,
+): FoundDebt[] {
+  const amount = transaction.original_amount;
+  if (amount === 0) return [];
+  const round2 = (value: number) => Math.round(value * 100) / 100;
+  return debts.flatMap((debt): FoundDebt[] => {
+    if ((debt.direction === 'lent') !== amount > 0) return [];
+    const found =
+      transaction.original_currency === debt.currency
+        ? 1
+        : rate(transaction.original_currency, debt.currency, transaction.date);
+    if (found === null) return [];
+    const back = round2(Math.abs(amount) * found);
+    if (back === round2(debt.rest)) return [{ debt: debt.id, level: 'sure' }];
+    if (back > round2(debt.rest * (1 + (closePercent ?? 0) / 100))) return [];
+    return [{ debt: debt.id, level: 'suggestion' }];
+  });
+}
 
 /** What a built-in rule reads of a transaction: its values and the rows of its statements, never a status or a record. */
 export type BuiltInTransaction = {

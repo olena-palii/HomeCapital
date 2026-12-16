@@ -15,7 +15,7 @@ import type {
   vacationFitsView,
 } from '@db';
 import { KEEP_KEY, proposalOf } from '@db';
-import type { ProposalOption, ProposalOptions } from '@db';
+import type { LinkTable, ProposalOption, ProposalOptions } from '@db';
 import { addDays, errorNotFound, inTransaction } from './core';
 import type { RateChange, Result, Transact } from './core';
 import { numberKey } from './accounts';
@@ -23,6 +23,7 @@ import type { AccountService } from './accounts';
 import type { ApprovalService, ApprovedMatches, UndoneAnswer } from './approvals';
 import {
   dayNumber,
+  debtsOf,
   equalKey,
   exactReach,
   isTrade,
@@ -37,6 +38,7 @@ import {
 } from './built-in-rules';
 import type { BuiltInKind, BuiltInRule, BuiltInTransaction, LinkedKind, OwnAccounts, RateOf } from './built-in-rules';
 import type { CurrencyService } from './currencies';
+import type { DebtService } from './debts';
 import type { ExpenseService } from './expenses';
 import type { RateService } from './rates';
 import { fits, reasonOf } from './rule-conditions';
@@ -78,7 +80,14 @@ export type ReviewRepositories = {
 /** The values of a result of a rule that a record of its table takes. */
 export type MatchValues = Pick<
   StoredRuleResult,
-  'category_id' | 'income_category_id' | 'tax_type' | 'tax_base' | 'commission_type' | 'transfer_type'
+  | 'category_id'
+  | 'income_category_id'
+  | 'tax_type'
+  | 'tax_base'
+  | 'commission_type'
+  | 'transfer_type'
+  | 'debt_direction'
+  | 'debt_deadline_days'
 >;
 
 /** The other transaction of a match of a built-in rule, and the record it links to when it has one. */
@@ -189,7 +198,11 @@ const RECORD_VALUES: Record<RuleTable, (values: MatchValues) => Record<string, u
   transfers: (values) => ({ type: values.transfer_type }),
   investments: () => ({}),
   crypto_investments: () => ({}),
+  debts: (values) => ({ kind: 'opening', direction: values.debt_direction, deadline_days: values.debt_deadline_days }),
 };
+
+/** The table of the records a result of a rule table makes: a result Debt makes the opening of a debt. */
+const linkTableOf = (table: RuleTable): LinkTable => (table === 'debts' ? 'debt_records' : table);
 
 /** The key a result of a rule of the values of a record has, as `rule_result_labels` makes it. */
 const currentKey = ({ table, values }: RecordMatch) =>
@@ -205,6 +218,10 @@ const currentKey = ({ table, values }: RecordMatch) =>
   ]
     .map((value) => value ?? '')
     .join('|');
+
+/** The line of the reason of a match of Debt repayment: what it repays, Sure for the exact rest. */
+const debtLine = (option: OptionRow) =>
+  option.level === 'sure' ? 'The rest of the debt' : 'A part of the rest of the debt, or close to it';
 
 /** The rules of a match, as an approval remembers them. */
 const rulesOf = (match: ProposalMatch) => match.rules.map(({ id, name }) => ({ id, name }));
@@ -235,6 +252,15 @@ const byMoment = (a: TransactionDto, b: TransactionDto) =>
 const makesTrades = (rule: RuleRecord) =>
   rule.results.some(({ table }) => table === 'investments' || table === 'crypto_investments');
 
+/**
+ * Whether a rule fits a transaction by the sign of the debts it opens: a result Debt fits only money in for Borrowed
+ * and money out for Lent, so a rule with one fits no other transaction.
+ */
+const opensOfSign = (rule: RuleRecord, amount: number) =>
+  rule.results.every(
+    ({ table, debt_direction: direction }) => table !== 'debts' || (direction === 'borrowed' ? amount > 0 : amount < 0),
+  );
+
 /** What an option with a target is known by: the transaction, the built-in rule, and the target. */
 const pairKey = (option: OptionRow) =>
   `${option.transaction_id}|${option.with_rule_id ?? option.rule_id}|${option.target_id}`;
@@ -244,7 +270,7 @@ const poolDays = (rule: RuleRecord) => Math.max(rule.exact_days ?? 0, rule.close
 
 /** Whether a rule is a built-in rule that finds another transaction: every built-in rule but Vacations. */
 const finds = (rule: RuleRecord): rule is RuleRecord & { kind: BuiltInKind } =>
-  rule.kind !== 'custom' && rule.kind !== 'vacation';
+  rule.kind !== 'custom' && rule.kind !== 'vacation' && rule.kind !== 'debt';
 
 /** Whether a rule is one of the two built-in rules of transfers. */
 const transfers = (rule: RuleRecord) => finds(rule) && ofTransfers(rule.kind);
@@ -376,6 +402,7 @@ export class ProposalService {
     private readonly approvals: ApprovalService,
     private readonly reviews: ReviewRepositories,
     private readonly expenses: ExpenseService,
+    private readonly debts: DebtService,
     private readonly transact: Transact,
   ) {
     // The candidates a write changes are deleted and written as one database transaction.
@@ -399,6 +426,8 @@ export class ProposalService {
     links.onCreated((id) => void this.reviews.rows.delete({ filter: { transaction_id: id } }));
     approvals.setReopening((answers, bank) => this.reopen(answers, bank));
     accounts.onWritten(() => transact(() => this.refreshAccounts()));
+    // What is left of a debt changes with every write of it or of its records.
+    debts.onWritten(() => transact(() => this.refreshRules([this.rules.builtIn('debt').id])));
     transactions.setProposalKinds((kinds) => this.withKinds(kinds));
     transactions.setImportApprover((created) => this.approveImported(created));
     transactions.setReviewCounter(() => {
@@ -978,13 +1007,21 @@ export class ProposalService {
             : single.length > 0
               ? 'suggestion'
               : 'choice',
-          record: keep ? {} : review ? { category_id: category } : result ? this.recordOf(result) : {},
+          record: keep
+            ? {}
+            : review
+              ? { category_id: category }
+              : first.target_debt_id !== null
+                ? { kind: 'repayment', debt_id: first.target_debt_id }
+                : result
+                  ? this.recordOf(result)
+                  : {},
           ...(review ? { review } : {}),
           rules: same.flatMap((option) => {
             const rule = rules.get(option.rule_id);
             if (!rule || review === 'current') return [];
             const lines = rule.conditions.map((condition) => reasonOf(condition, names));
-            const reason = reasons.get(pairKey(option)) ?? '';
+            const reason = option.target_debt_id !== null ? debtLine(option) : (reasons.get(pairKey(option)) ?? '');
             if (rule.kind !== 'custom')
               return [{ id: rule.id, name: `Built-in: ${rule.name}`, lines: review ? lines : [reason, ...lines] }];
             const own = { id: rule.id, name: rule.name, lines };
@@ -1129,9 +1166,10 @@ export class ProposalService {
       const { ignored } = this.must(this.transactions.ignore([transactionId]));
       return ignored > 0 ? { ok: true, data: null } : { ok: false, issues: [{ message: errorNoProposal }] };
     }
-    const defaults = this.links.defaults(transactionId, match.table);
+    const table = linkTableOf(match.table);
+    const defaults = this.links.defaults(transactionId, table);
     if (!defaults.ok) return defaults;
-    return this.links.create(transactionId, match.table, { ...defaults.data, ...match.record });
+    return this.links.create(transactionId, table, { ...defaults.data, ...match.record });
   }
 
   /**
@@ -1156,7 +1194,8 @@ export class ProposalService {
 
   /**
    * The pairs of the transactions and the enabled rules without a target that fit them: the rules of the user, and
-   * Vacations for a transaction dated within one of its periods. A rule that makes trades fits only a trade.
+   * Vacations for a transaction dated within one of its periods, and Debt repayment once per open debt it may repay.
+   * A rule that makes trades fits only a trade, and one that opens debts only a transaction of their sign.
    */
   private pairs(rows: TransactionDto[], rules: RuleRecord[]): CandidateInsert[] {
     // Another built-in rule gives a candidate only with a target.
@@ -1165,15 +1204,30 @@ export class ProposalService {
     const dated = (rule: RuleRecord, date: string) =>
       rule.kind !== 'vacation' || rule.periods.some((period) => period.date_from <= date && date <= period.date_to);
     const trading = new Set(enabled.filter(makesTrades));
+    const debtRule = enabled.find((rule) => rule.kind === 'debt');
+    const openDebts = debtRule ? this.debts.openRests() : [];
+    const rate = openDebts.length > 0 ? this.rateOf() : null;
     return this.subjects(rows).flatMap((transaction) =>
       enabled
         .filter(
           (rule) =>
             (!trading.has(rule) || isTrade(transaction)) &&
+            opensOfSign(rule, transaction.original_amount) &&
             dated(rule, transaction.date) &&
+            (rule.kind !== 'debt' || rate !== null) &&
             rule.conditions.every((condition) => fits(condition, transaction)),
         )
-        .map((rule) => ({ transaction_id: transaction.id, rule_id: rule.id })),
+        .flatMap((rule): CandidateInsert[] =>
+          // Debt repayment gives a candidate per debt the transaction may repay.
+          rule.kind === 'debt'
+            ? debtsOf(rule.close_percent, transaction, openDebts, rate as RateOf).map((found) => ({
+                transaction_id: transaction.id,
+                rule_id: rule.id,
+                target_debt_id: found.debt,
+                level: found.level,
+              }))
+            : [{ transaction_id: transaction.id, rule_id: rule.id }],
+        ),
     );
   }
 

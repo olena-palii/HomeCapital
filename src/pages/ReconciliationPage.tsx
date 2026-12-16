@@ -68,7 +68,10 @@ import { changeLines, historyOf } from './transactions/history';
 import { LinkedRecordDialog } from './transactions/LinkedRecordDialog';
 import type { LinkConfig } from './transactions/LinkedRecordDialog';
 import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
-import { approvedText, newRecordItems, recordNames } from './transactions/links';
+import { approvedText, itemTable, newRecordItems, recordNames, resultLinkTable } from './transactions/links';
+import type { DebtRecordKind } from './transactions/links';
+import { debtRecordConfig } from './transactions/debt-records';
+import type { DebtDirection } from './shared/debt-views';
 import { offersRule } from '../components/settings/offers';
 import { RuleFromRecordDialog } from './rules/RuleFromRecordDialog';
 import type { RuleSaveNotice } from './rules/useRuleSave';
@@ -299,6 +302,7 @@ const recordApis = () =>
     transfers: window.api.transfers,
     investments: window.api.investments,
     crypto_investments: window.api.cryptoInvestments,
+    debt_records: window.api.debtRecords,
   }) satisfies Record<LinkTable, unknown>;
 
 /**
@@ -327,8 +331,24 @@ function linkConfig(table: LinkTable, transactionId: number, splitId?: number): 
     transfers: () => transfersConfig(todayDate(), linked(window.api.transfers)),
     investments: () => investmentsConfig(linked(window.api.investments)),
     crypto_investments: () => cryptoInvestmentsConfig(linked(window.api.cryptoInvestments)),
+    // Edit of a debt record changes its amount; a new one has a dialog of its kind, of `debtConfig`.
+    debt_records: () => debtRecordConfig('edit', (input, id) => window.api.debtRecords.update(id as number, input)),
   };
   return configs[table]() as LinkConfig;
+}
+
+/**
+ * The config of New record of a debt record of a transaction.
+ * @param transactionId - the transaction.
+ * @param kind - the opening of a new debt, or a repayment of an open one.
+ * @param opens - the direction of a debt the transaction would open.
+ */
+function debtConfig(transactionId: number, kind: DebtRecordKind, opens: DebtDirection | undefined): LinkConfig {
+  return debtRecordConfig(
+    kind,
+    (input) => window.api.transactionLinks.create(transactionId, 'debt_records', input),
+    opens,
+  );
 }
 
 /**
@@ -374,6 +394,8 @@ function resultOfRecord(table: LinkTable, row: Record<string, unknown>): RuleRes
     commissions: { commission_type: value('type') },
     transfers: { transfer_type: value('type') },
   };
+  // A rule of a debt record opens a debt.
+  if (table === 'debt_records') return { action: 'create', table: 'debts' };
   return { action: 'create', table, ...values[table] };
 }
 
@@ -833,7 +855,14 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
         table,
         transactionId,
         defaults: { ...defaults.data, ...values },
-        config: linkConfig(table, transactionId),
+        config:
+          table === 'debt_records'
+            ? debtConfig(
+                transactionId,
+                values.kind === 'repayment' ? 'repayment' : 'opening',
+                defaults.data.direction as DebtDirection | undefined,
+              )
+            : linkConfig(table, transactionId),
         ...(message ? { message } : {}),
       });
   };
@@ -869,7 +898,12 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
         key: Date.now(),
       });
     if (match.table)
-      await newRecord(transactionId, match.table, match.record, result.issues.map((issue) => issue.message).join('\n'));
+      await newRecord(
+        transactionId,
+        resultLinkTable(match.table),
+        match.record,
+        result.issues.map((issue) => issue.message).join('\n'),
+      );
   };
 
   // The proposals the selection shares, read when the menu of Approve opens, with the selection and the filters they
@@ -1080,7 +1114,10 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
       <>
         <ActionMenu
           items={newRecordItems(panelRow.institution_kind)}
-          onSelect={(value) => void newRecord(panelRow.id, value as LinkTable)}
+          onSelect={(value) => {
+            const { table, kind } = itemTable(value);
+            void newRecord(panelRow.id, table, kind ? { kind } : {});
+          }}
           trigger={
             <Button variant="primary" icon={Plus} disabled={panelRow.review !== null && !parts}>
               New record
@@ -1263,7 +1300,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
                   }}
                   onEdit={(item) => {
                     const match = matchOf(shownProposal, item);
-                    if (match?.table) void newRecord(panelRow.id, match.table, match.record);
+                    if (match?.table) void newRecord(panelRow.id, resultLinkTable(match.table), match.record);
                   }}
                 />
               )}
@@ -1290,7 +1327,7 @@ export function ReconciliationPage({ scope, onWrite }: ReconciliationPageProps) 
         <LinkedRecordDialog
           config={open.config}
           mode="add"
-          title={`Add ${recordNames[open.table]}`}
+          title={`Add ${open.table === 'debt_records' ? open.config.title : recordNames[open.table]}`}
           record={open.defaults}
           locked={lockedOnAdd(open.table, open.defaults, open.config)}
           notice={open.config.lockedOnAdd?.notice ?? newLockedNotice}

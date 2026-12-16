@@ -2,7 +2,15 @@ import { integer, text, unique } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
 import { categories } from './categories';
 import { incomeCategories } from './incomeCategories';
-import { commissionTypes, ruleActions, ruleTables, ruleTransferTypes, taxBases, taxTypes } from './enums';
+import {
+  commissionTypes,
+  debtDirections,
+  ruleActions,
+  ruleTables,
+  ruleTransferTypes,
+  taxBases,
+  taxTypes,
+} from './enums';
 import { rules } from './rules';
 
 /**
@@ -25,6 +33,10 @@ export const ruleResults = baseTable(
     commission_type: text('commission_type', { enum: commissionTypes }),
     /** Set only with the table `transfers`. */
     transfer_type: text('transfer_type', { enum: ruleTransferTypes }),
+    /** Set only with the table `debts`: the direction of the debt it opens. */
+    debt_direction: text('debt_direction', { enum: debtDirections }),
+    /** Of the table `debts`: the Deadline is the date of the transaction plus these days; none without one. */
+    debt_deadline_days: integer('debt_deadline_days'),
   },
   (t) => [unique('rule_results_position').on(t.rule_id, t.position)],
 );

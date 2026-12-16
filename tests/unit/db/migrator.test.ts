@@ -555,7 +555,7 @@ describe('app migrations', () => {
     db.close();
   });
 
-  it('a database of the version before gets the six built-in rules, and its rules, candidates, and statement rows stay', () => {
+  it('a database of the version before gets the seven built-in rules, and its rules, candidates, and statement rows stay', () => {
     runMigrations(at(appMigrationsUpTo('0040_bank_dates')));
     const old = new Database(dbPath());
     for (const statement of [
@@ -585,6 +585,7 @@ describe('app migrations', () => {
       { id: 5, name: 'Tax withheld of income', kind: 'tax', enabled: 1, priority: 80 },
       { id: 6, name: 'Opposite side of cash transfer', kind: 'cash', enabled: 1, priority: 80 },
       { id: 7, name: 'Vacations', kind: 'vacation', enabled: 1, priority: 0 },
+      { id: 8, name: 'Debt repayment', kind: 'debt', enabled: 1, priority: -1 },
     ]);
     expect(
       db

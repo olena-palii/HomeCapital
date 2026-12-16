@@ -62,10 +62,13 @@ const OPTIONS = [
 ].join(', ');
 
 /** The columns of an option, as the table stores them. */
-const COLUMNS = `candidate_id, transaction_id, rule_id, with_rule_id, position, key, action, "table", kind, label, level, target_id, priority, options`;
+const COLUMNS = `candidate_id, transaction_id, rule_id, with_rule_id, position, key, action, "table", kind, label, level, target_id, target_debt_id, priority, options`;
 
 /** The columns of an option, as the views and the readers name them. */
 const READ = COLUMNS.replace('candidate_id', 'candidate_id as id');
+
+/** The columns of the totals of the records of a transaction, and how `transaction_records` gives them. */
+const TOTALS = `insert into transaction_record_totals (transaction_id, records, "table", record_id, linked) select transaction_id, count(*), min("table"), min(record_id), sum(adds) from transaction_records`;
 
 /** Past this many transactions a write touched, every option is worked out again in one pass instead. */
 const MOST = 2000;
@@ -128,7 +131,8 @@ const numbers = (rows: Row[], column: string): number[] =>
   rows.flatMap((row) => (typeof row[column] === 'number' ? [row[column]] : []));
 
 /**
- * The options that count, stored in `proposal_options`, and the one writer of that table. The selects of the views
+ * The options that count, stored in `proposal_options`, and the one writer of that table and of
+ * `transaction_record_totals`, the totals of the records of each transaction, which the options read. The selects of the views
  * work the options out; this keeps their rows, so a read of a proposal, of the kinds of its matches, or of the
  * counts of the rules works nothing out.
  *
@@ -210,6 +214,7 @@ export class ProposalOptions {
     } else if (this.pending.size > 0) {
       const seeds = [...this.pending];
       this.pending.clear();
+      this.recount(seeds);
       this.refresh(seeds);
     }
   }
@@ -274,9 +279,11 @@ export class ProposalOptions {
     });
   }
 
-  /** Works every option out again. */
+  /** Works every option out again, and the totals of the records of every transaction they read. */
   rebuild(): void {
     this.db.transaction(() => {
+      this.db.run(sql`delete from transaction_record_totals`);
+      this.db.run(sql.raw(`${TOTALS} group by transaction_id`));
       this.db.run(sql`delete from proposal_options`);
       this.db.run(
         sql.raw(
@@ -363,6 +370,21 @@ export class ProposalOptions {
         // A new or a deleted name is the label of nothing.
         return [];
     }
+  }
+
+  /**
+   * Works the totals of the records of the touched transactions out again: a write changes the records only of the
+   * transactions it touches, and the options read the totals.
+   * @param seeds - the transactions a write touched.
+   */
+  private recount(seeds: number[]): void {
+    const list = JSON.stringify(seeds);
+    this.db.run(
+      sql`delete from transaction_record_totals where transaction_id in (select value from json_each(${list}))`,
+    );
+    this.db.run(
+      sql`${sql.raw(TOTALS)} where transaction_id in (select value from json_each(${list})) group by transaction_id`,
+    );
   }
 
   /**

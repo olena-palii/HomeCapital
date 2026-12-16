@@ -99,10 +99,12 @@ function summarizeArgs(method: string, args: unknown[]): string {
 /**
  * Short form of a call's result for the log. The value is the `data` of a successful `Result`, or the result itself.
  * @param result - what the service returned.
- * @returns the issues of a failed `Result` or `Status`; `rows=N` for an array; `id=N` for a row; otherwise the
+ * @returns `none` for no answer; the issues of a failed `Result` or `Status`; `rows=N` for an array; `id=N` for a row; otherwise the
  * value's top-level numbers and array lengths as `key=value`, or `ok` when it has none.
  */
 function summarize(result: unknown): string {
+  // A service may answer nothing: the approval of a transaction without one.
+  if (result === null || result === undefined) return 'none';
   const outcome = result as { ok?: boolean; issues?: { message: string }[]; data?: unknown };
   if (outcome.ok === false) return `issues=${(outcome.issues ?? []).map((i) => i.message).join('; ')}`;
   const value = outcome.ok === true ? outcome.data : result;

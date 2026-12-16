@@ -33,9 +33,10 @@ pending transaction and why, and the user approves one or many at once instead o
       completely. Different results of rules of one priority that do not agree are never ordered: they are shown as
       `Several matches`, and the user chooses. The results of one rule keep the order the user gave them.
 - [ ] A new database has the rule `Zero amount`: Amount equals `0`, Ignore, Sure, priority 100.
-- [ ] A new database has the six built-in rules: Opposite side of transfer, Opposite side of cash transfer, Refund
+- [ ] A new database has the seven built-in rules: Opposite side of transfer, Opposite side of cash transfer, Refund
       of operation, Commission of transaction, and Tax withheld of income, enabled, at priority 80, Refund of
-      operation at 70, and Vacations, enabled, without a category and without dates. A built-in rule is never
+      operation at 70, Vacations, enabled, without a category and without dates, and Debt repayment, enabled, at
+      priority -1. A built-in rule is never
       added and never deleted.
 
 ## Shared concept: a condition
@@ -99,11 +100,15 @@ when the transaction cannot tell, as at a shop that sells everything.
 
 - [ ] A result is an expense of a category, an income of an income category, a tax with its type and base, a
       commission with its type, a dividend, one side of a transfer of the type Transfer or ATM, an investment, a crypto
-      investment, or Ignore. A tax or a commission without a type or a base takes `Unknown`.
+      investment, a debt with its Direction and Deadline after (days), or Ignore. A tax or a commission without a type or a base takes `Unknown`.
 - [ ] A trade is a transaction with a quantity other than 0: a buy for money out, a sale for money in. A rule with a result
       Investment or Crypto Investment fits only trades: any other transaction gets no proposal of it,
       whatever its conditions, also when the rule has other results. The two have no values of their own, and are listed
       as `Investment` and `Crypto Investment`.
+- [ ] A result Debt opens a new [debt](debts.md#open-a-debt-of-a-transaction) of the transaction: its Direction is
+      required (`Direction is required`), and Deadline after (days), a whole number of 0 or more, gives the Deadline as
+      the date of the transaction plus these days. A rule with a result Debt fits only money out for Lent and money in
+      for Borrowed: any other transaction gets no proposal of it. It is listed as `Debt · Lent` or `Debt · Borrowed`.
 - [ ] A rule has one result or more, in their order, of any tables and Ignore together. A rule without a result
       fails (`A rule needs a result`), and two equal results fail naming them (`Result 3 is equal to Result 1`).
 - [ ] Each result keeps only the values of its table: no value of another table, and a result of Ignore no table
@@ -164,9 +169,15 @@ of a transfer, the purchase of a refund, the operation of a fee, and the income 
 | Refund of operation            | Refund linked     | within `30` days                                | within `90` days                                                                  |
 | Commission of transaction      | Commission linked | the same row of the statement, or the same date | the same row, or with a condition within `0` days; not above `10` % of the amount |
 | Tax withheld of income         | Tax linked        | within `0` days                                 | within `3` days                                                                   |
+| Debt repayment                 | Repayment linked  | the rest of the debt                            | a part of the rest, or not above the rest plus `5` %                              |
 
 - [ ] A built-in rule has a name and a result that never change, the level By match (an exact match is Sure, a close
       one a Suggestion, but for a close match of a transfer on a named account, which is Sure), a priority, enabled, auto approval, off at first, its limits, and conditions that are not needed.
+- [ ] Debt repayment offers each open debt with an opening to a pending transaction of the sign that repays it, whose
+      amount at the stored rate of its date in the currency of the debt is at most the rest plus the close percent. The
+      rest at two decimals is an exact match, Sure, which auto approval may take; a part of the rest and a close match
+      above it are a Suggestion; several debts are a Choice. Its priority is the lowest, so any other option of a
+      transaction wins.
 - [ ] A name, a result, or a level sent with a change fails: `A built-in rule keeps its name and its result`.
 - [ ] Days are whole numbers of 0 or more and a percent a whole number from 0 to 100; another value fails on its limit
       (`Close percent must be a whole number from 0 to 100`). Close days below exact days fail:

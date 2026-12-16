@@ -501,7 +501,9 @@ export function CapitalReportPage({ scope, onOpenData, onOpenCurrencies }: Capit
                     <div className="font-caption flex flex-wrap gap-x-4 gap-y-1 text-text-muted">
                       {negative.map((slice) => (
                         <span key={slice.key}>
-                          {slice.name} {withSymbol(formatAmount(slice.amount), summary.symbol)} is not shown
+                          {slice.name} {withSymbol(formatAmount(slice.amount), summary.symbol)}{' '}
+                          {/* What the Borrowed debts owe is a part of its own: it takes off the capital. */}
+                          {slice.key === 'debts' ? 'owed, taken off the net worth' : 'is not shown'}
                         </span>
                       ))}
                     </div>

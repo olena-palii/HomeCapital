@@ -70,6 +70,10 @@ describe('registerHandlers', () => {
         'transfers:candidates',
         'transfers:merge',
         'transfers:split',
+        ...['list', 'get', 'create', 'update', 'batchDelete', 'export', 'describe', 'records', 'close', 'reopen'].map(
+          (m) => `debts:${m}`,
+        ),
+        ...['list', 'update', 'batchDelete'].map((m) => `debtRecords:${m}`),
         ...['list', 'defaultCodes', 'favorite', 'unfavorite', 'moveUp', 'moveDown'].map((m) => `currencies:${m}`),
         ...crud.map((m) => `rates:${m}`),
         'rates:currencies',
@@ -266,6 +270,11 @@ describe('registerHandlers', () => {
     const ipc = newIpc();
     expect(await ipc.call('categories:create', {})).toEqual(ipc.services.categories.create({}));
     expect(await ipc.call('categories:create', {})).toMatchObject({ ok: false });
+  });
+
+  it('returns a null answer of a service, as approvals:of of a transaction without an approval', async () => {
+    const ipc = newIpc();
+    expect(await ipc.call('approvals:of', 999)).toBeNull();
   });
 
   it('rejects a call from an untrusted sender without calling the service', async () => {

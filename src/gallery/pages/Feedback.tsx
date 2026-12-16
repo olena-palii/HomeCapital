@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CircleAlert, CircleCheck, CircleCheckBig, RefreshCw, TriangleAlert } from 'lucide-react';
 import {
+  ProgressBar,
   Button,
   CutText,
   EmptyState,
@@ -150,6 +151,12 @@ export function IndicatorsPage() {
         <span className="font-body flex w-40 text-text">
           <CutText>Groceries</CutText>
         </span>
+      </Section>
+
+      <Section title="Progress bar" className="flex-col items-start gap-3">
+        <ProgressBar value={0} label="0.0%" aria-label="Progress" />
+        <ProgressBar value={60} label="60.0%" aria-label="Progress" />
+        <ProgressBar value={104} label="104.0%" aria-label="Progress" />
       </Section>
 
       <Section title="Spinner">

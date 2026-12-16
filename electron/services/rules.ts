@@ -3,6 +3,7 @@ import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import {
   builtInRuleKinds,
   commissionTypes,
+  debtDirections,
   ruleActions,
   ruleLevels,
   ruleTables,
@@ -99,6 +100,10 @@ export type RuleResultInput = {
   commission_type?: (typeof commissionTypes)[number] | null;
   /** Of a result Transfer: `transfer` when not sent. */
   transfer_type?: (typeof ruleTransferTypes)[number] | null;
+  /** Of a result Debt: the direction of the debt it opens. */
+  debt_direction?: (typeof debtDirections)[number] | null;
+  /** Of a result Debt: the Deadline is the date of the transaction plus these days; none without one. */
+  debt_deadline_days?: number | null;
 };
 
 /** The values of a result as they are written: those of its table only. */
@@ -157,6 +162,7 @@ export const errorRuleNameTaken = (name: string) => `Rule "${name}" already exis
 export const errorConditionNotFound = (index: number, what: 'Institution' | 'Account', id: number) =>
   `Condition ${index + 1}: ${what} ${id} does not exist`;
 export const errorNoResult = 'A rule needs a result';
+export const errorDeadlineDays = 'Deadline after (days) must be a whole number of 0 or more';
 export const errorResultEqual = (index: number, first: number) => `Result ${index + 1} is equal to Result ${first + 1}`;
 
 /** The values of the result each table keeps; every other one is not kept. */
@@ -169,6 +175,7 @@ const TABLE_VALUES: Record<RuleTable, readonly string[]> = {
   transfers: ['transfer_type'],
   investments: [],
   crypto_investments: [],
+  debts: ['debt_direction', 'debt_deadline_days'],
 };
 
 /** Every value of a result. */
@@ -179,6 +186,8 @@ const RESULT_VALUES = [
   'tax_base',
   'commission_type',
   'transfer_type',
+  'debt_direction',
+  'debt_deadline_days',
 ] as const;
 
 /** The values of a result that take `unknown` when they are not sent. */
@@ -215,6 +224,7 @@ const KIND_LIMITS: Record<BuiltInRuleKind, readonly LimitKey[]> = {
   commission: ['close_days', 'close_percent'],
   tax: ['exact_days', 'close_days'],
   vacation: [],
+  debt: ['close_percent'],
 };
 
 /** Why a limit cannot be stored. */
@@ -358,6 +368,8 @@ type FileResult = {
   tax_base?: string;
   commission_type?: string;
   transfer_type?: string;
+  debt_direction?: string;
+  debt_deadline_days?: number;
 };
 
 /** A rule as a rules file holds it: institutions, accounts, and categories by name, its results as a list. */
@@ -889,6 +901,8 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
           ...named('tax_base', result.tax_base),
           ...named('commission_type', result.commission_type),
           ...named('transfer_type', result.transfer_type),
+          ...named('debt_direction', result.debt_direction),
+          ...named('debt_deadline_days', result.debt_deadline_days),
         }));
         return {
           name: rule.name,
@@ -1479,6 +1493,13 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
       return 'Commission type is not known';
     if (result.table === 'transfers' && !among(ruleTransferTypes, result.transfer_type))
       return 'Transfer type is not known';
+    if (result.table === 'debts') {
+      if (result.debt_direction == null || result.debt_direction === '') return 'Direction is required';
+      if (!among(debtDirections, result.debt_direction)) return 'Direction is not known';
+      const days = result.debt_deadline_days;
+      if (days != null && days !== '' && !(typeof days === 'number' && Number.isInteger(days) && days >= 0))
+        return errorDeadlineDays;
+    }
     return undefined;
   }
 

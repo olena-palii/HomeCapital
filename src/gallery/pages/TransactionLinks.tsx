@@ -87,6 +87,7 @@ const tableSingular: Record<LinkTable, string> = {
   transfers: 'Transfer',
   investments: 'Investment',
   crypto_investments: 'Crypto Investment',
+  debt_records: 'Debt',
 };
 
 /** Round to two decimals for transaction status comparison. */
@@ -358,6 +359,10 @@ const labelOptionsByTable: Record<LinkTable, { value: string; label: string }[]>
     { value: 'BTC', label: 'BTC' },
     { value: 'ETH', label: 'ETH' },
   ],
+  debt_records: [
+    { value: 'Anna 2026-03', label: 'Anna 2026-03' },
+    { value: 'Loan iPhone', label: 'Loan iPhone' },
+  ],
 };
 
 const labelFieldName: Record<LinkTable, string> = {
@@ -369,6 +374,7 @@ const labelFieldName: Record<LinkTable, string> = {
   transfers: 'Other Account',
   investments: 'Stock',
   crypto_investments: 'Asset',
+  debt_records: 'Debt',
 };
 
 /** New record dialog opened from a transaction, with Date, Currency, and Account locked. */

@@ -350,7 +350,7 @@ describe('application window', () => {
     await expect.element(pageTitle(screen)).toHaveTextContent('Balance Check');
   });
 
-  it('ACCOUNTS shows Transfers, Accounts, Cards, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
+  it('ACCOUNTS shows Transfers, Accounts, Debts, Cards, and Banks & Brokers, and it opens the page "Banks & Brokers"', async () => {
     installShellApi({
       institutions: {
         list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
@@ -362,12 +362,24 @@ describe('application window', () => {
       .getByRole('button')
       .elements()
       .map((item) => item.textContent);
-    expect(items).toEqual(['Transfers', 'Accounts', 'Cards', 'Banks & Brokers']);
+    expect(items).toEqual(['Transfers', 'Accounts', 'Debts', 'Cards', 'Banks & Brokers']);
 
     await menuItem(screen, 'Accounts', 'Banks & Brokers').click();
 
     await expect.element(pageTitle(screen)).toHaveTextContent('Banks & Brokers');
     await expect.element(screen.getByRole('main').getByRole('table', { name: 'Banks & Brokers' })).toBeVisible();
+  });
+
+  it('the menu opens Debts under Accounts, next to Accounts', async () => {
+    installShellApi({
+      debts: { list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }) },
+    });
+    const screen = await render(<App />);
+
+    await menuItem(screen, 'Accounts', 'Debts').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Debts');
+    await expect.element(screen.getByRole('main').getByRole('table', { name: 'Debts' })).toBeVisible();
   });
 
   it('the menu opens Cards under Accounts', async () => {
@@ -3482,6 +3494,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
                 liquid_before_taxes: 32000,
                 taxes_due: 0,
                 liquid_cash: 32000,
+                debts: 0,
                 net_worth: 112000,
               },
               end: {
@@ -3492,6 +3505,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
                 liquid_before_taxes: 43000,
                 taxes_due: 1000,
                 liquid_cash: 42000,
+                debts: 0,
                 net_worth: 142000,
               },
               net_worth_change: { amount: 30000, percent: 26.8 },
@@ -3616,6 +3630,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
                 liquid_before_taxes: 43000,
                 taxes_due: 1000,
                 liquid_cash: 42000,
+                debts: 0,
                 net_worth: 142000,
                 net_worth_yoy_percent: 26.8,
                 monthly_expenses: 3000,

@@ -230,4 +230,32 @@ describe('ApprovalService.undo', () => {
     expect(result.ok ? '' : result.issues[0].message).toContain('This expense stays');
     expect(['SILPO 1', 'SILPO 2'].map(setup.status)).toEqual(['approved', 'approved']);
   });
+
+  it('undo of the approval that opened a debt deletes the debt, and is refused while the debt has a repayment', () => {
+    const setup = approvalsSetup();
+    const { services, spend, ruleFor, approve, undo, status, tx } = setup;
+    spend('Anna lent', { bank_description: 'Anna back', original_amount: 10, date: '2026-03-05' });
+    ruleFor('Anna lent', { results: [{ action: 'create', table: 'debts', debt_direction: 'lent' }] });
+    approve('Anna lent');
+    expect(services.debts.list().total).toBe(1);
+    undo(['Anna lent']);
+    expect(services.debts.list().total).toBe(0);
+    expect(status('Anna lent')).toBe('pending');
+
+    approve('Anna lent');
+    const [debt] = services.debts.list().items;
+    unwrap(
+      services.transactionLinks.create(tx('Anna back'), 'debt_records', {
+        kind: 'repayment',
+        debt_id: debt.id,
+        original_amount: 10,
+      }),
+    );
+    expect(services.approvals.undo([tx('Anna lent')])).toEqual({
+      ok: false,
+      issues: [{ message: 'Debt has repayments' }],
+    });
+    expect(status('Anna lent')).toBe('approved');
+    expect(services.debts.get(debt.id)).toMatchObject({ repaid: 10 });
+  });
 });

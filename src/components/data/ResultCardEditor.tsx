@@ -1,5 +1,5 @@
 import { Trash2 } from 'lucide-react';
-import { FormRow, RowIconButton, Select } from '../base';
+import { AmountInput, FormRow, RowIconButton, Select } from '../base';
 import type { SelectOption } from '../base';
 
 /** The kind of a result of a rule: a table, or Ignore. */
@@ -12,6 +12,7 @@ export type ResultKind =
   | 'transfers'
   | 'investments'
   | 'crypto_investments'
+  | 'debts'
   | 'ignore';
 
 /** A result of a rule as its card edits it: its kind and the values of every kind, as picked. */
@@ -24,6 +25,10 @@ export type ResultDraft = {
   commissionType: string;
   /** Of a transfer: `transfer` or `atm`. */
   transferType?: string;
+  /** Of a debt: `lent` or `borrowed`. */
+  debtDirection?: string;
+  /** Of a debt: the days from the transaction to the Deadline, as typed; empty for no Deadline. */
+  debtDeadlineDays?: string;
 };
 
 /** The lists the card of a result picks from. */
@@ -36,6 +41,8 @@ export type ResultOptions = {
   commissionTypes: readonly SelectOption<string>[];
   /** The types of a transfer; a page without them offers none. */
   transferTypes?: readonly SelectOption<string>[];
+  /** The directions of a debt; a page without them offers none. */
+  debtDirections?: readonly SelectOption<string>[];
 };
 
 export type ResultCardEditorProps = {
@@ -99,6 +106,16 @@ export function ResultCardEditor({ index, draft, options, canRemove, onChange, o
             options={options.transferTypes ?? []}
           />
         )}
+        {draft.kind === 'debts' && (
+          <Select
+            label="Direction"
+            required
+            placeholder="Choose direction..."
+            value={draft.debtDirection}
+            onChange={(debtDirection) => set({ debtDirection })}
+            options={options.debtDirections ?? []}
+          />
+        )}
         {draft.kind === 'commissions' && (
           <Select
             label="Commission Type"
@@ -108,6 +125,16 @@ export function ResultCardEditor({ index, draft, options, canRemove, onChange, o
           />
         )}
       </FormRow>
+      {draft.kind === 'debts' && (
+        <FormRow>
+          <AmountInput
+            label="Deadline after (days)"
+            placeholder="No deadline"
+            value={draft.debtDeadlineDays ?? ''}
+            onChange={(debtDeadlineDays) => set({ debtDeadlineDays })}
+          />
+        </FormRow>
+      )}
       {draft.kind === 'taxes' && (
         <FormRow>
           <Select

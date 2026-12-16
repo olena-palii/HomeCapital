@@ -9,7 +9,7 @@ function builtIn(services: ReturnType<typeof rulesSetup>['services'], kind: stri
 }
 
 describe('RuleService: built-in rules', () => {
-  it('a new database lists Opposite side of transfer, Opposite side of cash transfer, Refund of operation, Commission of transaction, Tax withheld of income, and Vacations first, enabled, at priority 80, Refund of operation at 70, and Vacations at 0, with their first limits', () => {
+  it('a new database lists Opposite side of transfer, Opposite side of cash transfer, Refund of operation, Commission of transaction, Tax withheld of income, Vacations, and Debt repayment first, enabled, at priority 80, Refund of operation at 70, Vacations at 0, and Debt repayment at -1, with their first limits', () => {
     const { services, addRule } = rulesSetup();
     addRule({ name: 'A shop' });
 
@@ -79,6 +79,15 @@ describe('RuleService: built-in rules', () => {
         close_percent: null,
       },
       {
+        name: 'Debt repayment',
+        kind: 'debt',
+        enabled: true,
+        priority: -1,
+        exact_days: null,
+        close_days: null,
+        close_percent: 5,
+      },
+      {
         name: 'A shop',
         kind: 'custom',
         enabled: true,
@@ -104,6 +113,7 @@ describe('RuleService: built-in rules', () => {
       { name: 'Commission of transaction', result: 'Commission linked', level: 'match', results: [] },
       { name: 'Tax withheld of income', result: 'Tax linked', level: 'match', results: [] },
       { name: 'Vacations', result: 'No category', level: 'choice', results: [] },
+      { name: 'Debt repayment', result: 'Repayment linked', level: 'match', results: [] },
     ]);
   });
 
@@ -120,9 +130,10 @@ describe('RuleService: built-in rules', () => {
       'Commission of transaction',
       'Tax withheld of income',
       'Vacations',
+      'Debt repayment',
     ]);
     expect(names(['custom'])).toEqual(['A shop']);
-    expect(names(['builtin', 'custom'])).toHaveLength(7);
+    expect(names(['builtin', 'custom'])).toHaveLength(8);
   });
 
   it('update of a built-in rule changes enabled, priority, its limits, and its conditions', () => {
@@ -264,7 +275,7 @@ describe('RuleService: built-in rules', () => {
     const created = unwrap(services.rules.create({ ...input(), kind: 'transfer' } as never));
 
     expect(created).toMatchObject({ kind: 'custom', result: 'Expense · Groceries' });
-    expect(services.rules.list({ kind: ['builtin'] }).items).toHaveLength(6);
+    expect(services.rules.list({ kind: ['builtin'] }).items).toHaveLength(7);
   });
 
   it('delete of a built-in rule fails naming it, and batchDelete skips the built-in rules and answers how many', () => {
@@ -275,9 +286,9 @@ describe('RuleService: built-in rules', () => {
       ok: false,
       issues: [{ message: 'Built-in rule "Refund of operation" cannot be deleted' }],
     });
-    expect(unwrap(services.rules.batchDelete({}))).toMatchObject({ deleted: 1, failed: 6 });
+    expect(unwrap(services.rules.batchDelete({}))).toMatchObject({ deleted: 1, failed: 7 });
     expect(services.rules.get(own.id)).toBeNull();
-    expect(services.rules.list({ size: 100 }).items).toHaveLength(6);
+    expect(services.rules.list({ size: 100 }).items).toHaveLength(7);
   });
 
   it('a rule of the user cannot take the name of a built-in rule', () => {

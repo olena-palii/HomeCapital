@@ -46,6 +46,8 @@ export type { CloseButtonProps } from './CloseButton';
 export { BorderedIconButton, IconButton } from './IconButton';
 export type { BorderedIconButtonProps, IconButtonProps } from './IconButton';
 export { useLoadingIndicator } from './useLoadingIndicator';
+export { ProgressBar } from './ProgressBar';
+export type { ProgressBarProps } from './ProgressBar';
 export { StatusBadge } from './StatusBadge';
 export type { StatusBadgeProps, StatusKind, StatusVariant } from './StatusBadge';
 export type { LoadingIndicatorOptions } from './useLoadingIndicator';

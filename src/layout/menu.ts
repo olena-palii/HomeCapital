@@ -14,6 +14,7 @@ import {
   FileText,
   GitCompareArrows,
   HandCoins,
+  Handshake,
   Landmark,
   ListChecks,
   ListFilter,
@@ -53,6 +54,7 @@ export type PageId =
   | 'data/taxes'
   | 'data/commissions'
   | 'data/accounts'
+  | 'data/debts'
   | 'data/cards'
   | 'data/institutions'
   | 'data/transactions'
@@ -115,6 +117,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       items: [
         dataItem('data/transfers', 'Transfers', Repeat2),
         dataItem('data/accounts', 'Accounts', WalletCards),
+        dataItem('data/debts', 'Debts', Handshake),
         dataItem('data/cards', 'Cards', CreditCard),
         dataItem('data/institutions', 'Banks & Brokers', Building2),
       ],

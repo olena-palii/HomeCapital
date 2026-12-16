@@ -41,6 +41,7 @@ function makeSummary(overrides: Partial<CapitalSummaryReport> = {}): { ok: true;
         liquid_before_taxes: 42000,
         taxes_due: 0,
         liquid_cash: 42000,
+        debts: 0,
         net_worth: 142000,
       },
       end: {
@@ -51,6 +52,7 @@ function makeSummary(overrides: Partial<CapitalSummaryReport> = {}): { ok: true;
         liquid_before_taxes: 53000,
         taxes_due: 1500,
         liquid_cash: 51500,
+        debts: 0,
         net_worth: 176500,
       },
       net_worth_change: { amount: 34500, percent: 24.3 },
@@ -254,6 +256,7 @@ function makeHistory(): { ok: true; data: CapitalHistoryPoint[] } {
         liquid_before_taxes: 42000,
         taxes_due: 0,
         liquid_cash: 42000,
+        debts: 0,
         net_worth: 142000,
         net_worth_yoy_percent: 18.3,
         monthly_expenses: 3600,
@@ -272,6 +275,7 @@ function makeHistory(): { ok: true; data: CapitalHistoryPoint[] } {
         liquid_before_taxes: 53000,
         taxes_due: 1500,
         liquid_cash: 51500,
+        debts: 0,
         net_worth: 176500,
         net_worth_yoy_percent: 24.3,
         monthly_expenses: 4000,
@@ -432,6 +436,7 @@ describe('CapitalReportPage', () => {
               liquid_before_taxes: 42000,
               taxes_due: 0,
               liquid_cash: 42000,
+              debts: 0,
               net_worth: 142000,
             },
             taxes_due_by_year: [],
@@ -457,6 +462,7 @@ describe('CapitalReportPage', () => {
               liquid_before_taxes: 0,
               taxes_due: 0,
               liquid_cash: 0,
+              debts: 0,
               net_worth: 0,
             },
             accounts: 0,
@@ -526,6 +532,31 @@ describe('CapitalReportPage', () => {
     await expect.element(screen.getByText('Net Total')).toBeVisible();
     await expect.element(screen.getByText('51,500.00 €')).toBeVisible();
     await expect.element(screen.getByText('Could not load the report')).toBeVisible();
+  });
+
+  it('Capital Composition by type names the part Debts, what the Borrowed debts owe, under the chart', async () => {
+    setup({
+      summary: () =>
+        Promise.resolve(
+          makeSummary({
+            composition: {
+              by_type: [
+                { key: 'investments', name: 'Investments', amount: 125000, percent: 70.2 },
+                { key: 'banks', name: 'Banks', amount: 50000, percent: 28.1 },
+                { key: 'cash', name: 'Cash', amount: 3000, percent: 1.7 },
+                { key: 'debts', name: 'Debts', amount: -1290, percent: null },
+              ],
+              by_institution: [],
+              by_currency: [],
+            },
+          }),
+        ),
+    });
+
+    const screen = await render(<CapitalReportPage scope={scope2025} />);
+
+    await expect.element(screen.getByText('Debts -1,290.00 € owed, taken off the net worth')).toBeVisible();
+    await expect.element(screen.getByText(/Debts .* is not shown/)).not.toBeInTheDocument();
   });
 
   it('renders KPI strip, runway without expenses message, Capital Composition toggles, negative slice note, Accounts & Cash Balances drill-down, and exports', async () => {

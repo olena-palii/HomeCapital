@@ -21,9 +21,10 @@ which transactions still wait.
 
 ## Global rules
 
-- [ ] Eight tables take records made of a transaction: [expenses](expenses.md), [incomes](incomes.md),
+- [ ] Nine tables take records made of a transaction: [expenses](expenses.md), [incomes](incomes.md),
       [taxes](taxes.md), [commissions](commissions.md), [dividends](dividends.md), each side of a
-      [transfer](transfers.md), [investments](investments.md), and [crypto investments](crypto-investments.md).
+      [transfer](transfers.md), [investments](investments.md), [crypto investments](crypto-investments.md), and the
+      openings and repayments of [debts](debts.md).
 - [ ] A record is made of at most one transaction, set when the record is made and never changed. A record typed by
       hand has none, and is never linked later.
 - [ ] There is no unlink: a record keeps its transaction while both exist.
@@ -34,7 +35,8 @@ which transactions still wait.
 
 What a record adds to its transaction, signed: an expense, a tax, and a commission add minus their amount; an income
 and a dividend add their amount; an outgoing side of a transfer adds minus its amount, an incoming side its amount; a
-buy of an investment or a crypto investment adds minus its amount, a sale its amount. A refund has an amount below
+buy of an investment or a crypto investment adds minus its amount, a sale its amount; a debt record adds its amount in
+the sign of its transaction. A refund has an amount below
 zero, so it adds the other way.
 
 A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy of `1000.00` and a commission of
@@ -93,6 +95,8 @@ A trade with its fee is an investment and a commission: `-1002.00 USD` is a buy 
 - [ ] An approved transaction takes no record (`Transaction is approved`), also while its review is open, an ignored one neither
       (`Transaction is ignored`).
 - [ ] An External tax or commission takes no transaction (`External record has no transaction`).
+- [ ] New record offers Debt, which opens a debt of the transaction, and Debt Repayment, which repays an open debt
+      (see [Debts](debts.md#open-a-debt-of-a-transaction)).
 - [ ] Any other rule of the table answers as when the record is added on its own page.
 
 ---

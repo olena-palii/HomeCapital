@@ -26,6 +26,7 @@ import type {
   YearRange,
 } from './core';
 import type { AccountBalance, AccountBalances, AccountBalanceService } from './account-balances';
+import type { DebtService } from './debts';
 import type { CurrencyService } from './currencies';
 import type { ExpenseReportService, TrailingAverage } from './expense-reports';
 import type { IncomeReportService } from './income-reports';
@@ -48,7 +49,9 @@ export type CapitalTotals = {
   taxes_due: number;
   /** `liquid_before_taxes - taxes_due`, with its sign. */
   liquid_cash: number;
-  /** `investments + liquid_cash`, with its sign. */
+  /** What the Borrowed debts open on the day are still owed, of `DebtService`; a Lent debt adds nothing. */
+  debts: number;
+  /** `investments + liquid_cash - debts`, with its sign. */
   net_worth: number;
 };
 
@@ -245,6 +248,7 @@ export class CapitalReportService {
     private readonly incomeReports: IncomeReportService,
     private readonly institutions: InstitutionService,
     private readonly currencies: CurrencyService,
+    private readonly debts: Pick<DebtService, 'owedOn'>,
   ) {}
 
   /**
@@ -510,6 +514,8 @@ export class CapitalReportService {
             { key: 'investments', name: 'Investments', amount: totals.investments },
             { key: 'banks', name: 'Banks', amount: totals.banks },
             { key: 'cash', name: 'Cash', amount: totals.cash },
+            // What is owed takes off the capital: a part only while something is.
+            ...(totals.debts > 0 ? [{ key: 'debts', name: 'Debts', amount: -totals.debts }] : []),
           ],
           false,
         ),
@@ -639,6 +645,7 @@ export class CapitalReportService {
     const taxes = this.taxesOn(day, currency, taxYears);
     const taxes_due = taxes.reduce((sum, year) => sum + year.due, 0);
     const liquid_cash = balances.total - taxes_due;
+    const debts = this.debts.owedOn(day, currency);
     return {
       totals: {
         as_of: day,
@@ -648,7 +655,8 @@ export class CapitalReportService {
         liquid_before_taxes: balances.total,
         taxes_due,
         liquid_cash,
-        net_worth: investments + liquid_cash,
+        debts,
+        net_worth: investments + liquid_cash - debts,
       },
       balances,
       taxes,

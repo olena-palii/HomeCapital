@@ -1070,7 +1070,7 @@ describe('Reconciliation page and trades', () => {
     return items;
   };
 
-  it('New record offers Investment on an account of a broker, Crypto Investment on an account of an exchange, and neither on an account of a bank', async () => {
+  it('New record offers Investment on an account of a broker, Crypto Investment on an account of an exchange, and neither on an account of a bank, and Debt and Debt Repayment on every account', async () => {
     await browser.viewport(1600, 900);
     const six = ['Expense', 'Income', 'Tax', 'Commission', 'Dividend', 'Transfer'];
     backend([
@@ -1081,11 +1081,12 @@ describe('Reconciliation page and trades', () => {
     const screen = await render(page());
 
     await openRow(screen, 'Payment 1');
-    expect(await newRecordOffers(screen)).toEqual(six);
+    const debts = ['Debt', 'Debt Repayment'];
+    expect(await newRecordOffers(screen)).toEqual([...six, ...debts]);
     await openRow(screen, 'Payment 2');
-    expect(await newRecordOffers(screen)).toEqual([...six, 'Investment']);
+    expect(await newRecordOffers(screen)).toEqual([...six, 'Investment', ...debts]);
     await openRow(screen, 'Payment 3');
-    expect(await newRecordOffers(screen)).toEqual([...six, 'Crypto Investment']);
+    expect(await newRecordOffers(screen)).toEqual([...six, 'Crypto Investment', ...debts]);
     await browser.viewport(414, 896);
   });
 
@@ -2756,5 +2757,111 @@ describe('Reconciliation page: Make a rule', () => {
     await openRow(screen, 'Payment 3');
     await makeRule().click();
     await expect.element(screen.getByRole('dialog', { name: 'Make a rule from Payment 3 · -45.00 EUR' })).toBeVisible();
+  });
+});
+
+describe('Reconciliation page: New record of a debt', () => {
+  /** An open debt with an opening transaction, as Debt Repayment offers it. */
+  const listed = (id: number, name: string, direction: 'lent' | 'borrowed', opened = true) => ({
+    id,
+    name,
+    direction,
+    currency: 'EUR',
+    amount: 100,
+    to_repay: 100,
+    repaid: 0,
+    progress: 0,
+    start: '2025-03-01',
+    deadline: null,
+    status: 'open' as const,
+    closed_on: null,
+    difference: null,
+    opening_transaction_id: opened ? 50 + id : null,
+  });
+
+  /** The page with `-45 EUR Payment 1`, whose debt would be Lent, and the debts Anna (Lent), Bank (Borrowed), and Oleh (Borrowed, added by hand). */
+  const debtBackend = () => {
+    const { stubs } = backend([transaction(1)]);
+    const create = vi.fn<Api['transactionLinks']['create']>(() =>
+      Promise.resolve({ ok: true as const, data: { id: 9 } }),
+    );
+    const debts = vi.fn<Api['debts']['list']>(() =>
+      Promise.resolve({
+        items: [listed(1, 'Anna', 'lent'), listed(2, 'Bank', 'borrowed'), listed(3, 'Oleh', 'borrowed', false)],
+        total: 3,
+        totalPages: 1,
+        page: 1,
+        size: 100,
+      }),
+    );
+    installFakeApi({
+      ...stubs,
+      transactionLinks: {
+        ...stubs.transactionLinks,
+        defaults: () =>
+          Promise.resolve({
+            ok: true as const,
+            data: {
+              date: '2025-03-10',
+              original_currency: 'EUR',
+              account_id: 1,
+              original_amount: 45,
+              direction: 'lent',
+            },
+          }),
+        create,
+      },
+      debts: { list: debts },
+    } as never);
+    return { create, debts };
+  };
+
+  it('New record offers Debt, which opens a debt of the transaction with its name, direction, To repay, and Deadline', async () => {
+    const { create } = debtBackend();
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'New record' }).click();
+    await browser.getByRole('menuitem', { name: 'Debt', exact: true }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Debt' });
+    await expect.element(dialog.getByRole('combobox', { name: 'Direction *' })).toHaveTextContent('Lent');
+    await dialog.getByRole('textbox', { name: 'Name', exact: true }).fill('Anna 2025-03');
+    await dialog.getByRole('textbox', { name: 'To Repay' }).fill('50');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith(1, 'debt_records', {
+      kind: 'opening',
+      name: 'Anna 2025-03',
+      direction: 'lent',
+      original_amount: 45,
+      to_repay: 50,
+      deadline: null,
+    });
+  });
+
+  it('Debt Repayment offers the open debts with an opening that the sign of the transaction repays', async () => {
+    const { create, debts } = debtBackend();
+    const screen = await render(page());
+    await openRow(screen, 'Payment 1');
+
+    await details(screen).getByRole('button', { name: 'New record' }).click();
+    await browser.getByRole('menuitem', { name: 'Debt Repayment' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Add Debt Repayment' });
+    await dialog.getByRole('combobox', { name: 'Debt *' }).click();
+    // Money out repays a Borrowed debt; one added by hand takes no repayment.
+    expect(
+      browser
+        .getByRole('option')
+        .elements()
+        .map((option) => option.textContent),
+    ).toEqual(['Bank']);
+    expect(debts.mock.calls[0]?.[0]).toMatchObject({ status: ['open', 'overdue'], no_opening: false });
+    await browser.getByRole('option', { name: 'Bank' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('45');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create).toHaveBeenCalledWith(1, 'debt_records', { kind: 'repayment', debt_id: 2, original_amount: 45 });
   });
 });

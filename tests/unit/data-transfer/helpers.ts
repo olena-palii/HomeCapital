@@ -67,6 +67,7 @@ export const FILES = [
   'commissions.csv',
   'balances.csv',
   'transfers.csv',
+  'debts.csv',
 ];
 
 /**
@@ -235,6 +236,10 @@ export const DATA: Record<string, string[][]> = {
     ['date', 'institution', 'account', 'account_number', 'original_amount', 'original_currency', 'description'],
     ['2026-03-12', 'Monobank', 'Black', '26201234', '5000', 'UAH', ''],
   ],
+  'debts.csv': [
+    ['name', 'direction', 'currency', 'amount', 'to_repay', 'start', 'deadline'],
+    ['Anna', 'Lent', 'EUR', '500', '550', '2026-03-01', '2026-06-01'],
+  ],
   'transfers.csv': [
     [
       'type',
@@ -288,4 +293,15 @@ export function fill(services: Services): void {
     const result = service.import(DATA[file]);
     if (result.failed > 0) throw new Error(`${file}: ${JSON.stringify(result.failedRows)}`);
   }
+  // A debt is added by hand: no file of debts is imported.
+  const debt = services.debts.create({
+    name: 'Anna',
+    direction: 'lent',
+    currency: 'EUR',
+    amount: 500,
+    to_repay: 550,
+    start: '2026-03-01',
+    deadline: '2026-06-01',
+  });
+  if (!debt.ok) throw new Error(JSON.stringify(debt.issues));
 }

@@ -75,6 +75,10 @@ import {
   transactionProposalKindsView,
   approvals,
   approvalItems,
+  debts,
+  debtRecords,
+  debtRecordsConverted,
+  debtRecordsView,
   transactionReviews,
   openReviewsView,
   vacationFitsView,
@@ -131,6 +135,8 @@ import { RuleService, RuleStore } from './rules';
 import { ProposalService } from './proposals';
 import { ApprovalService } from './approvals';
 import { TransactionHistoryService } from './transaction-history';
+import { DebtService } from './debts';
+import { DebtRecordService } from './debt-records';
 import type { ChooseFolder } from './data-transfer';
 
 /** A source of stock prices that is never reached. */
@@ -435,6 +441,29 @@ export function createServices(
       taxes: new DrizzleReadRepository(db, taxesView),
     },
   );
+  const debtRecordRepo = keeping(debtRecords, 'records');
+  const debtService = new DebtService(
+    new DrizzleRepository(db, debts),
+    new DrizzleReadRepository(db, debtRecords),
+    currencyService,
+    rateService,
+    transact,
+    now,
+  );
+  const debtRecordService = new DebtRecordService(
+    debtRecordRepo,
+    new DrizzleReadRepository(db, debtRecordsView),
+    new DrizzleRepository(db, debtRecordsConverted),
+    debtService,
+    accountService,
+    rateService,
+    currencyService,
+    transact,
+    now,
+  );
+  rateService.addRecordsSource(debtRecordService);
+  debtService.setTransactionsSource((ids) => transactionService.descriptions(ids));
+  debtRecordService.setTransactionsSource((ids) => transactionService.descriptions(ids));
   const refundService = new RefundService(
     {
       expenses: expenseService,
@@ -455,6 +484,7 @@ export function createServices(
       transfers: transferService,
       investments: investmentService,
       crypto_investments: cryptoInvestmentService,
+      debt_records: debtRecordService,
     },
     transactionService,
     new DrizzleReadRepository(db, transactionRecordsView),
@@ -518,6 +548,7 @@ export function createServices(
       fits: new DrizzleReadRepository(db, vacationFitsView),
     },
     expenseService,
+    debtService,
     transact,
   );
   const taxesDueService = new TaxesDueService(
@@ -595,6 +626,7 @@ export function createServices(
       commissions: commissionService,
       balances: balanceService,
       transfers: transferService,
+      debts: debtService,
       statements: statementImportService,
       transactions: transactionService,
     },
@@ -620,6 +652,7 @@ export function createServices(
     incomeReportService,
     institutionService,
     currencyService,
+    debtService,
   );
   return {
     countries: countryService,
@@ -644,6 +677,8 @@ export function createServices(
     balances: balanceService,
     balanceChecks: balanceCheckService,
     transfers: transferService,
+    debts: debtService,
+    debtRecords: debtRecordService,
     statements: statementService,
     statementImports: statementImportService,
     statementFormats: statementFormatService,
@@ -669,6 +704,7 @@ export function createServices(
         commissionRepo,
         balanceRepo,
         transferSideRepo,
+        debtRecordRepo,
         transactionRepo,
       ],
       now,

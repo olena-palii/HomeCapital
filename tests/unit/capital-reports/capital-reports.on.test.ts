@@ -29,6 +29,7 @@ describe('CapitalReportService.on', () => {
       liquid_before_taxes: 940,
       taxes_due: 1000,
       liquid_cash: -60,
+      debts: 0,
       net_worth: 1365,
     });
     const amounts = (slices: { key: string; amount: number }[]) => slices.map(({ key, amount }) => [key, amount]);

@@ -40,6 +40,8 @@ const result = (
   tax_base: null,
   commission_type: null,
   transfer_type: null,
+  debt_direction: null,
+  debt_deadline_days: null,
   label,
   key: label,
   ...values,
@@ -345,6 +347,24 @@ describe('Classification Rules page', () => {
     expect(shown()).toEqual([]);
     await choose(dialog, 'Result *', 'Ignore');
     expect(shown()).toEqual([]);
+  });
+
+  it('the result Debt has Direction and Deadline after (days), and Save sends them', async () => {
+    const create = vi.fn<Api['rules']['create']>(() => Promise.resolve({ ok: true, data: silpo }));
+    installApi({ create });
+    const { dialog } = await openAdd();
+
+    await dialog.getByRole('textbox', { name: 'Name *' }).fill('Paid for me');
+    await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('Anna');
+    await choose(dialog, 'Result *', 'Debt');
+    await choose(dialog, 'Direction *', 'Borrowed');
+    await dialog.getByRole('textbox', { name: 'Deadline after (days)' }).fill('30');
+    await dialog.getByRole('button', { name: 'Save' }).click();
+
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(create.mock.calls[0]?.[0]).toMatchObject({
+      results: [{ action: 'create', table: 'debts', debt_direction: 'borrowed', debt_deadline_days: 30 }],
+    });
   });
 
   it('Save sends the name, enabled, the conditions, the result, and the level, and shows no toast', async () => {
@@ -1169,6 +1189,37 @@ describe('Classification Rules page', () => {
         close_days: 5,
         close_percent: 2,
         conditions: [{ field: 'description', operator: 'contains', values: ['Transfer'] }],
+      });
+    });
+
+    it('the dialog of Debt repayment takes its close percent, and Save sends it', async () => {
+      const debt = builtIn(17, {
+        name: 'Debt repayment',
+        kind: 'debt',
+        result: 'Repayment linked',
+        priority: -1,
+        close_percent: 5,
+        kind_order: 7,
+      });
+      const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: debt }));
+      installApi({ list: listOf([transfer, debt, silpo]), update });
+      const screen = await render(<ClassificationRulesPage />);
+      const table = screen.getByRole('table', { name: 'Classification Rules' });
+      await table.getByRole('row').filter({ hasText: 'Debt repayment' }).getByRole('button', { name: 'Edit' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Debt repayment' });
+
+      await expect.element(dialog.getByText('the rest of the debt')).toBeVisible();
+      expect(dialog.getByRole('textbox', { name: 'Within days' }).elements()).toHaveLength(0);
+      await dialog.getByRole('textbox', { name: 'Not above the rest plus' }).fill('10');
+      await dialog.getByRole('button', { name: 'Save' }).click();
+
+      await expect.element(dialog).not.toBeInTheDocument();
+      expect(update).toHaveBeenCalledWith(17, {
+        enabled: true,
+        auto_approve: false,
+        priority: -1,
+        close_percent: 10,
+        conditions: [],
       });
     });
 

@@ -35,12 +35,18 @@ export const resultOptions: SelectOption<ResultKind>[] = [
   { value: 'transfers', label: 'Transfer' },
   { value: 'investments', label: 'Investment' },
   { value: 'crypto_investments', label: 'Crypto Investment' },
+  { value: 'debts', label: 'Debt' },
   { value: 'ignore', label: 'Ignore' },
 ];
 
 export const transferTypeOptions: SelectOption<string>[] = [
   { value: 'transfer', label: 'Transfer' },
   { value: 'atm', label: 'ATM' },
+];
+
+export const debtDirectionOptions: SelectOption<string>[] = [
+  { value: 'lent', label: 'Lent' },
+  { value: 'borrowed', label: 'Borrowed' },
 ];
 
 export const levelOptions: SelectOption<'sure' | 'suggestion'>[] = [
@@ -82,6 +88,11 @@ export function draftOf(result?: RuleResultInput): KeyedResult {
     taxBase: result?.tax_base ?? 'unknown',
     commissionType: result?.commission_type ?? 'unknown',
     transferType: result?.transfer_type ?? 'transfer',
+    debtDirection: result?.debt_direction ?? undefined,
+    debtDeadlineDays:
+      result?.debt_deadline_days === null || result?.debt_deadline_days === undefined
+        ? ''
+        : String(result.debt_deadline_days),
   };
 }
 
@@ -102,7 +113,21 @@ export function resultOf(draft: ResultDraft): RuleResultInput {
       : {}),
     ...(kind === 'commissions' ? { commission_type: draft.commissionType as RuleResultInput['commission_type'] } : {}),
     ...(kind === 'transfers' ? { transfer_type: draft.transferType as RuleResultInput['transfer_type'] } : {}),
+    ...(kind === 'debts'
+      ? {
+          debt_direction: (draft.debtDirection ?? null) as RuleResultInput['debt_direction'],
+          debt_deadline_days: daysOf(draft.debtDeadlineDays ?? ''),
+        }
+      : {}),
   };
+}
+
+/** Deadline after (days) as Save sends it: none when empty, a number, or as typed for the service to answer. */
+function daysOf(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  const number = Number(trimmed);
+  return (Number.isFinite(number) ? number : trimmed) as number;
 }
 
 /** The fields of a condition with the choices of a choice field; a deleted institution or account is `Deleted`. */

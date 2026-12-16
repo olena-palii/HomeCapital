@@ -362,6 +362,10 @@ const BUILT_IN_SHAPES: Record<
     close: { days: true, percent: 'Not above' },
   },
   tax: { exact: { days: true }, close: { days: true }, both: 'The same asset' },
+  debt: {
+    exact: { days: false, line: 'the rest of the debt' },
+    close: { days: false, percent: 'Not above the rest plus', line: 'a part of the rest, or a little above it' },
+  },
 };
 
 /** A built-in rule of the table as its dialog edits it. */

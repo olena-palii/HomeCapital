@@ -152,6 +152,9 @@ export const methods = {
   taxesDue: [],
   portfolio: [],
   accountBalances: [],
+  debts: ['list', 'get', 'create', 'update', 'batchDelete', 'export', 'describe', 'records', 'close', 'reopen'],
+  // A debt record is made only of a transaction, through `transactionLinks`.
+  debtRecords: ['list', 'update', 'batchDelete'],
 } as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
 
 type Methods = typeof methods;

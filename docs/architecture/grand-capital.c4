@@ -257,6 +257,9 @@ model {
         files = logic 'Files' {
           description 'files, data-transfer: saving a file, and all data to a folder of CSV files and back'
         }
+        debts = logic 'Debts' {
+          description 'debts, debt-records: DebtService, debts lent and borrowed with Repaid, the status, Close and Reopen worked out of their records, and what is owed on a day; DebtRecordService, the openings and the repayments, records made of transactions'
+        }
 
         build -[imports]-> reference 'builds'
         build -[imports]-> market 'builds'
@@ -266,6 +269,7 @@ model {
         build -[imports]-> rules 'builds'
         build -[imports]-> reports 'builds'
         build -[imports]-> files 'builds'
+        build -[imports]-> debts 'builds'
 
         market -[imports]-> reference 'stocks'
         accounts -[imports]-> reference 'institutions'
@@ -288,6 +292,11 @@ model {
         reports -[types]-> market 'RateService type; passed in'
         reports -[types]-> links 'FeeService type; passed in'
         files -[types]-> links 'FeeService type; passed in'
+        debts -[imports]-> accounts 'record-accounts: the account of a debt record'
+        debts -[types]-> market 'RateService type: Repaid at the stored rates; passed in'
+        links -[types]-> debts 'DebtRecordService type: the ninth table of records made of transactions; passed in'
+        rules -[types]-> debts 'DebtService type: the rest of the open debts for Debt repayment; passed in'
+        reports -[types]-> debts 'DebtService type: what the Borrowed debts owe in the capital; passed in'
       }
       core = logic 'Service core' {
         description 'electron/services/core: generic read, CRUD, import, converted services; fields, periods, formats, time zones'

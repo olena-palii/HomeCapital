@@ -22,6 +22,7 @@ describe('CapitalReportService.history', () => {
       liquid_before_taxes: 1500,
       taxes_due: 0,
       liquid_cash: 1500,
+      debts: 0,
       net_worth: 2000,
       net_worth_yoy_percent: 100,
       monthly_expenses: 0,

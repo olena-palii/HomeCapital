@@ -247,7 +247,7 @@ one file dialog per table.
       `institutions.csv`, `accounts.csv`, `cards.csv`, `statements.csv`, `transactions.csv`, `stocks.csv`,
       `stock_prices.csv`,
       `expenses.csv`, `incomes.csv`, `dividends.csv`, `investments.csv`, `crypto-investments.csv`, `taxes.csv`,
-      `commissions.csv`, `balances.csv`, and `transfers.csv`, and no other file.
+      `commissions.csv`, `balances.csv`, `transfers.csv`, and `debts.csv`, and no other file.
 - [ ] Links are not part of the folder ([Fees](fees.md#all-data), [Refunds](refunds.md#all-data)).
 - [ ] A file has every column of its table, without converted amounts. Rows are in the order they were added.
       `statements.csv` has the columns of the page Statements ([Statements](statements.md#export-and-all-data)).

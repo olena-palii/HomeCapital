@@ -3,12 +3,14 @@ import {
   ChartNoAxesCombined,
   CircleDollarSign,
   FileText,
+  HandCoins,
+  Handshake,
   Receipt,
   Scale,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
-import type { LinkTable, TransactionStatus } from '@services';
+import type { LinkTable, ProposalMatch, TransactionStatus } from '@services';
 import type { ActionMenuItem } from '../../components/base';
 import type { PageId } from '../../layout/menu';
 import type { PageFilters } from '../data/relations';
@@ -24,6 +26,7 @@ export const linkTables: readonly LinkTable[] = [
   'transfers',
   'investments',
   'crypto_investments',
+  'debt_records',
 ];
 
 /** The tables offered only for a transaction on an account of an institution of a kind: trades of its kind. */
@@ -39,7 +42,33 @@ export const recordNames: Record<LinkTable, string> = {
   transfers: 'Transfer',
   investments: 'Investment',
   crypto_investments: 'Crypto Investment',
+  debt_records: 'Debt',
 };
+
+/** What New record offers of a debt: the opening of a new debt, or a repayment of an open one. */
+export type DebtRecordKind = 'opening' | 'repayment';
+
+/** The item of New record of each kind of a debt record: its value names the table and the kind. */
+export const debtItems: Record<DebtRecordKind, { value: string; label: string }> = {
+  opening: { value: 'debt_records:opening', label: 'Debt' },
+  repayment: { value: 'debt_records:repayment', label: 'Debt Repayment' },
+};
+
+/**
+ * The table and the kind of a debt record an item of New record names.
+ * @param value - the value of the item: a table, or `debt_records:` and a kind.
+ */
+export function itemTable(value: string): { table: LinkTable; kind?: DebtRecordKind } {
+  const [table, kind] = value.split(':');
+  return kind ? { table: table as LinkTable, kind: kind as DebtRecordKind } : { table: table as LinkTable };
+}
+
+/**
+ * The table whose record a result of a rule makes: a result Debt makes the opening of a debt.
+ * @param table - the table of the result.
+ */
+export const resultLinkTable = (table: NonNullable<ProposalMatch['table']>): LinkTable =>
+  table === 'debts' ? 'debt_records' : table;
 
 /** The page of the records of each table. */
 const recordPages: Record<LinkTable, PageId> = {
@@ -51,23 +80,33 @@ const recordPages: Record<LinkTable, PageId> = {
   transfers: 'data/transfers',
   investments: 'data/investments',
   crypto_investments: 'data/crypto-investments',
+  debt_records: 'data/debts',
 };
 
-/** The items of New record: a record of each table. */
-const recordItems: ActionMenuItem[] = linkTables.map((table) => ({
-  value: table,
-  label: recordNames[table],
-  icon: {
-    expenses: Receipt,
-    incomes: Wallet,
-    taxes: FileText,
-    commissions: Scale,
-    dividends: CircleDollarSign,
-    transfers: ArrowLeftRight,
-    investments: TrendingUp,
-    crypto_investments: ChartNoAxesCombined,
-  }[table],
-}));
+/** The items of New record: a record of each table, and of a debt its opening and a repayment. */
+const recordItems: ActionMenuItem[] = linkTables.flatMap((table): ActionMenuItem[] =>
+  table === 'debt_records'
+    ? [
+        { ...debtItems.opening, icon: Handshake },
+        { ...debtItems.repayment, icon: HandCoins },
+      ]
+    : [
+        {
+          value: table,
+          label: recordNames[table],
+          icon: {
+            expenses: Receipt,
+            incomes: Wallet,
+            taxes: FileText,
+            commissions: Scale,
+            dividends: CircleDollarSign,
+            transfers: ArrowLeftRight,
+            investments: TrendingUp,
+            crypto_investments: ChartNoAxesCombined,
+          }[table],
+        },
+      ],
+);
 
 /**
  * The items of New record of a transaction: a record of each of the six tables, and a trade on an account of a
@@ -88,6 +127,8 @@ export function newRecordItems(institutionKind: string | undefined): ActionMenuI
  * @param transactionId - its transaction.
  */
 export function recordTarget(table: LinkTable, id: number, transactionId: number): PageFilters {
+  // A debt record opens its page of debts: the page lists debts, not their records.
+  if (table === 'debt_records') return { page: recordPages[table], filters: {} };
   return { page: recordPages[table], filters: { transaction_id: [String(transactionId)] }, details: id };
 }
 
@@ -110,6 +151,7 @@ const recordNouns: Record<string, string> = {
   transfer_sides: 'side of a transfer',
   investments: 'investment',
   crypto_investments: 'crypto investment',
+  debt_records: 'debt record',
 };
 
 /**

@@ -22,6 +22,7 @@ import {
   taxBaseOptions,
   taxTypeOptions,
   transferTypeOptions,
+  debtDirectionOptions,
 } from './rule-form';
 import type { KeyedCondition, KeyedResult, RuleChoices, RuleFormValues } from './rule-form';
 
@@ -78,6 +79,7 @@ export function RuleForm({ values, onChange, choices, fieldErrors, message, clea
     taxBases: taxBaseOptions,
     commissionTypes: commissionTypeOptions,
     transferTypes: transferTypeOptions,
+    debtDirections: debtDirectionOptions,
   };
   const changeConditions = (next: KeyedCondition[]) => {
     set({ conditions: next });

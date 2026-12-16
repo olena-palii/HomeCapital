@@ -100,6 +100,7 @@ type RuleResultKind =
   | 'transfers'
   | 'investments'
   | 'crypto_investments'
+  | 'debts'
   | 'ignore';
 
 type RuleFieldDef = {
@@ -250,6 +251,7 @@ const resultKindOptions: readonly SelectOption<RuleResultKind>[] = [
   { value: 'transfers', label: 'Transfer' },
   { value: 'investments', label: 'Investment' },
   { value: 'crypto_investments', label: 'Crypto Investment' },
+  { value: 'debts', label: 'Debt' },
   { value: 'ignore', label: 'Ignore' },
 ];
 
@@ -1136,6 +1138,7 @@ const tableNames: Record<LinkTable, string> = {
   transfers: 'Transfer',
   investments: 'Investment',
   crypto_investments: 'Crypto Investment',
+  debt_records: 'Debt',
 };
 
 const noop = () => undefined;
@@ -1221,6 +1224,10 @@ const resultCardOptions: ResultOptions = {
   transferTypes: [
     { value: 'transfer', label: 'Transfer' },
     { value: 'atm', label: 'ATM' },
+  ],
+  debtDirections: [
+    { value: 'lent', label: 'Lent' },
+    { value: 'borrowed', label: 'Borrowed' },
   ],
 };
 

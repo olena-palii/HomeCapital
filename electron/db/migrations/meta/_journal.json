@@ -344,6 +344,13 @@
       "when": 1797325438320,
       "tag": "0048_bank_changes",
       "breakpoints": true
+    },
+    {
+      "idx": 49,
+      "version": "6",
+      "when": 1797376516946,
+      "tag": "0049_debts_and_loans",
+      "breakpoints": true
     }
   ]
 }

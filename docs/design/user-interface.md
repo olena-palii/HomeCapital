@@ -2159,6 +2159,30 @@ The rules of the user that propose a record or Ignore for every pending transact
 
 **Vacations dialog**, titled `Vacations` (wide): the switch Enabled; **Result category** (a dropdown of `No category` and the categories of expenses, its message under it); **Categories** (a multi-select of the categories of expenses, `No categories` while none is chosen); **Dates**: First date and Last date (date pickers) with **Add**, disabled until both are filled, which puts the period in the list under them and empties both; the list has a line a period (`2027-07-01 to 2027-07-14`), the latest first, each with a remove button, and one not saved yet with the badge `New` (soft success, `Plus`), and the message of the periods above it; then **Conditions (optional)**, as in the built-in rule dialog. No Priority, no match groups, and no Enable auto approval. A save that would put approved transactions back on Pending asks first, in an alert dialog (`warning`, `CircleAlert`) over the dialog, which stays open: "Move 12 transactions to Pending?" with "Saving Vacations puts 12 approved transactions back on Pending to choose their category again. Their expenses stay as they are."; Cancel, X, and Esc go back to the dialog with everything entered, and **Save and Move** (primary) stores it, saying `Saving...` while it works. Then a warning toast (`RotateCcw`) says `12 transactions moved to Pending`, with **Open**, which opens Reconciliation on Pending.
 
+### 5.24 Debts
+
+Money lent and borrowed ([Debts](../debts.md)), under Accounts next to Accounts in the menu, with the icon `Handshake`.
+
+| Property     | Value                               |
+| ------------ | ----------------------------------- |
+| Record name  | Debt (in texts: "debt")             |
+| Year         | The debts do not depend on the year |
+| Default sort | Name, A→Z                           |
+| Total        | None                                |
+| Export file  | `debts-{today}.csv`                 |
+
+**Columns**: Name, Direction (`ArrowUpRight` in the success color for Lent, `ArrowDownLeft` in the warning color for Borrowed, and the name), Currency, Amount (with the warning `No opening transaction`, a `TriangleAlert` in the warning color with that tooltip, before the amount of a debt added by hand), To Repay, Repaid, Progress (a thin bar, its filled part in the success color, with its percent), Start, Deadline, Status (a dot badge: Open neutral with `Clock`, Overdue error with `CircleAlert`, Closed success with `CircleCheck`), Closed On.
+
+**Filters**: Direction (toggle group `Lent / Borrowed`, multiple choice), Status (toggle group `Open / Overdue / Closed`, multiple choice), Opening (checkbox `No opening transaction`).
+
+**Search** looks at Name.
+
+**Add / Edit dialog**: Name (required; "Enter name"); Direction (required; a dropdown, each with its icon in its color) with Currency (required); Amount (required) with To Repay (not required; saved as the Amount when empty), both "0.00"; Start (required) and Deadline one after the other at their own width. Edit of a debt with an opening shows Amount, Currency, and Start disabled under the notice "Amount, Currency, and Start follow the opening transaction."
+
+**Debt Details**: the values, Progress as its percent, with the Status as a soft badge after the title, the difference of a closed debt (Cost, Earned, or Forgiven), Close Debt or Reopen Debt between Edit and Delete, each asking first, and the sections Opening and Repayments: each line the date and the description of its transaction as a text button that opens it on Transactions, and its amount with the sign of the transaction (`-500.00 EUR`, `+300.00 EUR`); in another currency also what it counts in the currency of the debt, or `No rate`. A debt without an opening says `No opening transaction` in Opening.
+
+**Reconciliation**: New record offers Debt (Name, Direction set by the sign, Original Amount with To Repay, Deadline) and Debt Repayment (Debt, a dropdown of the open debts with an opening of the sign the transaction repays, and Original Amount).
+
 ## 6. Report Pages
 
 ### 6.1 Reports: Expenses

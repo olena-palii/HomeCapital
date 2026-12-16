@@ -158,7 +158,7 @@ describe('RuleService: rules as a file', () => {
       level: 'choice',
       results: [{ label: 'Expense · Groceries' }, { label: 'Ignore' }, { label: 'Income · Salary' }],
     });
-    expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 7, existing: [] });
+    expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 8, existing: [] });
   });
 
   it('exportFile writes the priority of every rule, and importFile reads a rule without it as 0', async () => {
@@ -220,7 +220,7 @@ describe('RuleService: rules as a file', () => {
         .items.filter((rule) => rule.auto_approve)
         .map((rule) => rule.name);
     expect(approving(target.services)).toEqual(['Opposite side of transfer', 'Zero amount']);
-    expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 8, existing: [] });
+    expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 9, existing: [] });
 
     // A file written before the rules had it.
     const before = (JSON.parse(source.saved()) as Record<string, unknown>[]).map((rule) => ({
@@ -269,7 +269,7 @@ describe('RuleService: rules as a file', () => {
     expect(unwrap(target.services.rules.importFile(source.saved()))).toEqual({
       imported: 2,
       replaced: 0,
-      duplicates: 6,
+      duplicates: 7,
       failed: [],
       existing: [],
     });
@@ -565,6 +565,15 @@ describe('RuleService: rules as a file', () => {
       },
       { name: 'Vacations', kind: 'vacation', enabled: true, categories: [], periods: [], conditions: [] },
       {
+        name: 'Debt repayment',
+        kind: 'debt',
+        enabled: true,
+        priority: -1,
+        auto_approve: false,
+        close_percent: 5,
+        conditions: [],
+      },
+      {
         name: 'Zero amount',
         enabled: true,
         conditions: [{ field: 'amount', operator: 'equals', values: [0] }],
@@ -593,7 +602,7 @@ describe('RuleService: rules as a file', () => {
     expect(unwrap(services.rules.importFile(saved()))).toEqual({
       imported: 0,
       replaced: 0,
-      duplicates: 7,
+      duplicates: 8,
       failed: [],
       existing: [],
     });
@@ -748,6 +757,7 @@ describe('RuleService: rules as a file', () => {
       0,
       3,
       null,
+      null,
     ]);
   });
 
@@ -809,7 +819,7 @@ describe('RuleService: rules as a file', () => {
       });
       expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({
         replaced: 0,
-        duplicates: 6,
+        duplicates: 7,
         existing: [],
       });
     });
