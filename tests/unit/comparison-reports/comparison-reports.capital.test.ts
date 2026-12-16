@@ -124,4 +124,15 @@ describe('ComparisonReportService.capital', () => {
     expect(capital.warnings.first.missing_prices.map((row) => row.ticker)).not.toContain('CCC');
     expect(capital.warnings.second.missing_prices.map((row) => row.ticker)).toContain('CCC');
   });
+
+  it('gives the debts of each side, and its parts by type have no Debts', () => {
+    const { services, comparisons } = twoYears();
+    unwrap(
+      services.debts.create({ name: 'Bank', direction: 'borrowed', currency: 'EUR', amount: 300, start: '2025-02-01' }),
+    );
+    const capital = unwrap(comparisons.capital(YEARS));
+    expect(capital.debts).toEqual({ first: 0, second: 300, change: { amount: 300, percent: null } });
+    expect(capital.net_worth.second).toBe(1950 - 300);
+    expect(capital.by_type.map((row) => row.key)).toEqual(['investments', 'banks', 'cash']);
+  });
 });

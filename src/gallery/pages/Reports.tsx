@@ -816,6 +816,38 @@ function KpiStripExamples() {
           />
         </KpiStrip>
       </Example>
+      <Example title="Share above 100% (Debts): the label as given, the bar full">
+        <KpiStrip>
+          <KpiSplitCard
+            title="Debt Progress"
+            span={2}
+            currencySymbol="€"
+            bars={[
+              {
+                ariaLabel: 'Borrowed Debt Progress',
+                leftLabel: 'Borrowed Repaid',
+                leftAmount: 1200,
+                leftPercent: 120,
+                leftColor: chartSeriesColors.borrowed,
+                rightLabel: 'Left',
+                rightAmount: 0,
+                rightColor: chartSeriesColors.debtLeft,
+              },
+              {
+                ariaLabel: 'Lent Debt Progress',
+                leftLabel: 'Lent Repaid',
+                leftAmount: 400,
+                leftPercent: 57.1,
+                leftColor: chartSeriesColors.lent,
+                rightLabel: 'Left',
+                rightAmount: 300,
+                rightColor: chartSeriesColors.debtLeft,
+              },
+            ]}
+            footer="Borrowed: 1,000.00 € from 2025 + 0.00 € new"
+          />
+        </KpiStrip>
+      </Example>
       <Example title="Partial year (Incomes)">
         <KpiStrip>
           <KpiTotalCard
@@ -992,6 +1024,14 @@ function KpiStripExamples() {
             badge={<span className="font-caption text-text-muted">Gross 1k €</span>}
             yoyPercent={25}
             previousYear={2024}
+          />
+          <KpiMetricCard
+            title="You Owe"
+            amount={6000}
+            currencySymbol="€"
+            footerLeft={
+              <span className="font-caption text-text-muted tabular-nums">5,000.00 € from 2025 + 12,000.00 € new</span>
+            }
           />
           <KpiSplitCard
             title="Portfolio Structure"

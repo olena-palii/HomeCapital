@@ -280,6 +280,31 @@ describe('Debt Details', () => {
     await page.viewport(414, 896);
   });
 
+  it('a Borrowed debt closed for less than its Amount shows Forgiven', async () => {
+    await page.viewport(1280, 800);
+    const forgiven = debt(4, 'Bank', {
+      direction: 'borrowed',
+      amount: 1000,
+      to_repay: 600,
+      repaid: 600,
+      progress: 100,
+      status: 'closed',
+      closed_on: '2026-03-12',
+      difference: -400,
+    });
+    installApi({ list: listStub([forgiven]), records: () => Promise.resolve([]) });
+    const screen = await render(<DebtsPage />);
+    await screen.getByRole('table', { name: 'Debts' }).getByText('Bank').click();
+    const panel = screen.getByRole('complementary', { name: 'Debt Details' });
+    await expect.element(panel.getByText('Forgiven', { exact: true })).toBeVisible();
+    const terms = [...panel.element().querySelectorAll('dt')].map((dt) => [
+      dt.textContent,
+      dt.nextElementSibling?.textContent,
+    ]);
+    expect(terms).toEqual(expect.arrayContaining([['Forgiven', '400.00 EUR']]));
+    await page.viewport(414, 896);
+  });
+
   it('the panel changes all at once from one debt to another, and the warning keeps the height of its row', async () => {
     await page.viewport(1280, 800);
     // The records of each debt; those of the closed loan, in another currency than the debt, load late.

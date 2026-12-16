@@ -145,6 +145,7 @@ export const methods = {
   cashFlowReports: ['summary', 'monthlyTimeline', 'history', 'trends'],
   capitalReports: ['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history', 'trends'],
   comparisonReports: ['cashFlow', 'capital'],
+  debtReports: ['summary', 'monthlyTimeline', 'openDebts', 'closedDebts', 'history', 'trends'],
   files: ['saveCsv', 'savePng'],
   // Reached only from the app menu, in the main process.
   dataTransfer: [],

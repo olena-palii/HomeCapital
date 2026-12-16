@@ -144,7 +144,7 @@ the accounts stay as they are.
 - [ ] Close forgives what is left: To repay is fixed at Repaid, and the debt is closed today.
 - [ ] Reopen takes the Close away; To repay stays as the Close fixed it, and can be changed.
 - [ ] A closed debt shows its difference, To repay less Amount: Cost for Borrowed above zero, Earned for Lent above
-      zero, Forgiven for Lent below zero.
+      zero, Forgiven for either below zero.
 - [ ] Close of a closed debt is refused (`Debt is closed`), Reopen of an open one too (`Debt is open`); a debt closed
       by its repayments is not reopened (`Debt is repaid`).
 
@@ -198,7 +198,8 @@ the accounts stay as they are.
 
 **Workflow.**
 
-1. User opens Reports → Capital: Capital Composition by type has the part Debts under the chart.
+1. User opens Reports → Capital: Capital Composition by type has the part Debts under the chart, with
+   `View in Debts Report →`, which opens Reports → Debts of the same year and currency.
 
 **Rules.**
 
@@ -206,3 +207,7 @@ the accounts stay as they are.
       day, at the rate of the day.
 - [ ] A debt closed by that day takes nothing off, also one not fully repaid, nor one that starts later.
 - [ ] A Lent debt adds nothing: it may not come back.
+- [ ] Year Comparison shows the debts of each year as a row Debts under Taxes Due, negative, only while either year
+      owes; they are no part of the capital by type.
+- [ ] Reports → Debts shows what is owed and owed to the user, what came back, and what the debts cost (see
+      [Debts summary](reports.md#debts-summary)).

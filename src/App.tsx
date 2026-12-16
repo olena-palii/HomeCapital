@@ -34,6 +34,7 @@ import { IncomesReportPage } from './pages/IncomesReportPage';
 import { TaxesFeesReportPage } from './pages/TaxesFeesReportPage';
 import { InvestmentsReportPage } from './pages/InvestmentsReportPage';
 import { CapitalReportPage } from './pages/CapitalReportPage';
+import { DebtsReportPage } from './pages/DebtsReportPage';
 import { YearComparisonPage } from './pages/YearComparisonPage';
 import type { PageBack } from './pages/shared/PageTitle';
 import { PageLinksContext } from './pages/data/relations';
@@ -50,7 +51,12 @@ import type { Selection } from './layout/useSelection';
 
 /** Report pages that stay mounted in memory across a one-step deep-link to a Data page. */
 type KeptReportId =
-  'reports/expenses' | 'reports/incomes' | 'reports/taxes-fees' | 'reports/investments' | 'reports/capital';
+  | 'reports/expenses'
+  | 'reports/incomes'
+  | 'reports/taxes-fees'
+  | 'reports/investments'
+  | 'reports/capital'
+  | 'reports/debts';
 
 function isKeptReport(id: PageId): id is KeptReportId {
   return (
@@ -58,7 +64,8 @@ function isKeptReport(id: PageId): id is KeptReportId {
     id === 'reports/incomes' ||
     id === 'reports/taxes-fees' ||
     id === 'reports/investments' ||
-    id === 'reports/capital'
+    id === 'reports/capital' ||
+    id === 'reports/debts'
   );
 }
 
@@ -194,7 +201,7 @@ function App() {
     );
     setKept(null);
     setRestoredScrollTop(0);
-    setPageFilters({ page: link.page, filters: link.filters });
+    setPageFilters({ page: link.page, filters: link.filters, details: link.details });
     setPage(link.page);
     setTab(tabOf(link.page));
   };
@@ -311,11 +318,18 @@ function App() {
             onOpenData={(link, view) => openReportData('reports/investments', link, view)}
             onOpenCurrencies={() => open('data/currencies')}
           />
+        ) : keptReport.id === 'reports/debts' ? (
+          <DebtsReportPage
+            scope={keptReport.scope}
+            onOpenData={(link, view) => openReportData('reports/debts', link, view)}
+            onOpenCurrencies={() => open('data/currencies')}
+          />
         ) : (
           <CapitalReportPage
             scope={keptReport.scope}
             onOpenData={(link, view) => openReportData('reports/capital', link, view)}
             onOpenCurrencies={() => open('data/currencies')}
+            onOpenDebts={() => open('reports/debts')}
           />
         ),
     });

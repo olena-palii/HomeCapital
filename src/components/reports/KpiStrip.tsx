@@ -97,7 +97,10 @@ export type KpiSplitBar = {
   ariaLabel: string;
   leftLabel: string;
   leftAmount: number;
-  /** The share of the left part of the pair; `null` when it is below zero and has none. */
+  /**
+   * The share of the left part of the pair; `null` when it is below zero and has none. Above 100 the label shows it as
+   * given and the bar is full.
+   */
   leftPercent: number | null;
   leftColor: string;
   rightLabel: string;
@@ -144,6 +147,7 @@ export function KpiSplitCard({ title, badge, bars, currencySymbol, footer, span 
               leftLabel={bar.leftLabel}
               leftAmount={bar.leftAmount}
               leftPercent={shares.left}
+              leftLabelPercent={shares.left === null ? null : bar.leftPercent}
               leftColor={bar.leftColor}
               rightLabel={bar.rightLabel}
               rightAmount={bar.rightAmount}
@@ -164,6 +168,7 @@ function StructureBar({
   leftLabel,
   leftAmount,
   leftPercent,
+  leftLabelPercent,
   leftColor,
   rightLabel,
   rightAmount,
@@ -174,7 +179,10 @@ function StructureBar({
   ariaLabel: string;
   leftLabel: string;
   leftAmount: number;
+  /** The width of the left part of the bar, 0 to 100. */
   leftPercent: number | null;
+  /** The share the label shows: as given, also above 100. */
+  leftLabelPercent: number | null;
   leftColor: string;
   rightLabel: string;
   rightAmount: number;
@@ -186,7 +194,8 @@ function StructureBar({
     <div className="flex flex-col gap-1.5">
       <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-0.5 font-caption tabular-nums">
         <span className="shrink-0 font-medium whitespace-nowrap text-heading">
-          {leftLabel} {leftPercent !== null && <span style={{ color: leftColor }}>{formatPercent(leftPercent)}</span>}{' '}
+          {leftLabel}{' '}
+          {leftLabelPercent !== null && <span style={{ color: leftColor }}>{formatPercent(leftLabelPercent)}</span>}{' '}
           <span className="font-normal text-text-muted">
             ({withSymbol(formatCompactAmount(leftAmount), currencySymbol)})
           </span>
@@ -248,6 +257,8 @@ export type KpiMetricCardProps = {
   favorable?: 'up' | 'down';
   /** Optional right-side note on the footer line beside the YoY delta. */
   footerRight?: ReactNode;
+  /** Optional left-side note on the footer line, in the place of the YoY delta when there is none. */
+  footerLeft?: ReactNode;
 };
 
 /** KPI card displaying a primary amount, optional header badge, YoY delta, and optional footer note. */
@@ -261,6 +272,7 @@ export function KpiMetricCard({
   isPartial = false,
   favorable = 'up',
   footerRight,
+  footerLeft,
 }: KpiMetricCardProps) {
   const tone =
     yoyPercent === null
@@ -272,7 +284,7 @@ export function KpiMetricCard({
           : 'text-danger';
   const YoyIcon =
     yoyPercent !== null && yoyPercent > 0 ? ArrowUp : yoyPercent !== null && yoyPercent < 0 ? ArrowDown : Minus;
-  const hasFooter = yoyPercent !== null || footerRight !== undefined;
+  const hasFooter = yoyPercent !== null || footerRight !== undefined || footerLeft !== undefined;
   const renderedBadge =
     typeof badge === 'string' ? (
       <span className="font-caption shrink-0 whitespace-nowrap text-text-muted tabular-nums">{badge}</span>
@@ -300,7 +312,7 @@ export function KpiMetricCard({
               </span>
             </span>
           ) : (
-            <span />
+            (footerLeft ?? <span />)
           )}
           {footerRight}
         </div>

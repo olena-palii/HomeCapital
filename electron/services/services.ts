@@ -136,6 +136,7 @@ import { ProposalService } from './proposals';
 import { ApprovalService } from './approvals';
 import { TransactionHistoryService } from './transaction-history';
 import { DebtService } from './debts';
+import { DebtReportService } from './debt-reports';
 import { DebtRecordService } from './debt-records';
 import type { ChooseFolder } from './data-transfer';
 
@@ -717,6 +718,7 @@ export function createServices(
     cashFlowReports: cashFlowReportService,
     capitalReports: capitalReportService,
     comparisonReports: new ComparisonReportService(cashFlowReportService, capitalReportService, currencyService),
+    debtReports: new DebtReportService(debtService, rateService, currencyService),
     files: fileService,
     dataTransfer: dataTransferService,
   };

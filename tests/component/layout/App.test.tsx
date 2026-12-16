@@ -809,6 +809,58 @@ describe('year and currency selection', () => {
     ).toEqual(['All', '2025', '2024', '2023']);
   });
 
+  it('Reports has Debts after Capital and opens the Debts report for the year and currency of the header', async () => {
+    const none = { count: 0, amount: 0, to_repay: 0, difference: 0, percent: null };
+    const progress = { owed: 0, repaid: 0, left: 0, from_before: 0, new: 0, repaid_percent: null };
+    const unconverted = { count: 0, currencies: [] };
+    const period = { from: '2025-01-01', to: '2025-12-31' };
+    const summary = vi.fn<Api['debtReports']['summary']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          period,
+          you_owe: 1500,
+          owed_to_you: 0,
+          progress: { borrowed: { ...progress, owed: 1500, left: 1500, new: 1500 }, lent: progress },
+          spotlight: {
+            closed: { borrowed: none, lent: none },
+            open: { borrowed: { ...none, debts: [] }, lent: { ...none, debts: [] } },
+          },
+          has_lent: false,
+          unconverted,
+        },
+      }),
+    );
+    const list = () => Promise.resolve({ ok: true as const, data: { period, rows: [], unconverted } });
+    installShellApi({
+      debtReports: {
+        summary,
+        openDebts: list,
+        closedDebts: list,
+        monthlyTimeline: () => Promise.resolve({ ok: true, data: { period, points: [], unconverted } }),
+        history: () => Promise.resolve({ ok: true, data: [] }),
+        trends: () => Promise.resolve({ ok: true, data: { rows: [] } }),
+      },
+    });
+    const screen = await render(<App />);
+    await screen.getByRole('tab', { name: 'Reports' }).click();
+    const items = screen.getByRole('region', { name: 'Reports' }).getByRole('button');
+    expect(items.elements().map((item) => item.textContent)).toEqual([
+      'Cash Flow',
+      'Expenses',
+      'Incomes',
+      'Taxes & Fees',
+      'Investments',
+      'Capital',
+      'Debts',
+    ]);
+    await menuItem(screen, 'Reports', 'Debts').click();
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Debts Report');
+    await expect.element(screen.getByRole('main').getByText('You Owe')).toBeVisible();
+    expect(summary).toHaveBeenLastCalledWith({ ...period, currency: 'EUR' });
+  });
+
   it('Reports → Expenses opens "Expenses Report" for the year and currency of the header, with the currency symbol', async () => {
     const total = { category_id: null, category: 'Total', color: null, count: 3, total: 1500, total_percent: 100 };
     const amounts = {

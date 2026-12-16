@@ -252,7 +252,7 @@ model {
           description 'rules, rule-conditions, built-in-rules, proposals, approvals: RuleService, the rules of the user and the built-in rules with their conditions and the rules file; built-in-rules, what a built-in rule finds, pure functions; ProposalService, which reads RuleService, TransactionService, StatementService, and RateService, keeps the candidates of the rules, writes the records of Approve through TransactionLinkService, and at the end of an import and at the save of a rule approves what the rules with auto approval are Sure about; ApprovalService, which remembers what each Approve did and undoes it through TransactionLinkService'
         }
         reports = logic 'Reports and years' {
-          description 'expense-reports, income-reports, tax-fee-reports over income-reports and taxes-due, investment-reports over portfolio-valuation and fees, cash-flow-reports over income-reports, tax-fee-reports, expense-reports, and investment-reports, capital-reports over account-balances, portfolio-valuation, taxes-due, expense-reports, and income-reports, comparison-reports over cash-flow-reports and capital-reports, balance-checks over account-balances, the balances, and the statements, taxes-due, portfolio-valuation, account-balances over the accounts with their start balances and the transactions, years: read only'
+          description 'expense-reports, income-reports, tax-fee-reports over income-reports and taxes-due, investment-reports over portfolio-valuation and fees, cash-flow-reports over income-reports, tax-fee-reports, expense-reports, and investment-reports, capital-reports over account-balances, portfolio-valuation, taxes-due, expense-reports, and income-reports, comparison-reports over cash-flow-reports and capital-reports, debt-reports over debts, balance-checks over account-balances, the balances, and the statements, taxes-due, portfolio-valuation, account-balances over the accounts with their start balances and the transactions, years: read only'
         }
         files = logic 'Files' {
           description 'files, data-transfer: saving a file, and all data to a folder of CSV files and back'
@@ -296,7 +296,7 @@ model {
         debts -[types]-> market 'RateService type: Repaid at the stored rates; passed in'
         links -[types]-> debts 'DebtRecordService type: the ninth table of records made of transactions; passed in'
         rules -[types]-> debts 'DebtService type: the rest of the open debts for Debt repayment; passed in'
-        reports -[types]-> debts 'DebtService type: what the Borrowed debts owe in the capital; passed in'
+        reports -[types]-> debts 'DebtService type: what the Borrowed debts owe in the capital, and the ledger of the Debts report; passed in'
       }
       core = logic 'Service core' {
         description 'electron/services/core: generic read, CRUD, import, converted services; fields, periods, formats, time zones'

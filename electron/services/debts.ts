@@ -142,6 +142,34 @@ export type DebtListOptions = {
 /** Debts picked on the page: ids, or the filters of `list` with the rows left out. */
 export type DebtSelection = number[] | (Omit<DebtListOptions, 'page' | 'size'> & { excludeIds?: number[] });
 
+/** A repayment of a debt as the reports read it. */
+export type DebtLedgerRepayment = {
+  date: string;
+  /** In the currency of the debt at the stored rate of its date; null without one. */
+  amount: number | null;
+  original_currency: string;
+};
+
+/** A debt as the reports read it: its values, the day it closed, and its repayments, oldest first. */
+export type DebtLedger = Pick<
+  DebtRow,
+  'id' | 'name' | 'direction' | 'currency' | 'amount' | 'to_repay' | 'start' | 'deadline' | 'closed_on'
+> & { repayments: DebtLedgerRepayment[] };
+
+/**
+ * What a debt still owes on a day: To repay less its repayments dated by then, in the currency of the debt. A debt
+ * that starts later or is closed by then owes nothing, and none owes below zero. A repayment without a rate counts
+ * as nothing.
+ * @param debt - the debt with its repayments.
+ * @param day - the day, `YYYY-MM-DD`.
+ */
+export function restOn(debt: DebtLedger, day: string): number {
+  if (debt.start > day || (debt.closed_on !== null && debt.closed_on <= day)) return 0;
+  let repaid = 0;
+  for (const repayment of debt.repayments) if (repayment.date <= day) repaid = round2(repaid + (repayment.amount ?? 0));
+  return Math.max(0, round2(debt.to_repay - repaid));
+}
+
 /** Order of names: ignoring case, numbers by value. */
 const NAME_ORDER = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
 
@@ -378,22 +406,55 @@ export class DebtService {
    * @returns the sum; a debt without a rate of the day counts as nothing.
    */
   owedOn(day: string, currency: string): number {
-    const records = this.storedRecords();
-    const rates = this.rates.storedRates(records.length > BULK);
+    const ledger = this.ledger();
+    const rates = this.rates.storedRates(ledger.length > BULK);
     let owed = 0;
-    for (const debt of this.store.all()) {
+    for (const debt of ledger) {
       if (debt.direction !== 'borrowed') continue;
-      const own = records.filter((record) => record.debt_id === debt.id && record.date <= day);
-      const all = records.filter((record) => record.debt_id === debt.id);
-      const row = rowOf(debt, all, rates, day);
-      if (row.start > day || (row.closed_on !== null && row.closed_on <= day)) continue;
-      const repaid = rowOf(debt, own, rates, day).repaid;
-      const rest = round2(debt.to_repay - repaid);
+      const rest = restOn(debt, day);
       if (rest <= 0) continue;
-      const found = rates.rate(row.currency, currency, day);
+      const found = rates.rate(debt.currency, currency, day);
       if (found) owed = round2(owed + rest * found.rate);
     }
     return owed;
+  }
+
+  /**
+   * Every debt with its values, the day it closed, and its repayments in its currency, for the reports. Not in
+   * `methods`.
+   * @returns the debts by name.
+   */
+  ledger(): DebtLedger[] {
+    const records = this.storedRecords();
+    const byDebt = new Map<number, RecordRow[]>();
+    for (const record of records) byDebt.set(record.debt_id, [...(byDebt.get(record.debt_id) ?? []), record]);
+    const rates = this.rates.storedRates(records.length > BULK);
+    const today = localDate(this.now());
+    return this.store
+      .all()
+      .map((debt) => {
+        const own = byDebt.get(debt.id) ?? [];
+        const row = rowOf(debt, own, rates, today);
+        return {
+          id: row.id,
+          name: row.name,
+          direction: row.direction,
+          currency: row.currency,
+          amount: row.amount,
+          to_repay: row.to_repay,
+          start: row.start,
+          deadline: row.deadline,
+          closed_on: row.closed_on,
+          repayments: own
+            .filter((record) => record.kind === 'repayment')
+            .map((record) => ({
+              date: record.date,
+              amount: inDebtCurrency(record, row.currency, rates),
+              original_currency: record.original_currency,
+            })),
+        };
+      })
+      .sort((a, b) => NAME_ORDER.compare(a.name, b.name));
   }
 
   /** Called before debts are deleted, in the same database transaction. */

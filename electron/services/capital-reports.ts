@@ -106,7 +106,10 @@ export type CapitalSummaryReport = PortfolioWarnings & {
   /** `start + cash_flow + market_gain = final`, of the net worth. */
   attribution: {
     start: number;
-    /** The change of the liquid cash plus the net invested: the money the period brought, wherever it went. */
+    /**
+     * The change of the liquid cash less the change of the debts, plus the net invested: the money the period
+     * brought, wherever it went.
+     */
     cash_flow: number;
     /** The change of the market value of the portfolio less the net invested. */
     market_gain: number;
@@ -293,7 +296,11 @@ export class CapitalReportService {
         composition: snapshot.composition,
         attribution: {
           start: start.totals.net_worth,
-          cash_flow: end.totals.liquid_cash - start.totals.liquid_cash + portfolio.net_added,
+          cash_flow:
+            end.totals.liquid_cash -
+            start.totals.liquid_cash -
+            (end.totals.debts - start.totals.debts) +
+            portfolio.net_added,
           market_gain: end.totals.investments - start.totals.investments - portfolio.net_added,
           final: end.totals.net_worth,
           net_invested: portfolio.net_added,

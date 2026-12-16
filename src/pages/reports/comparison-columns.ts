@@ -55,6 +55,7 @@ export const CAPITAL_TYPE_COLORS: Record<string, string | null> = {
   banks: chartSeriesColors.banks,
   cash: chartSeriesColors.cash,
   taxes_due: chartSeriesColors.taxes,
+  debts: chartSeriesColors.borrowed,
   net_worth: null,
 };
 
@@ -161,8 +162,11 @@ export function cashFlowShareColumns(yearA: number, yearB: number): ReportColumn
 
 export type CapitalTableRow = CapitalComparisonRow & { color: string | null };
 
+/** The rows taken off the capital, Taxes Due and Debts: negative, in the danger tone where not zero, no change. */
+const isDeduction = (row: CapitalTableRow) => row.key === 'taxes_due' || row.key === 'debts';
+
 export function capitalTableColumns(yearA: number, yearB: number, currency: string): ReportColumn<CapitalTableRow>[] {
-  const toneOf = (row: CapitalTableRow) => (row.key === 'taxes_due' ? null : toneForChange(row.change.amount, 'up'));
+  const toneOf = (row: CapitalTableRow) => (isDeduction(row) ? null : toneForChange(row.change.amount, 'up'));
 
   return [
     {
@@ -180,7 +184,7 @@ export function capitalTableColumns(yearA: number, yearB: number, currency: stri
       kind: 'amount',
       sortable: true,
       value: (row) => row.first,
-      tone: (row) => (row.key === 'taxes_due' && Math.abs(row.first) >= 0.005 ? 'danger' : null),
+      tone: (row) => (isDeduction(row) && Math.abs(row.first) >= 0.005 ? 'danger' : null),
     },
     {
       key: 'b',
@@ -189,7 +193,7 @@ export function capitalTableColumns(yearA: number, yearB: number, currency: stri
       kind: 'amount',
       sortable: true,
       value: (row) => row.second,
-      tone: (row) => (row.key === 'taxes_due' && Math.abs(row.second) >= 0.005 ? 'danger' : null),
+      tone: (row) => (isDeduction(row) && Math.abs(row.second) >= 0.005 ? 'danger' : null),
     },
     {
       key: 'diff',
@@ -197,7 +201,7 @@ export function capitalTableColumns(yearA: number, yearB: number, currency: stri
       fileHeader: `Difference (${currency})`,
       kind: 'difference',
       sortable: true,
-      value: (row) => (row.key === 'taxes_due' ? null : row.change.amount),
+      value: (row) => (isDeduction(row) ? null : row.change.amount),
       tone: toneOf,
     },
     {
@@ -206,7 +210,7 @@ export function capitalTableColumns(yearA: number, yearB: number, currency: stri
       kind: 'percent',
       signed: true,
       sortable: true,
-      value: (row) => (row.key === 'taxes_due' ? null : row.change.percent),
+      value: (row) => (isDeduction(row) ? null : row.change.percent),
       tone: toneOf,
     },
   ];

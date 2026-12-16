@@ -68,6 +68,7 @@ export type PageId =
   | 'reports/taxes-fees'
   | 'reports/investments'
   | 'reports/capital'
+  | 'reports/debts'
   | 'comparison/years';
 
 export type MenuItem = {
@@ -157,6 +158,7 @@ export const menu: Record<MenuTab, MenuSection[]> = {
         { id: 'reports/taxes-fees', label: 'Taxes & Fees', title: 'Taxes & Fees Report', icon: Percent },
         { id: 'reports/investments', label: 'Investments', title: 'Investments Report', icon: TrendingUp },
         { id: 'reports/capital', label: 'Capital', title: 'Capital Report', icon: Landmark },
+        { id: 'reports/debts', label: 'Debts', title: 'Debts Report', icon: Handshake },
       ],
     },
     {

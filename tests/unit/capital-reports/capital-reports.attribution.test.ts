@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest';
+import { importOperations } from '../account-balances/statements';
 import { capitalSetup, unwrap, YEAR } from './helpers';
 
 describe('CapitalReportService.summary attribution', () => {
@@ -37,5 +38,26 @@ describe('CapitalReportService.summary attribution', () => {
       final: 5000,
       net_invested: 1000,
     });
+  });
+
+  it('adds up to the final net worth when a debt opens and is repaid, its cash flow less the change of the debts', () => {
+    const { services, reports, bank, black, balance } = capitalSetup();
+    balance(black.id, '2024-12-31', 5000);
+    const credit = unwrap(services.accounts.create({ institution_id: bank.id, name: 'Credit' }));
+    importOperations(services, credit.id, [
+      { date: '2025-03-01', amount: 1000, values: { bank_description: 'Loan' } },
+      { date: '2025-10-01', amount: -300 },
+    ]);
+    const [loan, back] = services.transactions
+      .list({ size: 100, sortBy: 'date', sortOrder: 'asc' })
+      .items.filter((row) => row.account_id === credit.id)
+      .map((row) => row.id);
+    unwrap(services.transactionLinks.create(loan, 'debt_records', { kind: 'opening', direction: 'borrowed' }));
+    const debt = services.debts.list().items.find((row) => row.opening_transaction_id === loan);
+    unwrap(services.transactionLinks.create(back, 'debt_records', { kind: 'repayment', debt_id: debt?.id }));
+
+    const summary = unwrap(reports.summary(YEAR));
+    expect(summary.end).toMatchObject({ liquid_cash: 5700, debts: 700 });
+    expect(summary.attribution).toEqual({ start: 5000, cash_flow: 0, market_gain: 0, final: 5000, net_invested: 0 });
   });
 });

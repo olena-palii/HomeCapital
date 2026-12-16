@@ -48,6 +48,12 @@ the investments are worth and what they returned; and where the income of a year
 - [Runway scenarios](#runway-scenarios) — how long the capital lasts at three levels of spending, with and without the passive income
 - [Capital history](#capital-history) — the capital at the end of every year, with its change and runway
 - [Capital trends](#capital-trends) — the years of `history` per line with the growth across whole years
+- [Debts summary](#debts-summary) — what is owed and owed to the user at the end of a period, how much came back, and
+  what the debts cost
+- [Monthly debts timeline](#monthly-debts-timeline) — what is owed at the end of every month across a year
+- [Open and closed debts](#open-and-closed-debts) — the debts open at the end of a period, and those closed in it
+- [Debts history](#debts-history) — what is owed at the end of every year, what was taken on, and what came back
+- [Debts trends](#debts-trends) — the years of the debts history per line with the growth across whole years
 - [Cash flow comparison](#cash-flow-comparison) — the cash flow of two periods side by side, with the shift of where
   the income went
 - [Capital comparison](#capital-comparison) — the capital of two periods side by side, with its runway and its shares
@@ -972,8 +978,8 @@ long it would last, and what made the change.
       each runway against the start in months; none when either has no runway.
 - [ ] The change is split so that the start plus the **cash flow** plus the **market gain** is the final net worth:
       the market gain is the change of the market value of the portfolio less the net invested, and the cash flow is
-      the change of the liquid cash plus the net invested, the money the period brought, wherever it went. Money moved
-      from an account into stocks changes neither.
+      the change of the liquid cash less the change of the debts, plus the net invested, the money the period brought,
+      wherever it went. Money moved from an account into stocks changes neither, nor does money borrowed or repaid.
 - [ ] It passes on the warnings of the portfolio of the last day: stocks sold beyond what was held, and stocks without
       a price, a currency, or a rate.
 
@@ -1067,6 +1073,98 @@ without the passive income and 32 months with it: 7 months gained.
 
 ---
 
+### Debts summary
+
+**Purpose.** Show what the user owes and is owed at the end of a period, how much of it came back in the period, and
+what the debts cost or earned.
+
+**Workflow.**
+
+1. User picks a currency and a year, for example EUR and 2026, and opens Reports → Debts.
+2. The app shows You Owe, Owed to You, Debt Progress of each direction, and Debt Cost Spotlight.
+
+**Rules.**
+
+- [ ] The **rest** of a debt on a day is To repay less its repayments dated by that day, in the currency of the debt;
+      zero for a debt that starts later or is closed by then, and never below zero. It is the same figure the
+      [capital](#shared-concept-capital) takes off as the debts (see [Debts](debts.md#debts-in-the-capital)).
+- [ ] Amounts are in the report currency: a rest at the stored rate of its day, a repayment at the rate of its date,
+      Amount and To repay at the rate of the Start. One without a rate counts as 0, and its debt is named once in
+      Unconverted. To repay is the value stored now, also for past years.
+- [ ] **You Owe** is the rest of the Borrowed debts at the end of the period, equal to the debts of the capital of
+      that day; **Owed to You** is the same of the Lent debts and is never part of the capital.
+- [ ] **Debt Progress** of a direction: Repaid is the repayments of the period, a repayment above the rest counting
+      whole; Left is the rest at the end of the period; Owed in the year is Repaid plus Left. From before is the rest
+      on the day before the period, New is To repay of the debts that start in the period, and the percent of Repaid
+      is of From before plus New: above 100% on an overpayment.
+- [ ] The **difference** of a debt is To repay less Amount: Cost for Borrowed above zero, Earned for Lent above zero,
+      Forgiven for either below zero; zero has no name.
+- [ ] **Debt Cost Spotlight** gives the debts closed in the period by direction, by hand or by their repayments, with
+      their count, Amount, To repay, the difference, and its percent of Amount; then the debts open at the end of the
+      period whose To repay differs from Amount, as an expected difference, with a list of those debts, the largest
+      percent first. A debt closed by hand counts with the To repay its Close fixed. It is hidden without a row.
+- [ ] The Lent parts are shown only when a Lent debt is open some day of the period.
+
+Example: 5,000 owed from 2025, a loan of 12,000 taken in 2026, and 11,000 repaid in 2026 give Repaid 11,000 (65%),
+Left 6,000, and You Owe 6,000.
+
+---
+
+### Monthly debts timeline
+
+**Purpose.** Show how what is owed moved month by month across a year.
+
+**Rules.**
+
+- [ ] Always 12 months, January first, of the year the period starts in; each direction gives the rest at the end of
+      the month, New (To repay of the debts that start in the month), and Repaid in the month.
+- [ ] New and Repaid count only inside the period, so the months add up to the [debts summary](#debts-summary); the
+      month of the end of the period is partial, its rest of that day. Future months are empty.
+- [ ] The page shows one direction at a time, Borrowed or Lent; the toggle is shown only with Lent debts.
+
+---
+
+### Open and closed debts
+
+**Purpose.** List the debts open at the end of a period, and those closed in it.
+
+**Rules.**
+
+- [ ] **Open Debts** lists the debts open at the end of the period with Name, Direction, To repay, what was repaid by
+      then, the rest, Progress (of To repay in the currency of the debt), the Deadline, and the status: Overdue when the
+      Deadline is before the end of the period, else Open. The nearest Deadline comes first, none last.
+- [ ] **Closed Debts** lists the debts closed in the period, by hand or by their repayments, with Amount, To repay,
+      Repaid, the difference with its name and percent, and Closed On, newest first.
+- [ ] A row of either opens the debt on Data → Debts with its details; Back returns to the report.
+
+---
+
+### Debts history
+
+**Purpose.** Show how the debts moved from year to year.
+
+**Rules.**
+
+- [ ] Every year from the first to the last, oldest first, gives for each direction the rest at December 31, New,
+      Repaid, and the difference of the debts closed in it.
+- [ ] The year of the current period is `partial` when that period ends before December 31; it is of that period.
+- [ ] A year is equal to the [debts summary](#debts-summary) of that year.
+
+---
+
+### Debts trends
+
+**Purpose.** Show the multi-year lines of the debts for the History tab of the Debts report.
+
+**Rules.**
+
+- [ ] Gives You Owe (the rest at the end of each year) and Borrowed (To repay of the new Borrowed debts), and Owed to
+      You and Lent the same of the Lent debts only when Lent debts exist; each with one point per year of the
+      [debts history](#debts-history).
+- [ ] `growth_percent` is `seriesGrowth` over the whole years.
+
+---
+
 ### Cash flow comparison
 
 **Purpose.** Compare where the income of two periods went.
@@ -1111,13 +1209,14 @@ and 800 of 2,000 in 2025 have shares of 50% and 40%: a shift of -10 points.
 
 - [ ] The [capital](#shared-concept-capital) of a period is that of its last day, equal to the end of the
       [capital summary](#capital-summary) of that period, with its composition and its runway.
-- [ ] The net worth, the liquid cash, the investments, and the taxes due have the change of the
+- [ ] The net worth, the liquid cash, the investments, the taxes due, and the debts have the change of the
       [cash flow comparison](#cash-flow-comparison): the second less the first, its percent of the first, none when
       the first is not above 0.
 - [ ] The runway of the net worth and of the liquid cash of each period has its change in months; none when either
       period has no runway.
 - [ ] By type, the investments, the banks, and the cash before taxes have the amounts of each period, their change,
-      their shares of the capital before taxes, and the shift of the shares.
+      their shares of the capital before taxes, and the shift of the shares. The debts are no part of them: the page
+      shows them as a row under Taxes Due, only while either period owes.
 - [ ] By currency, every currency either period holds is listed, largest first by both periods together, with the
       same columns; a currency one period does not hold is 0 there.
 - [ ] Each period passes on the warnings of its portfolio and names what has no rate.

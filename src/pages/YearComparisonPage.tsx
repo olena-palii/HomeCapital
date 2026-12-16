@@ -516,6 +516,23 @@ function CapitalTab({ active, scope, refreshCount, exporter, onAnswered, onBar }
         }
       : undefined;
 
+  // What the Borrowed debts owe takes off the capital as the taxes due do: a row of its own while a side owes.
+  const debtsRow: CapitalTableRow | undefined =
+    group === 'type' && shown && (shown.debts.first !== 0 || shown.debts.second !== 0)
+      ? {
+          key: 'debts',
+          name: 'Debts',
+          first: shown.debts.first > 0 ? -shown.debts.first : shown.debts.first,
+          second: shown.debts.second > 0 ? -shown.debts.second : shown.debts.second,
+          change: shown.debts.change,
+          first_share: null,
+          second_share: null,
+          share_shift: null,
+          color: CAPITAL_TYPE_COLORS.debts,
+        }
+      : undefined;
+  const deductionRows = [taxesDueRow, debtsRow].filter((row): row is CapitalTableRow => row !== undefined);
+
   const netWorthRow: CapitalTableRow | undefined = shown
     ? {
         key: 'net_worth',
@@ -652,7 +669,7 @@ function CapitalTab({ active, scope, refreshCount, exporter, onAnswered, onBar }
             exporter.csv(
               'cap-table',
               `capital-comparison-${group}-${scope.a}-vs-${scope.b}.csv`,
-              reportCsv(columns, taxesDueRow ? [...chartRows, taxesDueRow] : chartRows, netWorthRow),
+              reportCsv(columns, [...chartRows, ...deductionRows], netWorthRow),
             );
           }
         }}
@@ -661,7 +678,7 @@ function CapitalTab({ active, scope, refreshCount, exporter, onAnswered, onBar }
           <ReportTable
             columns={columns}
             rows={chartRows}
-            footerRows={taxesDueRow ? [taxesDueRow] : undefined}
+            footerRows={deductionRows.length > 0 ? deductionRows : undefined}
             total={netWorthRow}
             rowKey={(r) => r.key}
             currencySymbol={scope.currencySymbol}

@@ -39,13 +39,13 @@ export const NO_OPENING = 'No opening transaction';
 
 /**
  * The name of the difference of a closed debt: what a loan cost, what was earned on a lent debt, or what was
- * forgiven of it.
- * @returns `Cost`, `Earned`, `Forgiven`, or `Difference` for any other.
+ * forgiven of either below zero.
+ * @returns `Cost`, `Earned`, `Forgiven`, or `Difference` for zero.
  */
 export function differenceName(debt: Pick<DebtRow, 'direction' | 'difference'>): string {
   const difference = debt.difference ?? 0;
   if (debt.direction === 'borrowed' && difference > 0) return 'Cost';
   if (debt.direction === 'lent' && difference > 0) return 'Earned';
-  if (debt.direction === 'lent' && difference < 0) return 'Forgiven';
+  if (difference < 0) return 'Forgiven';
   return 'Difference';
 }

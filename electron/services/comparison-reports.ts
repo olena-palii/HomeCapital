@@ -80,9 +80,11 @@ export type CapitalComparison = {
   liquid_cash: CapitalComparisonValue;
   investments: CapitalComparisonValue;
   taxes_due: CapitalComparisonValue;
+  /** What the Borrowed debts owe on the day of each side, of the capital report. */
+  debts: CapitalComparisonValue;
   /** Each side at its own spending per month, of the last 12 whole months before its day. */
   runway: { net_worth: RunwayComparison; liquid_cash: RunwayComparison };
-  /** The investments, the banks, and the cash before taxes. */
+  /** The investments, the banks, and the cash before taxes; the debts are no part of them. */
   by_type: CapitalComparisonRow[];
   /**
    * The trading currency of a stock and the original currency of a balance, before taxes: every currency either side
@@ -146,7 +148,7 @@ export class ComparisonReportService {
     });
     const first = side(options.first);
     const second = side(options.second);
-    const value = (key: 'net_worth' | 'liquid_cash' | 'investments' | 'taxes_due') =>
+    const value = (key: 'net_worth' | 'liquid_cash' | 'investments' | 'taxes_due' | 'debts') =>
       compared(first.capital.totals[key], second.capital.totals[key]);
     return {
       ok: true,
@@ -157,11 +159,12 @@ export class ComparisonReportService {
         liquid_cash: value('liquid_cash'),
         investments: value('investments'),
         taxes_due: value('taxes_due'),
+        debts: value('debts'),
         runway: {
           net_worth: runwayCompared(first.capital, second.capital, 'net_worth'),
           liquid_cash: runwayCompared(first.capital, second.capital, 'liquid_cash'),
         },
-        by_type: sliceRows(first.capital.composition.by_type, second.capital.composition.by_type),
+        by_type: sliceRows(withoutDebts(first.capital), withoutDebts(second.capital)),
         by_currency: sliceRows(first.capital.composition.by_currency, second.capital.composition.by_currency).sort(
           (a, b) => b.first + b.second - (a.first + a.second) || a.key.localeCompare(b.key),
         ),
@@ -255,4 +258,9 @@ function sliceRows(first: CapitalSlice[], second: CapitalSlice[]): CapitalCompar
 /** The warnings of the capital of a side. */
 function warningsOf(capital: CapitalSnapshot): PortfolioWarnings {
   return { unconverted: capital.unconverted, oversold: capital.oversold, missing_prices: capital.missing_prices };
+}
+
+/** The parts by type of the capital of a side, without Debts: the comparison shows them as a figure of their own. */
+function withoutDebts(capital: CapitalSnapshot): CapitalSlice[] {
+  return capital.composition.by_type.filter((slice) => slice.key !== 'debts');
 }

@@ -182,6 +182,9 @@ The values of Soft, Balanced, and Pastel are in `src/styles/chart-palettes.css`.
 | Slate       | `#94a3b8` | Runway without passive income in Capital Runway Scenarios                                                                      |
 | Slate       | `#94a3b8` | Start and Final totals in Capital Change Attribution                                                                           |
 | Ink         | `ink`     | Net Worth trend line in Capital Report, in the `ink` role of the theme                                                         |
+| Amber       | `#d97706` | Borrowed debts in Debts Report, and the Debts row of Year Comparison                                                           |
+| Emerald     | `#10b981` | Lent debts in Debts Report                                                                                                     |
+| Slate       | `#94a3b8` | Left in Debt Progress of Debts Report                                                                                          |
 
 #### Category Colors
 
@@ -2384,7 +2387,7 @@ Open it from **Reports tab → REPORTS → Capital**. Follows the [report page](
    - **Liquid Cash**: liquid cash after taxes due, its change, and account count.
    - **Investment Portfolio**: market value, its change, and `{n} stocks`.
    - **Capital Runway**: runway of net worth (`"N months"` under 12 months, `"N years"` for multiples of 12, `"X.Y years"` otherwise, `"No end"`, or `"No expenses in the last 12 months"`), monthly spending, and its change in the same format with a sign.
-2. **Capital Composition**: toggle `By Type` (default), `By Institution`, `By Currency`, and `Donut` (default) or `Ranked Bars`; the subtitle names the group (`Grouped by type`, `Grouped by institution`, `Grouped by currency`). Negative slices are not drawn and are named below (`"{name} {amount} is not shown"`). **Export PNG** downloads `capital-composition-{group}-{year}-{currency}.png`.
+2. **Capital Composition**: toggle `By Type` (default), `By Institution`, `By Currency`, and `Donut` (default) or `Ranked Bars`; the subtitle names the group (`Grouped by type`, `Grouped by institution`, `Grouped by currency`). Negative slices are not drawn and are named below (`"{name} {amount} is not shown"`); the part Debts reads `"Debts {amount} owed, taken off the net worth"` with **View in Debts Report →**, which opens [Reports → Debts](#67-reports-debts) of the same year and currency. **Export PNG** downloads `capital-composition-{group}-{year}-{currency}.png`.
 3. **Accounts & Cash Balances**: sortable table with filter `All` (default), `Banks`, `Cash`, columns Institution, Account, Currency (`Multi-currency` for multi-currency accounts), Balance, Share; `Taxes Due` (`Taxes Due ({tax year})` when multiple years) rows and bold **Net Total** for `All` when due, or bold **Total** for `Banks`, `Cash`, or when nothing is due. Row drill-down shows original currencies (Original Balance, Converted, Share of Account), **View in Data → Balance Check** (that account), and Close. **Export CSV** downloads `capital-accounts-{year}.csv`.
 
 #### Tab 2: Insights
@@ -2398,7 +2401,30 @@ Open it from **Reports tab → REPORTS → Capital**. Follows the [report page](
 1. **Capital History**: stacked bar of Investments, Banks, and Cash per year with selected year highlighted, net worth YoY % above each bar, partial year at reduced opacity, and Net Worth in tooltip. **Export PNG** downloads `capital-history-{first year}-{last year}-{currency}.png`.
 2. **Trends**: sparkline grid for Net Worth, Investment Portfolio, Liquid Cash, and Physical Cash (favorable up). Cards are not links. **Export PNG** downloads `capital-trends-{first year}-{last year}-{currency}.png`.
 
-### 6.7 Comparison: Years
+### 6.7 Reports: Debts
+
+Open it from **Reports tab → REPORTS → Debts**, after Capital (icon `Handshake`). Follows the [report page](#47-report-page) pattern: title `Debts Report` with refresh pill, Report Period bar with the warning of the debts without a rate, and three tabs (**Overview**, **Insights**, **History**). A tab without data shows one empty state, `"No data available for {year}"`. What is owed is of the last day of the period, in the currency of the header. The Lent parts (Owed to You, the Lent bar, the Lent rows of the spotlight, the Borrowed / Lent toggles) are shown only when a Lent debt is open some day of the period.
+
+#### Tab 1: Overview
+
+1. **KPI Strip**:
+   - **You Owe**: the rest of the Borrowed debts, equal to Debts of Capital on that day, with what the year had to repay at the bottom: `{from before} from {year - 1} + {new} new`.
+   - **Owed to You**: the rest of the Lent debts, with `Not in capital`, and the same line of the Lent debts.
+   - **Debt Progress** (spans two columns): a bar per direction, `{Borrowed} Repaid {percent}` and `Left`, the percent of From before plus New, shown as it is also above 100% on an overpayment while the bar stays full; no footer.
+2. **Open Debts**: subtitle `Open on {last day}`; sortable table of Name (with the dot of its direction), Direction, To Repay, Repaid, Rest, Progress, Deadline, Status (`Open`, `Overdue`), nearest Deadline first and none last. A row opens the debt on [Data → Debts](#524-debts) with its details; Back returns to the report. **Export CSV** downloads `debts-open-{year}.csv`.
+3. **Closed Debts**: Name, Direction, Amount, To Repay, Repaid, Difference (red for a cost of Borrowed and for what was forgiven of Lent, green for the others), Kind (`Cost`, `Earned`, `Forgiven`), Difference %, Closed On, newest first; empty state `"No debts closed in {year}"`. A row opens the debt as on Open Debts. **Export CSV** downloads `debts-closed-{year}.csv`.
+
+#### Tab 2: Insights
+
+1. **Monthly Debts Timeline**: 12 bars of the rest at month end of one direction, toggle `Borrowed` (default) / `Lent`; the tooltip has Rest, New, and Repaid. Partial month at reduced opacity, future months blank. **Export PNG** downloads `debts-monthly-timeline-{direction}-{year}-{currency}.png`.
+2. **Debt Cost Spotlight**: a table of `Closed Borrowed ({n})`, `Closed Lent ({n})`, `Open Borrowed ({n}), expected`, and `Open Lent ({n}), expected`, only those with a debt, with Amount, To Repay, Difference, Kind, and Of Amount. A row of open debts opens the list of its debts, the largest percent first. Hidden without a row. **Export CSV** downloads `debts-cost-{year}.csv`.
+
+#### Tab 3: History
+
+1. **Debts History**: a bar per year of the rest at its end with the selected year highlighted and the toggle `Borrowed` / `Lent`, and a table of Year, Owed at End, New, Repaid, Difference; the current year is of its period, marked `YTD`. **Export CSV** downloads `debts-history-{direction}-{first year}-{last year}.csv`.
+2. **Trends**: sparkline grid for You Owe and Borrowed, and Owed to You and Lent with Lent debts (a drop is favorable). **Export PNG** downloads `debts-trends-{first year}-{last year}-{currency}.png`.
+
+### 6.8 Comparison: Years
 
 Open it from **Reports tab → COMPARISON → Year Comparison**. Follows the [comparison page](#48-comparison-page) pattern with three tabs: **Cash Flow** (default), **Capital**, and **Expenses**.
 
@@ -2423,7 +2449,7 @@ Every column of a comparison table sorts its rows on a click of its header; the 
 - **Portfolio warnings**: under the comparison bar, one warning box with a line per year and kind: `{year}: Sold more than held: {tickers}` and `{year}: {n} stocks without a price: {tickers}`. Without such stocks there is no box.
 - **Indicators**: Net Worth, Liquid Cash, Investment Portfolio, and Capital Runway. The runway of each year and its change are written in years and months as in the Capital report (`2.5 years → 3 years`, `+6 months`); a year without a runway reads `No expenses in the last 12 months`.
 - **Capital Composition Comparison**: toggles `By Type` (default) / `By Currency` and `Amounts` (default) / `Shares`. `Amounts` draws the arrows of the Cash Flow tab, a row per row of the group. By type, Investments, Banks, and Cash have their colors of the Capital report. Subtitle: `Change from {A} to {B}, grouped by type` (or `grouped by currency`) for `Amounts`, `Shares of capital, grouped by type` (or `grouped by currency`) for `Shares`. Export PNG `capital-comparison-{group}-{view}-{A}-vs-{B}-{currency}.png`.
-- **Capital Comparison Table**: Component, {Year A}, {Year B}, Difference, Change %. By type, the footer has Taxes Due, a negative amount in red without a difference, above a bold Net Worth; by currency, a row per currency and a bold Net Worth. Export CSV `capital-comparison-{group}-{A}-vs-{B}.csv`.
+- **Capital Comparison Table**: Component, {Year A}, {Year B}, Difference, Change %. By type, the footer has Taxes Due, a negative amount in red without a difference, then Debts the same way only while either year owes, above a bold Net Worth; Debts is no bar and no share of the composition; by currency, a row per currency and a bold Net Worth. Export CSV `capital-comparison-{group}-{A}-vs-{B}.csv`.
 
 #### Expenses
 
@@ -2557,4 +2583,4 @@ Each item brings the shared part of every data page and its Categories part, so 
 #### Year Comparison
 
 - [x] **Comparison page pattern.** Two-year selection, favorable and unfavorable change colors and arrows, comparison bar, and share shift ([4.8](#48-comparison-page)).
-- [x] **Year Comparison page.** Cash Flow, Capital, and Expenses tabs with indicator cards, year-to-year arrow and share shift charts, detailed comparison tables, and PNG/CSV export ([6.7](#67-comparison-years)).
+- [x] **Year Comparison page.** Cash Flow, Capital, and Expenses tabs with indicator cards, year-to-year arrow and share shift charts, detailed comparison tables, and PNG/CSV export ([6.8](#68-comparison-years)).

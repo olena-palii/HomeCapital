@@ -9,9 +9,12 @@ export type ReportLink = {
     | 'data/commissions'
     | 'data/balances'
     | 'data/transfers'
-    | 'data/income-categories';
+    | 'data/income-categories'
+    | 'data/debts';
   /** The initial filters of that page; the report that builds the link types them. */
   filters: Record<string, unknown>;
+  /** The record whose details the page opens with. */
+  details?: number;
 };
 
 /**

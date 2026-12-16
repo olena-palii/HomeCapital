@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.100.0] - 2026-12-16 - Debts in Reports
+
+### Added
+
+- Debts Report: what is owed and owed to you, repaid, left, and what debts cost.
+- Capital Composition opens the Debts Report from the part Debts.
+
+### Changed
+
+- Year Comparison shows Debts as a row under Taxes Due, no longer a part of the capital.
+- A Borrowed debt closed for less than its Amount shows Forgiven.
+
+### Fixed
+
+- Capital Change Attribution adds up when a debt is opened or repaid.
+
 ## [0.99.0] - 2026-12-16 - Debts and Loans
 
 ### Added

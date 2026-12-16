@@ -75,6 +75,11 @@ export const chartSeriesColors = {
   investments: 'var(--chart-blue)',
   banks: 'var(--chart-green)',
   cash: 'var(--chart-coral)',
+  /** Borrowed and Lent debts in the Debts report, and the Debts row of Year Comparison. */
+  borrowed: 'var(--chart-amber)',
+  lent: 'var(--chart-emerald)',
+  /** What is left of the debts in Debt Progress. */
+  debtLeft: 'var(--chart-silver)',
   /** Market Gain and Market Loss in Capital Change Attribution. */
   marketGain: 'var(--chart-green)',
   marketLoss: 'var(--chart-red)',

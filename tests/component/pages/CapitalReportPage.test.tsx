@@ -534,7 +534,7 @@ describe('CapitalReportPage', () => {
     await expect.element(screen.getByText('Could not load the report')).toBeVisible();
   });
 
-  it('Capital Composition by type names the part Debts, what the Borrowed debts owe, under the chart', async () => {
+  it('Capital Composition by type names the part Debts, what the Borrowed debts owe, under the chart, and opens the Debts report', async () => {
     setup({
       summary: () =>
         Promise.resolve(
@@ -553,10 +553,13 @@ describe('CapitalReportPage', () => {
         ),
     });
 
-    const screen = await render(<CapitalReportPage scope={scope2025} />);
+    const onOpenDebts = vi.fn();
+    const screen = await render(<CapitalReportPage scope={scope2025} onOpenDebts={onOpenDebts} />);
 
     await expect.element(screen.getByText('Debts -1,290.00 € owed, taken off the net worth')).toBeVisible();
     await expect.element(screen.getByText(/Debts .* is not shown/)).not.toBeInTheDocument();
+    await screen.getByRole('button', { name: 'View in Debts Report →' }).click();
+    expect(onOpenDebts).toHaveBeenCalledTimes(1);
   });
 
   it('renders KPI strip, runway without expenses message, Capital Composition toggles, negative slice note, Accounts & Cash Balances drill-down, and exports', async () => {

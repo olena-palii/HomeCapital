@@ -84,6 +84,7 @@ function capitalSample(overrides: Partial<CapitalComparison> = {}): CapitalCompa
     liquid_cash: { first: 50000, second: 60000, change: { amount: 10000, percent: 20 } },
     investments: { first: 100000, second: 130000, change: { amount: 30000, percent: 30 } },
     taxes_due: { first: 1000, second: 1500, change: { amount: 500, percent: 50 } },
+    debts: { first: 0, second: 0, change: { amount: 0, percent: null } },
     runway: {
       net_worth: {
         first: { total_months: 30, years: 2, months: 6 },
@@ -507,6 +508,39 @@ describe('YearComparisonPage', () => {
     await screen.getByRole('button', { name: 'Export CSV' }).click();
     await vi.waitFor(() =>
       expect(saveCsv).toHaveBeenCalledWith('capital-comparison-currency-2024-vs-2025.csv', expect.any(Array)),
+    );
+  });
+
+  it('shows Debts as a row under Taxes Due only when a side owes, negative and in the danger tone where not zero', async () => {
+    setupApi({
+      comparisonReports: {
+        capital: vi.fn(() =>
+          Promise.resolve({
+            ok: true as const,
+            data: capitalSample({ debts: { first: 0, second: 2000, change: { amount: 2000, percent: null } } }),
+          }),
+        ),
+      },
+    });
+    const screen = await render(<YearComparisonPage scope={defaultScope} />);
+    await screen.getByRole('tab', { name: 'Capital' }).click();
+
+    const debtsRow = screen.getByRole('row', { name: /Debts/ });
+    await expect.element(debtsRow).toBeVisible();
+    const [, first, second] = debtsRow.element().querySelectorAll('td');
+    expect(first.textContent).toBe('0.00 €');
+    expect(second.textContent).toBe('-2,000.00 €');
+    expect(getComputedStyle(first).color).not.toBe(tokenColor('danger'));
+    expect(getComputedStyle(second).color).toBe(tokenColor('danger'));
+    const table = screen.getByRole('table').element();
+    expect([...table.querySelectorAll('tfoot tr')].map((row) => row.querySelector('td')!.textContent)).toEqual([
+      'Taxes Due',
+      'Debts',
+      'Net Worth',
+    ]);
+    // A debt is no part of the capital by type: no bar and no share.
+    expect([...table.querySelectorAll('tbody tr')].map((row) => row.querySelector('td')!.textContent)).not.toContain(
+      'Debts',
     );
   });
 

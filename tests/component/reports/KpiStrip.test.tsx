@@ -222,6 +222,34 @@ describe('KpiStrip', () => {
     expect(widths).toEqual(['100%', '0%']);
   });
 
+  it('a share above 100% is shown as given, while the bar stays full and the other side empty', async () => {
+    const screen = await render(
+      <KpiSplitCard
+        title="Debt Progress"
+        currencySymbol="€"
+        bars={[
+          {
+            ariaLabel: 'Borrowed Debt Progress',
+            leftLabel: 'Repaid',
+            leftAmount: 1200,
+            leftPercent: 120,
+            leftColor: chartSeriesColors.borrowed,
+            rightLabel: 'Left',
+            rightAmount: 0,
+            rightColor: chartSeriesColors.debtLeft,
+          },
+        ]}
+      />,
+    );
+    const bar = screen.getByRole('progressbar', { name: 'Borrowed Debt Progress' });
+    await expect.element(bar).toBeInTheDocument();
+    const [left, right] = [...(bar.element().previousElementSibling?.children ?? [])].map((side) => side.textContent);
+    expect(left).toContain('Repaid 120.0%');
+    expect(right).toContain('Left 0.0%');
+    const widths = [...bar.element().children].map((segment) => (segment as HTMLElement).style.width);
+    expect(widths).toEqual(['100%', '0%']);
+  });
+
   it('KpiBurdenCard colors rise as danger, fall as success, zero as neutral, and shows share of all incomes', async () => {
     const screen = await render(
       <KpiStrip>
@@ -276,6 +304,21 @@ describe('KpiStrip', () => {
     await expect.element(screen.getByText('12k € paid of 14k € expected')).toBeVisible();
     await expect.element(screen.getByText('2025 tax year')).toBeVisible();
     await expect.element(screen.getByText('Settled')).toBeVisible();
+  });
+
+  it('KpiMetricCard without a YoY delta shows footerLeft at the left of its footer, aligned with the title', async () => {
+    const screen = await render(
+      <KpiMetricCard
+        title="You Owe"
+        amount={6000}
+        currencySymbol="€"
+        footerLeft={<span>5k from 2025 + 12k new</span>}
+      />,
+    );
+    const note = screen.getByText('5k from 2025 + 12k new');
+    await expect.element(note).toBeVisible();
+    const title = screen.getByText('You Owe').element().getBoundingClientRect();
+    expect(note.element().getBoundingClientRect().left).toBeCloseTo(title.left, 0);
   });
 
   it('KpiMetricCard renders amount, badge, YoY delta, and footerRight; KpiSplitCard renders badge', async () => {

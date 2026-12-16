@@ -128,6 +128,9 @@ describe('registerHandlers', () => {
           (m) => `capitalReports:${m}`,
         ),
         ...['cashFlow', 'capital'].map((m) => `comparisonReports:${m}`),
+        ...['summary', 'monthlyTimeline', 'openDebts', 'closedDebts', 'history', 'trends'].map(
+          (m) => `debtReports:${m}`,
+        ),
         'files:saveCsv',
         'countries:list',
         'timeZones:choices',
