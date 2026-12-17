@@ -7,6 +7,10 @@ export const formatConfigs = {
   dayWithYear: 'D MMM YYYY',
   /** Day.js pattern of a time, such as the time of an import. */
   dateTime: 'YYYY-MM-DD HH:mm',
+  /** Day.js pattern of a time to the second, such as the time of a backup. */
+  dateTimeSeconds: 'YYYY-MM-DD HH:mm:ss',
+  /** Day.js pattern of a time of day to the second, such as the time of a backup just made. */
+  time: 'HH:mm:ss',
   decimalSeparator: '.',
   groupSeparator: ',',
   amountDecimals: 2,

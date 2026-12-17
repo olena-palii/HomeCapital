@@ -108,14 +108,16 @@ electron/
         yahoo.ts          # YahooClient implements StockPricesClient
   ipc/
     index.ts              # barrel re-exports only
-    contract.ts           # methods (allowlist of service methods the renderer may call), Api, DATA_CHANGED
-    handlers.ts           # registerHandlers — one ipcMain handler per method, sender check, logging of user actions
+    contract.ts           # methods (allowlist of service methods the renderer may call, and the channels of the scheduled backups), Api, BackupChannels with the state of the backups, DATA_CHANGED, BACKUP_FAILED
+    handlers.ts           # registerHandlers — one ipcMain handler per method and per channel of the scheduled backups, sender check, logging of user actions
     events.ts             # forwardEvents — main-to-renderer events (data-changed after rates change)
+  backup-schedule.ts      # BackupSchedule: the scheduled backups into a folder the user picks, Daily or Weekly, the latest Keep kept; backupFolder, the files of the folder; backupChannels, the channels backups:*
+  settings-file.ts        # SettingsFile: one section of settings.json in the folder of the app, the settings of the computer
   config.ts               # values intended to become user settings
   logger.ts               # app-wide log (`@logger`): initLog, log.error / warn / info; one file per launch
   menu.ts                 # setAppMenu: native app menu with File -> export and removal of all data, backups, Help -> Open Logs Folder
-  main.ts                 # wires logging, crash handlers, DB, services, IPC handlers and events, BrowserWindow
-  preload.ts              # contextBridge: window.api built from `methods`, plus onDataChanged
+  main.ts                 # wires logging, crash handlers, DB, services, IPC handlers and events, the scheduled backups, BrowserWindow
+  preload.ts              # contextBridge: window.api built from `methods`, plus onDataChanged and onBackupFailed
 ```
 
 ## Imports
@@ -147,6 +149,10 @@ electron/
 - `runMigrations` checks the migrations recorded in `__drizzle_migrations` against the journal before it runs anything: their `created_at` values, in order, must equal the first `when` values of the journal. It writes the name of every recorded migration into `__app_migrations` (`created_at`, `tag`), which it creates itself, outside the schema; a refusal names a migration from there, or by its date.
 - A migration merged into main is never changed or replaced; a branch may regenerate its own until it is merged.
 - Services never import `electron` or the database files: `DataTransferService.removeAll` gets `takeSnapshot` through `createServices`.
+- The scheduled backups (`backup-schedule.ts`) are a module of the main process, not a service: they work on files and the computer, not on the database. `main.ts` builds one `BackupSchedule` with its `SettingsFile` (the section `backups` of `settings.json` in `app.getPath('userData')`), `createBackup` of the database file, the version of the app, the clock, and `backupFolder`; tests pass a temporary folder and a fixed clock. Its settings are never in the database, so a restored backup does not bring them along.
+- A scheduled backup is a `createBackup` (`VACUUM INTO` on a connection of its own), named `grand-capital-auto-YYYY-MM-DD-HHmmss-<version>.db`; it never replaces a file, and a name already in the folder fails the attempt. It is due when the schedule is on and a day (Daily) or seven days (Weekly) passed since the last one that succeeded, or none did. `main.ts` calls `tick` once the page has loaded and every hour; turning the schedule on and Back up now make one at once.
+- A file is deleted only by `BackupSchedule`, only in the chosen folder, only by the name `grand-capital-auto-*.db`, and only after a backup succeeded: the ones beyond Keep, oldest first by their name. A failure is kept as the last attempt with its reason, deletes nothing, and is told to `onFailed`; `main.ts` sends it to the renderer as the event `backup-failed`.
+- The channels `backups:*` are listed in `methods` under `backups` and typed by `BackupChannels` in `ipc/contract.ts`, which also holds the state of the backups, as the contract imports only types of the services. `main.ts` builds them with `backupChannels` from the schedule and the system folder dialog and passes them to `registerHandlers`.
 - Adding a domain: define the table via `baseTable('<domain>', { ...extra columns })` in `db/schema/<domain>.ts`, re-export from the barrel, then run `npm run db:generate`.
 - `ReadRepository<TRow, TColumn>` (`db/repository.ts`: `find`, `list`, `export`, and the aggregates `sum`, `totals`, `min`, `max`, `years`) is implemented by `DrizzleReadRepository<T extends ReadSource>` (`db/drizzle.ts`) over a table or a view. `Repository<TRow, TInsert, TColumn>` extends it with writes and is implemented by `DrizzleRepository<T extends TableSource>`, which extends `DrizzleReadRepository` and takes tables only. A view gets a `DrizzleReadRepository`. Row/insert types are inferred from the table — no hand-written `*Db` interfaces, no per-domain subclasses. Joins live in SQL views, never in the repository.
 - Fields (`services/core/fields.ts`) only describe a value: validation, parsing of imported cells, export format, and `matchKey`. They never read or write data; lookups in other tables (does the id exist, which row has this label, adding a missing row) happen in services. A `ForeignIdField` may hold the service it points at and the label field of that service, as part of its description only: it never calls that service. Every lookup through it lives in `ForeignFields` (`services/core/foreign-fields.ts`): id checks in create and update, labels in `list` and `export`, label to id in import. Text the user types is a `StringField` and sorts alphanumerically, numbers by value (the SQL function `sort_key`, registered in `openDb`); codes, enums, and dates use their own fields and sort as stored.

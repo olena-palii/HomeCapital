@@ -9,8 +9,10 @@ import type { DatabasePaths, LaunchChoice, LaunchProblem } from '@db';
 import { loadSeeds } from '@db/seed';
 import { createServices, startServices } from '@services';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
-import { forwardEvents, registerHandlers } from '@ipc';
+import { BACKUP_FAILED, forwardEvents, registerHandlers } from '@ipc';
+import { BackupSchedule, backupChannels, backupFolder } from './backup-schedule';
 import { setAppMenu } from './menu';
+import { SettingsFile } from './settings-file';
 import { initLog, log } from '@logger';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -177,11 +179,21 @@ void app.whenReady().then(async () => {
     return;
   }
   log.info(`Database ${result.newDatabaseCreated ? 'created' : 'found'} at ${dbPath}`);
-  const send = (channel: string) => {
+  const send = (channel: string, ...args: unknown[]) => {
     for (const window of BrowserWindow.getAllWindows()) {
-      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel);
+      if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel, ...args);
     }
   };
+  // Kept on the computer, not in the database, so a restore keeps them; a backup is made on a connection of its own.
+  const schedule = new BackupSchedule({
+    settings: new SettingsFile(path.join(app.getPath('userData'), 'settings.json'), 'backups'),
+    create: (destPath) => createBackup(dbPath, destPath),
+    version: app.getVersion(),
+    now: () => new Date(),
+    files: backupFolder,
+  });
+  schedule.onFailed((message) => send(BACKUP_FAILED, message));
+  const backups = backupChannels(schedule, chooseFolder);
   // Every page may show other rows, so the windows load again.
   const reloadWindows = () => {
     for (const window of BrowserWindow.getAllWindows()) {
@@ -212,7 +224,7 @@ void app.whenReady().then(async () => {
     );
     if (seed) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
     else log.info('Seeds skipped: database already existed');
-    channels = registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted);
+    channels = registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted, backups);
     forwardEvents(services, send);
     setAppMenu(logsPath, {
       dataTransfer: services.dataTransfer,
@@ -252,7 +264,26 @@ void app.whenReady().then(async () => {
 
   start(result.newDatabaseCreated);
   createWindow();
+  // The check after the start waits for the page, so the toast of a failure has a page to show it on.
+  win?.webContents.once('did-finish-load', () => checkBackup(schedule));
+  setInterval(() => checkBackup(schedule), BACKUP_CHECK_MS);
 });
+
+/** How often a running app checks whether a scheduled backup is due: every hour. */
+const BACKUP_CHECK_MS = 60 * 60 * 1000;
+
+/**
+ * Makes the scheduled backup when it is due. A failure of the backup is kept in its state; anything else thrown is
+ * logged, never left to crash the app.
+ * @param schedule - the scheduled backups.
+ */
+function checkBackup(schedule: BackupSchedule): void {
+  try {
+    schedule.tick();
+  } catch (err) {
+    log.error('Scheduled backup check failed', err);
+  }
+}
 
 /**
  * Asks where to save a file with the system save dialog, attached to the app window.

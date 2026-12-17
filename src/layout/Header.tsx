@@ -1,12 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import type { ReactNode } from 'react';
 import { ArrowLeftRight, ChevronLeft, ChevronRight, Menu, Settings } from 'lucide-react';
 import { BorderedIconButton, IconButton, Select } from '../components/base';
 import { SettingsDialog } from '../components/settings';
+import type { SettingsPage } from '../components/settings';
 import { classes } from '../styles/classes';
 import { useAppearance } from '../styles/useAppearance';
 import { AppMark } from './AppMark';
 import { SyncIndicator } from './SyncIndicator';
+import { useBackupSettings } from './useBackupSettings';
 import type { Selection } from './useSelection';
 import { stepYearSelection } from './years';
 
@@ -17,13 +19,23 @@ export type HeaderProps = {
   selection: Selection;
   /** Opens Data → Currencies, from the sync indicator. */
   onOpenCurrencies: () => void;
+  /** The page Settings are open on, or `null` while they are closed. */
+  settings: SettingsPage | null;
+  onSettingsChange: (page: SettingsPage | null) => void;
 };
 
 /** The header of user-interface.md 3.2: the sidebar toggle and the app title, the year, the currency, and the settings. */
-export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrencies }: HeaderProps) {
+export function Header({
+  sidebarOpen,
+  onToggleSidebar,
+  selection,
+  onOpenCurrencies,
+  settings,
+  onSettingsChange,
+}: HeaderProps) {
   const { ready, currencies, currency, setCurrency, sync, converted, setConverted } = selection;
-  const { appearance, setAppearance } = useAppearance();
-  const [settingsOpen, setSettingsOpen] = useState(false);
+  // Held by the header, so the appearance shows and follows the system while Settings are closed too.
+  const appearance = useAppearance();
   const isMac = window.api?.platform === 'darwin';
   return (
     // A container, so the title and the sync indicator give up their room as the window narrows.
@@ -64,16 +76,29 @@ export function Header({ sidebarOpen, onToggleSidebar, selection, onOpenCurrenci
           onClick={() => setConverted(!converted)}
         />
         <SyncIndicator status={sync} onOpen={onOpenCurrencies} />
-        <IconButton icon={Settings} label="Settings" onClick={() => setSettingsOpen(true)} />
+        <IconButton icon={Settings} label="Settings" onClick={() => onSettingsChange('appearance')} />
       </div>
-      {settingsOpen && (
-        <SettingsDialog
-          appearance={appearance}
-          onAppearanceChange={setAppearance}
-          onClose={() => setSettingsOpen(false)}
-        />
-      )}
+      {settings && <AppSettings page={settings} {...appearance} onClose={() => onSettingsChange(null)} />}
     </header>
+  );
+}
+
+/** Settings of the app: the appearance, kept in the page, and the scheduled backups, kept by the main process. */
+function AppSettings({
+  page,
+  appearance,
+  setAppearance,
+  onClose,
+}: { page: SettingsPage; onClose: () => void } & ReturnType<typeof useAppearance>) {
+  const backups = useBackupSettings();
+  return (
+    <SettingsDialog
+      appearance={appearance}
+      onAppearanceChange={setAppearance}
+      backups={backups}
+      initialPage={page}
+      onClose={onClose}
+    />
   );
 }
 

@@ -224,6 +224,9 @@ model {
       entry = wiring 'Entry' {
         description 'main.ts, menu.ts: wires logging, DB, services, IPC, the window; the File menu exports and imports all data'
       }
+      backups = wiring 'Scheduled backups' {
+        description 'backup-schedule.ts, settings-file.ts: backups into a folder the user picks, daily or weekly, the latest few kept; their settings in settings.json'
+      }
       ipc = transport 'IPC' {
         description 'electron/ipc: contract (method allowlist, Api type), handlers, events'
       }
@@ -324,9 +327,16 @@ model {
       entry -[imports]-> clients 'creates the rate and stock price clients'
       entry -[imports]-> ipc 'registerHandlers, forwardEvents'
       entry -[imports]-> logger
+      entry -[imports]-> backups 'builds the schedule, checks it at the start and hourly'
+
+      backups -[types]-> ipc 'the state and the channels of the backups (type only)'
+      backups -[types]-> services 'Result (type only)'
+      backups -[imports]-> logger
+      backups -[runtime]-> db 'createBackup, passed in by Entry'
 
       ipc -[types]-> services 'calls allowlisted methods (type only)'
       ipc -[imports]-> logger 'logs user actions'
+      ipc -[runtime]-> backups 'backups:state, update, chooseFolder, runNow'
 
       services -[imports]-> core 'extends'
       services -[imports]-> db 'repositories'
@@ -348,6 +358,15 @@ model {
       icon tech:sqlite
       description 'In the userData folder'
     }
+
+    settings = store 'settings.json' {
+      technology 'JSON'
+      description 'In the userData folder: the settings of the scheduled backups, never in the database'
+    }
+
+    backupFolder = store 'Backup folder' {
+      description 'The folder the user picks: the scheduled backups, grand-capital-auto-*.db'
+    }
   }
 
   // Runtime
@@ -364,6 +383,10 @@ model {
   app.preload -[runtime]-> app.renderer.pageParts 'data-changed, price-sync-changed'
   app.preload -[runtime]-> app.renderer.layout 'sync-changed'
   app.main.db -[runtime]-> app.data 'reads and writes'
+  app.main.backups -[runtime]-> app.settings 'reads and writes'
+  app.main.backups -[runtime]-> app.backupFolder 'writes backups, deletes those beyond Keep'
+  app.main.entry -[runtime]-> app.preload 'backup-failed event'
+  app.preload -[runtime]-> app.renderer.root 'backup-failed'
   app.main.clients -[runtime]-> frankfurter 'HTTPS'
   app.main.clients -[runtime]-> yahoo 'HTTPS'
 
@@ -400,14 +423,16 @@ views {
       app.main.services -> app.main.clients with {
         title 'client interfaces'
       }
-    exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.data, frankfurter, yahoo
+    exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.data, app.settings, app.backupFolder,
+      frankfurter, yahoo
     autoLayout TopBottom
   }
 
   view outside {
     title 'Main process: outside'
-    description 'What crosses the edge of the main process: the data file, the preload, and the online sources.'
-    include app.main.ipc, app.main.clients, app.main.db, app.preload, app.data, frankfurter, yahoo,
+    description 'What crosses the edge of the main process: the data file, the settings and the backup folder, the preload, and the online sources.'
+    include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.preload, app.data, app.settings,
+      app.backupFolder, frankfurter, yahoo,
       app.preload -> app.main.ipc with {
         title 'ipcRenderer.invoke service:method'
         color ash
@@ -420,7 +445,7 @@ views {
     title 'Domain services'
     description 'Which groups of services import which. Not drawn: createServices, which builds every group, and Reference data, which every group but Files imports.'
     include *
-    exclude app.main.services.build, app.main.services.reference, app.renderer, app.preload, app.main.logger, app.main.ipc, app.main.seed, app.main.entry
+    exclude app.main.services.build, app.main.services.reference, app.renderer, app.preload, app.main.logger, app.main.ipc, app.main.seed, app.main.entry, app.main.backups
     // On this view a color is a level of imports, from the accounts and the rates at the bottom to the links at the top.
     style app.main.services.market {
       color apricot
@@ -500,7 +525,8 @@ views {
   view everything {
     title 'Everything'
     description 'Every box and every arrow of the model, for reference: open it in the interactive viewer and follow one box at a time.'
-    include user, frankfurter, yahoo, app.preload, app.data, app.renderer.*, app.main.*, app.main.services.*
+    include user, frankfurter, yahoo, app.preload, app.data, app.settings, app.backupFolder, app.renderer.*, app.main.*,
+      app.main.services.*
     autoLayout TopBottom 160 80
   }
 }

@@ -2,7 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { ExpenseDto, Result } from '@services';
 import { unwrap } from '../helpers';
 import { registerHandlers } from '@ipc/handlers';
-import { newIpc, newServices } from './helpers';
+import fs from 'node:fs';
+import path from 'node:path';
+import { createBackup, runMigrations } from '@db';
+import type { BackupScheduleState } from '@ipc';
+import { BackupSchedule, backupChannels, backupFolder } from '../../../electron/backup-schedule';
+import { SettingsFile } from '../../../electron/settings-file';
+import { INIT, tempFolder } from '../db/files';
+import { newIpc, newServices, noBackups } from './helpers';
 
 describe('registerHandlers', () => {
   it('categories:list returns the same result as the service', async () => {
@@ -17,6 +24,7 @@ describe('registerHandlers', () => {
       (channel) => registered.push(channel),
       newServices(),
       () => true,
+      noBackups(),
     );
     expect(returned).toEqual(registered);
     expect(returned.length).toBeGreaterThan(0);
@@ -206,6 +214,7 @@ describe('registerHandlers', () => {
           (m) => `statementFormats:${m}`,
         ),
         'files:savePng',
+        ...['state', 'update', 'chooseFolder', 'runNow'].map((m) => `backups:${m}`),
       ].sort(),
     );
   });
@@ -298,4 +307,56 @@ describe('registerHandlers', () => {
       await expect(newIpc().call(channel)).rejects.toThrow(`No handler for ${channel}`);
     },
   );
+});
+
+describe('the channels of the scheduled backups', () => {
+  const temp = tempFolder();
+
+  /** Handlers over a schedule of a database of the temp folder; the folder dialog answers `chosen`. */
+  function backupsIpc(chosen: string | null) {
+    const paths = temp.at(temp.migrationsFolder('migrations', [INIT]));
+    runMigrations(paths);
+    const schedule = new BackupSchedule({
+      settings: new SettingsFile(path.join(temp.dir, 'settings.json'), 'backups'),
+      create: (destPath) => createBackup(paths.dbPath, destPath),
+      version: '0.101.0',
+      now: () => new Date(2026, 11, 16, 9, 12),
+      files: backupFolder,
+    });
+    return {
+      schedule,
+      ipc: newIpc(
+        true,
+        backupChannels(schedule, () => Promise.resolve(chosen)),
+      ),
+    };
+  }
+
+  it('backups:chooseFolder sets the folder chosen in the dialog, and backups:runNow backs up into it', async () => {
+    const folder = path.join(temp.dir, 'backups');
+    fs.mkdirSync(folder);
+    const { schedule, ipc } = backupsIpc(folder);
+
+    const chosen = unwrap((await ipc.call('backups:chooseFolder')) as Result<BackupScheduleState>);
+    expect(chosen.folder).toBe(folder);
+    unwrap((await ipc.call('backups:runNow')) as Result<BackupScheduleState>);
+
+    expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-16-091200-0.101.0.db']);
+    expect(await ipc.call('backups:state')).toEqual(schedule.state());
+  });
+
+  it('a cancelled folder dialog changes nothing', async () => {
+    const { ipc } = backupsIpc(null);
+
+    expect(unwrap((await ipc.call('backups:chooseFolder')) as Result<BackupScheduleState>).folder).toBeNull();
+  });
+
+  it('backups:update passes the patch and returns a refusal unchanged', async () => {
+    const { ipc } = backupsIpc(null);
+
+    expect(await ipc.call('backups:update', { enabled: true })).toEqual({
+      ok: false,
+      issues: [{ message: 'Choose a folder first' }],
+    });
+  });
 });

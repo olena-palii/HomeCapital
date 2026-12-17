@@ -2,7 +2,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import type { Services } from '@services';
 import { log } from '@logger';
 import { methods } from './contract';
-import type { MethodName, ServiceName } from './contract';
+import type { BackupChannels, MethodName, ServiceName } from './contract';
 
 /** `ipcMain.handle`, or a fake of it in tests. */
 export type Handle = (channel: string, fn: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown) => void;
@@ -13,16 +13,19 @@ export type Handle = (channel: string, fn: (event: IpcMainInvokeEvent, ...args: 
  * @param handle - registers a handler for a channel.
  * @param services - services the handlers call.
  * @param isTrusted - whether a call comes from the app's own page.
+ * @param backups - the channels of the scheduled backups, which are not a service.
  * @returns the channels registered, so they can be removed before handlers of other services are registered.
  */
 export function registerHandlers(
   handle: Handle,
   services: Services,
   isTrusted: (event: IpcMainInvokeEvent) => boolean,
+  backups: BackupChannels,
 ): string[] {
+  const reachable = { ...services, backups };
   const channels: string[] = [];
   for (const [name, names] of Object.entries(methods) as [ServiceName, readonly string[]][]) {
-    const service = services[name] as unknown as Record<string, (...args: unknown[]) => unknown>;
+    const service = reachable[name] as unknown as Record<string, (...args: unknown[]) => unknown>;
     for (const method of names) {
       const channel = `${name}:${method}`;
       channels.push(channel);

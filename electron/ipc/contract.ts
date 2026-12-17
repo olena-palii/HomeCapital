@@ -1,4 +1,4 @@
-import type { Services } from '@services';
+import type { Result, Services } from '@services';
 
 /** Service methods as the renderer calls them: same arguments, the result in a promise. */
 type Remote<S, K extends PropertyKey> = {
@@ -156,7 +156,12 @@ export const methods = {
   debts: ['list', 'get', 'create', 'update', 'batchDelete', 'export', 'describe', 'records', 'close', 'reopen'],
   // A debt record is made only of a transaction, through `transactionLinks`.
   debtRecords: ['list', 'update', 'batchDelete'],
-} as const satisfies { [N in keyof Services]: readonly (keyof Services[N])[] };
+  // The scheduled backups of the main process, not a service: main passes them to the handlers.
+  backups: ['state', 'update', 'chooseFolder', 'runNow'],
+} as const satisfies { [N in keyof Reachable]: readonly (keyof Reachable[N])[] };
+
+/** What the handlers reach: the services, and the scheduled backups of the main process. */
+export type Reachable = Services & { backups: BackupChannels };
 
 type Methods = typeof methods;
 
@@ -164,7 +169,7 @@ export type ServiceName = keyof Methods;
 export type MethodName = Methods[ServiceName][number];
 
 /** What the preload exposes as `window.api`. */
-export type Api = { [N in ServiceName]: Remote<Services[N], Methods[N][number]> } & {
+export type Api = { [N in ServiceName]: Remote<Reachable[N], Methods[N][number]> } & {
   /** Calls `cb` whenever rates written in the background may have changed converted amounts; returns unsubscribe. */
   onDataChanged(cb: () => void): () => void;
   /** Calls `cb` whenever a rate download starts or ends, so `rates.syncStatus` changed; returns unsubscribe. */
@@ -173,9 +178,39 @@ export type Api = { [N in ServiceName]: Remote<Services[N], Methods[N][number]> 
   onPriceSyncChanged(cb: () => void): () => void;
   /** Calls `cb` whenever prices written in the background changed the stored prices; returns unsubscribe. */
   onPricesChanged(cb: () => void): () => void;
+  /** Calls `cb` with the reason of each failed scheduled backup; returns unsubscribe. */
+  onBackupFailed(cb: (message: string) => void): () => void;
   /** The host operating system (`process.platform`), used for platform-specific window chrome. */
   readonly platform: string;
 };
+
+/** The settings of the scheduled backups, kept in `settings.json` on the computer. */
+export type BackupScheduleSettings = {
+  enabled: boolean;
+  folder: string | null;
+  frequency: 'daily' | 'weekly';
+  /** How many scheduled backups stay, 1 to 100. */
+  keep: number;
+};
+
+/** The settings of the scheduled backups with the last backup and the last attempt. */
+export type BackupScheduleState = BackupScheduleSettings & {
+  /** ISO time of the last backup that succeeded. */
+  last_backup: string | null;
+  last_attempt: { at: string; ok: boolean; message: string | null } | null;
+};
+
+/** The channels of the scheduled backups, which main builds of `BackupSchedule` and the system folder dialog. */
+export type BackupChannels = {
+  state(): BackupScheduleState;
+  update(patch: Partial<BackupScheduleSettings>): Result<BackupScheduleState>;
+  /** Asks for the folder with the system folder dialog, then sets it; a cancelled dialog changes nothing. */
+  chooseFolder(): Promise<Result<BackupScheduleState>>;
+  runNow(): Result<BackupScheduleState>;
+};
+
+/** Event sent to the renderer with the reason of a failed scheduled backup. */
+export const BACKUP_FAILED = 'backup-failed';
 
 /** Event sent to the renderer when rates written in the background may have changed converted amounts. */
 export const DATA_CHANGED = 'data-changed';

@@ -3,7 +3,12 @@ import { createServices } from '@services';
 import type { Services } from '@services';
 import { memoryDb } from '@db';
 import type { DrizzleDB } from '@db';
+import os from 'node:os';
+import path from 'node:path';
 import { registerHandlers } from '@ipc/handlers';
+import type { BackupChannels } from '@ipc';
+import { BackupSchedule, backupChannels, backupFolder } from '../../../electron/backup-schedule';
+import { SettingsFile } from '../../../electron/settings-file';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
@@ -30,10 +35,28 @@ export function newServices(db: DrizzleDB = memoryDb()): Services {
 }
 
 /**
+ * The channels of a schedule that is off, for tests that do not call them: its settings file is never written, and
+ * no backup or folder dialog is ever made.
+ */
+export function noBackups(): BackupChannels {
+  const schedule = new BackupSchedule({
+    settings: new SettingsFile(path.join(os.tmpdir(), 'gc-no-backups', 'settings.json'), 'backups'),
+    create: () => {
+      throw new Error('No backups in this test');
+    },
+    version: '0.0.0',
+    now: () => new Date(),
+    files: backupFolder,
+  });
+  return backupChannels(schedule, () => Promise.resolve(null));
+}
+
+/**
  * Handlers registered on a fake `ipcMain.handle`, over services on an in-memory DB.
  * @param trusted - whether every sender is trusted.
+ * @param backups - the channels of the scheduled backups.
  */
-export function newIpc(trusted = true): Ipc {
+export function newIpc(trusted = true, backups = noBackups()): Ipc {
   const db = memoryDb();
   const services = newServices(db);
   const handlers = new Map<string, Handler>();
@@ -41,6 +64,7 @@ export function newIpc(trusted = true): Ipc {
     (channel, fn) => handlers.set(channel, fn),
     services,
     () => trusted,
+    backups,
   );
   return {
     services,

@@ -1,4 +1,5 @@
 import type { RateMatchCounts, SummaryRow, SyncStatus, YearPeriod } from '@services';
+import type { BackupScheduleState } from '@ipc';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs, FakeApi } from '../fake-api';
 
@@ -40,6 +41,16 @@ const noTotals: SummaryRow = {
 
 const noRateMatches: RateMatchCounts = { exact: 0, nearest: 0, cross: 0, missing: 0, exact_percent: 0 };
 
+/** The scheduled backups as a new install has them: off, with no folder. */
+const scheduleOff: BackupScheduleState = {
+  enabled: false,
+  folder: null,
+  frequency: 'daily',
+  keep: 3,
+  last_backup: null,
+  last_attempt: null,
+};
+
 /** Sync status in which every default currency is synced and has rates. */
 export const syncedStatus = (codes: string[]): SyncStatus => ({
   syncing: false,
@@ -56,6 +67,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   return installFakeApi({
     ...stubs,
     years: { list: () => Promise.resolve([2023, 2024, 2025].map(yearPeriod)), ...stubs.years },
+    backups: { state: () => Promise.resolve(scheduleOff), ...stubs.backups },
     currencies: {
       defaultCodes: () => Promise.resolve(codes),
       list: () =>

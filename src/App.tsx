@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { MessageBox, Spinner, useLoadingIndicator } from './components/base';
+import { TriangleAlert } from 'lucide-react';
+import { MessageBox, Spinner, Toast, useLoadingIndicator } from './components/base';
+import type { SettingsPage } from './components/settings';
 import { ReportShownContext } from './components/reports';
 import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
@@ -137,6 +139,22 @@ function App() {
   const [page, setPage] = useState<PageId>(startPage);
   const [tab, setTab] = useState<MenuTab>('data');
   const [sidebarOpen, setSidebarOpen] = useState(true);
+  const [settings, setSettings] = useState<SettingsPage | null>(null);
+  // The reason of a failed scheduled backup, told of every failed attempt by the main process. While Settings are
+  // open, Back up now and Status show it instead, so it raises no toast.
+  const [backupFailure, setBackupFailure] = useState<{ key: number; message: string } | null>(null);
+  const settingsOpen = useRef(false);
+  useEffect(() => {
+    settingsOpen.current = settings !== null;
+  }, [settings]);
+  useEffect(
+    () =>
+      window.api.onBackupFailed((message) => {
+        if (!settingsOpen.current) setBackupFailure({ key: Date.now(), message });
+      }),
+    [],
+  );
+  const closeBackupFailure = useCallback(() => setBackupFailure(null), []);
   // The filters a page was opened with, by a link of a report or of a details panel; none from the menu.
   const [pageFilters, setPageFilters] = useState<PageFilters | undefined>(undefined);
   // Set while a Data page shows a deep-link of a report; any other navigation or write forgets it.
@@ -395,6 +413,8 @@ function App() {
         onToggleSidebar={() => setSidebarOpen((open) => !open)}
         selection={selection}
         onOpenCurrencies={() => open('data/currencies')}
+        settings={settings}
+        onSettingsChange={setSettings}
       />
       <div className="flex min-h-0 flex-1">
         {sidebarOpen && <Sidebar tab={tab} onTabChange={setTab} page={page} onOpen={open} />}
@@ -425,6 +445,16 @@ function App() {
           )}
         </WorkingArea>
       </div>
+      {backupFailure && !settings && (
+        <Toast
+          key={backupFailure.key}
+          tone="warning"
+          icon={TriangleAlert}
+          message={`Scheduled backup failed: ${backupFailure.message}`}
+          action={{ label: 'Open Settings', onClick: () => setSettings('backups') }}
+          onClose={closeBackupFailure}
+        />
+      )}
     </div>
   );
 }

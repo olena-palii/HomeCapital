@@ -4,7 +4,7 @@ import { page, userEvent } from 'vitest/browser';
 import App from '../../../src/App';
 import { installShellApi, syncedStatus, yearPeriod } from './shell-api';
 import type { SyncStatus } from '@services';
-import type { Api } from '@ipc/contract';
+import type { Api, BackupScheduleState } from '@ipc/contract';
 import { shownTooltip } from '../tooltip';
 import { shown } from '../wait';
 
@@ -3830,5 +3830,93 @@ describe('Capital Report navigation and Back to Capital Report', () => {
     await screen.getByRole('button', { name: /^Delete written balance/ }).click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
+  });
+});
+
+/** A schedule that is on, with the last attempt given. */
+const scheduleWith = (last_attempt: BackupScheduleState['last_attempt']): BackupScheduleState => ({
+  enabled: true,
+  folder: '/Volumes/Backup Disk/Grand Capital',
+  frequency: 'daily',
+  keep: 3,
+  last_backup: new Date(2026, 11, 16, 9, 12).toISOString(),
+  last_attempt,
+});
+
+describe('App, Back up now', () => {
+  const at = new Date(2026, 11, 17, 9, 12, 34).toISOString();
+
+  /** The app with Settings open on Backups, whose Back up now answers `answer`. */
+  async function backUpNow(answer: Awaited<ReturnType<Api['backups']['runNow']>>) {
+    const runNow = vi.fn<Api['backups']['runNow']>(() => Promise.resolve(answer));
+    const api = installShellApi({ backups: { state: () => Promise.resolve(scheduleWith(null)), runNow } });
+    const screen = await render(<App />);
+    await screen.getByRole('banner').getByRole('button', { name: 'Settings' }).click();
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'Backups' }).click();
+    await settings.getByRole('button', { name: 'Back up now' }).click();
+    expect(runNow).toHaveBeenCalledOnce();
+    return { api, screen, settings };
+  }
+  const result = (settings: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>) =>
+    settings.getByRole('status', { name: 'Result of Back up now' });
+
+  it('shows the backup it created next to the button, with no toast', async () => {
+    const { screen, settings } = await backUpNow({ ok: true, data: scheduleWith({ at, ok: true, message: null }) });
+
+    await expect.element(result(settings), { timeout: 3000 }).toHaveTextContent('Backup created at 09:12:34');
+    expect(screen.getByText(/^Backup created:/).elements()).toHaveLength(0);
+  });
+
+  it('shows a failure next to the button and in Status, and no toast while Settings are open', async () => {
+    const failed = scheduleWith({ at, ok: false, message: 'folder not found' });
+    const { api, screen, settings } = await backUpNow({ ok: true, data: failed });
+
+    // The main process tells the failure of Back up now as it tells a scheduled one.
+    api.emitBackupFailed('folder not found');
+
+    await expect.element(result(settings), { timeout: 3000 }).toHaveTextContent('Failed: folder not found');
+    await expect
+      .element(settings.getByRole('group', { name: 'Last attempt' }).getByText('Failed: folder not found'))
+      .toBeVisible();
+    expect(screen.getByText(/^Scheduled backup failed/).elements()).toHaveLength(0);
+
+    await settings.getByRole('button', { name: 'Close' }).click();
+    expect(screen.getByText(/^Scheduled backup failed/).elements()).toHaveLength(0);
+  });
+});
+
+describe('App, a failed scheduled backup', () => {
+  it('shows a toast with Open Settings, which opens the page Backups of Settings', async () => {
+    const state = vi.fn<Api['backups']['state']>(() =>
+      Promise.resolve({
+        enabled: true,
+        folder: '/Volumes/Backup Disk/Grand Capital',
+        frequency: 'daily',
+        keep: 3,
+        last_backup: new Date(2026, 11, 16, 9, 12).toISOString(),
+        last_attempt: {
+          at: new Date(2026, 11, 17, 9, 12).toISOString(),
+          ok: false,
+          message: 'folder not found',
+        },
+      }),
+    );
+    const api = installShellApi({ backups: { state } });
+    const screen = await render(<App />);
+    await expect.element(pageTitle(screen)).toBeVisible();
+
+    api.emitBackupFailed('folder not found');
+
+    const toast = screen.getByRole('status').filter({ hasText: 'Scheduled backup failed: folder not found' });
+    await expect.element(toast).toBeVisible();
+    await toast.getByRole('button', { name: 'Open Settings' }).click();
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    const menu = settings.getByRole('navigation', { name: 'Settings' });
+    await expect.element(menu.getByRole('button', { name: 'Backups' })).toHaveAttribute('aria-current', 'page');
+    await expect
+      .element(settings.getByRole('group', { name: 'Last attempt' }).getByText('Failed: folder not found'))
+      .toBeVisible();
+    await expect.element(toast).not.toBeInTheDocument();
   });
 });

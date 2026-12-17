@@ -203,6 +203,22 @@ export function formatDateTime(seconds: number): string {
 }
 
 /**
+ * A time to the second, in the `formatConfigs.dateTimeSeconds` pattern of the local time.
+ * @param seconds - seconds since the epoch.
+ */
+export function formatDateTimeSeconds(seconds: number): string {
+  return dayjs(seconds * 1000).format(formatConfigs.dateTimeSeconds);
+}
+
+/**
+ * A time of day to the second, in the `formatConfigs.time` pattern of the local time.
+ * @param seconds - seconds since the epoch.
+ */
+export function formatTime(seconds: number): string {
+  return dayjs(seconds * 1000).format(formatConfigs.time);
+}
+
+/**
  * Word in the form that agrees with a count, without the count: `is` / `are`, `record` / `records`.
  * @param word - the word in the singular.
  * @param count - the number it agrees with.

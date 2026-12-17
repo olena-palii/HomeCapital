@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { IconButton, Select, ToggleGroup } from '../components/base';
 import { SettingsDialog } from '../components/settings';
+import type { BackupsProps, BackupsState } from '../components/settings';
 import { classes, focusRingInside } from '../styles/classes';
 import { chartPaletteOptions, darkThemes, lightThemes, shownCharts, shownKind } from '../styles/theme';
 import type { DarkTheme, LightTheme, ThemeSwatch } from '../styles/theme';
@@ -47,6 +48,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   const mainRef = useRef<HTMLElement>(null);
   const { appearance, setAppearance } = useAppearance();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const backups = useGalleryBackups();
   const setTheme = (theme: LightTheme | DarkTheme) => {
     const light = lightThemes.find((option) => option.value === theme)?.value;
     const dark = darkThemes.find((option) => option.value === theme)?.value;
@@ -106,6 +108,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
           <SettingsDialog
             appearance={appearance}
             onAppearanceChange={setAppearance}
+            backups={backups}
             onClose={() => setSettingsOpen(false)}
           />
         )}
@@ -159,4 +162,52 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
       </div>
     </div>
   );
+}
+
+/** A schedule that is on, whose last attempt failed: the page Backups shows every row it has. */
+const galleryBackups: BackupsState = {
+  enabled: true,
+  folder: '/Users/me/Documents/Grand Capital Backups',
+  frequency: 'daily',
+  keep: 3,
+  last_backup: '2026-12-16T09:12:00',
+  last_attempt: {
+    at: '2026-12-16T10:12:00',
+    ok: false,
+    message: 'folder not found',
+  },
+};
+
+/**
+ * The page Backups of the gallery's settings, kept in the page: a change shows at once, Choose... picks a folder of
+ * its own, Back up now succeeds, and turning the schedule on without a folder is refused, as the app refuses it.
+ */
+function useGalleryBackups(): BackupsProps {
+  const [state, setState] = useState(galleryBackups);
+  const [refusal, setRefusal] = useState<string | null>(null);
+  const succeeded = () => {
+    const at = new Date().toISOString();
+    return { last_backup: at, last_attempt: { at, ok: true, message: null } };
+  };
+  return {
+    state,
+    refusal,
+    onChange: (patch) => {
+      if (patch.enabled && state.folder === null) return setRefusal('Choose a folder first');
+      if (patch.keep !== undefined && !(Number.isInteger(patch.keep) && patch.keep >= 1 && patch.keep <= 100))
+        return setRefusal('Keep must be a whole number from 1 to 100');
+      setRefusal(null);
+      setState({ ...state, ...patch, ...(patch.enabled && !state.enabled ? succeeded() : {}) });
+    },
+    onChooseFolder: () => {
+      setRefusal(null);
+      setState({ ...state, folder: '/Volumes/Backup Disk/Grand Capital' });
+    },
+    onRunNow: () => {
+      setRefusal(null);
+      const made = { ...state, ...succeeded() };
+      setState(made);
+      return Promise.resolve(made.last_attempt);
+    },
+  };
 }
