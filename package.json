@@ -1,7 +1,7 @@
 {
-  "name": "grand-capital",
+  "name": "home-capital",
   "private": true,
-  "version": "0.101.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -20,6 +20,8 @@
     "check:all": "tsx scripts/release-flow/cli.ts check --all",
     "pr:ready": "tsx scripts/release-flow/cli.ts ready",
     "pr:merge": "tsx scripts/release-flow/cli.ts merge",
+    "check:links": "tsx scripts/check-links.ts",
+    "screenshots": "tsx scripts/screenshots.ts",
     "check:circular": "dpdm --no-warning --no-tree --exit-code circular:1 --tsconfig tsconfig.json 'src/**/*.{ts,tsx}' 'electron/**/*.ts'",
     "preview": "vite preview",
     "tokens": "tokenomics --html",

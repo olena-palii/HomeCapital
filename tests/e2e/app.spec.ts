@@ -1,4 +1,6 @@
+import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from './fixtures';
 
@@ -9,6 +11,50 @@ const SEEDED_CATEGORIES =
 test('window.api lists the seeded categories of a new database', async ({ window: page }) => {
   const total = await page.evaluate(async () => (await window.api.categories.list({ size: 1 })).total);
   expect(total).toBe(SEEDED_CATEGORIES);
+});
+
+test('the menu of the app on macOS names Home Capital, not the name of the package', async ({ app, window: page }) => {
+  test.skip(process.platform !== 'darwin', 'Only macOS has the menu of the app');
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
+  // Electron shows its own menu until the app has opened its database and set the menu.
+  const appMenu = () =>
+    app.evaluate(({ Menu }) => {
+      const [first] = Menu.getApplicationMenu()?.items ?? [];
+      return [first?.label, ...(first?.submenu?.items.map((item) => item.label).filter(Boolean) ?? [])];
+    });
+
+  await expect
+    .poll(appMenu)
+    .toEqual([
+      'Home Capital',
+      'About Home Capital',
+      'Services',
+      'Hide Home Capital',
+      'Hide Others',
+      'Show All',
+      'Quit Home Capital',
+    ]);
+});
+
+test('a second start on the same data folder quits at once, writes nothing, and the first app keeps its window', async ({
+  app,
+  window: page,
+}) => {
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
+  const userData = await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData'));
+  const files = () => fs.readdirSync(userData, { recursive: true, encoding: 'utf8' }).sort();
+  const before = files();
+  const electronBinary = createRequire(import.meta.url)('electron') as string;
+
+  const second = spawnSync(electronBinary, [process.cwd(), `--user-data-dir=${userData}`, '--offline'], {
+    env: { ...process.env, E2E_HIDDEN: '1' },
+    timeout: 20_000,
+  });
+
+  expect(second.status).toBe(0);
+  expect(files()).toEqual(before);
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
+  expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);
 });
 
 test('the page has no raw ipcRenderer', async ({ window: page }) => {
@@ -546,4 +592,87 @@ test('Balance Check shows a row of an imported statement, and a written balance 
   await expect(dialog).toBeHidden();
   await expect(row.getByRole('cell', { name: '+5.00' })).toBeVisible();
   await expect(details.getByText('+5.00 EUR')).toBeVisible();
+});
+
+test.describe('a new install', () => {
+  test.use({ welcome: true });
+
+  test('asks once whether to open the demo, and Start with My Data keeps the empty own data', async ({
+    window: page,
+  }) => {
+    const welcome = page.getByRole('dialog', { name: 'Welcome to Home Capital' });
+    await expect(welcome).toContainText('Look around with demo data, or start with your own.');
+
+    await welcome.getByRole('button', { name: 'Start with My Data' }).click();
+    await expect(welcome).toHaveCount(0);
+    await page.reload();
+
+    await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
+    await expect(welcome).toHaveCount(0);
+    expect(await page.evaluate(async () => (await window.api.transactions.list({ size: 1 })).total)).toBe(0);
+  });
+
+  test('Open Demo of the welcome question opens the demo with its bar', async ({ window: page }) => {
+    test.setTimeout(120_000);
+    await page
+      .getByRole('dialog', { name: 'Welcome to Home Capital' })
+      .getByRole('button', { name: 'Open Demo' })
+      .click();
+
+    await expect(page.getByRole('region', { name: 'Demo' })).toBeVisible({ timeout: 90_000 });
+    expect(await page.evaluate(async () => (await window.api.transactions.list({ size: 1 })).total)).toBeGreaterThan(
+      1000,
+    );
+  });
+});
+
+test('Open Demo, the demo bar, Open My Data, and Remove Demo work in the built app', async ({ app, window: page }) => {
+  test.setTimeout(180_000);
+  /** Clicks an item of the File menu, as the user does. */
+  const fileMenu = (label: string) =>
+    app.evaluate(({ Menu }, item) => {
+      const file = Menu.getApplicationMenu()?.items.find((each) => each.label === 'File');
+      const found = file?.submenu?.items.find((each) => each.label === item);
+      if (!found) throw new Error(`No menu item ${item}`);
+      // Electron types `click` as a bare Function; a menu item's click takes no arguments it needs here.
+      (found.click as () => void)();
+    }, label);
+  const demoFile = path.join(await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData')), 'demo.db');
+  const bar = page.getByRole('region', { name: 'Demo' });
+  const transactions = () => page.evaluate(async () => (await window.api.transactions.list({ size: 1 })).total);
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
+  await expect(bar).toHaveCount(0);
+
+  // The generation blocks the main process, through which Playwright reads the page, and the page loads again on the
+  // demo: the page itself records in its session that it showed the message.
+  await page.evaluate(() => {
+    new MutationObserver(() => {
+      if (document.querySelector('[role="status"][aria-label="Generating the demo..."]'))
+        sessionStorage.setItem('demo-generating-shown', 'yes');
+    }).observe(document.body, { childList: true, subtree: true });
+  });
+  await fileMenu('Open Demo');
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem('demo-generating-shown')), { timeout: 120_000 })
+    .toBe('yes');
+  await expect(bar).toBeVisible({ timeout: 120_000 });
+  await expect(page.getByRole('status', { name: 'Generating the demo...' })).toHaveCount(0);
+  await expect(bar).toContainText('You are looking at demo data. Your own data is not changed.');
+  expect(await transactions()).toBeGreaterThan(1000);
+  expect(fs.existsSync(demoFile)).toBe(true);
+
+  await bar.getByRole('button', { name: 'Open My Data' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
+  expect(await transactions()).toBe(0);
+  expect(fs.existsSync(demoFile)).toBe(true);
+
+  await fileMenu('Open Demo');
+  await expect(bar).toBeVisible({ timeout: 60_000 });
+  await bar.getByRole('button', { name: 'Remove Demo' }).click();
+  await page.getByRole('dialog', { name: 'Remove the demo?' }).getByRole('button', { name: 'Remove Demo' }).click();
+  await expect(bar).toHaveCount(0);
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
+  expect(await transactions()).toBe(0);
+  expect(fs.existsSync(demoFile)).toBe(false);
 });

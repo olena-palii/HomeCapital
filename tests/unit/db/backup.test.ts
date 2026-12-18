@@ -130,7 +130,7 @@ describe('restoreBackup', () => {
     other.exec('CREATE TABLE notes (text TEXT)');
     other.close();
 
-    expect(restoreBackup(file, paths)).toEqual({ ok: false, message: 'This file is not a Grand Capital database.' });
+    expect(restoreBackup(file, paths)).toEqual({ ok: false, message: 'This file is not a Home Capital database.' });
     expect(fs.readFileSync(paths.dbPath)).toEqual(before);
   });
 

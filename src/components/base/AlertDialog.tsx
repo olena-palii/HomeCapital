@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import type { LucideIcon } from 'lucide-react';
 import { classes } from '../../styles/classes';
 import { DialogBody, DialogClose, DialogFooter, DialogFrame, DialogTitle } from './Dialog';
+import type { DialogSize } from './Dialog';
 
 /** The color of an alert: of an error, a warning, a success, or plain information. */
 export type AlertTone = 'danger' | 'warning' | 'success' | 'neutral';
@@ -27,6 +28,8 @@ export type AlertDialogProps = {
   onClose: () => void;
   /** While it works: X is disabled and Esc does nothing; the page disables its own buttons. */
   busy?: boolean;
+  /** `standard` (512px) by default; `wide` (640px) for a text that needs the room on one line. */
+  size?: DialogSize;
 };
 
 /**
@@ -34,9 +37,23 @@ export type AlertDialogProps = {
  * a large icon in a circle on the left, the title and the content beside it, X at the top right, and the buttons
  * under a line. The same window as `Dialog`.
  */
-export function AlertDialog({ tone, icon: Icon, title, children, actions, onClose, busy = false }: AlertDialogProps) {
+export function AlertDialog({
+  tone,
+  icon: Icon,
+  title,
+  children,
+  actions,
+  onClose,
+  busy = false,
+  size = 'standard',
+}: AlertDialogProps) {
   return (
-    <DialogFrame onClose={onClose} busy={busy} header={<DialogClose busy={busy} className="absolute top-4 right-4" />}>
+    <DialogFrame
+      onClose={onClose}
+      busy={busy}
+      size={size}
+      header={<DialogClose busy={busy} className="absolute top-4 right-4" />}
+    >
       <DialogBody>
         <div className="flex gap-4 pt-2 pr-6">
           <span className={classes('flex size-10 shrink-0 items-center justify-center rounded-full', tones[tone])}>

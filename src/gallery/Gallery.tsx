@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
-import { IconButton, Select, ToggleGroup } from '../components/base';
+import { IconButton, Select, Switch, ToggleGroup } from '../components/base';
 import { SettingsDialog } from '../components/settings';
 import type { BackupsProps, BackupsState } from '../components/settings';
 import { classes, focusRingInside } from '../styles/classes';
@@ -77,7 +77,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   return (
     <div className="flex h-screen flex-col">
       <header className="flex h-13 shrink-0 items-center justify-between gap-4 border-b border-border bg-surface px-6">
-        <span className="font-heading text-heading">Grand Capital: component gallery</span>
+        <span className="font-heading text-heading">Home Capital: component gallery</span>
         <div className="flex items-center gap-3">
           <div role="group" aria-label="Preview width" className="flex items-center gap-2">
             <span className="font-caption text-text-muted">Width</span>
@@ -101,6 +101,8 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             }
             options={chartPaletteOptions(shownKind(appearance))}
           />
+          {/* The backups as the demo pauses them, for the page Backups of the settings. */}
+          <Switch label="Demo open" checked={backups.paused ?? false} onChange={backups.onPausedChange} />
           {/* The settings of the app's header (user-interface.md 3.2). */}
           <IconButton icon={Settings} label="Settings" onClick={() => setSettingsOpen(true)} />
         </div>
@@ -167,7 +169,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
 /** A schedule that is on, whose last attempt failed: the page Backups shows every row it has. */
 const galleryBackups: BackupsState = {
   enabled: true,
-  folder: '/Users/me/Documents/Grand Capital Backups',
+  folder: '/Users/me/Documents/Home Capital Backups',
   frequency: 'daily',
   keep: 3,
   last_backup: '2026-12-16T09:12:00',
@@ -181,9 +183,11 @@ const galleryBackups: BackupsState = {
 /**
  * The page Backups of the gallery's settings, kept in the page: a change shows at once, Choose... picks a folder of
  * its own, Back up now succeeds, and turning the schedule on without a folder is refused, as the app refuses it.
+ * Demo open in the header pauses them, as the demo does.
  */
-function useGalleryBackups(): BackupsProps {
+function useGalleryBackups(): BackupsProps & { onPausedChange: (paused: boolean) => void } {
   const [state, setState] = useState(galleryBackups);
+  const [paused, setPaused] = useState(false);
   const [refusal, setRefusal] = useState<string | null>(null);
   const succeeded = () => {
     const at = new Date().toISOString();
@@ -192,6 +196,8 @@ function useGalleryBackups(): BackupsProps {
   return {
     state,
     refusal,
+    paused,
+    onPausedChange: setPaused,
     onChange: (patch) => {
       if (patch.enabled && state.folder === null) return setRefusal('Choose a folder first');
       if (patch.keep !== undefined && !(Number.isInteger(patch.keep) && patch.keep >= 1 && patch.keep <= 100))
@@ -201,7 +207,7 @@ function useGalleryBackups(): BackupsProps {
     },
     onChooseFolder: () => {
       setRefusal(null);
-      setState({ ...state, folder: '/Volumes/Backup Disk/Grand Capital' });
+      setState({ ...state, folder: '/Volumes/Backup Disk/Home Capital' });
     },
     onRunNow: () => {
       setRefusal(null);

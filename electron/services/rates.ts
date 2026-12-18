@@ -86,6 +86,8 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   private readonly tracker = new SyncTracker<string>();
   /** Days the source was asked for, per pair. */
   private readonly coverage: RateCoverage;
+  /** Set once the database of the service is closed: a download that ends after it writes nothing. */
+  private stopped = false;
   protected searchColumns: RateField[] = ['date', 'from_currency', 'to_currency'];
   protected defaultSort: SortSpec<RateDto>[] = [
     { column: 'date', order: 'desc' },
@@ -123,6 +125,14 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   }
 
   /**
+   * Stops the downloads before the database of the service is closed, as a switch to another database does: a sync
+   * or a download that is waiting ends without reading or writing the database, and none starts again.
+   */
+  stop(): void {
+    this.stopped = true;
+  }
+
+  /**
    * Rate to convert 1 `from` into `to` on `date`. Today and future dates use yesterday's rate.
    * @param from - currency code to convert from.
    * @param to - currency code to convert to.
@@ -145,9 +155,11 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     const stored = this.exactRate(base, quote, day);
     if (stored !== null) return { ok: true, data: { rate: stored } };
     await this.syncAll();
+    if (this.stopped) return { ok: false, issues: [{ message: errorRateNotFound(base, quote, day) }] };
     const synced = this.exactRate(base, quote, day);
     if (synced !== null) return { ok: true, data: { rate: synced } };
     await this.fetchDay(base, quote, day);
+    if (this.stopped) return { ok: false, issues: [{ message: errorRateNotFound(base, quote, day) }] };
     const targeted = this.exactRate(base, quote, day);
     if (targeted !== null) return { ok: true, data: { rate: targeted } };
     const nearest = this.nearestRate(base, quote, day);
@@ -266,7 +278,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   async ensure(needs: RateChange[]): Promise<void> {
     if (needs.length === 0) return;
     await this.syncAll();
-    await this.fetchLacking(needs);
+    if (!this.stopped) await this.fetchLacking(needs);
   }
 
   /**
@@ -299,7 +311,9 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     try {
       for (const { code, quote, from, to } of fetches) {
         try {
-          this.storeFetched(await this.client.fetchRates(code, [quote], from, to));
+          const fetched = await this.client.fetchRates(code, [quote], from, to);
+          if (this.stopped) return;
+          this.storeFetched(fetched);
           this.coverage.add(code, [quote], from, to);
         } catch {
           // The client's queue applies its waits after a failure; a later write or sync asks again.
@@ -339,6 +353,7 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       // The client's queue applies its waits after a failure; the caller falls back to stored rates.
       return;
     }
+    if (this.stopped) return;
     this.storeFetched(fetched);
     if (this.exactRate(base, quote, day) === null) this.markMissing(missingKey);
   }
@@ -575,7 +590,8 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     let inserted = 0;
     const failed: SyncResult['failed'] = [];
     try {
-      for (;;) {
+      sync: for (;;) {
+        if (this.stopped) break;
         const yesterday = addDays(this.today(), -1);
         const start = this.periodStart();
         const key = (from: string, to: string) => `${from}:${to}:${start}`;
@@ -597,7 +613,9 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
           tried.add(key(from, to));
           for (const { fetch, cover } of this.pairRanges(from, to, start, yesterday)) {
             try {
-              inserted += this.storeFetched(await this.client.fetchRates(from, [to], fetch.from, fetch.to));
+              const fetched = await this.client.fetchRates(from, [to], fetch.from, fetch.to);
+              if (this.stopped) break sync;
+              inserted += this.storeFetched(fetched);
               this.coverage.add(from, [to], cover.from, cover.to);
             } catch (err) {
               failed.push({ from, to, message: err instanceof Error ? err.message : String(err) });

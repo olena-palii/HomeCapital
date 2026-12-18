@@ -32,6 +32,7 @@ stays on, also after the card is issued again with other digits.
       same last four digits.
 - [ ] Wherever a card is named in text, it is its name, its currency, and its last four digits: `Black UAH •• 0727`.
 - [ ] No record points at a card: money is held on accounts only. Deleting an account deletes its cards.
+- [ ] A statement format may name a card of its account; deleting the card leaves the format without a card.
 - [ ] A row of a statement named by a card, or of the account of the file of a format with a card, and without a
       currency takes the currency of the card (see [Transactions](transactions.md#statement-import)).
 
@@ -69,8 +70,8 @@ Batch update, batch delete, and export pick their cards as described in the
       name of the account, then its shown number.
 - [ ] Every card comes with its account and the institution of that account.
 - [ ] The institution, account, and status filters each accept any number of values; selecting none shows every card.
-- [ ] Search is a partial, case-insensitive match on the name, the last four digits, the name of the account, and the
-      name of its institution.
+- [ ] Search is a partial, case-insensitive match on the name, the last four digits, the name and the numbers of the
+      account, and the name of its institution.
 - [ ] Pagination and empty results behave as for [Categories](categories.md#list-and-browse).
 
 ---

@@ -6,7 +6,7 @@ import type { DrizzleDB } from '@db';
 import os from 'node:os';
 import path from 'node:path';
 import { registerHandlers } from '@ipc/handlers';
-import type { BackupChannels } from '@ipc';
+import type { BackupChannels, DemoChannels } from '@ipc';
 import { BackupSchedule, backupChannels, backupFolder } from '../../../electron/backup-schedule';
 import { SettingsFile } from '../../../electron/settings-file';
 import { FakeRatesClient, NOW } from '../rates/helpers';
@@ -51,12 +51,32 @@ export function noBackups(): BackupChannels {
   return backupChannels(schedule, () => Promise.resolve(null));
 }
 
+/** The channels of a demo that is closed, for tests that do not call them. */
+export function noDemo(): DemoChannels {
+  return {
+    state: () => ({ open: false, welcome: false }),
+    open: () => {
+      throw new Error('No demo in this test');
+    },
+    openOwn: () => {
+      throw new Error('No demo in this test');
+    },
+    remove: () => {
+      throw new Error('No demo in this test');
+    },
+    dismissWelcome: () => {
+      throw new Error('No demo in this test');
+    },
+  };
+}
+
 /**
  * Handlers registered on a fake `ipcMain.handle`, over services on an in-memory DB.
  * @param trusted - whether every sender is trusted.
  * @param backups - the channels of the scheduled backups.
+ * @param demo - the channels of the demo.
  */
-export function newIpc(trusted = true, backups = noBackups()): Ipc {
+export function newIpc(trusted = true, backups = noBackups(), demo = noDemo()): Ipc {
   const db = memoryDb();
   const services = newServices(db);
   const handlers = new Map<string, Handler>();
@@ -65,6 +85,7 @@ export function newIpc(trusted = true, backups = noBackups()): Ipc {
     services,
     () => trusted,
     backups,
+    demo,
   );
   return {
     services,

@@ -25,14 +25,19 @@ and icon to use in the UI.
       clear error.
 - [ ] A category that has expenses cannot be deleted; the reason is
       `Categories with related expenses cannot be deleted. Please delete or
-reassign the expenses first.`
+reassign the expenses first.` A category a rule points at is not deleted
+      either; the reason names rules (see
+      [Classification Rules](classification-rules.md#rules)).
 - [ ] Saving a category without changing its name is allowed and does not
       trigger the uniqueness error; neither does renaming it to another form
       of its own name (`Gifts` to `Gift`).
 - [ ] Colour values, when provided, must match `#RRGGBB` (e.g. `#2563eb`);
       invalid colours are rejected with a clear error.
 - [ ] A category defaults to mandatory=false, regular=false,
-      colour="#2563eb", and icon=`tag`.
+      colour="#2563eb", and icon=`tag`. A category an import adds without a
+      colour gets a colour of its own instead: clear, not grey, and far from
+      the colours of every category and of the other rows of the import. The
+      app gives a new colour on request by the same rule.
 - [ ] The icon is one of a fixed list of category icons, each the name of a
       Lucide icon (`shopping-cart`, `utensils`, `house`, ...); any other value is
       rejected with `Invalid icon: <value>. Expected format: one of the category
@@ -228,6 +233,7 @@ other table format.
 
 **Rules.**
 
-- [ ] The related records of a category are its expenses: how many, and their original currencies A→Z.
+- [ ] The related records of a category are its expenses: how many, and their original currencies A→Z. A category
+      that rules point at also lists them: how many.
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; a category nothing points at, or an unknown id, has no related records.

@@ -5,6 +5,8 @@
 Record the money moved between own accounts, to and from cash, and between currencies, as what it is and not as an
 expense or an income, with what was sent and what was received each kept on its own and seen in one chosen currency.
 
+![The Transfers page of the demo](screenshots/transfers.png)
+
 ## Capabilities
 
 - [Single-transfer CRUD](#single-transfer-crud) — add, update, delete one transfer at a time

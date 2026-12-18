@@ -192,6 +192,7 @@ const installApi = (stubs: ApiStubs = {}) =>
     },
     transactionHistory: { of: () => Promise.resolve([]), ...stubs.transactionHistory },
     statementImports: { choices: () => Promise.resolve([]), ...stubs.statementImports },
+    demo: { state: () => Promise.resolve({ open: false, welcome: false }), ...stubs.demo },
     timeZones: {
       choices: () =>
         Promise.resolve([
@@ -1072,6 +1073,19 @@ describe('Transactions page import', () => {
     await wizard.getByRole('button', { name: 'Next' }).click();
     await wizard.getByRole('button', { name: 'Import' }).click();
   }
+
+  it('while the demo is open, the first step of the wizard says the import goes into the demo data', async () => {
+    installApi({
+      statementFormats: { all: () => Promise.resolve([]) },
+      demo: { state: () => Promise.resolve({ open: true, welcome: false }) },
+    });
+    const screen = await render(page());
+
+    await screen.getByRole('button', { name: 'Import CSV' }).click();
+
+    const wizard = screen.getByRole('dialog', { name: 'Import Statement' });
+    await expect.element(wizard.getByText('This goes into the demo data, which Remove Demo deletes.')).toBeVisible();
+  });
 
   it('Import opens the wizard of statements, and a file a stored format fits opens with that format found', async () => {
     installApi({ statementFormats: { all: () => Promise.resolve([cardFormat]) } });

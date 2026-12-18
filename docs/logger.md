@@ -40,8 +40,8 @@ around.
 2. The app starts a new log file and records the version and platform.
 3. The app records whether the database was created or found, whether
    new schema changes were applied, and whether seed data was loaded.
-4. While the user works, the app records failed online requests and
-   finished rate syncs.
+4. While the user works, the app records the user's actions, failed online
+   requests, finished rate and stock price syncs, and backups.
 
 **Rules.**
 
@@ -62,9 +62,16 @@ around.
       [Online requests](online-requests.md)). Requests refused during a
       cooldown are not recorded.
 - [ ] Each finished rate sync is recorded with the number of rates added
-      and the number of currency pairs that failed.
-- [ ] A failed schema change is recorded as an error before the error
-      dialog is shown.
+      and the number of currency pairs that failed; each finished stock price
+      sync with the number of prices added and the number of stocks that
+      failed.
+- [ ] An action of the user is recorded once, with a short form of what it
+      was given and what it answered; the reads the pages make on their own
+      are not recorded. A failed call is recorded as an error with technical
+      details.
+- [ ] A backup, a restore, a scheduled backup, Export All Data, and Remove
+      All Data are recorded; a failed scheduled backup as a warning with its
+      reason.
 
 ---
 
@@ -82,7 +89,8 @@ are stored.
 
 - [ ] The menu item works even when the app window has crashed.
 - [ ] The logs folder is the operating system's standard location for app
-      logs (on macOS, `~/Library/Logs/GrandCapital`).
+      logs (on macOS, `~/Library/Logs/home-capital`; those of Grand Capital, the name
+      before 1.0.0, move there at the first start).
 
 ---
 

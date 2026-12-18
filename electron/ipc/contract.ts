@@ -158,10 +158,12 @@ export const methods = {
   debtRecords: ['list', 'update', 'batchDelete'],
   // The scheduled backups of the main process, not a service: main passes them to the handlers.
   backups: ['state', 'update', 'chooseFolder', 'runNow'],
+  // The demo database of the main process, not a service: main passes it to the handlers.
+  demo: ['state', 'open', 'openOwn', 'remove', 'dismissWelcome'],
 } as const satisfies { [N in keyof Reachable]: readonly (keyof Reachable[N])[] };
 
-/** What the handlers reach: the services, and the scheduled backups of the main process. */
-export type Reachable = Services & { backups: BackupChannels };
+/** What the handlers reach: the services, and the scheduled backups and the demo of the main process. */
+export type Reachable = Services & { backups: BackupChannels; demo: DemoChannels };
 
 type Methods = typeof methods;
 
@@ -180,6 +182,8 @@ export type Api = { [N in ServiceName]: Remote<Reachable[N], Methods[N][number]>
   onPricesChanged(cb: () => void): () => void;
   /** Calls `cb` with the reason of each failed scheduled backup; returns unsubscribe. */
   onBackupFailed(cb: (message: string) => void): () => void;
+  /** Calls `cb` with true when the generation of the demo starts and false when it ends; returns unsubscribe. */
+  onDemoGenerating(cb: (generating: boolean) => void): () => void;
   /** The host operating system (`process.platform`), used for platform-specific window chrome. */
   readonly platform: string;
 };
@@ -208,6 +212,23 @@ export type BackupChannels = {
   chooseFolder(): Promise<Result<BackupScheduleState>>;
   runNow(): Result<BackupScheduleState>;
 };
+
+/** The channels of the demo database, which main builds of `DemoDatabase`. */
+export type DemoChannels = {
+  /** Whether the app is on the demo, and whether the welcome question of a new database waits for an answer. */
+  state(): { open: boolean; welcome: boolean };
+  /** Opens the demo as File → Open Demo does: generated first when there is none. */
+  open(): Promise<Result<void>>;
+  /** Puts the app on the own database; the demo stays. */
+  openOwn(): void;
+  /** Deletes the demo and puts the app on the own database. */
+  remove(): Result<void>;
+  /** Answers the welcome question with the own data: it never shows again. */
+  dismissWelcome(): void;
+};
+
+/** Event sent to the renderer when the generation of the demo starts (true) and ends (false). */
+export const DEMO_GENERATING = 'demo-generating';
 
 /** Event sent to the renderer with the reason of a failed scheduled backup. */
 export const BACKUP_FAILED = 'backup-failed';

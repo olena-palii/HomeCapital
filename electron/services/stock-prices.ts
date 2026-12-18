@@ -134,6 +134,8 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
   private readonly priceListeners: ((changes: StockPriceChange[]) => void)[] = [];
   /** The records whose stocks need prices; none until `setRecords`. */
   private records: PricedRecords = { earliestByStock: () => new Map() };
+  /** Set once the database of the service is closed: a download that ends after it writes nothing. */
+  private stopped = false;
 
   constructor(
     repository: Repository<StockPriceDto, StockPriceInsert>,
@@ -179,6 +181,14 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
    * background.
    * @param stockId - the stock.
    */
+  /**
+   * Stops the downloads before the database of the service is closed, as a switch to another database does: a sync
+   * that is waiting for a download ends without reading or writing the database, and none starts again.
+   */
+  stop(): void {
+    this.stopped = true;
+  }
+
   resync(stockId: number): Status {
     if (!this.stocks.get(stockId)) return { ok: false, issues: [{ message: errorNotFound(stockId) }] };
     if (!isOnline()) return { ok: false, issues: [{ message: OFFLINE_MESSAGE }] };
@@ -288,7 +298,8 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
     let inserted = 0;
     const failed: StockPriceSyncResult['failed'] = [];
     try {
-      for (;;) {
+      sync: for (;;) {
+        if (this.stopped) break;
         const yesterday = addDays(this.today(), -1);
         const key = (stock: { id: number; symbol: string; from: string }) =>
           `${stock.id}:${stock.symbol}:${stock.from}`;
@@ -302,6 +313,7 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
           try {
             for (const range of this.coverage.missing(id, from, yesterday)) {
               const { currency, closes } = await this.client.fetchCloses(symbol, range.from, range.to);
+              if (this.stopped) break sync;
               // The symbol changed meanwhile: these closes are of the old one, and the next pass fetches the new one.
               if (this.symbolOf(id) !== symbol) break;
               inserted += this.storeFetched(id, closes);
@@ -309,6 +321,7 @@ export class StockPriceService extends ImportService<StockPriceDto, StockPriceIn
               this.stocks.setTradingCurrency(id, currency);
             }
           } catch (err) {
+            if (this.stopped) break sync;
             // The symbol changed meanwhile: the failure is of the old one, and the next pass fetches the new one.
             if (this.symbolOf(id) !== symbol) continue;
             if (err instanceof StockNotFound) this.stocks.markUnverified(id);

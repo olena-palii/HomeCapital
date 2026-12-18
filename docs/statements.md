@@ -6,6 +6,8 @@ Keep a record of every statement file imported into [transactions](transactions.
 filled, or changed, and what they held before, so a bad file can be undone, a change by the bank is seen later, and
 a transaction has a history.
 
+![The Statements page of the demo](screenshots/statements.png)
+
 ## Capabilities
 
 - [Recording an import](#recording-an-import) — what an imported file leaves behind

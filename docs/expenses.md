@@ -5,11 +5,13 @@
 Record what was spent, when, in which currency, and on which category, and see every amount in one chosen
 currency, so spending in several currencies can be compared and totalled. Bank exports can be loaded as they are.
 
+![The Expenses page of the demo](screenshots/expenses.png)
+
 ## Capabilities
 
 - [Single-expense CRUD](#single-expense-crud) — add, update, delete one expense at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
-- [Batch update](#batch-update) — change category, flags, date, currency, or description on many expenses
+- [Batch update](#batch-update) — change category, flags, date, account, currency, or description on many expenses
 - [Batch delete](#batch-delete) — delete many expenses in one call
 - [Export](#export) — export selected expenses as a table with chosen columns
 
@@ -134,7 +136,7 @@ Every expense is kept converted into each default currency, using the exchange r
 **Rules.**
 
 - [ ] With a default currency chosen, every expense shows its converted amount, its currency, and which rate it
-      used (`exact`, `nearest`, or `missing`). Without one, or with a currency that is not default, expenses show only their original amount.
+      used (`exact`, `nearest`, `cross`, or `missing`). Without one, or with a currency that is not default, expenses show only their original amount.
 - [ ] Every listed expense shows its category name, color, and icon; an expense of Unknown has no color or icon.
 - [ ] Listing returns expenses by date descending, then by the order they were added, newest first, by default.
 - [ ] Sort supports any field and the converted amount; expenses without a converted amount come last in either
@@ -223,8 +225,8 @@ currency.
       carries the list's currency.
 - [ ] Columns can be `date`, `institution`, `account`, `account_number`, `original_amount`,
       `original_currency`, `amount`, `currency`, `category`, `mandatory`,
-      `regular`, `subscription`, and `description`. An empty column list, a repeated column, or any other column is rejected with a
-      clear error.
+      `regular`, `subscription`, `description`, and `bank_description`, the description of the transaction of an
+      expense made of one. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `category` shows the category name; `amount` and `currency` show the converted amount and its currency, and
       `amount` is empty when there is no rate or no default currency was chosen.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `category`, `mandatory`, `regular`,

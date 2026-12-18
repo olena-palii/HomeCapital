@@ -85,7 +85,7 @@ describe('listSnapshots', () => {
     vi.setSystemTime(new Date(2026, 11, 6, 8, 15));
     takeSnapshot(paths);
     fs.writeFileSync(path.join(temp.snapshotsFolder(), 'notes.txt'), 'kept');
-    fs.writeFileSync(path.join(temp.snapshotsFolder(), 'grand-capital-2026-12-01-0.67.0.db'), 'a backup');
+    fs.writeFileSync(path.join(temp.snapshotsFolder(), 'home-capital-2026-12-01-0.67.0.db'), 'a backup');
 
     const listed = listSnapshots(temp.snapshotsFolder());
 

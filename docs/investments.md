@@ -5,6 +5,8 @@
 Record the buys and sales of stocks at a broker, with their quantity, the amount paid or received, and currency, and
 see their amounts in one chosen currency, so the money put into stocks and taken out of them can be totalled.
 
+![The Investments page of the demo](screenshots/investments.png)
+
 ## Capabilities
 
 - [Single-investment CRUD](#single-investment-crud) — add, update, delete one investment at a time
@@ -161,7 +163,6 @@ currency.
       current asset class of the stock, with a capital first letter (`Equities`).
 - [ ] `amount`, `currency`, `converted_price`, and `asset_class` are filled when a default currency was chosen;
       `amount` and `converted_price` are empty when there is no rate.
-- [ ] An exported file can be imported back as is.
 
 ### Portfolio value and gains
 

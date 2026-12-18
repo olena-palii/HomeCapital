@@ -31,6 +31,8 @@ export type BackupsProps = {
   onChooseFolder: () => void;
   /** Makes a backup at once; settles with its attempt, or `null` when it was refused. */
   onRunNow: () => Promise<BackupAttempt | null>;
+  /** The backups are paused, as they are while the demo is open: no backup is made. */
+  paused?: boolean;
 };
 
 /** Back up now shows Backing up... this long after a click at least, so a quick answer still shows that it ran. */
@@ -48,10 +50,11 @@ const shownTime = (iso: string) => formatDateTimeSeconds(Date.parse(iso) / 1000)
  * The page Backups of the settings ([user-interface.md 3.5](../../../docs/design/user-interface.md#35-settings)): the
  * schedule of the backups into a folder, and how the last ones went.
  */
-export function BackupsPage({ state, refusal, onChange, onChooseFolder, onRunNow }: BackupsProps) {
+export function BackupsPage({ state, refusal, onChange, onChooseFolder, onRunNow, paused = false }: BackupsProps) {
   if (!state) return null;
   return (
     <>
+      {paused && <MessageBox kind="warning">Paused while the demo is open</MessageBox>}
       <SettingsGroup id="settings-schedule" title="Schedule">
         <SettingsRow label="Back up on a schedule">
           <Switch
@@ -95,7 +98,7 @@ export function BackupsPage({ state, refusal, onChange, onChooseFolder, onRunNow
         </SettingsRow>
       </SettingsGroup>
       {refusal && <MessageBox kind="error">{refusal}</MessageBox>}
-      <RunNow onRunNow={onRunNow} />
+      <RunNow onRunNow={onRunNow} disabled={paused} />
     </>
   );
 }
@@ -104,7 +107,7 @@ export function BackupsPage({ state, refusal, onChange, onChooseFolder, onRunNow
  * Back up now with its result to its right. A click clears the result; the button shows Backing up..., disabled,
  * until the answer comes back and for one second after the click at least; then the result shows.
  */
-function RunNow({ onRunNow }: { onRunNow: () => Promise<BackupAttempt | null> }) {
+function RunNow({ onRunNow, disabled }: { onRunNow: () => Promise<BackupAttempt | null>; disabled: boolean }) {
   const [running, setRunning] = useState(false);
   // The attempt of the last click: shown until the next click, or until Settings close.
   const [attempt, setAttempt] = useState<BackupAttempt | null>(null);
@@ -129,7 +132,7 @@ function RunNow({ onRunNow }: { onRunNow: () => Promise<BackupAttempt | null> })
   };
   return (
     <div className="flex items-center gap-3">
-      <Button variant="secondary" disabled={running} onClick={run} className="shrink-0">
+      <Button variant="secondary" disabled={running || disabled} onClick={run} className="shrink-0">
         {running ? 'Backing up...' : 'Back up now'}
       </Button>
       <span role="status" aria-label="Result of Back up now" className="flex min-w-0 items-center gap-1.5">

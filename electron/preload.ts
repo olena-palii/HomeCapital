@@ -1,5 +1,13 @@
 import { contextBridge, ipcRenderer } from 'electron';
-import { BACKUP_FAILED, DATA_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, SYNC_CHANGED, methods } from '@ipc/contract';
+import {
+  BACKUP_FAILED,
+  DATA_CHANGED,
+  DEMO_GENERATING,
+  PRICE_SYNC_CHANGED,
+  PRICES_CHANGED,
+  SYNC_CHANGED,
+  methods,
+} from '@ipc/contract';
 import type { Api } from '@ipc/contract';
 
 // Imports only `@ipc/contract`: the rest of `@ipc` is main-process code.
@@ -14,7 +22,13 @@ const invokers = Object.fromEntries(
   ]),
 ) as Omit<
   Api,
-  'onDataChanged' | 'onSyncChanged' | 'onPriceSyncChanged' | 'onPricesChanged' | 'onBackupFailed' | 'platform'
+  | 'onDataChanged'
+  | 'onSyncChanged'
+  | 'onPriceSyncChanged'
+  | 'onPricesChanged'
+  | 'onBackupFailed'
+  | 'onDemoGenerating'
+  | 'platform'
 >;
 
 /**
@@ -40,6 +54,17 @@ function subscribeBackupFailed(cb: (message: string) => void): () => void {
   return () => ipcRenderer.off(BACKUP_FAILED, listener);
 }
 
+/**
+ * Subscribes `cb` to the event of the generation of the demo. `cb` gets whether it is generating, never the IPC event.
+ * @param cb - called when the generation starts and ends.
+ * @returns unsubscribe.
+ */
+function subscribeDemoGenerating(cb: (generating: boolean) => void): () => void {
+  const listener = (_event: unknown, generating: unknown) => cb(generating === true);
+  ipcRenderer.on(DEMO_GENERATING, listener);
+  return () => ipcRenderer.off(DEMO_GENERATING, listener);
+}
+
 const api: Api = {
   ...invokers,
   onDataChanged: (cb) => subscribe(DATA_CHANGED, cb),
@@ -47,6 +72,7 @@ const api: Api = {
   onPriceSyncChanged: (cb) => subscribe(PRICE_SYNC_CHANGED, cb),
   onPricesChanged: (cb) => subscribe(PRICES_CHANGED, cb),
   onBackupFailed: subscribeBackupFailed,
+  onDemoGenerating: subscribeDemoGenerating,
   platform: process.platform,
 };
 

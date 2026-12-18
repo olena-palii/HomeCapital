@@ -13,7 +13,7 @@ here.
 
 - [Single-tax CRUD](#single-tax-crud) — add, update, delete one tax at a time
 - [List and browse](#list-and-browse) — filter by country, type, base, and year, with a total
-- [Batch update](#batch-update) — change date, year, account, currency, country, type, base, withholding, or description on many taxes
+- [Batch update](#batch-update) — change date, year, account, External, currency, country, type, base, withholding, or description on many taxes
 - [Batch delete](#batch-delete) — delete many taxes in one call
 - [Export](#export) — export selected taxes as a table with chosen columns
 - [Taxes due](#taxes-due) — what the incomes of a tax year are expected to pay, less the taxes paid for them, for reports
@@ -168,7 +168,8 @@ currency.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
 - [ ] Columns can be `date`, `institution`, `account`, `account_number`, `external`, `original_amount`, `original_currency`, `amount`, `currency`, `country`, `type`, `base`, `withheld`, `year`,
-      and `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+      `description`, and `bank_description`, the description of the transaction of a tax made of one. An empty column
+      list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `country` is the code, empty when the tax has none; `year` is empty when the tax has none; `withheld` and `external` are `Yes` or `No`; `type` is written with a capital first letter (`Tax`, `Social`,
       `Medical`, `Military`, `Unknown`), and `base` too (`Incomes`, `Investments`, `Dividends`, `Unknown`).
 - [ ] A return is written with its minus, in the original and in the converted amount.

@@ -9,7 +9,7 @@ import { FakeRatesClient, NOW } from '../rates/helpers';
 
 /** A new empty folder for one test. */
 export function newFolder(): string {
-  return mkdtempSync(path.join(tmpdir(), 'grand-capital-transfer-'));
+  return mkdtempSync(path.join(tmpdir(), 'home-capital-transfer-'));
 }
 
 /**

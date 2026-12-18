@@ -5,12 +5,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import dayjs from 'dayjs';
 import { createBackup, launchDatabase, openDb, restoreBackup, takeSnapshot } from '@db';
-import type { DatabasePaths, LaunchChoice, LaunchProblem } from '@db';
+import type { DatabasePaths, DrizzleDB, LaunchChoice, LaunchProblem } from '@db';
 import { loadSeeds } from '@db/seed';
-import { createServices, startServices } from '@services';
+import { createServices, startServices, stopServices } from '@services';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
-import { BACKUP_FAILED, forwardEvents, registerHandlers } from '@ipc';
+import { BACKUP_FAILED, DEMO_GENERATING, forwardEvents, registerHandlers } from '@ipc';
+import type { Result, Services } from '@services';
 import { BackupSchedule, backupChannels, backupFolder } from './backup-schedule';
+import { PRODUCT_NAME } from './app-menu';
+import { OLD_NAME, moveOldFolder } from './data-folder';
+import { DemoDatabase, demoChannels } from './demo/demo-database';
 import { setAppMenu } from './menu';
 import { SettingsFile } from './settings-file';
 import { initLog, log } from '@logger';
@@ -54,6 +58,39 @@ if (!app.isPackaged) {
     app.setPath('logs', path.join(process.env.APP_ROOT, '.dev-logs'));
   }
 }
+
+/**
+ * The data and the logs of an older version are in the folders of its name, `grand-capital`: on the first start of the
+ * name `home-capital` they move to its folders, each with one rename, before anything opens a file in them. Only the
+ * folders of the system move, never a folder given by `--user-data-dir` or that of a worktree. On Windows and Linux the
+ * logs are in the folder of the data; on macOS in `~/Library/Logs`. A rename that fails leaves the old folder as it is,
+ * and the app starts on the new empty one. The lines are logged once the log is open.
+ */
+function moveOldFolders(): string[] {
+  const userData = app.getPath('userData');
+  if (userData !== path.join(app.getPath('appData'), app.getName())) return [];
+  const moves: [string, string, string][] = [['data', path.join(app.getPath('appData'), OLD_NAME), userData]];
+  // The folder of the logs is not read through `app.getPath('logs')`, which makes the folder when it is not there.
+  const logs = (name: string) => path.join(app.getPath('home'), 'Library', 'Logs', name);
+  if (process.platform === 'darwin') moves.push(['logs', logs(OLD_NAME), logs(app.getName())]);
+  return moves.flatMap(([what, from, to]) => {
+    const moved = moveOldFolder(from, to);
+    if (moved.moved) return [`Moved the ${what} folder ${from} to ${to}`];
+    if (moved.reason === 'failed') return [`The ${what} folder ${from} was not moved to ${to}: ${moved.message}`];
+    return [];
+  });
+}
+const folderMoves = moveOldFolders();
+
+// One app per data folder: a second start would open the same database and settings.json. The lock is kept in the
+// folder of the data, so it is taken after the move, which a lock taken first would stop by making the new folder.
+// A start given its own `--user-data-dir`, as the E2E tests and the screenshots are, has a lock of its own.
+const primary = app.requestSingleInstanceLock();
+// The second start quits before the app is ready: it opens no log, database, or settings file.
+if (!primary) app.exit(0);
+
+// About of the app menu names the product, not `app.name`, which stays the name of the package and of the data folder.
+app.setAboutPanelOptions({ applicationName: PRODUCT_NAME, applicationVersion: app.getVersion() });
 
 let win: BrowserWindow | null;
 
@@ -158,42 +195,104 @@ app.on('activate', () => {
   }
 });
 
+// A second start shows the window of this one: restored when it is minimized, made when none is open.
+app.on('second-instance', () => {
+  if (!win || win.isDestroyed()) {
+    if (app.isReady()) createWindow();
+    return;
+  }
+  // A test run keeps its window hidden.
+  if (E2E_HIDDEN) return;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+});
+
 void app.whenReady().then(async () => {
+  if (!primary) return;
   if (DEV_ICON) app.dock?.setIcon(DEV_ICON);
   const logsPath = app.getPath('logs');
   initLog(logsPath);
   log.info(
-    `GrandCapital ${app.getVersion()} started (${process.platform} ${process.arch}, ${app.isPackaged ? 'packaged' : 'dev'})`,
+    `${PRODUCT_NAME} ${app.getVersion()} started (${process.platform} ${process.arch}, ${app.isPackaged ? 'packaged' : 'dev'})`,
   );
+  for (const line of folderMoves) (line.startsWith('Moved') ? log.info : log.error)(line);
   setOnlineCheck(() => !app.commandLine.hasSwitch('offline') && net.isOnline());
-  const dbPath = path.join(app.getPath('userData'), 'data.db');
-  const paths: DatabasePaths = {
-    dbPath,
-    migrationsFolder: path.join(app.getAppPath(), 'electron/db/migrations'),
-    snapshotsFolder: path.join(app.getPath('userData'), 'snapshots'),
+  const userData = app.getPath('userData');
+  const migrationsFolder = path.join(app.getAppPath(), 'electron/db/migrations');
+  const seedDir = path.join(app.getAppPath(), 'electron/db/seed');
+  const settingsPath = path.join(userData, 'settings.json');
+  /** The services of a database; the app and the generation of the demo build them alike. */
+  const servicesOf = (opened: DrizzleDB) =>
+    createServices(opened, new FrankfurterClient(), undefined, chooseSavePath, chooseFolder, new YahooClient(), () => {
+      const snapshot = takeSnapshot(paths);
+      log.info(`Snapshot taken: ${snapshot.path}`);
+    });
+  // The file the app works on: the own database, or the demo while it is open. Set by the demo before the start too.
+  let dbPath = path.join(userData, 'data.db');
+  let running = false;
+  const demo = new DemoDatabase({
+    folder: userData,
+    migrationsFolder,
+    seedDir,
+    settings: new SettingsFile(settingsPath, 'demo'),
+    services: servicesOf,
+    today: () => dayjs().format('YYYY-MM-DD'),
+    switchTo: (file) => {
+      dbPath = file;
+      if (running) switchDatabase();
+    },
+  });
+  const ownPaths: DatabasePaths = {
+    dbPath: demo.ownPath,
+    migrationsFolder,
+    snapshotsFolder: path.join(userData, 'snapshots'),
   };
-  const result = await launchDatabase(paths, (problem) => askLaunch(problem, paths.snapshotsFolder));
-  if (!result.ready) {
-    log.info('Quit: the database was not updated');
-    app.quit();
-    return;
+  // Snapshots and restores are of the own database only: Restore Backup is off and Remove All Data removes the demo
+  // while the demo is open.
+  const paths = ownPaths;
+  // The app starts on the database it was on when it closed; a demo that cannot be made opens the own database.
+  if (demo.isOpen()) {
+    const opened = demo.open();
+    if (!opened.ok) {
+      log.error(`Demo not opened at start: ${opened.issues.map((issue) => issue.message).join('; ')}`);
+      demo.openOwn();
+    }
   }
-  log.info(`Database ${result.newDatabaseCreated ? 'created' : 'found'} at ${dbPath}`);
+  let seed = false;
+  if (!demo.isOpen()) {
+    const result = await launchDatabase(ownPaths, (problem) => askLaunch(problem, ownPaths.snapshotsFolder));
+    if (!result.ready) {
+      log.info('Quit: the database was not updated');
+      app.quit();
+      return;
+    }
+    seed = result.newDatabaseCreated;
+    log.info(`Database ${seed ? 'created' : 'found'} at ${dbPath}`);
+  } else log.info(`Demo opened at ${dbPath}`);
+  // The launch that created the own database, as its seeds are loaded, asks once whether to look at the demo first.
+  demo.launched(seed);
   const send = (channel: string, ...args: unknown[]) => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed() && !window.webContents.isDestroyed()) window.webContents.send(channel, ...args);
     }
   };
   // Kept on the computer, not in the database, so a restore keeps them; a backup is made on a connection of its own.
+  // They are paused while the demo is open, so a backup is always of the own database.
   const schedule = new BackupSchedule({
-    settings: new SettingsFile(path.join(app.getPath('userData'), 'settings.json'), 'backups'),
-    create: (destPath) => createBackup(dbPath, destPath),
+    settings: new SettingsFile(settingsPath, 'backups'),
+    create: (destPath) => createBackup(ownPaths.dbPath, destPath),
     version: app.getVersion(),
     now: () => new Date(),
     files: backupFolder,
   });
   schedule.onFailed((message) => send(BACKUP_FAILED, message));
   const backups = backupChannels(schedule, chooseFolder);
+  // `--screenshots`, given only on the command line by `npm run screenshots`, hides the demo bar and the notices of the
+  // demo: the pages are told the own data is open.
+  const demoIpc = app.commandLine.hasSwitch('screenshots')
+    ? { ...demoChannels(demo, () => generateAndOpen()), state: () => ({ open: false, welcome: false }) }
+    : demoChannels(demo, () => generateAndOpen());
   // Every page may show other rows, so the windows load again.
   const reloadWindows = () => {
     for (const window of BrowserWindow.getAllWindows()) {
@@ -203,53 +302,85 @@ void app.whenReady().then(async () => {
   let db = openDb(dbPath);
   app.on('will-quit', () => db.close());
   let channels: string[] = [];
+  /** The services of the open database, stopped before it is closed. */
+  let current: Services | null = null;
+  /** A menu action that failed with the issues of a result: their messages. */
+  const outcome = (result: Result<void>) =>
+    result.ok ? { ok: true as const } : { ok: false as const, message: result.issues.map((i) => i.message).join('\n') };
+
+  // While the demo is generated its menu items are disabled; the menu is built again when it ends.
+  let generating = false;
+  let showMenu = (): void => {};
+  /**
+   * Opens the demo. A generation blocks the main process, so the windows are first told to show that it is
+   * generating, and it starts once they have painted it.
+   */
+  const generateAndOpen = async (): Promise<Result<void>> => {
+    if (demo.willGenerate()) {
+      generating = true;
+      showMenu();
+      send(DEMO_GENERATING, true);
+      await painted();
+    }
+    try {
+      return demo.open();
+    } finally {
+      if (generating) {
+        generating = false;
+        send(DEMO_GENERATING, false);
+        showMenu();
+      }
+    }
+  };
 
   /**
    * Builds the services on the open database and connects them: IPC handlers, events, the File menu, and the first
    * syncs, which run in the background.
-   * @param seed - whether this launch created the database, so its seed data is loaded.
+   * @param seedNew - whether this launch created the database, so its seed data is loaded.
    */
-  const start = (seed: boolean): void => {
-    const services = createServices(
-      db,
-      new FrankfurterClient(),
-      undefined,
-      chooseSavePath,
-      chooseFolder,
-      new YahooClient(),
-      () => {
-        const snapshot = takeSnapshot(paths);
-        log.info(`Snapshot taken: ${snapshot.path}`);
-      },
-    );
-    if (seed) loadSeeds(services, path.join(app.getAppPath(), 'electron/db/seed'));
+  const start = (seedNew: boolean): void => {
+    const services = servicesOf(db);
+    current = services;
+    if (seedNew) loadSeeds(services, seedDir);
     else log.info('Seeds skipped: database already existed');
-    channels = registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted, backups);
+    schedule.pause(demo.isOpen());
+    channels = registerHandlers(ipcMain.handle.bind(ipcMain), services, isTrusted, backups, demoIpc);
     forwardEvents(services, send);
-    setAppMenu(logsPath, {
-      dataTransfer: services.dataTransfer,
-      backup: {
-        snapshotsFolder: paths.snapshotsFolder,
-        backupName: () => `grand-capital-${dayjs().format('YYYY-MM-DD')}-${app.getVersion()}.db`,
-        create: (destPath) => createBackup(dbPath, destPath),
-        // The connection is closed right before the swap; a swap that fails leaves the database in its place, and
-        // the app works on it again.
-        restore: (file) => {
-          let closed = false;
-          try {
-            return restoreBackup(file, paths, () => {
-              db.close();
-              closed = true;
-            });
-          } catch (err) {
-            if (closed) reopen();
-            throw err;
-          }
+    showMenu = () =>
+      setAppMenu(logsPath, {
+        dataTransfer: services.dataTransfer,
+        demo: {
+          open: demo.isOpen(),
+          generating,
+          openDemo: async () => outcome(await generateAndOpen()),
+          openOwn: () => demo.openOwn(),
+          remove: () => outcome(demo.remove()),
         },
-        reopen,
-      },
-      onDataChanged: reloadWindows,
-    });
+        backup: {
+          snapshotsFolder: paths.snapshotsFolder,
+          backupName: () => `home-capital-${dayjs().format('YYYY-MM-DD')}-${app.getVersion()}.db`,
+          // Always of the own database: a backup of the demo is no backup of the data of the user.
+          create: (destPath) => createBackup(ownPaths.dbPath, destPath),
+          // The connection is closed right before the swap; a swap that fails leaves the database in its place, and
+          // the app works on it again.
+          restore: (file) => {
+            let closed = false;
+            try {
+              return restoreBackup(file, paths, () => {
+                stopServices(services);
+                db.close();
+                closed = true;
+              });
+            } catch (err) {
+              if (closed) reopen();
+              throw err;
+            }
+          },
+          reopen,
+        },
+        onDataChanged: reloadWindows,
+      });
+    showMenu();
     // A download of the services of a database that was swapped out fails on its closed connection: only logged.
     startServices(services).catch((err: unknown) => log.error(`Start sync failed: ${String(err)}`));
   };
@@ -262,12 +393,41 @@ void app.whenReady().then(async () => {
     reloadWindows();
   };
 
-  start(result.newDatabaseCreated);
+  /** Works on the database `dbPath` names now, the demo or the own one, as a restore reopens a database. */
+  const switchDatabase = (): void => {
+    // The downloads of the services of the database left end without writing it once it is closed.
+    if (current) stopServices(current);
+    db.close();
+    reopen();
+  };
+
+  start(seed);
+  running = true;
   createWindow();
   // The check after the start waits for the page, so the toast of a failure has a page to show it on.
   win?.webContents.once('did-finish-load', () => checkBackup(schedule));
   setInterval(() => checkBackup(schedule), BACKUP_CHECK_MS);
 });
+
+/** How long the windows are given at most to paint a change before the main process goes on. */
+const PAINT_WAIT_MS = 1000;
+
+/**
+ * Waits until every window has painted what it was last sent: two animation frames of its page, or `PAINT_WAIT_MS`.
+ */
+async function painted(): Promise<void> {
+  const frames = 'new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))';
+  await Promise.all(
+    BrowserWindow.getAllWindows()
+      .filter((window) => !window.isDestroyed() && !window.webContents.isDestroyed())
+      .map((window) =>
+        Promise.race([
+          window.webContents.executeJavaScript(frames).catch(() => undefined),
+          new Promise((resolve) => setTimeout(resolve, PAINT_WAIT_MS)),
+        ]),
+      ),
+  );
+}
 
 /** How often a running app checks whether a scheduled backup is due: every hour. */
 const BACKUP_CHECK_MS = 60 * 60 * 1000;

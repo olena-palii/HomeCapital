@@ -8,7 +8,8 @@ pending transaction and why, and the user approves one or many at once instead o
 ## Capabilities
 
 - [Rules](#rules): add, edit, enable, and delete the rules of the user, each with one result or several to choose from
-- [Built-in rules](#built-in-rules): five rules with a fixed result that find another transaction
+- [Built-in rules](#built-in-rules): six rules with a fixed result that find another transaction or the open debt a
+  transaction repays
 - [Vacations](#vacations): a built-in rule that offers one category for the usual expenses within the dates of a
   vacation, and asks again about those approved before the vacation was added
 - [Changes of the bank](#changes-of-the-bank): ask again about an approved or ignored transaction when an import changed
@@ -33,9 +34,9 @@ pending transaction and why, and the user approves one or many at once instead o
       completely. Different results of rules of one priority that do not agree are never ordered: they are shown as
       `Several matches`, and the user chooses. The results of one rule keep the order the user gave them.
 - [ ] A new database has the rule `Zero amount`: Amount equals `0`, Ignore, Sure, priority 100.
-- [ ] A new database has the seven built-in rules: Opposite side of transfer, Opposite side of cash transfer, Refund
-      of operation, Commission of transaction, and Tax withheld of income, enabled, at priority 80, Refund of
-      operation at 70, Vacations, enabled, without a category and without dates, and Debt repayment, enabled, at
+- [ ] A new database has the seven built-in rules: Opposite side of transfer, Opposite side of cash transfer,
+      Commission of transaction, and Tax withheld of income, enabled, at priority 80, Refund of operation, enabled, at
+      70, Vacations, enabled, without a category and without dates, and Debt repayment, enabled, at
       priority -1. A built-in rule is never
       added and never deleted.
 
@@ -58,9 +59,6 @@ one for most operators, two for `between` and `is not between`, one or more for 
       not start with any of, ends with, does not end with, ends with one of, does not end with any of. The number
       operators are equals, does not equal, greater than, less than, between, is less or equal, is greater or
       equal, and is not between.
-- [ ] A text field and a number field take both: a text field offers the text operators, then the number
-      operators; a number field offers the number operators with `is empty` and `is not empty`, then the other text
-      operators.
 - [ ] A text operator on a number compares the number as text, written without trailing zeros and without
       thousands separators (`-1250.5`, `100`): `Amount ends with ".99"` fits `-12.99`.
 - [ ] A number operator on text reads the text as a number only when the whole text, without the spaces around it,
@@ -139,7 +137,8 @@ when the transaction cannot tell, as at a shop that sells everything.
 - [ ] A result Transfer is the outgoing side of a transfer for money out and the incoming side otherwise, listed as
       `Transfer` or `Transfer · ATM`.
 - [ ] The rules are listed with their result (`Expense · Groceries`, `Tax · military, unknown`, `Ignore`, or
-      `3 options` for several), their priority, their level (Sure, Suggestion, or Choice), their Pending, the number
+      `3 options` for several), their priority, their level (Sure, Suggestion, Choice, or By match for a built-in rule but
+      Vacations), their Pending, the number
       of pending transactions with a proposal each counts for, and their Conflicts, how many of those have
       `Several matches`. A rule always covered by a rule of a higher priority has 0 of both.
 - [ ] The built-in rules come first in the default order. The list filters by type (Built-in, Custom), by result,
@@ -152,7 +151,8 @@ when the transaction cannot tell, as at a shop that sells everything.
 ### Built-in rules
 
 **Purpose.** Find the transaction another one belongs with, which no rule of one transaction can tell: the other side
-of a transfer, the purchase of a refund, the operation of a fee, and the income of a tax.
+of a transfer, the purchase of a refund, the operation of a fee, and the income of a tax; and the open debt a
+transaction repays.
 
 **Workflow.**
 
@@ -704,6 +704,8 @@ With auto approval of Opposite side of transfer.
 
 **Purpose.** Keep the rules in one place, next to Reconciliation.
 
+![The Classification Rules page of the demo](screenshots/classification-rules.png)
+
 **Workflow.**
 
 1. User opens Statements → Classification Rules.
@@ -718,7 +720,7 @@ With auto approval of Opposite side of transfer.
 - [ ] The dialog of a rule shows Level under Name, and Enable auto approval beside it. With several results Level is
       Suggestion and cannot be changed. Without the level Sure the auto approval is off and disabled, and says
       `Only for a Sure level.` The column Auto Approval and Rule Details mark the rules that have it.
-- [ ] A built-in rule has a lock with the tooltip `Built-in rule` and no Delete. Its Edit opens its own dialog:
+- [ ] A built-in rule has a lock with the tooltip `Built-in rule`. Its Edit opens its own dialog:
       Priority, Enabled, the fixed result, the sections Exact match and Close match, each with its level, which cannot be
       changed, and its limits, and its conditions. Enable auto approval is in Exact match. Commission of transaction says
       `A close match needs a condition` while it has none, and the close match of a transfer `Sure on a named account.`

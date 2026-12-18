@@ -6,6 +6,8 @@ Show what is owed, by when, and how much of it came back: money lent to people, 
 from a bank. A debt is a record of its own, made of the transactions that opened it and repaid it on Reconciliation;
 the accounts stay as they are.
 
+![The Debts page of the demo](screenshots/debts.png)
+
 ## Capabilities
 
 - [Add, edit, and delete a debt](#add-edit-and-delete-a-debt) — the debts of the page Debts, with or without a
@@ -144,7 +146,7 @@ the accounts stay as they are.
 - [ ] Close forgives what is left: To repay is fixed at Repaid, and the debt is closed today.
 - [ ] Reopen takes the Close away; To repay stays as the Close fixed it, and can be changed.
 - [ ] A closed debt shows its difference, To repay less Amount: Cost for Borrowed above zero, Earned for Lent above
-      zero, Forgiven for either below zero.
+      zero, Forgiven for either below zero, and Difference at zero.
 - [ ] Close of a closed debt is refused (`Debt is closed`), Reopen of an open one too (`Debt is open`); a debt closed
       by its repayments is not reopened (`Debt is repaid`).
 

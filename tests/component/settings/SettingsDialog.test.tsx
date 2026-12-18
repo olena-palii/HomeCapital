@@ -9,7 +9,7 @@ import { defaultAppearance } from '../../../src/styles/theme';
 /** A schedule that is on, with a backup this morning and an attempt that failed an hour later. */
 const failedState: BackupsState = {
   enabled: true,
-  folder: '/Users/me/Documents/Grand Capital Backups',
+  folder: '/Users/me/Documents/Home Capital Backups',
   frequency: 'daily',
   keep: 3,
   last_backup: new Date(2026, 11, 16, 9, 12, 34).toISOString(),
@@ -49,6 +49,20 @@ afterEach(async () => {
 });
 
 describe('SettingsDialog, the page Backups', () => {
+  it('says the backups are paused while the demo is open, and Back up now is disabled', async () => {
+    const settings = await openBackups({ ...backups(), paused: true });
+
+    await expect.element(settings.getByText('Paused while the demo is open')).toBeVisible();
+    await expect.element(settings.getByRole('button', { name: 'Back up now' })).toBeDisabled();
+  });
+
+  it('says nothing of a pause while the own data is open', async () => {
+    const settings = await openBackups(backups());
+
+    await expect.element(settings.getByRole('button', { name: 'Back up now' })).toBeEnabled();
+    expect(settings.getByText('Paused while the demo is open').query()).toBeNull();
+  });
+
   it('shows the settings, Last backup, and Last attempt with its reason', async () => {
     const settings = await openBackups(backups());
 
@@ -56,7 +70,7 @@ describe('SettingsDialog, the page Backups', () => {
     await expect.element(menu.getByRole('button', { name: 'Backups' })).toHaveAttribute('aria-current', 'page');
     await expect.element(settings.getByRole('switch', { name: 'Back up on a schedule' })).toBeChecked();
     const row = (name: string) => settings.getByRole('group', { name });
-    await expect.element(row('Folder').getByText('/Users/me/Documents/Grand Capital Backups')).toBeVisible();
+    await expect.element(row('Folder').getByText('/Users/me/Documents/Home Capital Backups')).toBeVisible();
     await expect.element(settings.getByRole('combobox', { name: 'Frequency' })).toHaveTextContent('Daily');
     await expect.element(settings.getByRole('textbox', { name: 'Keep' })).toHaveValue('3');
     await expect.element(row('Last backup').getByText('2026-12-16 09:12:34')).toBeVisible();

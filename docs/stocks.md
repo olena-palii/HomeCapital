@@ -34,7 +34,7 @@ stock instead of repeating its ticker, and stocks can be grouped by asset class.
 - [ ] The description says what the stock is, in up to 500 characters; surrounding spaces are dropped.
 - [ ] A stock also has a status the app sets: verified, or unverified once the source of
       [stock prices](stock-prices.md#sync-prices) answered that it does not know its symbol. The user cannot set it:
-      it is ignored in a create, an update, and an import, rejected in a batch update, and not exported. Changing
+      it is ignored in a create and an update, rejected in a batch update, and not exported. Changing
       the ticker or the sync symbol of an unverified stock makes it verified again.
 - [ ] Changing the symbol the source knows the stock by (the sync symbol, or the ticker of a stock without one)
       makes its prices be [fetched anew](stock-prices.md#sync-prices) under the new symbol.
@@ -119,7 +119,6 @@ Batch update, batch delete, and export pick their stocks as described in the
 - [ ] Columns can be `ticker`, `sync_symbol`, `asset_class`, `currency`, and `description`, written as stored, except
       `asset_class` with a capital first letter (`Equities`); a value that is not set is an empty cell.
 - [ ] The file is saved as `stocks-{today}.csv`.
-- [ ] An export can be imported back as is.
 
 ### Stocks named by records
 
@@ -128,7 +127,6 @@ Batch update, batch delete, and export pick their stocks as described in the
 **Rules.**
 
 - [ ] A [dividend](dividends.md) that names a ticker no stock has adds the stock, without an asset class and a
-      currency, in the same save or import row; a ticker a stock has is reused.
+      currency, in the same save; a ticker a stock has is reused.
 - [ ] A dividend that fails to save adds no stock.
 - [ ] An [investment](investments.md) names its stock the same way.
-- [ ] An import reports the number of stocks it added.

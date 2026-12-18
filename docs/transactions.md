@@ -5,6 +5,8 @@
 Keep every operation of a bank or broker statement as the institution wrote it, on its account, so the history of an
 account can be checked against what the institution says, and browse them in one place in one chosen currency.
 
+![The Transactions page of the demo](screenshots/transactions.png)
+
 ## Capabilities
 
 - [Statement import](#statement-import) — load a statement file of an institution into its accounts
@@ -53,6 +55,8 @@ account can be checked against what the institution says, and browse them in one
 
 **Purpose.** Load every operation of a statement file of an institution, in one step, into the right accounts.
 
+![The Statement Formats page of the demo](screenshots/statement-formats.png)
+
 **Workflow — success.**
 
 1. User picks the institution, and either the one account of the file, with a card of it when they wish, or the
@@ -80,8 +84,8 @@ account can be checked against what the institution says, and browse them in one
       or moved to another account, keeps its account without a card. A formats file names the card by its name,
       currency, and last four digits (`Black UAH •• 0727`), and its import finds it among the cards of the account of
       the format, or fails with `Card "Black UAH •• 0727" is not found`.
-- [ ] An import with neither an account for the whole file nor a column of card or account numbers is rejected with
-      `An account or an account number column is required`.
+- [ ] A step of a file without an account for the whole file must set an account or map the card number or the
+      account number; otherwise the wizard does not go on past Steps, and a format is not stored, with `Step "Card" maps no account`.
 - [ ] The account of a row is, in this order: the account its step sets; the account of its card; the account its
       account number names; the account of the file. A row that gets none fails with `Account is required`.
 - [ ] The account a step sets is an account of the institution, or an **other side account**: one of another
@@ -120,7 +124,6 @@ account can be checked against what the institution says, and browse them in one
       at `00:30:00`, with the `utc_datetime` `2026-12-31T23:30:00Z`. The zone decides summer and winter time by the
       date. A time that happens twice when the clock goes back is the first of the two; a time that does not happen
       when the clock goes forward is read an hour later.
-- [ ] A row without a time has no time and no `utc_datetime`.
 - [ ] A statement has a row order: Auto, Oldest first, or Newest first, Auto when none is given; another value rejects
       the import with `Row order is not recognized`. The place of a row in the file is its number, counted from the
       last row when the file is newest first. With Auto the file is oldest first when the date of its first row is
@@ -147,8 +150,8 @@ account can be checked against what the institution says, and browse them in one
       `990` received with a commission of `10` as `1000`; `1010` of a file that writes money out without a minus, read
       with Invert, as `-1000`. The commission is kept as the file wrote it.
 - [ ] A row whose commission the other side paid is stored with the amount, after the sign rule of the step, minus the
-      commission without its sign: a withdrawal of `-2010` with a commission of `10` gives `-2000` on the bank, and
-      its step on Cash, read with Invert, `2000`. The amount, the currency, the type, and the description of the
+      commission without its sign: of a withdrawal of `-2010` with a commission of `10` that the bank paid, the step
+      on Cash, read with Invert, gives `2000` (the step of the bank, whose account paid it, gives `-2000`). The amount, the currency, the type, and the description of the
       commission are not stored on that account.
 - [ ] A commission the other side paid that is larger than an amount of 0 or more fails the row with
       `Commission of 10 is larger than the amount of 5`; one as large as the amount gives an amount of 0.
@@ -298,7 +301,6 @@ to date when the institution changed it.
 **Rules.**
 
 - [ ] Selection follows the [selection model of expenses](expenses.md#shared-concept-selection-model).
-- [ ] The statements of the accounts stay.
 - [ ] The records made of the transactions are deleted with them, and the warning names them per table; see
       [Transaction Links](transaction-links.md#the-transaction-goes-away).
 

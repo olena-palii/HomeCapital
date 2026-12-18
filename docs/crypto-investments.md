@@ -91,7 +91,8 @@ how much was bought and sold.
 
 - [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the converted
       amount work as for [expenses](expenses.md#list-and-browse).
-- [ ] Each crypto investment shows the name of its exchange and the code of its crypto currency. In a default
+- [ ] Each crypto investment shows the code of its exchange (its name when it has no code) and the code of its
+      crypto currency. In a default
       currency it also shows its price in that currency: the converted amount divided by the quantity, empty when the
       amount could not be converted. The price is shown in every currency.
 - [ ] Crypto investments can be sorted by price and by price in the default currency.
@@ -101,7 +102,7 @@ how much was bought and sold.
 - [ ] The operation filter shows buys, sales, or both. The exchange filter keeps the crypto investments of the chosen
       exchanges; the asset filter those of the chosen codes, in any case, and offers the codes of the crypto
       investments A to Z.
-- [ ] Sorting by exchange orders by its name; sorting by asset orders by the code.
+- [ ] Sorting by exchange orders by its code, or its name when it has no code; sorting by asset orders by the code.
 - [ ] Search is a partial, case-insensitive match on the date, the original amount, the code and the name of the crypto
       currency, and the description.
 
@@ -164,7 +165,7 @@ chosen currency.
       description of the transaction of a crypto investment made of one. An empty column list, a repeated column, or
       any other column is rejected with a clear error.
 - [ ] `price` is the original amount divided by the quantity, as the list shows it.
-- [ ] `exchange` is the name of the exchange; `asset` is the code of the crypto currency.
+- [ ] `exchange` is the code of the exchange, or its name when it has no code; `asset` is the code of the crypto
+      currency.
 - [ ] `amount`, `currency`, and `converted_price` are filled when a default currency was chosen; `amount` and
       `converted_price` are empty when there is no rate.
-- [ ] An exported file can be imported back as is.

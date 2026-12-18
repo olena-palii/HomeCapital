@@ -59,6 +59,15 @@ describe('loadSeeds', () => {
     expect(services.rates.list().total).toBe(1);
   });
 
+  it('gives every category of the seed a color of its own, so no two look alike in a chart', () => {
+    const services = createServices(memoryDb(), new FakeRatesClient(), () => NOW);
+    loadSeeds(services, path.join(process.cwd(), 'electron/db/seed'));
+    const colors = services.categories.list({ size: 100 }).items.map((c) => c.color);
+
+    expect(colors.length).toBeGreaterThan(10);
+    expect(new Set(colors).size).toBe(colors.length);
+  });
+
   it('a new database has the crypto currencies BTC, ETH, USDT, and USDC from the seed', () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-seed-'));
     fs.copyFileSync('electron/db/seed/crypto-currencies.csv', path.join(dir, 'crypto-currencies.csv'));

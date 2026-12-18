@@ -1,6 +1,6 @@
 # Architecture
 
-How Grand Capital is split into processes and layers, and which of them may depend on which.
+How Home Capital is split into processes and layers, and which of them may depend on which.
 
 The diagrams are generated from one model, [architecture/grand-capital.c4](architecture/grand-capital.c4), written in [LikeC4](https://likec4.dev). The rules behind them are written in [electron/README.md](../electron/README.md) and [src/README.md](../src/README.md), and the import rules are enforced by `npm run lint` (the `boundaries` in `eslint.config.js`).
 
@@ -20,15 +20,15 @@ npm run architecture:png   # regenerates the pictures on this page
 
 A color is a layer:
 
-| Layer       | Color  | Where                                         | What it is                                           |
-| ----------- | ------ | --------------------------------------------- | ---------------------------------------------------- |
-| Screen      | indigo | `src/App.tsx`, `src/layout`, `src/pages`      | Knows the app: the menu, the open page, `window.api` |
-| Control     | sky    | `src/components`                              | Knows nothing about the app: only props              |
-| Transport   | orange | `electron/preload.ts`, `electron/ipc`         | Carries calls between the two processes              |
-| Logic       | teal   | `electron/services`                           | Business logic, never SQL                            |
-| Persistence | blue   | `electron/db`, `data.db`                      | Tables, repositories, migrations, seed               |
-| Helper      | gray   | `electron/logger.ts`, `src/csv`, `src/format` | Depends on nothing else in the app                   |
-| Wiring      | slate  | `electron/main.ts`, `electron/menu.ts`        | Builds everything and connects it                    |
+| Layer       | Color  | Where                                                                                                               | What it is                                                            |
+| ----------- | ------ | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Screen      | indigo | `src/App.tsx`, `src/layout`, `src/pages`                                                                            | Knows the app: the menu, the open page, `window.api`                  |
+| Control     | sky    | `src/components`                                                                                                    | Knows nothing about the app: only props                               |
+| Transport   | orange | `electron/preload.ts`, `electron/ipc`                                                                               | Carries calls between the two processes                               |
+| Logic       | teal   | `electron/services`                                                                                                 | Business logic, never SQL                                             |
+| Persistence | blue   | `electron/db`, `data.db`                                                                                            | Tables, repositories, migrations, seed                                |
+| Helper      | gray   | `electron/logger.ts`, `src/csv`, `src/format`                                                                       | Depends on nothing else in the app                                    |
+| Wiring      | slate  | `electron/main.ts`, `electron/menu.ts`, `electron/backup-schedule.ts`, `electron/settings-file.ts`, `electron/demo` | Builds everything and connects it; the scheduled backups and the demo |
 
 Two pictures color by level instead, because all their boxes are of one layer: on **Domain services** and on **Renderer: screens** a color tells the levels of imports apart, from the boxes everything imports at the bottom to the ones that import the rest.
 
@@ -43,13 +43,13 @@ Left out of the model: `src/gallery` (a development tool), `src/styles` (used by
 
 ## Containers
 
-The app is three pieces of code and one file. The renderer never talks to the main process directly: every call goes through `window.api`, which the preload builds from an allowlist of service methods.
+The app is three pieces of code, its data file, the demo, the settings file, and the folder of the scheduled backups. The renderer never talks to the main process directly: every call goes through `window.api`, which the preload builds from an allowlist of service methods.
 
 ![Containers](architecture/png/index.png)
 
 ## Across the process boundary
 
-The only code the renderer and the preload share with the main process is `ipc/contract.ts`. The screens import types from `@services` and `@ipc`, never code, so no main-process code gets into the renderer bundle; `src/components` imports not even the types. Events (`data-changed`, `sync-changed`, `prices-changed`, `price-sync-changed`) go the other way, through the preload.
+The only code the renderer and the preload share with the main process is `ipc/contract.ts`. The screens import types from `@services` and `@ipc`, never code, so no main-process code gets into the renderer bundle; `src/components` imports not even the types. Events (`data-changed`, `sync-changed`, `prices-changed`, `price-sync-changed`, and `backup-failed` from `main.ts`) go the other way, through the preload.
 
 ![Across the process boundary](architecture/png/boundary.png)
 
@@ -59,7 +59,7 @@ Dependencies point down: transport, then logic, then persistence. The wiring (`m
 
 ![Main process: layers](architecture/png/main.png)
 
-Three layers reach out of the main process: persistence reads and writes `data.db`, the API clients call the two online sources, and IPC answers the preload and sends it the events.
+Five parts reach out of the main process: persistence reads and writes `data.db`, or `demo.db` while the demo is open, the demo generates and deletes `demo.db` and keeps whether it is open in `settings.json`, the scheduled backups read and write `settings.json` and write into the backup folder, the API clients call the two online sources, and IPC answers the preload and sends it the events.
 
 ![Main process: outside](architecture/png/outside.png)
 

@@ -46,8 +46,8 @@ describe('BackupSchedule.runNow', () => {
 
     const state = unwrap(schedule.runNow());
 
-    const file = path.join(folder, 'grand-capital-auto-2026-12-16-091234-0.101.0.db');
-    expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-16-091234-0.101.0.db']);
+    const file = path.join(folder, 'home-capital-auto-2026-12-16-091234-0.101.0.db');
+    expect(fs.readdirSync(folder)).toEqual(['home-capital-auto-2026-12-16-091234-0.101.0.db']);
     const other = otherDatabase(paths);
     expect(restoreBackup(file, other)).toEqual({ ok: true });
     expect(itemIds(other.dbPath)).toEqual([1, 2]);
@@ -153,7 +153,7 @@ describe('BackupSchedule turned on', () => {
 
     const state = unwrap(schedule.update({ enabled: true }));
 
-    expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-16-091200-0.101.0.db']);
+    expect(fs.readdirSync(folder)).toEqual(['home-capital-auto-2026-12-16-091200-0.101.0.db']);
     expect(state.last_backup).toBe(clock.now.toISOString());
   });
 
@@ -209,8 +209,8 @@ describe('BackupSchedule.tick', () => {
     clock.now = new Date(2026, 11, 17, 9, 12);
     schedule.tick();
     expect(fs.readdirSync(folder)).toEqual([
-      'grand-capital-auto-2026-12-16-091200-0.101.0.db',
-      'grand-capital-auto-2026-12-17-091200-0.101.0.db',
+      'home-capital-auto-2026-12-16-091200-0.101.0.db',
+      'home-capital-auto-2026-12-17-091200-0.101.0.db',
     ]);
   });
 
@@ -263,12 +263,30 @@ describe('BackupSchedule Keep', () => {
     expect(fs.readdirSync(folder).sort()).toEqual(
       [
         'grand-capital-2026-12-01-0.100.0.db',
-        'grand-capital-auto-2026-12-17-091200-0.101.0.db',
-        'grand-capital-auto-2026-12-18-091200-0.101.0.db',
+        'home-capital-auto-2026-12-17-091200-0.101.0.db',
+        'home-capital-auto-2026-12-18-091200-0.101.0.db',
         'grand-capital-auto-notes.txt',
         'my-auto-backup.db',
       ].sort(),
     );
+  });
+
+  it('counts the scheduled backups of the name before 1.0.0 in Keep, and deletes them first, as they are older', () => {
+    const { folder, clock, schedule } = setup();
+    const before = [
+      'grand-capital-auto-2026-12-14-080000-0.101.0.db',
+      'grand-capital-auto-2026-12-15-080000-0.101.0.db',
+    ];
+    for (const name of before) fs.writeFileSync(path.join(folder, name), 'an older name');
+    unwrap(schedule.update({ folder, keep: 2 }));
+
+    clock.now = new Date(2026, 11, 17, 9, 12);
+    unwrap(schedule.runNow());
+
+    expect(fs.readdirSync(folder).sort()).toEqual([
+      'grand-capital-auto-2026-12-15-080000-0.101.0.db',
+      'home-capital-auto-2026-12-17-091200-0.101.0.db',
+    ]);
   });
 
   it('a lower Keep deletes the extra backups at the next backup, not at once', () => {
@@ -284,7 +302,7 @@ describe('BackupSchedule Keep', () => {
 
     clock.now = new Date(2026, 11, 17, 9, 12);
     unwrap(schedule.runNow());
-    expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-17-091200-0.101.0.db']);
+    expect(fs.readdirSync(folder)).toEqual(['home-capital-auto-2026-12-17-091200-0.101.0.db']);
   });
 });
 
@@ -325,7 +343,7 @@ describe('BackupSchedule failure', () => {
 
       expect(unwrap(schedule.runNow()).last_attempt).toMatchObject({ ok: false, message: 'no access to the folder' });
 
-      expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-16-091200-0.101.0.db']);
+      expect(fs.readdirSync(folder)).toEqual(['home-capital-auto-2026-12-16-091200-0.101.0.db']);
       expect(told).toEqual(['no access to the folder']);
     } finally {
       fs.chmodSync(folder, 0o700);
@@ -336,7 +354,7 @@ describe('BackupSchedule failure', () => {
     const { folder, schedule } = setup();
     unwrap(schedule.update({ folder, keep: 1 }));
     unwrap(schedule.runNow());
-    const name = 'grand-capital-auto-2026-12-16-091200-0.101.0.db';
+    const name = 'home-capital-auto-2026-12-16-091200-0.101.0.db';
     const before = fs.readFileSync(path.join(folder, name));
     const told = failures(schedule);
 
@@ -363,7 +381,7 @@ describe('BackupSchedule failure', () => {
 
     schedule.tick();
     expect(schedule.state().last_attempt).toMatchObject({ ok: false, message: 'database or disk is full' });
-    expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-16-091200-0.101.0.db']);
+    expect(fs.readdirSync(folder)).toEqual(['home-capital-auto-2026-12-16-091200-0.101.0.db']);
 
     full = false;
     clock.now = new Date(2026, 11, 17, 10, 12);
@@ -373,7 +391,26 @@ describe('BackupSchedule failure', () => {
       ok: true,
       message: null,
     });
-    expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-17-101200-0.101.0.db']);
+    expect(fs.readdirSync(folder)).toEqual(['home-capital-auto-2026-12-17-101200-0.101.0.db']);
     expect(told).toEqual(['database or disk is full']);
+  });
+});
+
+describe('BackupSchedule.pause', () => {
+  it('while paused, tick and Back up now make no backup and change nothing; resumed, a due backup is made', () => {
+    const { folder, schedule } = setup();
+    unwrap(schedule.update({ folder }));
+    schedule.pause(true);
+    unwrap(schedule.update({ enabled: true }));
+    const before = schedule.state();
+
+    schedule.tick();
+    expect(unwrap(schedule.runNow())).toEqual(before);
+
+    expect(fs.readdirSync(folder)).toEqual([]);
+    expect(schedule.state()).toEqual(before);
+    schedule.pause(false);
+    schedule.tick();
+    expect(fs.readdirSync(folder)).toHaveLength(1);
   });
 });

@@ -1,6 +1,6 @@
 # User Interface Guide
 
-This document describes Grand Capital from the user's point of view: what is on the screen, what each control does, and when elements appear, change, or disappear.
+This document describes Home Capital from the user's point of view: what is on the screen, what each control does, and when elements appear, change, or disappear.
 
 How this document is organized:
 
@@ -434,7 +434,7 @@ Every message box is a box with Medium radius, a soft background and a 1px borde
 
 All dialogs share the same frame: Add / Edit, Bulk Update, Confirm Deletion, Cannot Delete, and the CSV Import Wizard.
 
-- A centered `surface` window over the overlay, 512px wide, or 640px for the CSV Import Wizard; on a small window it keeps 24px from every edge. The title is at the top left in Heading style. A thin line separates the title row from the content.
+- A centered `surface` window over the overlay, 512px wide, or 640px for the CSV Import Wizard and the welcome question of the demo; on a small window it keeps 24px from every edge. The title is at the top left in Heading style. A thin line separates the title row from the content.
 - **Alert dialog**: a dialog that warns or tells what went wrong (Confirm Deletion, Cannot Delete, Could not export, Could not Update Currencies) has the same window and X, but no title row. A 20px icon in a 40px circle stands on the left, and the title (Heading style) with the content under it stands beside the circle, 16px from it; paragraphs of the content are 8px apart. The buttons sit at the bottom right under a thin line. The icon and its color are chosen by the dialog:
 
   | Tone    | Circle           | Icon         |
@@ -490,7 +490,7 @@ The window has three areas:
 
 ```
 ┌──────────────────────────────────────────────────────────────────┐
-│ ☰  Grand Capital                        [Year] [Currency] [⚙]    │  ← Header
+│ ☰  Home Capital                         [Year] [Currency] [⚙]    │  ← Header
 ├──────────────┬───────────────────────────────────────────────────┤
 │[Data|Reports]│                                                   │
 │              │                                                   │
@@ -698,7 +698,16 @@ A choice in the group of the kind not shown now changes nothing on screen until 
 
 Under the groups, **Back up now** (secondary) makes a scheduled backup at once; it counts in Keep, and the next one is due a day or a week after it. A click clears the result to its right, and the button shows `Backing up...`, disabled, while the backup runs and for at least one second. Then it is **Back up now** again, and its result shows to its right, 12px from it: a `Check` icon and `Backup created at 09:12:34` (the time to the second) in `success-text`, or an `X` icon and `Failed: <reason>` in `danger-text`. The result stays until the next click or until Settings close; a refusal shows none. A refused change or Back up now (`Choose a folder first`, `Keep must be a whole number from 1 to 100`) shows its reason in an error [message box](#22-message-boxes) above the button, and the setting stays as it was.
 
-A scheduled backup is the file `grand-capital-auto-YYYY-MM-DD-HHmmss-<version>.db`, written as File → Create Backup... writes one, and restored by File → Restore Backup.... It never replaces a file: when one of that name is already in the folder, the attempt fails with `a file named <name> is already in the folder`. After a backup succeeds, the files of the folder named `grand-capital-auto-*.db` beyond Keep are deleted, oldest first; no other file of the folder is touched. A backup that fails deletes nothing, stays due, and is tried again at the next check. While Settings are closed, each failed attempt shows a [toast](#2-components) with a `TriangleAlert` icon in `warning`, `Scheduled backup failed: <reason>`, and **Open Settings**, which opens Settings on Backups. While Settings are open, a failure shows no toast: Status and the result of Back up now show it. A backup that succeeds shows no toast.
+A scheduled backup is the file `home-capital-auto-YYYY-MM-DD-HHmmss-<version>.db`, written as File → Create Backup... writes one, and restored by File → Restore Backup.... It never replaces a file: when one of that name is already in the folder, the attempt fails with `a file named <name> is already in the folder`. After a backup succeeds, the files of the folder named `grand-capital-auto-*.db` beyond Keep are deleted, oldest first; no other file of the folder is touched. A backup that fails deletes nothing, stays due, and is tried again at the next check. While Settings are closed, each failed attempt shows a [toast](#2-components) with a `TriangleAlert` icon in `warning`, `Scheduled backup failed: <reason>`, and **Open Settings**, which opens Settings on Backups. While Settings are open, a failure shows no toast: Status and the result of Back up now show it. A backup that succeeds shows no toast.
+
+### 3.6 Demo
+
+The demo is a database of invented data of its own, opened from File → Open Demo and left by File → Open My Data ([Data storage](../data-storage.md#demo)).
+
+- **Welcome question.** On the launch that created a new own database, and on no other, the app opens an [alert dialog](#23-dialog-frame) with a `FlaskConical` icon in the neutral tone: `Welcome to Home Capital`, then `Look around with demo data, or start with your own.` and `You can open or remove the demo later from the File menu.`, with **Open Demo** (primary) and **Start with My Data** (secondary). It is 640px wide, so each sentence stays on one line, also in the smallest window, and it opens with the focus on Open Demo, so Enter opens the demo. Open Demo works as File → Open Demo; Start with My Data, X, and Esc close it and keep the empty own database. It never shows again.
+- **Generating.** While the demo is generated, `Generating the demo...` with a turning `LoaderCircle` covers the whole window in `surface`, and the menu items of the demo are disabled. The app does not answer until it ends; then the pages load again on the demo.
+- **Demo bar.** While the demo is open, a bar across the window under the header, in `warning-soft` with a `warning-border` line under it, which cannot be closed: a `FlaskConical` icon in `warning`, `You are looking at demo data. Your own data is not changed.` in `warning-text`, and on its right **Open My Data** (secondary) and **Remove Demo** (danger, `Trash2`). Remove Demo asks first: `Remove the demo?` with `This deletes the demo data.`, **Cancel** and **Remove Demo** (danger).
+- **While the demo is open,** Settings → Backups shows the warning message box `Paused while the demo is open` above its groups, with Back up now disabled, and the first step of the import of a statement shows the warning message box `This goes into the demo data, which Remove Demo deletes.`
 
 ## 4. Patterns
 
@@ -2506,7 +2515,7 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 #### Backend for the Interface
 
 - [x] **IPC bridge.** Typed API in the preload script that exposes the services (categories, expenses, currencies, rates, expense reports) to the renderer and returns their `Result` values unchanged. A main-to-renderer event channel tells the interface when data changed in the background (conversions, rate downloads) so it can reload.
-- [x] **Year list and report periods.** One backend call that returns every year from the earliest to the latest record date across all convertible tables, including years without records, oldest first, each with its period: the calendar year from the 1st of the month of the earliest record in any convertible table to today, so a past year counts to December 31 and monthly averages of the current year use its whole months; an empty list when there is no data ([3.4](#34-year-filter)). Reports cover the periods the interface sends, usually those of the year list. Expense history and history by category take a first and a last year and return one point for every year between them, with zero amounts for years without expenses ([Expense History](#expense-history-line-chart)).
+- [x] **Year list and report periods.** One backend call that returns every year from the earliest to the latest record date across all convertible tables, including years without records, oldest first, each with its period: the calendar year from the 1st of the month of the earliest record in any convertible table to today, so a past year counts to December 31 and monthly averages of the current year use its whole months; an empty list when there is no data ([3.4](#34-year-filter)). Reports cover the periods the interface sends, usually those of the year list. Expense history and history by category take a first and a last year and return one point for every year between them, with zero amounts for years without expenses ([Expense History](#tab-3-history)).
 - [x] **Totals on data pages.** The list of a converted table also returns, for all matching records, the sum of converted amounts in the chosen currency and the number of records that could not be converted ([Total](#total), [Unconverted Amounts](#unconverted-amounts)).
 - [x] **Expense filters and search.** Months filter (one month of the selected year, sent as a date range); list of the original currencies of every expense; search by date, original amount as stored, and description.
 - [x] **Alphanumeric sort.** Text the user types (expense descriptions, category names) sorts in alphanumeric order ignoring case, Cyrillic included, numbers by value; sorting by category orders expenses by category id, not by the category name; an unknown sort column is an error that lists the sortable columns.
@@ -2515,7 +2524,7 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 - [x] **Currency rules.** The last default currency cannot be removed from the defaults ([5.3](#53-currencies)).
 - [x] **Cross rates.** When neither an exact nor a nearest-date rate of a pair is stored, the rate is computed through another default currency, in default order: the first currency with a stored rate (exact or nearest) for both steps is used, for example UAH → USD → CZK. Such amounts are marked as converted through a cross rate, and the direct rate is still downloaded in the background.
 - [x] **Currency sync status.** Per-currency status Synced / Not up to date / Missing rates for default currencies and for non-default currencies with convertible records; empty for the others. Sync rates also downloads conversions of those non-default currencies into every default currency. Adding a default currency downloads its rate history in the background. The status reports which currencies are syncing and which default currencies have no stored rate to any other default currency yet; the event channel announces when a sync starts and ends ([Sync Indicator](#sync-indicator), [Sync Status of a Currency](#sync-status-of-a-currency), [Sync Rates](#sync-rates)).
-- [x] **Report data for charts.** Summary and comparison rows carry the category color. Comparison rows are ordered by the absolute change, largest first. A change from zero to a non-zero amount is +100%. The summary also returns the donut slices: the top 9 categories and "Other" when there are more than 10 ([6.1](#61-reports-expenses), [6.2](#62-comparison-expenses)).
+- [x] **Report data for charts.** Summary and comparison rows carry the category color. Comparison rows are ordered by the absolute change, largest first. A change from zero to a non-zero amount is +100%. The summary also returns the donut slices: the top 9 categories and "Other" when there are more than 10 ([6.1](#61-reports-expenses), [6.8](#68-comparison-years)).
 
 #### Application Shell
 

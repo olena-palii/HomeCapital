@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Grand Capital keeps every piece of user data on the user's own machine,
+Home Capital keeps every piece of user data on the user's own machine,
 persists it across launches, and protects it from loss when the app is
 upgraded.
 
@@ -12,19 +12,24 @@ upgraded.
 - [Automatic migrations](#automatic-migrations) — how schema changes apply at startup
 - [Snapshots](#snapshots) — copies of the database kept before it changes
 - [Backup and restore](#backup-and-restore) — save the database to a file and put a file back in its place
+- [Scheduled backups](#scheduled-backups): backups into a folder, made on a schedule
 - [Launch restore](#launch-restore) — what a launch offers when it cannot update the database
 - [Seed data](#seed-data) — default data a new installation starts with
 - [Export all data](#export-all-data) — save every table into a folder
 - [Remove all data](#remove-all-data) — start again with an empty database
+- [Demo](#demo): look around in invented data, in a database of its own
 
 ## Global rules
 
-- [ ] All user data is stored in a single local file in the operating
-      system's per-user application data directory, and no sign-in is
-      required.
+- [ ] All user data is stored in a single local file, `data.db`, in the operating
+      system's per-user application data directory, named after the app as
+      `home-capital` (on macOS, `~/Library/Application Support/home-capital`),
+      and no sign-in is required.
 - [ ] No user data is transmitted off the device. The only outgoing
       requests ask the online rates source for exchange rates, sending
-      currency codes and dates (see [Rates](rates.md)).
+      currency codes and dates (see [Rates](rates.md)), and the online stock
+      price source for daily closes, sending stock tickers and dates (see
+      [Stock prices](stock-prices.md)).
 - [ ] Log files are stored locally in the operating system's standard
       logs folder and are never sent anywhere; they may contain user data (see [Logging](logger.md)).
 - [ ] Nothing changes the database file in place when the change can fail: a
@@ -40,7 +45,7 @@ across sessions.
 
 **Workflow.**
 
-1. User installs Grand Capital and launches it for the first time. The app
+1. User installs Home Capital and launches it for the first time. The app
    creates an empty database in the per-user data directory and opens the
    main window.
 2. User adds data and closes the app.
@@ -51,6 +56,17 @@ across sessions.
 
 - [ ] Data entered in one session is still present in the next session,
       including after the app or the machine is restarted.
+- [ ] Before 1.0.0 the app was named Grand Capital and kept its data in
+      `grand-capital`. On the first start of Home Capital, when `home-capital`
+      does not exist and `grand-capital` does, the folder is moved to the new
+      name with one rename, before anything opens a file in it: the database,
+      the demo, `settings.json` with the backup folder, and the snapshots come
+      with it, and no copy is left. On macOS the logs of
+      `~/Library/Logs/grand-capital` move the same way. The move is logged.
+- [ ] When both folders exist, `home-capital` is used and `grand-capital` is
+      left as it is. When the rename fails, its reason is logged and the app
+      starts on a new empty `home-capital`; the old folder is never deleted or
+      changed.
 
 ---
 
@@ -126,7 +142,7 @@ snapshot, back in place of the database.
 **Workflow — create.**
 
 1. User opens File → Create Backup... in the app menu.
-2. The save dialog starts with `grand-capital-{YYYY-MM-DD}-{version}.db`.
+2. The save dialog starts with `home-capital-{YYYY-MM-DD}-{version}.db`.
 3. The app writes the backup to the chosen file.
 
 **Workflow — restore.**
@@ -151,7 +167,7 @@ snapshot, back in place of the database.
       is refused: `This backup was made with a migration this version does
 not have: {name}. Restore a backup made before it.`
 - [ ] A file without the records of the app's schema changes is refused:
-      `This file is not a Grand Capital database.`
+      `This file is not a Home Capital database.`
 - [ ] A file that cannot be read is refused: `This file cannot be read:
 {error}.`
 - [ ] A backup whose schema change fails is refused: `A migration failed:
@@ -162,6 +178,39 @@ not have: {name}. Restore a backup made before it.`
 - [ ] A restore loads no seed data.
 - [ ] A restore never waits for downloads of rates or prices: the restored data has the rates of its own time,
       and the download of what it lacks starts in the background.
+
+---
+
+### Scheduled backups
+
+**Purpose.** Make a backup on a schedule into a folder the user picks, keeping the latest few, without a step of
+the user each time.
+
+**Workflow.**
+
+1. User opens Settings → Backups, chooses a folder, and turns on Back up on a schedule
+   ([User interface](design/user-interface.md#35-settings)).
+2. The app makes the first backup at once.
+3. At its start and every hour while it runs, the app makes a backup when one is due, and deletes the scheduled
+   backups beyond Keep.
+4. _Alternatively,_ Back up now makes a scheduled backup at once.
+
+**Rules.**
+
+- [ ] The settings are kept on the computer, in `settings.json` in the folder of the app, never in the database, so
+      a restored backup does not bring them along. A new install has the schedule off, no folder, Daily, and Keep 3.
+- [ ] The schedule cannot be turned on without a folder (`Choose a folder first`). Keep is a whole number from 1 to
+      100 (`Keep must be a whole number from 1 to 100`).
+- [ ] A backup is due when the schedule is on and a day (Daily) or seven days (Weekly) passed since the last one
+      that succeeded, or none did.
+- [ ] A scheduled backup is written as Create Backup writes one, named
+      `home-capital-auto-{YYYY-MM-DD-HHmmss}-{version}.db`, and restored as any backup.
+- [ ] A scheduled backup never replaces a file: when one of that name is in the folder, the attempt fails.
+- [ ] After a backup succeeds, the files of the folder named `home-capital-auto-*.db`, or `grand-capital-auto-*.db` of the name before
+      1.0.0, beyond Keep are deleted, oldest first by the time in their name,
+      oldest first by their name; no other file of the folder is touched.
+- [ ] A failed attempt deletes nothing, is kept as the last attempt with its reason, stays due, and is shown in
+      the app.
 
 ---
 
@@ -247,7 +296,9 @@ one file dialog per table.
       `institutions.csv`, `accounts.csv`, `cards.csv`, `statements.csv`, `transactions.csv`, `stocks.csv`,
       `stock_prices.csv`,
       `expenses.csv`, `incomes.csv`, `dividends.csv`, `investments.csv`, `crypto-investments.csv`, `taxes.csv`,
-      `commissions.csv`, `balances.csv`, `transfers.csv`, and `debts.csv`, and no other file.
+      `commissions.csv`, `balances.csv`, `transfers.csv`, and `debts.csv`, with the statement formats in
+      `statement_formats.json` and the rules in `rules.json` ([Classification rules](classification-rules.md#rules-file)),
+      and no other file.
 - [ ] Links are not part of the folder ([Fees](fees.md#all-data), [Refunds](refunds.md#all-data)).
 - [ ] A file has every column of its table, without converted amounts. Rows are in the order they were added.
       `statements.csv` has the columns of the page Statements ([Statements](statements.md#export-and-all-data)).
@@ -272,15 +323,67 @@ one file dialog per table.
 **Workflow.**
 
 1. User opens File → Remove All Data... in the app menu.
-2. The app asks `Remove all data?` with `Every record, account, institution, category, and rate is deleted. The
-current database is kept as a snapshot.`, and the buttons Remove and Cancel.
+2. The app asks `Remove all your data? This is your own database, not the demo.` with `Every record, account,
+institution, category, and rate is deleted. The current database is kept as a snapshot.`, and the buttons Remove
+   and Cancel. While the demo is open it asks `Remove the demo data?` instead, and works as
+   [Remove Demo](#demo).
 3. On Remove, the app keeps the database as a snapshot, deletes the data, and every page shows the empty tables.
 
 **Rules.**
 
-- [ ] Every row of every table of the export of all data is deleted, rates included.
+- [ ] Every row of every table of the export of all data is deleted, rates included, and so are the statement
+      formats, the rules of the user, and the approvals; the built-in rules get their first values
+      ([Classification rules](classification-rules.md)).
 - [ ] The built-in rows stay: the institution Cash and the Unknown category of expenses and of incomes. The
       currencies stay, and so do the default currencies.
 - [ ] No seed data is loaded after it.
 - [ ] When the snapshot cannot be made, nothing is deleted and the app shows why.
 - [ ] Remove All Data deletes everything in one step: a failure deletes nothing.
+
+---
+
+### Demo
+
+**Purpose.** Look around the app in data that shows every page and report, without touching the own data.
+
+**Workflow.**
+
+1. User opens File → Open Demo in the app menu, or Open Demo of the welcome question: the launch that created a new
+   own database asks once `Welcome to Home Capital` with `Look around with demo data, or start with your own.` and `You can open or remove the demo later from the File menu.`, and the buttons Open Demo and Start with
+   My Data, which keeps the empty own database.
+2. The first time, the app generates the demo, and the window shows `Generating the demo...` until it ends, with the
+   menu items of the demo disabled; then it shows the demo, with a bar above the working area:
+   `You are looking at demo data. Your own data is not changed.`, with Open My Data and Remove Demo.
+3. Open My Data, in the bar or in the File menu, opens the own data again and keeps the demo for the next Open Demo.
+4. Remove Demo asks `Remove the demo?` with `This deletes the demo data.`, and the buttons Remove Demo and Cancel. On
+   Remove Demo the demo is deleted and the own data opens.
+
+![The demo bar above the Cash Flow Report](screenshots/demo-bar.png)
+
+**Rules.**
+
+- [ ] The demo is the file `demo.db` next to `data.db`. The own database is never written while the demo is open, and
+      nothing of the demo goes into it.
+- [ ] The welcome question shows only on the launch that created the own database, until it is answered: never on a
+      later launch, after a restore, after Remove All Data, or when the app starts on the demo.
+- [ ] The app starts on the database it was on when it closed: whether the demo is open is kept in `settings.json`,
+      never in a database.
+- [ ] Open Demo opens a kept `demo.db` as it is. A demo that cannot be opened, damaged or failing its migrations, is
+      deleted and generated again without a question.
+- [ ] The demo is generated through the services of the app, as an import is: the [seed data](#seed-data), then
+      accounts, statement formats, rules, rates, and stock prices, and then the statements, imported so the rules
+      propose and approve their transactions. The transactions of the last three weeks that the rules were not sure
+      of stay Pending.
+- [ ] The demo runs from January 1 three years before the day it is generated to the day before it. Two demos
+      generated on the same day are equal.
+- [ ] It is the story of an invented person: first in Ukraine, paid in UAH, then in Czechia, paid in CZK, with cash in
+      EUR from a holiday, a dip year between jobs, investments with dividends and taxes, a debt borrowed and one lent,
+      transfers, a refund every year, and the fees of the bank and the broker. The accounts left in Ukraine are
+      emptied after the move and closed, and every account of a bank or the broker has the balances its statements
+      wrote, so Balance Check has something to compare. Every name, number, and amount is
+      invented.
+- [ ] Rates of every day of the period and the closes of every weekday of the stocks are stored with the demo, so it
+      is complete offline. A sync later only adds the days that are missing.
+- [ ] While the demo is open, Restore Backup... is disabled, the [scheduled backups](#scheduled-backups) are paused
+      (Settings → Backups says `Paused while the demo is open`), Remove All Data removes the demo, and the first step
+      of the import of a statement says `This goes into the demo data, which Remove Demo deletes.`

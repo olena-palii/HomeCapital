@@ -31,6 +31,7 @@ the investments are worth and what they returned; and where the income of a year
 - [Bank commissions](#bank-commissions) — the commissions of banks and the hidden fees of transfers per institution
 - [Top taxes, commissions, and hidden fees](#top-taxes-commissions-and-hidden-fees) — the largest taxes, commissions, and hidden fees of a period
 - [Taxes and fees history](#taxes-and-fees-history) — taxes and fees per year, with the effective tax rate, YoY change, and partial-year run-rate
+- [Taxes and fees trends](#taxes-and-fees-trends): the years of the taxes, of every tax type, of the commissions, and of the hidden fees with their growth across whole years
 - [Investments summary](#investments-summary) — the portfolio at the start and the end of a period, its trades, dividends, commissions, and taxes
 - [Holdings](#holdings) — the open positions on the last day of a period by asset class, stock, or broker
 - [Monthly investments timeline](#monthly-investments-timeline) — trades, cost, value, and dividends month by month across a year
@@ -38,10 +39,12 @@ the investments are worth and what they returned; and where the income of a year
 - [Investment commissions](#investment-commissions) — trading and service commissions of a period per institution
 - [Dividends](#dividends) — gross, taxes, and net dividends of a period per stock
 - [Investments history](#investments-history) — the portfolio at the end of every year and what it did in each
+- [Investments trends](#investments-trends): the years of the portfolio value, the cost basis, the dividends, and the commissions with their growth across whole years
 - [Investments all time](#investments-all-time) — every position ever held with its net return
 - [Cash flow summary](#cash-flow-summary) — the income of a period and where it went: taxes, fees, expenses, investments, and cash left
 - [Monthly cash flow timeline](#monthly-cash-flow-timeline) — the cash flow month by month across a year
 - [Cash flow history](#cash-flow-history) — the cash flow per year, with the change of the net savings and partial-year run-rate
+- [Cash flow trends](#cash-flow-trends): the years of every cash flow line with its growth across whole years
 - [Capital summary](#capital-summary) — what is owned on the last day of a period, its change, composition, runway, and what made the change
 - [Capital accounts](#capital-accounts) — the accounts with what they hold on the last day of a period, less the taxes due
 - [Monthly capital timeline](#monthly-capital-timeline) — the capital at the end of every month across a year
@@ -86,10 +89,10 @@ the investments are worth and what they returned; and where the income of a year
 
 ## Shared concept: year period
 
-A report of a year covers the year's period from the [year list](years.md#year-list): its calendar year, starting on
-the 1st of the month of the earliest record and ending today, so months before the user started recording, and months
-still to come, do not count as months without spending. Reports take the period as given; a month without expenses
-inside it counts as a month without spending.
+A report of a year covers the [period of that year](years.md#shared-concept-year-period) from the
+[year list](years.md#year-list), so months before the user started recording, and months still to come, do not count
+as months without spending. Reports take the period as given; a month without expenses inside it counts as a month
+without spending.
 
 ## Shared concept: whole months
 
@@ -271,8 +274,8 @@ From them:
   **debts** are what the Borrowed debts open on the day still owe (see [Debts](debts.md#debts-in-the-capital)); the
   **net worth** is the investments plus the liquid cash less the debts. Both keep their sign when more is due than is
   held.
-- The taxes due of a tax year are asked of the [taxes due](taxes.md#taxes-due) through `TaxesDueService.due`: a
-  settled tax year is due nothing, so the tax year before counts only until May 1.
+- The taxes due of a tax year are those of the [taxes due](taxes.md#taxes-due): a tax year settled today, from May 1
+  of the year after it, is due nothing, also in the capital of a day before it was settled.
 - The capital of a period is that of its last day; its start is the day before the period.
 - Where the capital is split by type, institution, currency, or month, it is split before taxes: the taxes due belong
   to none of them and are given next to them.
@@ -298,6 +301,8 @@ nearest date, by a cross rate, and not at all, with the share of those by the ra
 ### Expense summary
 
 **Purpose.** Show how much went to each category in a period, and how much of it was mandatory, regular, and subscriptions.
+
+![The Expenses Report of the demo](screenshots/expenses-report.png)
 
 **Workflow.**
 
@@ -480,6 +485,8 @@ Example: Food at 600 of 1,000 in 2024 and 600 of 2,000 in 2025 has a share of 60
 **Purpose.** Show what was earned in a period: per category and from dividends, active against passive, and the tax
 expected from it.
 
+![The Incomes Report of the demo](screenshots/incomes-report.png)
+
 **Workflow.**
 
 1. User picks a currency and a year, for example EUR and 2025.
@@ -595,6 +602,8 @@ expected from it.
 ### Taxes and fees summary
 
 **Purpose.** Show what a period cost besides spending: the taxes paid and still due, and the fees.
+
+![The Taxes & Fees Report of the demo](screenshots/taxes-fees-report.png)
 
 **Workflow.**
 
@@ -722,6 +731,8 @@ expected from it.
 ### Investments summary
 
 **Purpose.** Show what the portfolio is worth and what it did in a period.
+
+![The Investments Report of the demo](screenshots/investments-report.png)
 
 **Workflow.**
 
@@ -883,6 +894,8 @@ expected from it.
 
 **Purpose.** Show where the income of a period went: taxes, fees, expenses, investments, and the cash left.
 
+![The Cash Flow Report of the demo](screenshots/cash-flow-report.png)
+
 **Workflow.**
 
 1. User picks a currency and a year, for example EUR and 2025.
@@ -955,6 +968,8 @@ expected from it.
 
 **Purpose.** Show what is owned on the last day of a period, how it changed since the start, what it is made of, how
 long it would last, and what made the change.
+
+![The Capital Report of the demo](screenshots/capital-report.png)
 
 **Workflow.**
 
@@ -1078,6 +1093,8 @@ without the passive income and 32 months with it: 7 months gained.
 **Purpose.** Show what the user owes and is owed at the end of a period, how much of it came back in the period, and
 what the debts cost or earned.
 
+![The Debts Report of the demo](screenshots/debts-report.png)
+
 **Workflow.**
 
 1. User picks a currency and a year, for example EUR and 2026, and opens Reports → Debts.
@@ -1097,8 +1114,8 @@ what the debts cost or earned.
       whole; Left is the rest at the end of the period; Owed in the year is Repaid plus Left. From before is the rest
       on the day before the period, New is To repay of the debts that start in the period, and the percent of Repaid
       is of From before plus New: above 100% on an overpayment.
-- [ ] The **difference** of a debt is To repay less Amount: Cost for Borrowed above zero, Earned for Lent above zero,
-      Forgiven for either below zero; zero has no name.
+- [ ] The **difference** of a debt is To repay less Amount, named Cost, Earned, or Forgiven as on
+      [Debts](debts.md#close-and-reopen); zero has no name.
 - [ ] **Debt Cost Spotlight** gives the debts closed in the period by direction, by hand or by their repayments, with
       their count, Amount, To repay, the difference, and its percent of Amount; then the debts open at the end of the
       period whose To repay differs from Amount, as an expected difference, with a list of those debts, the largest
@@ -1120,7 +1137,8 @@ Left 6,000, and You Owe 6,000.
       the month, New (To repay of the debts that start in the month), and Repaid in the month.
 - [ ] New and Repaid count only inside the period, so the months add up to the [debts summary](#debts-summary); the
       month of the end of the period is partial, its rest of that day. Future months are empty.
-- [ ] The page shows one direction at a time, Borrowed or Lent; the toggle is shown only with Lent debts.
+- [ ] The page shows one direction at a time, Borrowed or Lent; the toggle is shown only while the Lent parts of the
+      [debts summary](#debts-summary) are.
 
 ---
 
@@ -1168,6 +1186,8 @@ Left 6,000, and You Owe 6,000.
 ### Cash flow comparison
 
 **Purpose.** Compare where the income of two periods went.
+
+![Year Comparison of the demo](screenshots/year-comparison.png)
 
 **Workflow.**
 

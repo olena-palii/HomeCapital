@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.0] - 2026-12-18 - Ready for Everyday Use
+
+### Added
+
+- Demo data in a database of its own, opened from File → Open Demo and left by Open My Data.
+- A demo bar that tells the demo is open, with Open My Data and Remove Demo.
+- A new install asks once whether to start with the demo or with its own data.
+- `npm run screenshots` makes the screenshots of the docs from the demo.
+- `npm run check:links` checks the links between the docs.
+
+### Changed
+
+- Restore Backup is disabled, and scheduled backups pause, while the demo is open.
+- Remove All Data says whether it removes the demo or the own data.
+- The app icon is a jade tile, without the gray rim that looked cut on macOS.
+- The app is renamed from Grand Capital to Home Capital.
+- The data folder moves from `grand-capital` to `home-capital` on the first start, with all the data.
+
+### Fixed
+
+- A new install gets the first rule, Zero amount, which the installer left out.
+- Related records name debt records, rule results, and the categories of Vacations in words.
+- A new install gives the category Vacation a color of its own, not that of Transportation.
+- A second start of the app shows the window already open, instead of opening the same data twice.
+
 ## [0.101.0] - 2026-12-17 - Scheduled Backups
 
 ### Added

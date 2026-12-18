@@ -20,7 +20,8 @@ numbers, or column names by hand first.
       a column the user assigned to no field is not read, whatever its
       header.
 - [ ] An import without assigned columns reads each column into the field
-      with the same name as its header; a column matching no field is
+      with the same name as its header, in any case and with spaces for
+      underscores (`Original Amount`); a column matching no field is
       ignored.
 - [ ] The error table shows each failed row with the file's own header and
       cells, whatever columns were assigned.
@@ -73,8 +74,9 @@ numbers, or column names by hand first.
       last 500 distinct values of the column.
 - [ ] A `YYYY-MM-DD` date, with or without a time, is accepted whatever the
       date format of the file.
-- [ ] A cell of a dash alone (`-`, `–`, `—`, or a minus `−`), as some banks write for no value, is read as an
-      empty cell in every column.
+- [ ] A cell of a dash alone (a hyphen `-`, a figure, en `–`, em `—`, or
+      horizontal dash, or a minus `−`), as some banks write for no value, is
+      read as an empty cell in every column.
 - [ ] A blank or missing required cell fails its row with `<Field> is required`.
 - [ ] Text values that must match something (a type, a category name, a
       name already stored) match regardless of case, surrounding spaces,
@@ -111,7 +113,7 @@ in it.
       `UTC`. A zone the catalog does not have is refused with `Time zone is not recognized`.
 - [ ] A statement format keeps a row order, Auto, Oldest first, or Newest first, which says which end of its files
       holds the oldest row; one stored without it, or read from a file of formats without one, has Auto. Another
-      value is refused with `Row order is not recognized`. The wizard and the editor show it as Row Order beside the
+      value is refused with `Row order is not recognized`. The wizard and the editor show it as Row order beside the
       time zone, and a file a stored format fits starts with its row order, Auto without one.
 - [ ] A file no stored format fits, and a new format in the format editor, start with the zone of the computer, or
       `UTC` when the catalog does not have it.

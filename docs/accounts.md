@@ -6,6 +6,8 @@ Keep one list of the accounts where money is held: the accounts of banks, broker
 places of cash. Balances point at the account they were taken from. A card only leads to an account (see
 [Cards](cards.md)). An account says what it held before its first imported transaction, per currency.
 
+![The Accounts page of the demo](screenshots/accounts.png)
+
 ## Capabilities
 
 - [Single-account CRUD](#single-account-crud) — add, update, delete one at a time
@@ -78,9 +80,9 @@ Batch update, batch delete, and export pick their accounts as described in the
 - [ ] An account is added and updated together with its [start balances](#start-balances), when they are sent.
 - [ ] An account with related records in other currencies cannot take one currency:
       `Account has records in other currencies`. It can take the currency all its related records have: its
-      balances, its sides of transfers, its [transactions](transactions.md), and its expenses, incomes, taxes,
-      commissions, and dividends.
-- [ ] An account that balances point at is kept when deleted, with the reason above.
+      balances, its sides of transfers, its [transactions](transactions.md), its expenses, incomes, taxes,
+      commissions, and dividends, and the records of its [debts](debts.md).
+- [ ] An account that related records point at is kept when deleted, with the reason above.
 - [ ] Deleting an account deletes its periods of [statements](statements.md); a statement left without any is
       deleted.
 
@@ -135,8 +137,8 @@ Batch update, batch delete, and export pick their accounts as described in the
 **Rules.**
 
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
-- [ ] Accounts that balances point at are kept and the others are deleted; each kept account is reported with the
-      reason.
+- [ ] Accounts that related records point at are kept and the others are deleted; each kept account is reported
+      with the reason.
 
 ---
 
@@ -306,9 +308,11 @@ adding one.
 **Rules.**
 
 - [ ] The related records of an account are its balances, its [transfers](transfers.md), and the
-      [transactions](transactions.md), [expenses](expenses.md), [incomes](incomes.md), [taxes](taxes.md), [commissions](commissions.md), and
-      [dividends](dividends.md) on it, in this order, each: how many, and their original currencies A→Z; for
-      transfers, the currencies of the sides the account is on. A transfer counts once, also when the account is on
-      both of its sides. Then the [statements](statements.md) with a period of the account, how many.
+      [expenses](expenses.md), [incomes](incomes.md), [taxes](taxes.md), [commissions](commissions.md),
+      [dividends](dividends.md), and [transactions](transactions.md) on it, in this order, each: how many, and their
+      original currencies A→Z; for transfers, the currencies of the sides the account is on. A transfer counts once,
+      also when the account is on both of its sides. Then the [statements](statements.md) with a period of the
+      account, how many. Then the records of [debts](debts.md) on it (how many, and their original currencies A→Z),
+      and the statement formats of it (how many).
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; an account nothing points at, or an unknown id, has no related records.

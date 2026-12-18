@@ -5,6 +5,8 @@
 Know how much money every account held on any day, worked out from its transactions, and check it against balances
 written down from the bank: whether the transactions add up, and whether the statements cover the whole year.
 
+![Balance Check of the demo](screenshots/balance-check.png)
+
 ## Capabilities
 
 - [Balance on a day](#balance-on-a-day): what every account held on a day, for reports and the check

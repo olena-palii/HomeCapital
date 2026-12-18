@@ -106,6 +106,8 @@ export type StatementWizardProps = {
   file?: File;
   /** The amounts of a step whose amount includes the commission, as the import stores them, for its preview. */
   previewAmounts?: PreviewAmounts;
+  /** A warning on the first step, such as where the import goes while the demo is open. */
+  notice?: string;
 };
 
 /** The file read: its bytes, the settings it was read with, its rows from the header row on, and its top rows. */
@@ -228,6 +230,7 @@ export function StatementWizard({
   localTimeZone,
   file,
   previewAmounts,
+  notice,
 }: StatementWizardProps) {
   const [step, setStep] = useState<Step>({ kind: 'upload' });
   const [uploadError, setUploadError] = useState<string | null>(null);
@@ -554,6 +557,7 @@ export function StatementWizard({
         */}
         <div className="flex min-h-[calc(300px-164px)] flex-col gap-6">
           <StepIndicator steps={stepNames.map((name, index) => ({ name, state: stateOf(index, step) }))} />
+          {step.kind === 'upload' && notice && <MessageBox kind="warning">{notice}</MessageBox>}
           {step.kind === 'upload' && (
             <UploadStep onFile={(file) => void open(file)} error={uploadError} onError={setUploadError} />
           )}

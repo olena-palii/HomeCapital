@@ -9,7 +9,7 @@ one chosen currency, so fees in several currencies can be compared and totalled.
 
 - [Single-commission CRUD](#single-commission-crud) — add, update, delete one commission at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
-- [Batch update](#batch-update) — change date, currency, type, investment, withholding, institution, or description on many commissions
+- [Batch update](#batch-update) — change date, account, External, currency, type, investment, withholding, institution, or description on many commissions
 - [Batch delete](#batch-delete) — delete many commissions in one call
 - [Export](#export) — export selected commissions as a table with chosen columns
 
@@ -178,7 +178,8 @@ chosen currency.
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
 - [ ] Columns can be `date`, `original_amount`, `original_currency`, `amount`, `currency`, `type`, `investment`,
-      `withheld`, `institution`, `account`, `account_number`, `external`, and `description`. `account` and
+      `withheld`, `institution`, `account`, `account_number`, `external`, `description`, and `bank_description`, the
+      description of the transaction of a commission made of one. `account` and
       `account_number` name the account of the institution; `withheld` and `external` are `Yes` or `No`. An empty column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `type` is written with a capital first letter (`Atm`, `Banking`, `Broker`, `Unknown`); `institution` is written as the code of the institution, or its name when it has no code; `amount` and `currency` show the
       converted amount and its currency, and `amount` is empty when there is no rate or no default currency was

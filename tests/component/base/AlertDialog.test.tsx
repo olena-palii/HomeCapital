@@ -1,7 +1,7 @@
 import { tokenColor } from '../token-color';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
-import { userEvent } from 'vitest/browser';
+import { page, userEvent } from 'vitest/browser';
 import { DatabaseZap, TriangleAlert } from 'lucide-react';
 import { AlertDialog, Button } from '../../../src/components/base';
 import type { AlertDialogProps } from '../../../src/components/base';
@@ -79,5 +79,17 @@ describe('AlertDialog', () => {
     await expect.element(dialog.getByRole('button', { name: 'Close' })).toBeDisabled();
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(2);
+  });
+
+  it('is 512px wide, or 640px with the size wide, as a dialog is', async () => {
+    await page.viewport(1024, 768);
+    const standard = await render(alert());
+    expect(standard.getByRole('dialog').element().getBoundingClientRect().width).toBe(512);
+    await standard.unmount();
+
+    const wide = await render(alert({ size: 'wide' }));
+
+    expect(wide.getByRole('dialog').element().getBoundingClientRect().width).toBe(640);
+    await page.viewport(414, 896);
   });
 });

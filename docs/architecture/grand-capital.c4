@@ -1,4 +1,4 @@
-// Architecture map of Grand Capital (C4: containers and components), in LikeC4.
+// Architecture map of Home Capital (C4: containers and components), in LikeC4.
 // View it with `npm run architecture`.
 //
 // Every relationship here is an import that exists in the code (checked on 2026-11-29, at version 0.34.1),
@@ -111,7 +111,7 @@ model {
     description 'Stock prices'
   }
 
-  app = system 'Grand Capital' {
+  app = system 'Home Capital' {
     description 'Desktop app for personal finances'
 
     renderer = container 'Renderer' {
@@ -222,10 +222,13 @@ model {
       description 'electron/: persistence, business logic, transport'
 
       entry = wiring 'Entry' {
-        description 'main.ts, menu.ts: wires logging, DB, services, IPC, the window; the File menu exports and imports all data'
+        description 'main.ts, menu.ts: wires logging, DB, services, IPC, the window; the File menu opens the demo, exports and removes all data, and backs up and restores'
       }
       backups = wiring 'Scheduled backups' {
         description 'backup-schedule.ts, settings-file.ts: backups into a folder the user picks, daily or weekly, the latest few kept; their settings in settings.json'
+      }
+      demo = wiring 'Demo' {
+        description 'electron/demo: demo.db generated through the services, opened, left, and removed in place of data.db, which it never writes; the choice in settings.json'
       }
       ipc = transport 'IPC' {
         description 'electron/ipc: contract (method allowlist, Api type), handlers, events'
@@ -329,6 +332,14 @@ model {
       entry -[imports]-> logger
       entry -[imports]-> backups 'builds the schedule, checks it at the start and hourly'
 
+      entry -[imports]-> demo 'opens the demo at the start and from the menu, switches the database'
+
+      demo -[imports]-> db 'openDb, runMigrations of demo.db'
+      demo -[imports]-> seed 'seeds of a new demo'
+      demo -[imports]-> services 'generates the demo through the services'
+      demo -[types]-> ipc 'the channels of the demo (type only)'
+      demo -[imports]-> logger
+
       backups -[types]-> ipc 'the state and the channels of the backups (type only)'
       backups -[types]-> services 'Result (type only)'
       backups -[imports]-> logger
@@ -337,6 +348,7 @@ model {
       ipc -[types]-> services 'calls allowlisted methods (type only)'
       ipc -[imports]-> logger 'logs user actions'
       ipc -[runtime]-> backups 'backups:state, update, chooseFolder, runNow'
+      ipc -[runtime]-> demo 'demo:state, openOwn, remove'
 
       services -[imports]-> core 'extends'
       services -[imports]-> db 'repositories'
@@ -359,13 +371,19 @@ model {
       description 'In the userData folder'
     }
 
+    demoData = store 'demo.db' {
+      technology 'SQLite'
+      icon tech:sqlite
+      description 'In the userData folder, next to data.db: the demo, while it is kept'
+    }
+
     settings = store 'settings.json' {
       technology 'JSON'
-      description 'In the userData folder: the settings of the scheduled backups, never in the database'
+      description 'In the userData folder: the settings of the scheduled backups and whether the demo is open, never in the database'
     }
 
     backupFolder = store 'Backup folder' {
-      description 'The folder the user picks: the scheduled backups, grand-capital-auto-*.db'
+      description 'The folder the user picks: the scheduled backups, home-capital-auto-*.db'
     }
   }
 
@@ -383,6 +401,9 @@ model {
   app.preload -[runtime]-> app.renderer.pageParts 'data-changed, price-sync-changed'
   app.preload -[runtime]-> app.renderer.layout 'sync-changed'
   app.main.db -[runtime]-> app.data 'reads and writes'
+  app.main.db -[runtime]-> app.demoData 'reads and writes while the demo is open'
+  app.main.demo -[runtime]-> app.demoData 'generates, deletes'
+  app.main.demo -[runtime]-> app.settings 'reads and writes whether the demo is open'
   app.main.backups -[runtime]-> app.settings 'reads and writes'
   app.main.backups -[runtime]-> app.backupFolder 'writes backups, deletes those beyond Keep'
   app.main.entry -[runtime]-> app.preload 'backup-failed event'
@@ -423,16 +444,16 @@ views {
       app.main.services -> app.main.clients with {
         title 'client interfaces'
       }
-    exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.data, app.settings, app.backupFolder,
-      frankfurter, yahoo
+    exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.data, app.demoData, app.settings,
+      app.backupFolder, frankfurter, yahoo
     autoLayout TopBottom
   }
 
   view outside {
     title 'Main process: outside'
-    description 'What crosses the edge of the main process: the data file, the settings and the backup folder, the preload, and the online sources.'
-    include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.preload, app.data, app.settings,
-      app.backupFolder, frankfurter, yahoo,
+    description 'What crosses the edge of the main process: the data file and the demo, the settings and the backup folder, the preload, and the online sources.'
+    include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.main.demo, app.preload, app.data,
+      app.demoData, app.settings, app.backupFolder, frankfurter, yahoo,
       app.preload -> app.main.ipc with {
         title 'ipcRenderer.invoke service:method'
         color ash
@@ -445,7 +466,7 @@ views {
     title 'Domain services'
     description 'Which groups of services import which. Not drawn: createServices, which builds every group, and Reference data, which every group but Files imports.'
     include *
-    exclude app.main.services.build, app.main.services.reference, app.renderer, app.preload, app.main.logger, app.main.ipc, app.main.seed, app.main.entry, app.main.backups
+    exclude app.main.services.build, app.main.services.reference, app.renderer, app.preload, app.main.logger, app.main.ipc, app.main.seed, app.main.entry, app.main.backups, app.main.demo
     // On this view a color is a level of imports, from the accounts and the rates at the bottom to the links at the top.
     style app.main.services.market {
       color apricot
@@ -525,7 +546,7 @@ views {
   view everything {
     title 'Everything'
     description 'Every box and every arrow of the model, for reference: open it in the interactive viewer and follow one box at a time.'
-    include user, frankfurter, yahoo, app.preload, app.data, app.settings, app.backupFolder, app.renderer.*, app.main.*,
+    include user, frankfurter, yahoo, app.preload, app.data, app.demoData, app.settings, app.backupFolder, app.renderer.*, app.main.*,
       app.main.services.*
     autoLayout TopBottom 160 80
   }

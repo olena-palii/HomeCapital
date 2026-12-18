@@ -65,7 +65,7 @@ const semanticGroups = [
 ] as const;
 
 const textStyles = [
-  { name: 'font-display', className: 'font-display text-heading', sample: 'Grand Capital 2026' },
+  { name: 'font-display', className: 'font-display text-heading', sample: 'Home Capital 2026' },
   { name: 'font-title', className: 'font-title text-text', sample: 'Expenses' },
   { name: 'font-heading', className: 'font-heading text-heading', sample: 'Add Expense' },
   { name: 'font-subheading', className: 'font-subheading text-heading', sample: 'Spending by category' },

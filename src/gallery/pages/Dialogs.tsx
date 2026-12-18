@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { CircleCheckBig, DatabaseZap, Trash2, TriangleAlert } from 'lucide-react';
+import { CircleCheckBig, DatabaseZap, FlaskConical, Trash2, TriangleAlert } from 'lucide-react';
 import {
   AlertDialog,
   AmountInput,
@@ -33,7 +33,7 @@ import type { TransferValues } from '../../pages/transfers/transfers';
 import type { AccountChoice } from '@services';
 import { Section } from '../chrome';
 
-type BaseDialogExample = 'form' | 'long' | AlertTone;
+type BaseDialogExample = 'form' | 'long' | 'wide alert' | AlertTone;
 
 const alertTones: AlertTone[] = ['danger', 'warning', 'success', 'neutral'];
 
@@ -62,6 +62,9 @@ export function DialogsPage() {
           {`Alert: ${tone}`}
         </Button>
       ))}
+      <Button variant="secondary" size="wide" onClick={() => setOpen('wide alert')}>
+        Alert: wide
+      </Button>
 
       {open === 'form' && <FormExample onClose={close} />}
       {open === 'danger' && (
@@ -124,6 +127,28 @@ export function DialogsPage() {
         >
           <p>The database could not be opened.</p>
           <p className="text-text-muted">SQLITE_CANTOPEN: unable to open database file</p>
+        </AlertDialog>
+      )}
+      {open === 'wide alert' && (
+        <AlertDialog
+          tone="neutral"
+          icon={FlaskConical}
+          title="Welcome"
+          size="wide"
+          onClose={close}
+          actions={
+            <>
+              <Button variant="primary" size="fit" onClick={close}>
+                Open Demo
+              </Button>
+              <Button variant="secondary" size="fit" onClick={close}>
+                Start with My Data
+              </Button>
+            </>
+          }
+        >
+          <p>Look around with demo data, or start with your own.</p>
+          <p>You can open or remove the demo later from the File menu.</p>
         </AlertDialog>
       )}
       {open === 'long' && (

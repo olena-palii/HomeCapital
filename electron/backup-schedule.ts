@@ -31,8 +31,14 @@ export const backupFolder: BackupFolder = {
   remove: (folder, name) => fs.rmSync(path.join(folder, name)),
 };
 
-/** The name of a scheduled backup: `grand-capital-auto-*.db`. Only such a file is ever deleted. */
-const SCHEDULED = /^grand-capital-auto-.*\.db$/;
+/**
+ * The name of a scheduled backup: `home-capital-auto-*.db`, or `grand-capital-auto-*.db` of the name before 1.0.0, which
+ * still counts in Keep. Only such a file is ever deleted.
+ */
+const SCHEDULED = /^(home|grand)-capital-auto-.*\.db$/;
+
+/** The time a scheduled backup was made at, as its name holds it, whatever the name of the app it has. */
+const madeAt = (name: string) => name.replace(/^(home|grand)-capital-auto-/, '');
 
 /** What a schedule works with: its settings, the backup of the database, and the clock. */
 export type BackupScheduleOptions = {
@@ -66,6 +72,8 @@ const DEFAULTS: BackupScheduleState = {
 /** The scheduled backups of the database into a folder the user picks. */
 export class BackupSchedule {
   private readonly failedListeners: ((message: string) => void)[] = [];
+  /** While the demo is open no backup is made: a backup of the demo is no backup of the data of the user. */
+  private paused = false;
 
   constructor(private readonly options: BackupScheduleOptions) {}
 
@@ -97,9 +105,18 @@ export class BackupSchedule {
     return next.enabled && !before.enabled ? this.runNow() : { ok: true, data: saved };
   }
 
-  /** Makes a scheduled backup at once. */
+  /**
+   * Pauses the backups or lets them go on: while paused, `tick` and `runNow` make none and change nothing.
+   * @param paused - true while the demo is open.
+   */
+  pause(paused: boolean): void {
+    this.paused = paused;
+  }
+
+  /** Makes a scheduled backup at once; while paused, nothing. */
   runNow(): Result<BackupScheduleState> {
     const state = this.state();
+    if (this.paused) return { ok: true, data: state };
     if (state.folder === null) return refused(NO_FOLDER);
     const now = this.options.now();
     const at = now.toISOString();
@@ -142,7 +159,7 @@ export class BackupSchedule {
 
   /** Makes the backup when it is due: a day (Daily) or seven days (Weekly) after the last one, or when none was made. */
   tick(): void {
-    if (this.isDue(this.state())) this.runNow();
+    if (!this.paused && this.isDue(this.state())) this.runNow();
   }
 
   private isDue({ enabled, folder, frequency, last_backup }: BackupScheduleState): boolean {
@@ -152,13 +169,13 @@ export class BackupSchedule {
     return !dayjs(this.options.now()).isBefore(next);
   }
 
-  /** Deletes the scheduled backups of the folder beyond `keep`, oldest first by their name. */
+  /** Deletes the scheduled backups of the folder beyond `keep`, oldest first by the time in their name. */
   private deleteBeyondKeep(folder: string, keep: number): void {
     const { files } = this.options;
     const scheduled = files
       .list(folder)
       .filter((name) => SCHEDULED.test(name))
-      .sort();
+      .sort((a, b) => madeAt(a).localeCompare(madeAt(b)));
     for (const name of scheduled.slice(0, Math.max(0, scheduled.length - keep))) {
       try {
         files.remove(folder, name);
@@ -169,9 +186,9 @@ export class BackupSchedule {
     }
   }
 
-  /** `grand-capital-auto-2026-12-16-091234-0.101.0.db`: the name of a scheduled backup made at the time. */
+  /** `home-capital-auto-2026-12-16-091234-1.0.0.db`: the name of a scheduled backup made at the time. */
   private fileName(at: Date): string {
-    return `grand-capital-auto-${dayjs(at).format('YYYY-MM-DD-HHmmss')}-${this.options.version}.db`;
+    return `home-capital-auto-${dayjs(at).format('YYYY-MM-DD-HHmmss')}-${this.options.version}.db`;
   }
 
   private save(state: BackupScheduleState): BackupScheduleState {

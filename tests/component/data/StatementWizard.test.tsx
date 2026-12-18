@@ -156,6 +156,23 @@ async function choose(dialog: Locator, dropdown: string, option: string) {
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
+describe('StatementWizard: the notice of the first step', () => {
+  it('shows the notice it is given on the first step, as the demo gives it', async () => {
+    const screen = await render(wizard({ notice: 'This goes into the demo data, which Remove Demo deletes.' }));
+    const dialog = screen.getByRole('dialog', { name: 'Import Statement' });
+
+    await expect.element(dialog.getByText('This goes into the demo data, which Remove Demo deletes.')).toBeVisible();
+  });
+
+  it('shows no notice without one', async () => {
+    const screen = await render(wizard());
+    const dialog = screen.getByRole('dialog', { name: 'Import Statement' });
+
+    await expect.element(dialog.getByLabelText('CSV file')).toBeInTheDocument();
+    expect(dialog.getByRole('status').query()).toBeNull();
+  });
+});
+
 describe('StatementWizard: Steps', () => {
   it('a file one format fits opens on Format with the format named and its institution; Steps has the rows of every step', async () => {
     const dialog = await opened();

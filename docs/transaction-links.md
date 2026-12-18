@@ -3,7 +3,8 @@
 ## Purpose
 
 Make the records of the app out of the transactions of imported statements: an expense, an income, a tax, a
-commission, a dividend, a side of a transfer, an investment, or a crypto investment. Each such record knows the
+commission, a dividend, a side of a transfer, an investment, a crypto investment, or the opening or a repayment of
+a debt. Each such record knows the
 transaction it came from, takes its date, currency, and account or institution from it, and the transaction shows whether its records add up to its amount, so the user sees
 which transactions still wait.
 
@@ -270,6 +271,8 @@ of a transfer.`, `Also deletes 1 crypto investment and 2 investments.`
 ### Reconciliation
 
 **Purpose.** Review transactions by status and make their records in one place.
+
+![Reconciliation of the demo](screenshots/reconciliation.png)
 
 **Workflow.**
 

@@ -7,6 +7,8 @@ online for every conversion. Daily exchange rates are kept on the user's
 machine, filled in from an online source when missing, and still usable
 offline.
 
+![The Rates page of the demo](screenshots/rates.png)
+
 ## Capabilities
 
 - [Get a rate](#get-a-rate) — the rate between two currencies on a date
@@ -31,10 +33,9 @@ offline.
 - [ ] A rate must be greater than 0.
 - [ ] Dates are written `YYYY-MM-DD` and must be real calendar days.
 - [ ] Rates fetched online never replace a rate that is already stored.
-      Rates the user enters or imports always replace the stored rate.
+      Rates the user enters always replace the stored rate.
 - [ ] Every rate records its source: entered, imported, preloaded, or
-      fetched. Adding or editing a rate by hand marks it as entered; an
-      import that adds or replaces a rate marks it as imported. The user
+      fetched. Adding or editing a rate by hand marks it as entered. The user
       cannot set the source directly.
 - [ ] The online source is Frankfurter, which publishes rates blended from
       many central banks. It needs no account or key.
@@ -42,9 +43,6 @@ offline.
       answer; anything else in it is ignored. An answer in an unexpected
       format counts as a failed request (see
       [Online requests](online-requests.md)).
-- [ ] Rate history of the default currencies is kept complete from 1 January
-      of the year of the earliest record. Without any record, no rate of a
-      default currency is downloaded.
 - [ ] A new installation comes with preloaded rates (see
       [Seed data](data-storage.md#seed-data)).
 
@@ -248,8 +246,8 @@ entered or imported by mistake, which a sync never changes.
       fetched rate comes back on the next fetch that needs it.
 - [ ] Changing many rates in one call is not supported and returns
       `Batch update is not supported`.
-- [ ] Adding, changing, or deleting a rate updates the converted expense
-      amounts that use it.
+- [ ] Adding, changing, or deleting a rate updates the converted amounts of
+      the records that use it.
 
 ---
 
@@ -302,7 +300,7 @@ entered or imported by mistake, which a sync never changes.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] The call returns the number of rates deleted, the number that failed,
       and each failed rate with the reason.
-- [ ] Converted expense amounts that used a deleted rate are updated (see
+- [ ] Converted amounts of records that used a deleted rate are updated (see
       [Expenses](expenses.md#shared-concept-converted-amount)).
 
 ---
@@ -322,7 +320,5 @@ columns.
 - [ ] Selection follows the [shared selection model](#shared-concept-selection-model).
 - [ ] An empty column list, a repeated column, or an unknown column is
       rejected with a clear error before anything is exported.
-- [ ] An export with the columns `date`, `from_currency`, `to_currency`,
-      and `rate` can be imported back as is.
 - [ ] The source is exported as `Entered`, `Fetched`, `Imported`, or
       `Preloaded`.

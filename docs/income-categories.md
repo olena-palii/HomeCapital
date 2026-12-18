@@ -20,11 +20,13 @@ work like [expense categories](categories.md) with a Passive flag in place of th
 
 - [ ] Names are required, up to 100 characters, and unique regardless of case, surrounding spaces, and singular or
       plural, as for [expense categories](categories.md#global-rules). The page shows a clash as "Duplicate entry".
-- [ ] Colour values, when provided, must match `#RRGGBB`; without one an imported income category gets a colour of its own, as for [expense categories](categories.md), and any other gets `#2563eb`. The app gives a new colour on request by the same rule.
+- [ ] Colour values, when provided, must match `#RRGGBB`; without one an imported income category gets a colour of
+      its own and any other gets `#2563eb`, as for [expense categories](categories.md#global-rules).
 - [ ] An income category has an icon from the same list as [expense categories](categories.md#global-rules), `tag` by
       default, with the same validation and import rules.
 - [ ] An income category that has incomes cannot be deleted; the reason is
-      `Categories with related incomes cannot be deleted. Please delete or reassign the incomes first.`
+      `Categories with related incomes cannot be deleted. Please delete or reassign the incomes first.` An income
+      category a rule points at is not deleted either; the reason names rules.
 - [ ] A category may have a tax rate for each year: the share of income expected to go to taxes
       (see [Taxes by year](#taxes-by-year)). It is not a field of the category: adding, updating, and batch updating
       a category do not take it.
@@ -96,7 +98,7 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] Export follows the rules of [Categories](categories.md#export), with the columns Color, Name, Passive, Year, and Tax %.
+- [ ] Export follows the rules of [Categories](categories.md#export), with the columns Color, Icon, Name, Passive, Year, and Tax %.
 - [ ] With Year or Tax % among the columns, a category has one row per year that has a rate, by year ascending, and
       a category without taxes has one row with both blank. Without them a category is one row.
 - [ ] The file is saved as `income-categories-{today}.csv`.
@@ -119,7 +121,8 @@ Batch update, batch delete, and export pick their categories as described in the
 
 **Rules.**
 
-- [ ] The related records of an income category are its incomes: how many, and their original currencies A→Z.
+- [ ] The related records of an income category are its incomes: how many, and their original currencies A→Z. An
+      income category that rules point at also lists them: how many.
 - [ ] Records of every year are counted.
 - [ ] An income category nothing points at, or an unknown id, has no related records.
 

@@ -31,7 +31,7 @@ export function checkBackup(file: string, migrationsFolder: string): { ok: true 
   } catch (err) {
     return { ok: false, message: `This file cannot be read: ${toErrorMessage(err)}.` };
   }
-  if (!inspected.migrated) return { ok: false, message: 'This file is not a Grand Capital database.' };
+  if (!inspected.migrated) return { ok: false, message: 'This file is not a Home Capital database.' };
   if (inspected.unknown !== null) {
     return {
       ok: false,

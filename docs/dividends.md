@@ -9,7 +9,7 @@ one chosen currency, so dividends in several currencies can be compared and tota
 
 - [Single-dividend CRUD](#single-dividend-crud) — add, update, delete one dividend at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
-- [Batch update](#batch-update) — change date, broker, stock, currency, or description on many dividends
+- [Batch update](#batch-update) — change date, account, broker, stock, currency, or description on many dividends
 - [Batch delete](#batch-delete) — delete many dividends in one call
 - [Export](#export) — export selected dividends as a table with chosen columns
 
@@ -82,7 +82,7 @@ The selection model of batch update, batch delete, and export is the
 - [ ] Listing, sorting, the date range, original amount, and original currency filters, pagination, and the converted amount with its
       summary work as for [expenses](expenses.md#list-and-browse).
 - [ ] Listing returns dividends by date descending, then by the order they were added, newest first, by default.
-- [ ] Sorting by broker orders dividends by the code of the broker, ignoring case.
+- [ ] Sorting by broker orders dividends by the code of the broker, or its name when it has no code, ignoring case.
 - [ ] The broker filter accepts any number of brokers and shows dividends of any selected broker; selecting none
       shows all dividends. The brokers to pick from are those of every dividend, whatever the year or the filters.
 - [ ] The stock filter accepts any number of stocks and shows dividends of any selected stock; selecting none shows
@@ -148,9 +148,9 @@ currency.
 - [ ] Selection follows the [selection model of Expenses](expenses.md#shared-concept-selection-model); a filter
       selection also carries the list's currency.
 - [ ] Columns can be `date`, `broker`, `account`, `account_number`, `stock`, `original_amount`,
-      `original_currency`, `amount`, `currency`, and `description`. `account` and `account_number` name
-      the account of the broker. An empty column list, a repeated column, or any other column is rejected with a clear error.
-- [ ] `broker` is the code of the broker.
+      `original_currency`, `amount`, `currency`, `description`, and `bank_description`, the description of the
+      transaction of a dividend made of one. `account` and `account_number` name the account of the broker. An empty column list, a repeated column, or any other column is rejected with a clear error.
+- [ ] `broker` is the code of the broker, or its name when it has no code.
 - [ ] `amount` and `currency` show the converted amount and its currency, and `amount` is empty when there is no rate
       or no default currency was chosen.
 - [ ] An export with the columns `date`, `broker`, `stock`, `original_amount`, `original_currency`, and

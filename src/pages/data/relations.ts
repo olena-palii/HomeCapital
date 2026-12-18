@@ -43,6 +43,25 @@ const targets: Record<string, RelationTarget> = {
   },
 };
 
+/**
+ * The records of the tables that have no page to link to, in the singular: what a related-records line says of them.
+ * `tests/unit/renderer/data/relations.test.ts` fails on a table a relation can name that has a noun in neither list.
+ */
+const nouns: Record<string, string> = {
+  debt_records: 'debt record',
+  rule_results: 'result',
+  rule_categories: 'Vacations category',
+};
+
+/**
+ * The records of a table as a related-records line names them, in the singular.
+ * @param table - the table of the related records.
+ * @returns the noun, or nothing for a table no relation names.
+ */
+export function relationNoun(table: string): string | undefined {
+  return targets[table]?.noun ?? nouns[table];
+}
+
 /** What a related-records link may say besides its table: the operation of the transactions of a statement import. */
 type RelationWithOperation = Relation & { operation?: string };
 
@@ -60,7 +79,7 @@ export function relationKey(relation: RelationWithOperation): string {
  *   "2 accounts", "3 transactions created".
  */
 export function relationLabel(relation: RelationWithOperation): string {
-  const records = countOf(relation.count, targets[relation.table]?.noun ?? relation.table);
+  const records = countOf(relation.count, relationNoun(relation.table) ?? relation.table);
   if (relation.operation) return `${records} ${relation.operation}`;
   return relation.currencies.length > 0 ? `${records} (${relation.currencies.join(', ')})` : records;
 }

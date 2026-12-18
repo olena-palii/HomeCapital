@@ -44,7 +44,7 @@ test(
     await world.land('0.85.0', (other) => other.migrate('theirs', schema({ columns: 'extra: text(),' })));
 
     const folders = [
-      path.join(world.folder, 'home/Library/Application Support/grand-capital'),
+      path.join(world.folder, 'home/Library/Application Support/home-capital'),
       path.join(world.checkout.root, '.dev-data'),
     ];
     for (const folder of folders) database(world.checkout, folder);

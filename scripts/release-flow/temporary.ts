@@ -8,7 +8,7 @@ import path from 'node:path';
  */
 export async function inTemporaryFolder<T>(run: (folder: string) => Promise<T>): Promise<T> {
   // The real path: drizzle-kit compares paths, and the temporary folder of macOS is a link.
-  const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'grand-capital-release-')));
+  const folder = await fs.realpath(await fs.mkdtemp(path.join(os.tmpdir(), 'home-capital-release-')));
   try {
     return await run(folder);
   } finally {

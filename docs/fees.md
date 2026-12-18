@@ -31,7 +31,7 @@ the taxes charged on it, and for a transfer the money that was lost in the excha
       while an advance, a tax paid for a year, or a fee for holding an account belongs to no one record. Linking
       another fee is rejected with `Only a withholding tax is linked to a record`
       (`Only a withholding commission is linked to a record`), from the fee, from the record, and when adding or
-      changing it; unlinking takes any fee.
+      changing it; a fee that stops being a withholding fee is unlinked, and unlinking takes any fee.
 - [ ] A fee is never added or deleted from a record: a record only links fees that are stored, and unlinks them.
 - [ ] A fee with a record is linked, and one without is unlinked, as a transfer with both sides and with one is.
 - [ ] A [refund](refunds.md) of a commission or of a tax that is linked to the fee it gives back is charged on the
@@ -262,14 +262,14 @@ intermediary bank or the tax an employer withheld, without leaving the fee waiti
       rows the search of the page finds, and gives 100 at most.
 - [ ] **Commissions without a search text** match on the date and in the currency of the record; for a transfer, of
       either side. Those below 10% of the amount they matched come first, then the others; then the newest first.
-      For an income and a dividend that amount is the [whole amount](#external-fees).
 - [ ] **Taxes without a search text** are taken from money that arrived: they match on the date and in the currency
       of what a transfer received, or of an income, a dividend, an investment, or a crypto investment, and only when
       below 50% of that
       amount; the newest first. A transfer that only sent money has no candidates.
-- [ ] **For an income and a dividend** that amount is the [whole amount](#external-fees), counting the External
-      fees in the currency of the record only, and an External fee that is not linked yet counts in it too: an
-      External tax of 400 EUR is a candidate of an income of 600 EUR, and a tax of 400 EUR on an account is not.
+- [ ] **For an income and a dividend** the amount a commission or a tax is measured against is the
+      [whole amount](#external-fees), counting the External fees in the currency of the record only, and an
+      External fee that is not linked yet counts in it too: an External tax of 400 EUR is a candidate of an income
+      of 600 EUR, and a tax of 400 EUR on an account is not.
 - [ ] **Without a search text** a fee with an account is a candidate of an income or a dividend on that account or
       without one, of a transfer with that account on either side, and of every investment and crypto investment. A
       fee without an

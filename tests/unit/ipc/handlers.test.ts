@@ -9,7 +9,8 @@ import type { BackupScheduleState } from '@ipc';
 import { BackupSchedule, backupChannels, backupFolder } from '../../../electron/backup-schedule';
 import { SettingsFile } from '../../../electron/settings-file';
 import { INIT, tempFolder } from '../db/files';
-import { newIpc, newServices, noBackups } from './helpers';
+import { DemoDatabase, demoChannels } from '../../../electron/demo/demo-database';
+import { newIpc, newServices, noBackups, noDemo } from './helpers';
 
 describe('registerHandlers', () => {
   it('categories:list returns the same result as the service', async () => {
@@ -25,6 +26,7 @@ describe('registerHandlers', () => {
       newServices(),
       () => true,
       noBackups(),
+      noDemo(),
     );
     expect(returned).toEqual(registered);
     expect(returned.length).toBeGreaterThan(0);
@@ -215,6 +217,7 @@ describe('registerHandlers', () => {
         ),
         'files:savePng',
         ...['state', 'update', 'chooseFolder', 'runNow'].map((m) => `backups:${m}`),
+        ...['state', 'open', 'openOwn', 'remove', 'dismissWelcome'].map((m) => `demo:${m}`),
       ].sort(),
     );
   });
@@ -341,7 +344,7 @@ describe('the channels of the scheduled backups', () => {
     expect(chosen.folder).toBe(folder);
     unwrap((await ipc.call('backups:runNow')) as Result<BackupScheduleState>);
 
-    expect(fs.readdirSync(folder)).toEqual(['grand-capital-auto-2026-12-16-091200-0.101.0.db']);
+    expect(fs.readdirSync(folder)).toEqual(['home-capital-auto-2026-12-16-091200-0.101.0.db']);
     expect(await ipc.call('backups:state')).toEqual(schedule.state());
   });
 
@@ -358,5 +361,31 @@ describe('the channels of the scheduled backups', () => {
       ok: false,
       issues: [{ message: 'Choose a folder first' }],
     });
+  });
+});
+
+describe('the channels of the demo', () => {
+  const temp = tempFolder();
+
+  it('demo:state, demo:openOwn, and demo:remove reach the demo database', async () => {
+    const switched: string[] = [];
+    const demo = new DemoDatabase({
+      folder: temp.dir,
+      migrationsFolder: path.join(process.cwd(), 'electron/db/migrations'),
+      seedDir: path.join(process.cwd(), 'electron/db/seed'),
+      settings: new SettingsFile(path.join(temp.dir, 'settings.json'), 'demo'),
+      services: () => newServices(),
+      today: () => '2026-12-17',
+      switchTo: (file) => switched.push(file),
+    });
+    const ipc = newIpc(true, noBackups(), demoChannels(demo));
+    fs.writeFileSync(demo.demoPath, '');
+
+    expect(await ipc.call('demo:state')).toEqual({ open: false, welcome: false });
+    await ipc.call('demo:openOwn');
+    expect(await ipc.call('demo:remove')).toEqual({ ok: true, data: undefined });
+
+    expect(switched).toEqual([demo.ownPath, demo.ownPath]);
+    expect(fs.existsSync(demo.demoPath)).toBe(false);
   });
 });

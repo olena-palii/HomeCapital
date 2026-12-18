@@ -4,7 +4,8 @@
 
 Keep one list of the places where money is held and who charges fees: banks, brokers, and crypto exchanges, plus the
 built-in Cash.
-Accounts belong to an institution, and dividends and investments point at their broker.
+Accounts belong to an institution, dividends and investments point at their broker, and crypto investments at their
+crypto exchange.
 
 ## Capabilities
 
@@ -14,7 +15,7 @@ Accounts belong to an institution, and dividends and investments point at their 
 - [Export](#export) — export selected institutions as a table with chosen columns
 - [Cash](#cash) — built-in institution of money held outside any bank or broker
 - [Picking an institution](#picking-an-institution) — the lists the fields of the records offer
-- [Related records](#related-records) — the accounts, commissions, dividends, and investments that point at an institution
+- [Related records](#related-records) — the records that point at an institution
 
 ## Global rules
 
@@ -125,8 +126,10 @@ Batch delete and export pick their institutions as described in the
 **Rules.**
 
 - [ ] The list has Cash first, then every other institution A→Z by name.
-- [ ] A field that takes some kinds only lists only those kinds; the broker of a dividend lists brokers only, without
-      Cash; the institution of a commission lists banks for ATM and Banking, and brokers for Broker.
+- [ ] A field that takes some kinds only lists only those kinds, without Cash: the broker of a dividend and of an
+      investment lists brokers only, and the exchange of a crypto investment lists crypto exchanges only.
+- [ ] The form of a commission has no institution field: a commission with an account takes the institution of that
+      account (see [Commissions](commissions.md#global-rules)).
 
 ---
 
@@ -136,7 +139,8 @@ Batch delete and export pick their institutions as described in the
 
 **Rules.**
 
-- [ ] The related records of an institution are its accounts (how many), then its commissions, its dividends, and its
-      investments (how many of each, and their original currencies A→Z).
+- [ ] The related records of an institution are its accounts (how many), then its commissions, its crypto
+      investments, its dividends, and its investments (how many of each, and their original currencies A→Z), then its
+      statement formats (how many).
 - [ ] Records of every year are counted.
 - [ ] A table without such records is left out; an institution nothing points at, or an unknown id, has no related records.

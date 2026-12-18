@@ -55,7 +55,7 @@ describe('application window', () => {
     const screen = await render(<App />);
 
     const header = screen.getByRole('banner');
-    await expect.element(header.getByText('Grand Capital')).toBeVisible();
+    await expect.element(header.getByText('Home Capital')).toBeVisible();
     await expect.element(header.getByRole('button', { name: 'Hide menu' })).toBeVisible();
   });
 
@@ -2155,7 +2155,7 @@ describe('header on a narrow window', () => {
     await page.viewport(700, 800);
 
     await expect.poll(() => badge.element().getBoundingClientRect().width).toBe(28);
-    await expect.element(screen.getByText('Grand Capital')).toBeVisible();
+    await expect.element(screen.getByText('Home Capital')).toBeVisible();
   });
 
   it('below 600px the title is hidden, and the header keeps everything else on its line', async () => {
@@ -2166,7 +2166,7 @@ describe('header on a narrow window', () => {
 
     await page.viewport(560, 800);
 
-    await expect.element(screen.getByText('Grand Capital')).not.toBeVisible();
+    await expect.element(screen.getByText('Home Capital')).not.toBeVisible();
     const box = header.element();
     expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth);
     expect(box.getBoundingClientRect().height).toBe(56);
@@ -3836,7 +3836,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
 /** A schedule that is on, with the last attempt given. */
 const scheduleWith = (last_attempt: BackupScheduleState['last_attempt']): BackupScheduleState => ({
   enabled: true,
-  folder: '/Volumes/Backup Disk/Grand Capital',
+  folder: '/Volumes/Backup Disk/Home Capital',
   frequency: 'daily',
   keep: 3,
   last_backup: new Date(2026, 11, 16, 9, 12).toISOString(),
@@ -3891,7 +3891,7 @@ describe('App, a failed scheduled backup', () => {
     const state = vi.fn<Api['backups']['state']>(() =>
       Promise.resolve({
         enabled: true,
-        folder: '/Volumes/Backup Disk/Grand Capital',
+        folder: '/Volumes/Backup Disk/Home Capital',
         frequency: 'daily',
         keep: 3,
         last_backup: new Date(2026, 11, 16, 9, 12).toISOString(),
@@ -3918,5 +3918,132 @@ describe('App, a failed scheduled backup', () => {
       .element(settings.getByRole('group', { name: 'Last attempt' }).getByText('Failed: folder not found'))
       .toBeVisible();
     await expect.element(toast).not.toBeInTheDocument();
+  });
+});
+
+describe('the demo bar', () => {
+  const bar = (screen: Awaited<ReturnType<typeof render>>) => screen.getByRole('region', { name: 'Demo' });
+
+  it('shows while the demo is open, with Open My Data and Remove Demo, and is not there with the own data', async () => {
+    const openOwn = vi.fn<Api['demo']['openOwn']>(() => Promise.resolve());
+    installShellApi({ demo: { state: () => Promise.resolve({ open: true, welcome: false }), openOwn } });
+    const screen = await render(<App />);
+
+    await expect
+      .element(bar(screen).getByText('You are looking at demo data. Your own data is not changed.'))
+      .toBeVisible();
+    await expect.element(bar(screen).getByRole('button', { name: 'Remove Demo' })).toBeVisible();
+    expect(bar(screen).getByRole('button', { name: 'Close' }).query()).toBeNull();
+    await bar(screen).getByRole('button', { name: 'Open My Data' }).click();
+
+    expect(openOwn).toHaveBeenCalledOnce();
+  });
+
+  it('is not there while the own data is open', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Transactions');
+    expect(bar(screen).query()).toBeNull();
+  });
+
+  it('Remove Demo asks first, and removes the demo only when confirmed', async () => {
+    const remove = vi.fn<Api['demo']['remove']>(() => Promise.resolve({ ok: true as const, data: undefined }));
+    installShellApi({ demo: { state: () => Promise.resolve({ open: true, welcome: false }), remove } });
+    const screen = await render(<App />);
+
+    await bar(screen).getByRole('button', { name: 'Remove Demo' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Remove the demo?' });
+    await expect.element(dialog.getByText('This deletes the demo data.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(remove).not.toHaveBeenCalled();
+
+    await bar(screen).getByRole('button', { name: 'Remove Demo' }).click();
+    await screen.getByRole('dialog', { name: 'Remove the demo?' }).getByRole('button', { name: 'Remove Demo' }).click();
+
+    expect(remove).toHaveBeenCalledOnce();
+  });
+});
+
+describe('the generation of the demo', () => {
+  it('shows Generating the demo... over the window while the main process generates it, and goes when it ends', async () => {
+    const api = installShellApi();
+    const screen = await render(<App />);
+    await expect.element(pageTitle(screen)).toHaveTextContent('Transactions');
+    expect(screen.getByText('Generating the demo...').query()).toBeNull();
+
+    api.emitDemoGenerating(true);
+    await expect.element(screen.getByRole('status', { name: 'Generating the demo...' })).toBeVisible();
+    api.emitDemoGenerating(false);
+
+    await expect.element(screen.getByText('Generating the demo...')).not.toBeInTheDocument();
+  });
+});
+
+describe('the welcome question of a new database', () => {
+  const welcome = (screen: Awaited<ReturnType<typeof render>>) =>
+    screen.getByRole('dialog', { name: 'Welcome to Home Capital' });
+
+  it('shows on the launch that created the own database, with Open Demo, which opens the demo', async () => {
+    const open = vi.fn<Api['demo']['open']>(() => Promise.resolve({ ok: true as const, data: undefined }));
+    installShellApi({ demo: { state: () => Promise.resolve({ open: false, welcome: true }), open } });
+    const screen = await render(<App />);
+
+    const dialog = welcome(screen);
+    await expect.element(dialog.getByText('Look around with demo data, or start with your own.')).toBeVisible();
+    await expect.element(dialog.getByText('You can open or remove the demo later from the File menu.')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Open Demo' }).click();
+
+    expect(open).toHaveBeenCalledOnce();
+    await expect.element(dialog).not.toBeInTheDocument();
+  });
+
+  it('opens with the focus on Open Demo, so Enter opens the demo', async () => {
+    const open = vi.fn<Api['demo']['open']>(() => Promise.resolve({ ok: true as const, data: undefined }));
+    installShellApi({ demo: { state: () => Promise.resolve({ open: false, welcome: true }), open } });
+    const screen = await render(<App />);
+
+    await expect.element(welcome(screen).getByRole('button', { name: 'Open Demo' })).toHaveFocus();
+    await userEvent.keyboard('{Enter}');
+
+    expect(open).toHaveBeenCalledOnce();
+  });
+
+  it('keeps each sentence on one line in the smallest window', async () => {
+    await page.viewport(600, 400);
+    installShellApi({ demo: { state: () => Promise.resolve({ open: false, welcome: true }) } });
+    const screen = await render(<App />);
+    const dialog = welcome(screen);
+    await expect.element(dialog).toBeVisible();
+
+    for (const text of [
+      'Look around with demo data, or start with your own.',
+      'You can open or remove the demo later from the File menu.',
+    ]) {
+      const line = dialog.getByText(text).element();
+      expect(line.getBoundingClientRect().height, text).toBeLessThan(
+        parseFloat(getComputedStyle(line).lineHeight) * 1.5,
+      );
+    }
+  });
+
+  it('Start with My Data closes it and answers it, so it never shows again', async () => {
+    const dismissWelcome = vi.fn<Api['demo']['dismissWelcome']>(() => Promise.resolve());
+    installShellApi({ demo: { state: () => Promise.resolve({ open: false, welcome: true }), dismissWelcome } });
+    const screen = await render(<App />);
+
+    await welcome(screen).getByRole('button', { name: 'Start with My Data' }).click();
+
+    await expect.element(welcome(screen)).not.toBeInTheDocument();
+    expect(dismissWelcome).toHaveBeenCalledOnce();
+  });
+
+  it('does not show on a later launch', async () => {
+    installShellApi();
+    const screen = await render(<App />);
+
+    await expect.element(pageTitle(screen)).toHaveTextContent('Transactions');
+    expect(welcome(screen).query()).toBeNull();
   });
 });

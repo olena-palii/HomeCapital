@@ -11,8 +11,11 @@ count months before the user started recording, or months still to come, as mont
 
 ## Global rules
 
-- [ ] Years and dates come from the records of every table whose amounts are converted for display: for now,
-      [Expenses](expenses.md). Categories, currencies, and rates do not count.
+- [ ] Years and dates come from the dated records of [Expenses](expenses.md), [Incomes](incomes.md),
+      [Dividends](dividends.md), [Investments](investments.md), [Crypto Investments](crypto-investments.md),
+      [Taxes](taxes.md), [Commissions](commissions.md), the written balances of [Balances](balances.md), the sides
+      of [Transfers](transfers.md), the records of [Debts](debts.md), and [Transactions](transactions.md).
+      Categories, currencies, and rates do not count.
 - [ ] Records count in any currency, converted or not.
 
 ## Shared concept: year period
@@ -51,6 +54,6 @@ Example, with the earliest record on `2021-03-10`, no records after `2024-08-15`
       of the latest one; a year before the dates that hold data has its whole calendar year as its period. Example: a
       tax paid on `2025-02-10` for 2022, with the earliest record in 2024, gives 2022, 2023, 2024, 2025.
 - [ ] The list ends with the year of the latest record, even when the current year is later.
-- [ ] With no records at all the list is empty.
+- [ ] With no records at all the list holds only the current year, from January 1 to today.
 - [ ] The list follows the records: after the only record of the first year is deleted, that year is no longer
       listed.

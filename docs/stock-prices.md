@@ -5,6 +5,8 @@
 Keep the daily closing price of every stock the user invested in on the user's machine, filled in from an online
 source and still usable offline, so holdings can later be valued on any day.
 
+![The Stock Prices page of the demo](screenshots/stock-prices.png)
+
 ## Capabilities
 
 - [Sync prices](#sync-prices) — see which stocks are up to date, and fetch the closes that are missing
@@ -24,10 +26,10 @@ source and still usable offline, so holdings can later be valued on any day.
 - [ ] Dates are written `YYYY-MM-DD`, must be real calendar days, and cannot be in the future.
 - [ ] The stock is named by its ticker, as in a [dividend](dividends.md#global-rules); a ticker no stock has adds the
       stock to [Stocks](stocks.md). A price that fails to save adds no stock.
-- [ ] Prices fetched online never replace a price that is already stored. Prices the user enters or imports always
-      replace the stored price.
+- [ ] Prices fetched online never replace a price that is already stored. Prices the user enters always replace the
+      stored price.
 - [ ] Every price records its source: entered, imported, or fetched. Adding or editing a price by hand marks it as
-      entered; an import that adds or replaces a price marks it as imported. The user cannot set the source directly.
+      entered. The user cannot set the source directly.
 - [ ] The online source is Yahoo Finance. It needs no account or key. Its closes are adjusted for splits but not for
       dividends, are the closes of the day in the time zone of the exchange, and are rounded to 6 decimals. The ticker
       is sent as stored. Requests follow [Online requests](online-requests.md).
@@ -78,7 +80,7 @@ hand.
 - [ ] The source is asked for the [sync symbol](stocks.md#global-rules) of a stock that has one, and for its ticker
       otherwise.
 - [ ] A sync starts when the app opens, after the sync of the exchange rates; when the user starts it; and after a
-      write of investments (add, edit, bulk update, import) or a change of the symbol of a stock, when a verified
+      write of investments (add, edit, bulk update) or a change of the symbol of a stock, when a verified
       stock with investments has days the source was not asked for.
 - [ ] The app remembers which days the source answered a request for, per stock, even when it returned no close (a
       weekend). A failed request is not remembered. Deleting a price forgets the days around it, so the next sync asks
@@ -199,5 +201,4 @@ changes.
       `origin` (the source).
 - [ ] An empty column list, a repeated column, or an unknown column is rejected with a clear error before anything is
       exported.
-- [ ] An export with the columns `date`, `stock`, and `close` can be imported back as is.
 - [ ] The source is exported as `Entered`, `Fetched`, or `Imported`.

@@ -7,11 +7,13 @@ currency, so income in several currencies can be compared and totalled. Marking 
 cashback, or rent, keeps them apart from the income earned by work. An income works like an [expense](expenses.md)
 with a passive flag in place of the mandatory and regular flags; the rules below are the ones that differ.
 
+![The Incomes page of the demo](screenshots/incomes.png)
+
 ## Capabilities
 
 - [Single-income CRUD](#single-income-crud) — add, update, delete one income at a time
 - [List and browse](#list-and-browse) — sort, filter, search, paginate, in a chosen currency, with a total
-- [Batch update](#batch-update) — change date, currency, category, or description on many incomes
+- [Batch update](#batch-update) — change date, account, currency, category, passive, or description on many incomes
 - [Batch delete](#batch-delete) — delete many incomes in one call
 - [Export](#export) — export selected incomes as a table with chosen columns
 
@@ -141,8 +143,9 @@ currency.
 
 - [ ] Selection follows the [shared selection model](expenses.md#shared-concept-selection-model); a filter selection
       also carries the list's currency.
-- [ ] Columns can be `date`, `institution`, `account`, `account_number`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, `passive`, and
-      `description`. An empty column list, a repeated column, or any other column is rejected with a clear error.
+- [ ] Columns can be `date`, `institution`, `account`, `account_number`, `original_amount`, `original_currency`, `amount`, `currency`, `category`, `passive`,
+      `description`, and `bank_description`, the description of the transaction of an income made of one. An empty
+      column list, a repeated column, or any other column is rejected with a clear error.
 - [ ] `category` shows the income category name; `amount` and `currency` show the converted amount and its currency,
       and `amount` is empty when there is no rate or no default currency was chosen.
 - [ ] An export with the columns `date`, `original_amount`, `original_currency`, `category`, `passive`, and

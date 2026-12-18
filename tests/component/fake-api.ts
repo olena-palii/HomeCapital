@@ -3,7 +3,13 @@ import type { Api } from '@ipc/contract';
 
 type Services = Omit<
   Api,
-  'onDataChanged' | 'onSyncChanged' | 'onPriceSyncChanged' | 'onPricesChanged' | 'onBackupFailed' | 'platform'
+  | 'onDataChanged'
+  | 'onSyncChanged'
+  | 'onPriceSyncChanged'
+  | 'onPricesChanged'
+  | 'onBackupFailed'
+  | 'onDemoGenerating'
+  | 'platform'
 >;
 
 /** Methods a test gives the fake: any subset of any service. */
@@ -17,6 +23,8 @@ export type FakeApi = {
   emitPricesChanged(): void;
   /** Sends the event of a failed scheduled backup with its reason. */
   emitBackupFailed(message: string): void;
+  /** Sends the event of the generation of the demo: true when it starts, false when it ends. */
+  emitDemoGenerating(generating: boolean): void;
 };
 
 /** Listeners of one event; `subscribe` returns the unsubscribe function, as the preload does. */
@@ -64,6 +72,7 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
   const priceSyncChanged = eventChannel();
   const pricesChanged = eventChannel();
   const backupFailed = new Set<(message: string) => void>();
+  const demoGenerating = new Set<(generating: boolean) => void>();
   window.api = {
     ...services,
     onDataChanged: dataChanged.subscribe,
@@ -75,6 +84,11 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
       backupFailed.add(listener);
       return () => backupFailed.delete(listener);
     },
+    onDemoGenerating: (cb) => {
+      const listener = (generating: boolean) => cb(generating);
+      demoGenerating.add(listener);
+      return () => demoGenerating.delete(listener);
+    },
     platform: 'test',
   };
 
@@ -85,6 +99,9 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
     emitPricesChanged: pricesChanged.emit,
     emitBackupFailed: (message) => {
       for (const listener of [...backupFailed]) listener(message);
+    },
+    emitDemoGenerating: (generating) => {
+      for (const listener of [...demoGenerating]) listener(generating);
     },
   };
 }

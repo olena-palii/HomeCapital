@@ -239,6 +239,15 @@ const zones = [
       },
     ],
   },
+  {
+    name: 'demo',
+    extends: 'main',
+    files: ['electron/demo/**/*.ts'],
+    forbid: [
+      { group: ['electron'], message: 'The demo never imports electron: main passes in the switch of the database.' },
+      { group: ['@ipc', '@ipc/*'], allowTypeImports: true, message: 'The demo imports only types of @ipc.' },
+    ],
+  },
   { name: 'ipc', extends: 'main', files: ['electron/ipc/**/*.ts'], forbid: [servicesTypesOnly, noDb] },
   {
     name: 'ipc/contract',

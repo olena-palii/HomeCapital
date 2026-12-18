@@ -732,6 +732,16 @@ export type Services = ReturnType<typeof createServices>;
  * @param services - the services of `createServices`.
  * @returns resolves when both syncs are done; it never rejects.
  */
+/**
+ * Stops the downloads of the services before their database is closed, as a switch to another database does: their
+ * syncs end without reading or writing it.
+ * @param services - the services of the database about to be closed.
+ */
+export function stopServices(services: Services): void {
+  services.rates.stop();
+  services.stockPrices.stop();
+}
+
 export async function startServices(services: Services): Promise<void> {
   await services.rates.syncAll();
   await services.stockPrices.sync();

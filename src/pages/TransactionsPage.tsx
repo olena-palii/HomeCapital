@@ -834,9 +834,12 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
   const [zones, setZones] = useState<{ choices: TimeZoneChoice[]; local: string } | null>(null);
   /** The undo of the automatic approvals the dialog asks about. */
   const [undoing, setUndoing] = useState<Undoing | null>(null);
+  /** Whether the demo is open: the import then goes into the demo data. */
+  const [demo, setDemo] = useState(false);
   const load = () => window.api.statementFormats.all().then(setFormats);
   useEffect(() => {
     void window.api.statementFormats.all().then(setFormats);
+    void window.api.demo.state().then(({ open }) => setDemo(open));
     void Promise.all([window.api.timeZones.choices(), window.api.timeZones.local()]).then(([choices, local]) =>
       setZones({ choices, local }),
     );
@@ -889,6 +892,7 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
           { key: 'period_to', label: 'Statement To' },
         ]}
         previewAmounts={previewAmounts}
+        {...(demo && { notice: 'This goes into the demo data, which Remove Demo deletes.' })}
         confirmValues={async (steps): Promise<Record<string, string>> => {
           const dates = await window.api.transactions.statementDates(steps.map(withoutInstitution));
           return dates ? { period_from: dates.from, period_to: dates.to } : {};

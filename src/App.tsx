@@ -4,6 +4,7 @@ import { TriangleAlert } from 'lucide-react';
 import { MessageBox, Spinner, Toast, useLoadingIndicator } from './components/base';
 import type { SettingsPage } from './components/settings';
 import { ReportShownContext } from './components/reports';
+import { DemoBar, DemoGenerating, DemoWelcome } from './layout/DemoBar';
 import { Header } from './layout/Header';
 import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
@@ -416,6 +417,9 @@ function App() {
         settings={settings}
         onSettingsChange={setSettings}
       />
+      <DemoBar />
+      <DemoGenerating />
+      <DemoWelcome />
       <div className="flex min-h-0 flex-1">
         {sidebarOpen && <Sidebar tab={tab} onTabChange={setTab} page={page} onOpen={open} />}
         <WorkingArea page={leaving?.page ?? page} initialScrollTop={restoredScrollTop}>

@@ -3,8 +3,9 @@
 ## Purpose
 
 Provide a fixed catalog of world currencies and let the user pick a small
-subset as their defaults, ordered by personal preference. Future features
-(balances, reports, conversions) will draw from this catalog.
+subset as their defaults, ordered by personal preference. Every amount of
+the app is in a currency of this catalog; amounts are converted into the
+defaults, and reports are shown in one of them (see [Rates](rates.md)).
 
 ## Capabilities
 
@@ -17,16 +18,13 @@ subset as their defaults, ordered by personal preference. Future features
 
 - [ ] The catalog is read-only: users cannot add, edit, rename, or delete
       currency entries.
-- [ ] The catalog comes pre-populated with roughly 155 currencies drawn
-      from the active ISO 4217 list.
+- [ ] The catalog comes pre-populated with 166 currencies drawn from the
+      active ISO 4217 list.
 - [ ] Every currency has a 3-letter uppercase code (e.g. `USD`), a name
       (e.g. `US Dollar`), and a symbol (e.g. `$`); when a currency has no
       well-known symbol, the code is used as the symbol.
 - [ ] Four currencies start as defaults in this order: `EUR`, `USD`,
       `UAH`, `CZK`.
-- [ ] Defaults are always shown before non-defaults; defaults are ordered
-      by the user's chosen position, non-defaults are ordered by code
-      ascending.
 
 ## Shared concept: defaults
 
