@@ -5,11 +5,9 @@ import type { CashFlowPartKey, CashFlowReportService, CashFlowTotals } from './c
 import type { CurrencyService } from './currencies';
 import type { PortfolioWarnings } from './portfolio-valuation';
 
-/** A figure of the cash flow that the comparison puts side by side. */
 export type CashFlowComparisonKey =
   'gross_income' | 'taxes' | 'fees' | 'expenses' | 'net_invested' | 'net_savings' | 'liquid_cash';
 
-/** The rows of the cash flow comparison, in their order. */
 const CASH_FLOW_KEYS: readonly CashFlowComparisonKey[] = [
   'gross_income',
   'taxes',
@@ -20,7 +18,6 @@ const CASH_FLOW_KEYS: readonly CashFlowComparisonKey[] = [
   'liquid_cash',
 ];
 
-/** One figure of the cash flow of the two sides. */
 export type CashFlowComparisonRow = {
   key: CashFlowComparisonKey;
   first: number;
@@ -28,16 +25,13 @@ export type CashFlowComparisonRow = {
   change: Change;
 };
 
-/** One part of the gross income of the two sides: its share among the parts above zero, and the shift. */
 export type CashFlowShareRow = {
   key: CashFlowPartKey;
   first_share: number | null;
   second_share: number | null;
-  /** In percentage points; `null` when either share is `null`. */
   share_shift: number | null;
 };
 
-/** The parts of the gross income that the shares are of, in their order. */
 const SHARE_KEYS: readonly CashFlowPartKey[] = ['expenses', 'taxes', 'fees', 'net_invested', 'liquid_cash'];
 
 export type CashFlowComparison = {
@@ -45,32 +39,24 @@ export type CashFlowComparison = {
   second: DateRange;
   rows: CashFlowComparisonRow[];
   shares: CashFlowShareRow[];
-  /** The records without a rate of each side, counted as 0 and each named once. */
   unconverted: { first: UnconvertedSummary; second: UnconvertedSummary };
 };
 
-/** One figure of the capital of the two sides. */
 export type CapitalComparisonValue = { first: number; second: number; change: Change };
 
-/** One side of the capital comparison: its period, and the day its capital is of. */
 export type CapitalComparisonSide = { period: DateRange; as_of: string };
 
-/** One part of the capital before taxes of the two sides: by type, or a currency. */
 export type CapitalComparisonRow = {
-  /** `investments`, `banks`, or `cash`; or the code of a currency. */
   key: string;
   name: string;
   first: number;
   second: number;
   change: Change;
-  /** Of the capital before taxes, among the parts above zero. */
   first_share: number | null;
   second_share: number | null;
-  /** In percentage points; `null` when either share is `null`. */
   share_shift: number | null;
 };
 
-/** A runway of the two sides with its change in months; `null` where a side has no runway. */
 export type RunwayComparison = { first: Runway | null; second: Runway | null; change_months: number | null };
 
 export type CapitalComparison = {
@@ -80,27 +66,14 @@ export type CapitalComparison = {
   liquid_cash: CapitalComparisonValue;
   investments: CapitalComparisonValue;
   taxes_due: CapitalComparisonValue;
-  /** What the Borrowed debts owe on the day of each side, of the capital report. */
   debts: CapitalComparisonValue;
-  /** Each side at its own spending per month, of the last 12 whole months before its day. */
   runway: { net_worth: RunwayComparison; liquid_cash: RunwayComparison };
-  /** The investments, the banks, and the cash before taxes; the debts are no part of them. */
   by_type: CapitalComparisonRow[];
-  /**
-   * The trading currency of a stock and the original currency of a balance, before taxes: every currency either side
-   * holds, largest first by the amounts of both sides together.
-   */
   by_currency: CapitalComparisonRow[];
-  /** What the portfolio of each side could not work out, of the capital report. */
   warnings: { first: PortfolioWarnings; second: PortfolioWarnings };
-  /** The records without a rate of each side, counted as 0. */
   unconverted: { first: UnconvertedSummary; second: UnconvertedSummary };
 };
 
-/**
- * Two periods side by side in one default currency: the cash flow and the capital. `first` is the base and `second`
- * the compared one. It reads no view: every figure is of the report that owns it. Reads only.
- */
 export class ComparisonReportService {
   constructor(
     private readonly cashFlowReports: CashFlowReportService,
@@ -108,10 +81,6 @@ export class ComparisonReportService {
     private readonly currencies: CurrencyService,
   ) {}
 
-  /**
-   * The cash flow of two periods side by side.
-   * @param options - default currency and the two inclusive date ranges.
-   */
   cashFlow(options: ComparisonOptions): Result<CashFlowComparison> {
     const issues = comparisonIssues(options, this.currencies.defaultCodes());
     if (issues.length > 0) return { ok: false, issues };
@@ -134,10 +103,6 @@ export class ComparisonReportService {
     };
   }
 
-  /**
-   * The capital of two periods side by side, each of the last day of its period.
-   * @param options - default currency and the two inclusive date ranges.
-   */
   capital(options: ComparisonOptions): Result<CapitalComparison> {
     const issues = comparisonIssues(options, this.currencies.defaultCodes());
     if (issues.length > 0) return { ok: false, issues };
@@ -174,31 +139,17 @@ export class ComparisonReportService {
     };
   }
 
-  /**
-   * The cash flow of one side, of `CashFlowReportService`.
-   * @param range - the range as asked.
-   * @param currency - a default currency the caller has checked.
-   */
   private cashFlowSide(range: DateRange, currency: string): { range: DateRange; totals: CashFlowTotals } {
     const requested = { from: range.from, to: range.to };
     return { range: requested, totals: this.cashFlowReports.totals(requested, currency) };
   }
 }
 
-/**
- * The shares of the parts of the gross income of one side among the parts above zero.
- * @returns in the order of `SHARE_KEYS`; `null` for a part that is not above zero.
- */
 function partShares(totals: CashFlowTotals): (number | null)[] {
   const base = positiveSum(SHARE_KEYS.map((key) => totals[key]));
   return SHARE_KEYS.map((key) => (totals[key] > 0 ? shareOf(totals[key], base) : null));
 }
 
-/**
- * The shares of the parts of the gross income of the two sides, with their shift.
- * @param first - the cash flow of the first side.
- * @param second - the cash flow of the second side.
- */
 function shareRows(first: CashFlowTotals, second: CashFlowTotals): CashFlowShareRow[] {
   const firstShares = partShares(first);
   const secondShares = partShares(second);
@@ -210,12 +161,10 @@ function shareRows(first: CashFlowTotals, second: CashFlowTotals): CashFlowShare
   }));
 }
 
-/** A figure of the two sides with its change. */
 function compared(first: number, second: number): CapitalComparisonValue {
   return { first, second, change: change(first, second) };
 }
 
-/** A runway of the two sides with its change in months. */
 function runwayCompared(
   first: CapitalSnapshot,
   second: CapitalSnapshot,
@@ -225,13 +174,6 @@ function runwayCompared(
   return { first: a, second: b, change_months: a === null || b === null ? null : b.total_months - a.total_months };
 }
 
-/**
- * The parts of the capital of the two sides, with their shares of the capital before taxes as the capital report
- * gives them.
- * @param first - the parts of the first side.
- * @param second - the parts of the second side.
- * @returns one row per part either side has, in the order of the first side, then of the second.
- */
 function sliceRows(first: CapitalSlice[], second: CapitalSlice[]): CapitalComparisonRow[] {
   const firstByKey = new Map(first.map((slice) => [slice.key, slice]));
   const secondByKey = new Map(second.map((slice) => [slice.key, slice]));
@@ -255,12 +197,10 @@ function sliceRows(first: CapitalSlice[], second: CapitalSlice[]): CapitalCompar
   });
 }
 
-/** The warnings of the capital of a side. */
 function warningsOf(capital: CapitalSnapshot): PortfolioWarnings {
   return { unconverted: capital.unconverted, oversold: capital.oversold, missing_prices: capital.missing_prices };
 }
 
-/** The parts by type of the capital of a side, without Debts: the comparison shows them as a figure of their own. */
 function withoutDebts(capital: CapitalSnapshot): CapitalSlice[] {
   return capital.composition.by_type.filter((slice) => slice.key !== 'debts');
 }

@@ -28,16 +28,15 @@ import type { RateService } from './rates';
 const fields = (currencyCodes: readonly string[], accounts: AccountService, now: () => Date) =>
   ({
     ...convertibleFields(currencyCodes, now),
-    // Below zero for money owed.
     original_amount: new SignedNumberField('original_amount'),
     account_id: accountIdField('account_id', accounts),
     description: descriptionField(),
   }) as const satisfies FieldsOf<BalanceDto>;
 
-/** The fields and the `amount_range` list filter, which is not a field: it is only typed here, so the filter DTO names it. */
-type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
+type ListOnlyFilters = { amount_range: AmountRangeFilter };
 
-/** Columns `export` accepts, in table order; ids and system columns mean nothing outside this installation. */
+type Fields = ReturnType<typeof fields> & ListOnlyFilters;
+
 const EXPORT_COLUMNS = [
   'date',
   'institution',
@@ -50,38 +49,34 @@ const EXPORT_COLUMNS = [
   'description',
 ] as const;
 
-/** Header of the column an import adds to its file: the label of the account of each row, or why it has none. */
-const ACCOUNT_CELL = '\u0000account';
+const IMPORT_ACCOUNT_HEADER = '\u0000account';
 
-/** Starts the added cell of a row whose account was not found; the reason follows. */
-const NO_ACCOUNT = '\u0000no-account:';
+const NO_ACCOUNT_PREFIX = '\u0000no-account:';
 
-/** Page size that lists every row of a small table. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
-/** An id list no row matches. */
-const NO_IDS = [-1];
+const MATCH_NO_ROWS = [-1];
+
+const UNREAD_COLUMN = '';
+
+const readsTableAndConvertedColumns = (view: ReadRepository<BalanceListRow>) =>
+  view as unknown as ReadRepository<BalanceDto & ConvertedColumns>;
 
 export type BalanceDto = InferSelectModel<typeof balances>;
 export type BalanceInsert = InferInsertModel<typeof balances>;
 export type BalanceField = keyof BalanceDto;
-/** The account of a balance and its institution, which listed rows carry. */
 export type BalanceAccountColumns = RecordAccountColumns;
 export type BalanceListRow = BalanceDto & ConvertedColumns & BalanceAccountColumns;
 
-/** Filters of balances by the account they belong to. */
 export type BalanceAccountFilter = { institution_id?: number[] };
 
 type BalanceList = ConvertedService<BalanceDto, BalanceInsert, Fields>['list'];
-/** What `BalanceService.list` takes: filters, sort, pagination, and the currency to convert into. */
 export type BalanceListOptions = NonNullable<Parameters<BalanceList>[0]> & BalanceAccountFilter;
 
-/** What `BalanceService.list` returns: rows with their account and its institution. */
 export type BalanceListResult = ReturnType<BalanceList> & { items: BalanceAccountColumns[] };
 
 export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, Fields> {
   protected fields: Fields;
-  /** Fields that make two balances the same when importing. */
   protected duplicateKey = ['date', 'account_id', 'original_amount', 'original_currency', 'description'] as const;
   protected searchColumns: BalanceField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
@@ -95,8 +90,7 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     { column: 'id', order: 'desc' },
   ];
 
-  /** The accounts the rows of the running import name, by the cell `importRows` added. */
-  private importAccounts = new Map<string, AccountDto>();
+  private accountsOfRunningImport = new Map<string, AccountDto>();
 
   constructor(
     repository: Repository<BalanceDto, BalanceInsert>,
@@ -107,29 +101,14 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     currencies: CurrencyService,
     now?: () => Date,
   ) {
-    // The core service reads the table's and the converted columns of the view, so the view is narrowed here, in
-    // one place.
-    super(
-      repository,
-      readRepository as unknown as ReadRepository<BalanceDto & ConvertedColumns>,
-      convertedRepository,
-      rates,
-      currencies,
-      now,
-    );
+    super(repository, readsTableAndConvertedColumns(readRepository), convertedRepository, rates, currencies, now);
     this.fields = fields(
-      currencies.list({ size: ALL }).items.map((c) => c.code),
+      currencies.list({ size: ALL_ROWS }).items.map((c) => c.code),
       accounts,
       this.now,
     ) as Fields;
   }
 
-  /**
-   * The ids of the accounts of every balance, or of their institutions, as text, whatever its year or the list's
-   * filters.
-   * @param column - `account_id` or `institution_id`.
-   * @returns the ids, each once; empty for any other column.
-   */
   override options(column: string): string[] {
     if (column !== 'account_id' && column !== 'institution_id') return super.options(column);
     const accountIds = this.repository.distinct(['account_id']).map((row) => row.account_id);
@@ -142,10 +121,6 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     return [...new Set(institutionIds)].map(String);
   }
 
-  /**
-   * What callers may send: an import file names the account by its institution, type, name, and last four digits,
-   * none of them required.
-   */
   override describe(): ServiceDescription {
     const description = super.describe();
     const { required, optional } = description.importFields;
@@ -158,24 +133,18 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     };
   }
 
-  /**
-   * A balance of an account with a currency is in that currency. An import row whose account was not found fails
-   * with the reason.
-   * @param row - parsed row values; the account is an id, or in an import the cell `importRows` added.
-   */
   protected override rowIssues(row: Record<string, unknown>): Issue[] {
-    const cell = row.account_id;
-    if (typeof cell === 'string' && cell.startsWith(NO_ACCOUNT))
-      return [{ field: 'account_id', message: cell.slice(NO_ACCOUNT.length) }];
-    const account = typeof cell === 'number' ? this.accounts.get(cell) : this.importAccounts.get(cell as string);
+    const accountIdOrImportLabel = row.account_id;
+    if (typeof accountIdOrImportLabel === 'string' && accountIdOrImportLabel.startsWith(NO_ACCOUNT_PREFIX))
+      return [{ field: 'account_id', message: accountIdOrImportLabel.slice(NO_ACCOUNT_PREFIX.length) }];
+    const account =
+      typeof accountIdOrImportLabel === 'number'
+        ? this.accounts.get(accountIdOrImportLabel)
+        : this.accountsOfRunningImport.get(accountIdOrImportLabel as string);
     const issue = account && accountCurrencyIssue(account.currency, row.original_currency);
     return issue ? [issue] : [];
   }
 
-  /**
-   * A balance edited into a currency other than the currency of its account fails under both fields: the account
-   * names the currency to set.
-   */
   override update(id: number, patch: Partial<CreateInputOf<Fields>>): Result<BalanceDto> {
     const result = super.update(id, patch);
     if (result.ok) return result;
@@ -192,10 +161,6 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     };
   }
 
-  /**
-   * Every selected balance must be in the currency of its account after the change. A new account with a currency
-   * is set together with that Original Currency.
-   */
   override batchUpdate(
     selection: TableSelection<FilterDtoOf<Fields>, BalanceDto>,
     patch: Partial<CreateInputOf<Fields>>,
@@ -218,25 +183,19 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     return super.batchUpdate(selection, patch);
   }
 
-  /**
-   * An import file names the account of a row by its institution, type, name, and last four digits. The row gets
-   * the stored account they name; a row that names none, or several, fails. Nothing is added.
-   */
   protected override importRows(
     data: string[][],
     opts: ImportOptions & { onDuplicate: DuplicatePolicy; origin: Origin },
   ): ImportResult {
     const [header = [], ...rows] = data;
     const columns = opts.columns as Record<string, string> | undefined;
-    // With a mapping, a column it leaves out is not read.
-    const keys = header.map((h) => (columns ? (columns[h] ?? '') : h));
+    const keys = header.map((h) => (columns ? (columns[h] ?? UNREAD_COLUMN) : h));
     const cell = (row: string[], key: keyof typeof ACCOUNT_COLUMNS) => row[keys.indexOf(key)] ?? '';
     const labels = new Map(this.accounts.choices().map((account) => [account.id, account.label]));
-    this.importAccounts = new Map();
-    // A file names an account on many rows: each account it names is looked up once.
-    const lookups = new Map<string, ReturnType<AccountService['lookup']>>();
+    this.accountsOfRunningImport = new Map();
+    const lookupOncePerCriteria = new Map<string, ReturnType<AccountService['lookup']>>();
     const withAccount = [
-      [...header, ACCOUNT_CELL],
+      [...header, IMPORT_ACCOUNT_HEADER],
       ...rows.map((row) => {
         const criteria = {
           institution: cell(row, 'institution'),
@@ -244,22 +203,25 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
           number: cell(row, 'account_number'),
         };
         const key = JSON.stringify(criteria);
-        const found = lookups.get(key) ?? this.accounts.lookup(criteria);
-        lookups.set(key, found);
-        const label = found.ok ? (labels.get(found.data.id) as string) : NO_ACCOUNT + found.issues[0].message;
-        if (found.ok) this.importAccounts.set(label, found.data);
+        const found = lookupOncePerCriteria.get(key) ?? this.accounts.lookup(criteria);
+        lookupOncePerCriteria.set(key, found);
+        const label = found.ok ? (labels.get(found.data.id) as string) : NO_ACCOUNT_PREFIX + found.issues[0].message;
+        if (found.ok) this.accountsOfRunningImport.set(label, found.data);
         return [...header.map((_, i) => row[i] ?? ''), label];
       }),
     ];
-    // The file's own account column holds only the name; the account of a row is the added column.
-    const mapped = Object.fromEntries(header.map((h, i) => [h, keys[i] === 'account' ? 'account_name' : keys[i]]));
-    const result = super.importRows(withAccount, { ...opts, columns: { ...mapped, [ACCOUNT_CELL]: 'account_id' } });
-    this.importAccounts = new Map();
+    const fileAccountColumnAsName = Object.fromEntries(
+      header.map((h, i) => [h, keys[i] === 'account' ? 'account_name' : keys[i]]),
+    );
+    const result = super.importRows(withAccount, {
+      ...opts,
+      columns: { ...fileAccountColumnAsName, [IMPORT_ACCOUNT_HEADER]: 'account_id' },
+    });
+    this.accountsOfRunningImport = new Map();
     const drop = (table: string[][]) => table.map((row) => row.filter((_, i) => i !== header.length));
     return { ...result, duplicateRows: drop(result.duplicateRows), failedRows: drop(result.failedRows) };
   }
 
-  /** The columns of an export file that name the account of a balance. */
   protected override formatField(column: string): (row: Record<string, unknown>) => string {
     if (!(column in ACCOUNT_COLUMNS)) return super.formatField(column);
     const byId = new Map(this.accounts.choices().map((account) => [account.id, account]));
@@ -270,18 +232,13 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     };
   }
 
-  /**
-   * The institution filter limits balances to the accounts of those institutions; search also finds a balance
-   * by the name of its institution, the name of its account, and its numbers.
-   * @param filter - service filter DTO.
-   */
   protected override toRepoFilter(filter: FilterDtoOf<Fields> & BalanceAccountFilter) {
     const options = super.toRepoFilter(filter);
     const { institution_id: institutionIds } = filter ?? {};
     const oneOf = [...(options.oneOf ?? [])];
     if (institutionIds?.length) {
       const ids = this.accounts.idsMatching({ institutionIds });
-      oneOf.push({ column: 'account_id', values: ids.length > 0 ? ids : NO_IDS });
+      oneOf.push({ column: 'account_id', values: ids.length > 0 ? ids : MATCH_NO_ROWS });
     }
     const filtered = { ...options, oneOf: oneOf.length > 0 ? oneOf : undefined };
     if (!options.search) return filtered;
@@ -293,7 +250,6 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     };
   }
 
-  /** Sorting by account orders balances by institution name, then account name, then last four digits. */
   protected override toRepoSort(sortBy?: keyof BalanceDto, sortOrder?: 'asc' | 'desc'): SortSpec<BalanceDto>[] {
     const sort = super.toRepoSort(sortBy, sortOrder);
     if (!sort.some((spec) => spec.column === 'account_id')) return sort;
@@ -301,7 +257,6 @@ export class BalanceService extends ConvertedService<BalanceDto, BalanceInsert, 
     return sort.map((spec) => (spec.column === 'account_id' ? { ...spec, rank } : spec));
   }
 
-  /** Lists balances; each row also has its account and the institution of that account. */
   override list(options: BalanceListOptions = {}): BalanceListResult {
     const result = super.list(options);
     const items = withAccountColumns(result.items, this.accounts);

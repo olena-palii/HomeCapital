@@ -245,7 +245,8 @@ Reasons the code of the services cannot show:
   `transactions_list` is costly. `proposalOf` repeats the rule of that view, and `currentKey` the key of
   `rule_result_labels`; each must change with its view.
 - The status worked out in JS rounds half away from zero, as SQLite's `round(x, 2)` does, so it agrees with the view.
-- The headers a statement import adds to each step start with NUL, so they cannot collide with a header of the file.
+- The headers a statement import adds to each step, and the account header of a balance import, start with NUL, so
+  they cannot collide with a header of the file.
 - Rows are appended one at a time, not with `push(...rows)`: a long step has more rows than one call takes arguments.
 - `keeping` moves `written_at` of the records the app writes itself, so they are not counted as edited by the user.
 - `saveRule` fails its database transaction with no issues on purpose, so the rule write is rolled back until the user
@@ -260,3 +261,5 @@ Reasons the code of the services cannot show:
   together.
 - Fees are read by ids in chunks of `SQLITE_SAFE_IDS_PER_READ`, since each id is one SQL variable.
   `ONE_READ_FASTER_ABOVE_TRANSFERS` (1500) was measured on 10 years with 2,500 fees linked to transfers.
+- The investment and dividend views hold one row per record and default currency, so a read by id also filters by
+  currency.
