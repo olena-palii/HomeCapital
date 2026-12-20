@@ -55,17 +55,24 @@ What this means:
 | B5 | `tests/performance/reconciliation.large.test.ts:154` | "Measured near 1,500 ms here, against 10 ms for the same record made right after the 10,000 above: the cause is not found yet." | The limit is raised to 3,000 ms to cover it. An open performance problem. |
 | B6 | `tests/unit/income-categories/income-categories.references.test.ts:10` | "Services on one DB, with an income in each of these categories (the income service does not exist yet)." | Stale: `electron/services/incomes.ts` exists. The setup could use `services.incomes.create`. |
 
-For each: keep, turn into a GitHub issue, or drop.
+Decided (2026-12-20):
 
-## Questions only you can answer
+- **B1:** delete `electron/config.ts` (PR 5).
+- **B2, B3:** check whether any `PageId` still reaches `Placeholder`. If none does, delete the component and the
+  fallback; if some do, report them before deleting anything (PR 7).
+- **B4:** delete the stale note (PR 8).
+- **B5:** keep the comment as it is, with no GitHub issue. It stays in [Bugs to check](#bugs-to-check) (bug 6).
+- **B6:** delete the stale parenthesis, and set the test up through `services.incomes` (PR 9).
 
-- **HTTP 500 is classed as a `client` error** (a cooldown for that URL only, not the server). It is deliberate and
-  tested at `tests/unit/clients/http.test.ts:94`, but no comment says why. What is the reason?
-- **`fees.ts:164`** says the crossover was measured near 5,600; the constant is 4000. Is that a deliberate margin?
-- **`favorable`** defaults to `'down'` in TotalCard, CategorySparklineGrid and KpiTotalCard, but to `'up'` in
-  KpiMetricCard, PairedBarsChart and ComparisonCard. Make it required, so no default needs a comment?
-- **Expenses and incomes sort by category id, not name** in the backend (noted twice in `src/pages`). Is that
-  intended?
+## Questions: answered
+
+- **HTTP 500 as a `client` error:** no logic change. The comment gives the reason: third-party APIs sometimes answer
+  500 for what should be a 4xx, so a 500 does not mean the service is down (PR 1).
+- **`fees.ts:164`:** the comment was never updated after the constant changed. Remove the wrong number from the
+  comment; no code change (PR 2).
+- **`favorable` defaults:** no change.
+- **Expenses and incomes sorted by category id in the backend:** no change.
+- **PR order:** as proposed.
 
 ## Possible bugs
 
@@ -894,7 +901,8 @@ each with a failing test first (`tdd`).
 - **What:** a 500 answer starts a cooldown for that URL only, not for the whole server. No comment says why.
 - **How sure:** confirmed and deliberate (tested); the reason is missing.
 - **Likely effect:** a server that fails every request with 500 is asked again for each URL.
-- **How to verify:** the owner states the reason. Then either an A comment, or a change to `server`.
+- **Decided:** deliberate. No logic change; PR 1 adds the reason as an A comment (third-party APIs sometimes answer
+  500 for what should be a 4xx, so a 500 does not mean the service is down).
 
 ### 16. Unknown tickers are recognized by the text of an error message
 
@@ -909,7 +917,7 @@ each with a failing test first (`tdd`).
 - **Where:** `electron/services/fees.ts:164`: says measured near 5,600; `ONE_PASS_IDS = 4000`.
 - **How sure:** possible (perhaps a deliberate margin).
 - **Likely effect:** speed only. Between 4,000 and 5,600 fees, the slower path may be used.
-- **How to verify:** rerun the measurement the comment describes; ask the owner.
+- **Decided:** the comment is stale. PR 2 removes the wrong number; the constant stays.
 
 ### 18. Smaller ones
 
