@@ -9,7 +9,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Changed
 
-- The services core and the clients explain themselves through names instead of restating comments.
+- The services core and the clients have no comments, and a lint rule keeps it so.
 
 ## [1.0.3] - 2026-12-20 - Faster Quality Gate
 

@@ -3,15 +3,14 @@ import customParseFormat from 'dayjs/plugin/customParseFormat';
 
 dayjs.extend(customParseFormat);
 
-/** Number formats an imported file may use, in the order they win when a value fits several. */
 export const NUMBER_FORMATS = [
-  { decimal: '.', group: '' }, // 1234.5
-  { decimal: '.', group: ',' }, // 1,234.5
-  { decimal: ',', group: '' }, // 1234,5
-  { decimal: ',', group: ' ' }, // 1 234,5
-  { decimal: ',', group: '.' }, // 1.234,5
-  { decimal: '.', group: ' ' }, // 1 234.5
-  { decimal: '.', group: "'" }, // 1'234.5
+  { decimal: '.', group: '' },
+  { decimal: '.', group: ',' },
+  { decimal: ',', group: '' },
+  { decimal: ',', group: ' ' },
+  { decimal: ',', group: '.' },
+  { decimal: '.', group: ' ' },
+  { decimal: '.', group: "'" },
 ] as const;
 
 export type NumberFormat = (typeof NUMBER_FORMATS)[number];
@@ -19,33 +18,17 @@ export type NumberFormat = (typeof NUMBER_FORMATS)[number];
 export const DEFAULT_DATE_FORMAT = 'YYYY-MM-DD';
 export const DEFAULT_NUMBER_FORMAT: NumberFormat = NUMBER_FORMATS[0];
 
-/** Formats used to read date and number cells of an imported file. */
 export type Formats = { dateFormat: string; numberFormat: NumberFormat };
 
 export const DEFAULT_FORMATS: Formats = { dateFormat: DEFAULT_DATE_FORMAT, numberFormat: DEFAULT_NUMBER_FORMAT };
 
-/**
- * A time after a date: a space or `T`, hours and minutes, then optional seconds with a fraction, AM or PM, and a time
- * zone (`Z`, `+02:00`, `+0200`).
- */
 const TIME_SUFFIX = /[ T]\d{1,2}:\d{2}(?::\d{2}(?:[.,]\d+)?)?(?: ?[AaPp][Mm])?(?: ?(?:Z|[+-]\d{2}:?\d{2}))?$/;
 
-/**
- * Drops the time written after a date: only the date of a date-time is kept.
- * @param value - trimmed cell value.
- * @returns the value without its time; the value itself when it has none.
- */
 function dropTime(value: string): string {
   return value.replace(TIME_SUFFIX, '');
 }
 
-/**
- * Parses a date written in `format` strictly; a value with a time that does not fit is parsed without its time.
- * @param value - trimmed cell value.
- * @param format - dayjs format of the cell.
- * @returns the date, or undefined when the value does not fit the format.
- */
-function parseIn(value: string, format: string): dayjs.Dayjs | undefined {
+function parseDateLenientTime(value: string, format: string): dayjs.Dayjs | undefined {
   const date = dayjs(value, format, true);
   if (date.isValid()) return date;
   const dateOnly = dropTime(value);
@@ -54,49 +37,23 @@ function parseIn(value: string, format: string): dayjs.Dayjs | undefined {
   return withoutTime.isValid() ? withoutTime : undefined;
 }
 
-/**
- * Reads a date written in `format` strictly. A time after the date is dropped.
- * @param value - trimmed cell value.
- * @param format - dayjs format of the cell.
- * @returns the date as `YYYY-MM-DD`, or undefined when the value does not fit the format.
- */
 export function readDate(value: string, format: string): string | undefined {
-  return parseIn(value, format)?.format(DEFAULT_DATE_FORMAT);
+  return parseDateLenientTime(value, format)?.format(DEFAULT_DATE_FORMAT);
 }
 
-/**
- * A time: hours and minutes, optional seconds with a fraction, AM or PM, and a time zone, which is read as written
- * and not applied.
- */
-const TIME = String.raw`(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,]\d+)?)?(?: ?([AaPp])[Mm])?(?: ?(?:Z|[+-]\d{2}:?\d{2}))?$`;
+const TIME_ZONE_READ_AS_WRITTEN_NOT_APPLIED = String.raw`(?: ?(?:Z|[+-]\d{2}:?\d{2}))?`;
+const TIME = String.raw`(\d{1,2}):(\d{2})(?::(\d{2})(?:[.,]\d+)?)?(?: ?([AaPp])[Mm])?${TIME_ZONE_READ_AS_WRITTEN_NOT_APPLIED}$`;
 const TIME_ALONE = new RegExp(`^${TIME}`);
 const TIME_AFTER_DATE = new RegExp(`[ T]${TIME}`);
 
-/**
- * Reads a cell that is a time as a whole.
- * @example
- * readTime('2:05 PM'); // => '14:05:00'
- * readTime('17:44:31.250+02:00'); // => '17:44:31'
- * readTime('24.12.2025 17:44:31'); // => undefined
- * @returns the time as `HH:mm:ss`, or undefined when the cell is not a time.
- */
 export function readTime(value: string): string | undefined {
   return timeOf(TIME_ALONE.exec(value.trim()));
 }
 
-/**
- * Reads the time after a date and a space or `T`.
- * @example
- * readTimeAfterDate('24.12.2025 17:44:31'); // => '17:44:31'
- * readTimeAfterDate('2025-12-24T17:44:31.250Z'); // => '17:44:31'
- * readTimeAfterDate('2025-12-24'); // => undefined
- * @returns the time as `HH:mm:ss`, or undefined when the cell has none.
- */
 export function readTimeAfterDate(value: string): string | undefined {
   return timeOf(TIME_AFTER_DATE.exec(value.trim()));
 }
 
-/** The time of a match of `TIME` as `HH:mm:ss`, or undefined when there is no match or it is out of range. */
 function timeOf(match: RegExpExecArray | null): string | undefined {
   if (!match) return undefined;
   const [, h, m, s = '0', half] = match;
@@ -111,47 +68,38 @@ function timeOf(match: RegExpExecArray | null): string | undefined {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
-/**
- * Reads a number written in `format`: an optional leading minus (`-` or U+2212), digits, and an optional decimal part.
- * When the format groups, the digits are either groups of exactly 3 after the first 1-3, or not grouped at all. A
- * space group also matches no-break spaces.
- * @param value - trimmed cell value.
- * @returns the number, or undefined when the value does not fit the format.
- */
+const LEADING_UNICODE_MINUS = /^\u2212/;
+const NO_BREAK_SPACES = /[\u00A0\u202F]/g;
+
 export function readNumber(value: string, format: NumberFormat): number | undefined {
-  const signed = value.replace(/^\u2212/, '-');
-  const normalized = format.group === ' ' ? signed.replace(/[\u00A0\u202F]/g, ' ') : signed;
+  const signed = value.replace(LEADING_UNICODE_MINUS, '-');
+  const normalized = format.group === ' ' ? signed.replace(NO_BREAK_SPACES, ' ') : signed;
   const d = escape(format.decimal);
-  const integer = format.group ? `(?:\\d{1,3}(?:${escape(format.group)}\\d{3})+|\\d+)` : '\\d+';
+  const groupsOfThreeOrUngrouped = `(?:\\d{1,3}(?:${escape(format.group)}\\d{3})+|\\d+)`;
+  const integer = format.group ? groupsOfThreeOrUngrouped : '\\d+';
   if (!new RegExp(`^-?${integer}(?:${d}\\d+)?$`).test(normalized)) return undefined;
   const plain = (format.group ? normalized.split(format.group).join('') : normalized).replace(format.decimal, '.');
   return Number(plain);
 }
 
-/**
- * Picks the number format that reads most of the values, provided it reads more than half of them.
- * Ties go to the earlier format in `NUMBER_FORMATS`.
- * @param values - cells of one number column; empty cells are skipped.
- * @returns the best format, or the default when none reads more than half.
- */
 export function guessNumberFormat(values: string[]): NumberFormat {
   return pickFormat(values, NUMBER_FORMATS, DEFAULT_NUMBER_FORMAT, readNumber, () => 0);
 }
 
 const POPULAR_DATE_FORMATS = [
-  'YYYY-MM-DD', // ISO 8601
-  'DD/MM/YYYY', // Europe
-  'MM/DD/YYYY', // US
-  'DD.MM.YYYY', // Germany, Switzerland, Ukraine
+  'YYYY-MM-DD',
+  'DD/MM/YYYY',
+  'MM/DD/YYYY',
+  'DD.MM.YYYY',
   'DD-MM-YYYY',
-  'D MMMM YYYY', // 5 December 2023
-  'DD MMMM YYYY', // 05 December 2023
-  'MMMM D, YYYY', // December 5, 2023
-  'MMMM DD, YYYY', // December 05, 2023
-  'D MMM YYYY', // 5 Dec 2023
-  'DD MMM YYYY', // 05 Dec 2023
-  'MMM D, YYYY', // Dec 5, 2023
-  'MMM DD, YYYY', // Dec 05, 2023
+  'D MMMM YYYY',
+  'DD MMMM YYYY',
+  'MMMM D, YYYY',
+  'MMMM DD, YYYY',
+  'D MMM YYYY',
+  'DD MMM YYYY',
+  'MMM D, YYYY',
+  'MMM DD, YYYY',
   'D/M/YYYY',
   'M/D/YYYY',
   'MM/DD/YY',
@@ -160,10 +108,9 @@ const POPULAR_DATE_FORMATS = [
   'YYYY-MM-DD HH:mm:ss',
 ];
 
-/** Popular formats first, then every year-first and year-last layout of 1-2 digit day/month and 2-4 digit year. */
-const DATE_FORMATS = [...POPULAR_DATE_FORMATS, ...generateDateFormats()];
+const DATE_FORMATS = [...POPULAR_DATE_FORMATS, ...everyYearFirstAndYearLastLayout()];
 
-function generateDateFormats(): string[] {
+function everyYearFirstAndYearLastLayout(): string[] {
   const formats: string[] = [];
   for (const sep of ['-', '/', '.']) {
     for (const y of ['YYYY', 'YY'])
@@ -178,38 +125,16 @@ function generateDateFormats(): string[] {
   return formats;
 }
 
-/**
- * Picks the date format that reads most of the values, provided it reads more than half of them.
- * Ties go to the higher score: dates in ascending or descending order, then (each worth the same) no date after
- * `today`, earliest year `EARLIEST_LIKELY_YEAR` or later, years spanning at most `MAX_LIKELY_YEAR_SPAN`, then an
- * earlier (more popular) format.
- * @param values - cells of one date column; empty cells are skipped.
- * @param today - local calendar date `YYYY-MM-DD`.
- * @returns the best format, or the default when none reads more than half.
- */
 export function guessDateFormat(values: string[], today: string): string {
-  const exact = (v: string, format: string) => {
+  const parseAsWritten = (v: string, format: string) => {
     const date = dayjs(v, format, true);
     return date.isValid() ? date : undefined;
   };
   const score = (dates: dayjs.Dayjs[], index: number) => dateScore(dates, index, today);
-  // A format that reads the values as they are written wins; only then are their times dropped.
-  return (
-    findFormat(values, DATE_FORMATS, exact, score) ??
-    findFormat(values, DATE_FORMATS, parseIn, score) ??
-    DEFAULT_DATE_FORMAT
-  );
+  const readsValuesAsWritten = findFormat(values, DATE_FORMATS, parseAsWritten, score);
+  return readsValuesAsWritten ?? findFormat(values, DATE_FORMATS, parseDateLenientTime, score) ?? DEFAULT_DATE_FORMAT;
 }
 
-/**
- * Picks the candidate that reads most of the sampled values, provided it reads more than half of them.
- * Ties go to the higher score, then to the earlier candidate.
- * @param values - cells of one column; empty cells are skipped.
- * @param candidates - formats to try, most popular first.
- * @param fallback - format returned when no candidate reads more than half.
- * @param readFn - reads one value in a format; undefined when it does not fit.
- * @param score - tie-break score of a candidate from the values it read and its index in `candidates`.
- */
 function pickFormat<F, T>(
   values: string[],
   candidates: readonly F[],
@@ -220,10 +145,6 @@ function pickFormat<F, T>(
   return findFormat(values, candidates, readFn, score) ?? fallback;
 }
 
-/**
- * The candidate `pickFormat` picks.
- * @returns the best candidate, or undefined when none reads more than half of the values.
- */
 function findFormat<F, T>(
   values: string[],
   candidates: readonly F[],
@@ -235,8 +156,8 @@ function findFormat<F, T>(
   let bestParsed = 0;
   let bestScore = -Infinity;
   for (const [index, format] of candidates.entries()) {
-    // A candidate that reads half or fewer, or fewer than the best so far, cannot win.
-    const parsed = parseIfMostFit(picked, format, readFn, Math.max(Math.floor(picked.length / 2) + 1, bestParsed));
+    const fewestToWin = Math.max(moreThanHalf(picked.length), bestParsed);
+    const parsed = parseIfMostFit(picked, format, readFn, fewestToWin);
     if (!parsed) continue;
     const s = score(parsed, index);
     if (parsed.length > bestParsed || (parsed.length === bestParsed && s > bestScore)) {
@@ -248,19 +169,17 @@ function findFormat<F, T>(
   return best;
 }
 
-/**
- * Parses the values in one format, stopping as soon as too many fail for `min` of them to be parsed.
- * @param readFn - reads one value in a format; undefined when it does not fit.
- * @param min - fewest values that must be parsed.
- * @returns the parsed values, or undefined when fewer than `min` can be parsed.
- */
+function moreThanHalf(count: number): number {
+  return Math.floor(count / 2) + 1;
+}
+
 function parseIfMostFit<F, T>(
   values: string[],
   format: F,
   readFn: (value: string, format: F) => T | undefined,
-  min: number,
+  fewestParsed: number,
 ): T[] | undefined {
-  const allowedMisses = values.length - min;
+  const allowedMisses = values.length - fewestParsed;
   const parsed: T[] = [];
   let misses = 0;
   for (const value of values) {
@@ -268,27 +187,21 @@ function parseIfMostFit<F, T>(
     if (x !== undefined) parsed.push(x);
     else if (++misses > allowedMisses) return undefined;
   }
-  return parsed.length >= min ? parsed : undefined;
+  return parsed.length >= fewestParsed ? parsed : undefined;
 }
 
-/** Earlier formats in `DATE_FORMATS` are more popular: the first gets this score, each later one 1 less. */
-const POPULARITY_SCORE = 50;
-/** Dates in order outweigh the other three signs together. */
-const ORDER_SCORE = 400;
+const FIRST_FORMAT_POPULARITY_SCORE = 50;
 const SIGN_SCORE = 100;
+const SIGN_COUNT = 3;
+const ORDER_SCORE_OUTWEIGHING_ALL_SIGNS = (SIGN_COUNT + 1) * SIGN_SCORE;
 const EARLIEST_LIKELY_YEAR = 2020;
 const MAX_LIKELY_YEAR_SPAN = 5;
 
-/**
- * Tie-break score of a date format; higher wins.
- * @param index - position of the format in `DATE_FORMATS`.
- * @param today - local calendar date `YYYY-MM-DD`.
- */
-function dateScore(dates: dayjs.Dayjs[], index: number, today: string): number {
-  let score = Math.max(0, POPULARITY_SCORE - index);
+function dateScore(dates: dayjs.Dayjs[], indexInDateFormats: number, today: string): number {
+  let score = Math.max(0, FIRST_FORMAT_POPULARITY_SCORE - indexInDateFormats);
   const asc = dates.every((d, i) => i === 0 || !d.isBefore(dates[i - 1]));
   const desc = dates.every((d, i) => i === 0 || !d.isAfter(dates[i - 1]));
-  if (asc || desc) score += ORDER_SCORE;
+  if (asc || desc) score += ORDER_SCORE_OUTWEIGHING_ALL_SIGNS;
   if (dates.every((d) => d.format('YYYY-MM-DD') <= today)) score += SIGN_SCORE;
   const years = dates.map((d) => d.year());
   const minYear = Math.min(...years);
@@ -297,21 +210,18 @@ function dateScore(dates: dayjs.Dayjs[], index: number, today: string): number {
   return score;
 }
 
-/** Half of the guessing sample: values taken from the start and from the end of a column. */
-const SAMPLE_HALF = 500;
+const SAMPLE_FROM_EACH_END = 500;
 
-/** Unique non-empty trimmed values in order of first appearance; of many, those at the start and at the end. */
 function sample(values: string[]): string[] {
   const unique = [...new Set(values.map((v) => v.trim()).filter(Boolean))];
-  if (unique.length <= SAMPLE_HALF * 2) return unique;
-  return [...unique.slice(0, SAMPLE_HALF), ...unique.slice(-SAMPLE_HALF)];
+  if (unique.length <= SAMPLE_FROM_EACH_END * 2) return unique;
+  return [...unique.slice(0, SAMPLE_FROM_EACH_END), ...unique.slice(-SAMPLE_FROM_EACH_END)];
 }
 
 function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Formats a moment as the local calendar date `YYYY-MM-DD`. */
 export function localDate(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

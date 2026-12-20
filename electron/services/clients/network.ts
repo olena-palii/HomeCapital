@@ -1,11 +1,7 @@
 let onlineCheck: () => boolean = () => true;
 
-/**
- * Sets how the OS network state is read. Called once at startup.
- * @param check - returns false when the OS reports no network (in Electron: `() => net.isOnline()`).
- */
-export function setOnlineCheck(check: () => boolean): void {
-  onlineCheck = check;
+export function setOnlineCheck(osReportsNetwork: () => boolean): void {
+  onlineCheck = osReportsNetwork;
 }
 
 export function isOnline(): boolean {
