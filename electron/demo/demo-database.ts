@@ -65,10 +65,6 @@ export class DemoDatabase {
     return section?.open === true;
   }
 
-  path(): string {
-    return this.isOpen() ? this.demoPath : this.ownPath;
-  }
-
   willGenerate(): boolean {
     return !fs.existsSync(this.demoPath) || !checkBackup(this.demoPath, this.options.migrationsFolder).ok;
   }

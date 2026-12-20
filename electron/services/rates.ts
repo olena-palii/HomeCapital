@@ -1,5 +1,4 @@
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import { z } from 'zod';
 import { origins } from '@db';
 import type { currencies, FilterOptions, ListResult, Origin, RateMatch, rates, Repository, SortSpec } from '@db';
 import { log } from '@logger';
@@ -10,7 +9,7 @@ import type { RateSyncDto, RateSyncInsert } from './rate-coverage';
 import type { LackingRate, RateChange, RateLookup, RecordsSource, StoredRate } from './core';
 import { SyncTracker } from './core/sync-tracker';
 import { ImportService, CurrencyCodeField, PositiveNumberField, DateField, zodIssues, addDays } from './core';
-import { errorDuplicate, errorSameCurrency, errorFutureDate, errorRateNotFound } from './core';
+import { errorDuplicate, errorSameCurrency, errorFutureDate } from './core';
 import type {
   BatchDeleteResult,
   CreateInputOf,
@@ -39,8 +38,6 @@ export type RateDto = InferSelectModel<typeof rates>;
 export type RateInsert = InferInsertModel<typeof rates>;
 export type RateField = keyof RateDto;
 
-const MISSING_RETRY_MS = 60 * 60_000;
-
 export type SyncResult = { inserted: number; failed: { from: string; to: string; message: string }[] };
 
 export type RateSummary = { count: number; first: string | null; last: string | null };
@@ -65,7 +62,6 @@ type CurrencyInsert = InferInsertModel<typeof currencies>;
 export class RateService extends ImportService<RateDto, RateInsert, Fields> {
   protected fields: Fields;
   protected onDuplicate: DuplicatePolicy = 'overwrite';
-  private readonly missingUntil = new Map<string, number>();
   private readonly rateListeners: ((changes: RateChange[]) => void)[] = [];
   private readonly records: RecordsSource[] = [];
   private readonly tracker = new SyncTracker<string>();
@@ -104,33 +100,6 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
 
   stop(): void {
     this.databaseClosed = true;
-  }
-
-  async getRate(from: string, to: string, date: string): Promise<Result<{ rate: number }>> {
-    const lookupSchema = z.object({
-      date: this.fields.date.schema,
-      from_currency: this.fields.from_currency.schema,
-      to_currency: this.fields.to_currency.schema,
-    });
-    const parsed = lookupSchema.safeParse({ date, from_currency: from, to_currency: to });
-    if (!parsed.success) return { ok: false, issues: zodIssues(parsed.error) };
-    const { from_currency: base, to_currency: quote } = parsed.data as { from_currency: string; to_currency: string };
-    if (base === quote) return { ok: true, data: { rate: 1 } };
-    const yesterday = addDays(this.today(), -1);
-    const day = atMostYesterday(date, yesterday);
-    const stored = this.exactRate(base, quote, day);
-    if (stored !== null) return { ok: true, data: { rate: stored } };
-    await this.syncAll();
-    if (this.databaseClosed) return { ok: false, issues: [{ message: errorRateNotFound(base, quote, day) }] };
-    const synced = this.exactRate(base, quote, day);
-    if (synced !== null) return { ok: true, data: { rate: synced } };
-    await this.fetchDay(base, quote, day);
-    if (this.databaseClosed) return { ok: false, issues: [{ message: errorRateNotFound(base, quote, day) }] };
-    const targeted = this.exactRate(base, quote, day);
-    if (targeted !== null) return { ok: true, data: { rate: targeted } };
-    const nearest = this.nearestRate(base, quote, day);
-    if (nearest !== null) return { ok: true, data: { rate: nearest } };
-    return { ok: false, issues: [{ message: errorRateNotFound(base, quote, day) }] };
   }
 
   currencies(): string[] {
@@ -253,21 +222,6 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
     return this.coverage.covers(need.from, need.to, day, day);
   }
 
-  private async fetchDay(base: string, quote: string, day: string): Promise<void> {
-    const missingKey = `day:${base}:${quote}:${day}`;
-    if (this.recentlyMissing(missingKey)) return;
-    const quotes = [...new Set([...this.defaultCodes(), quote])].filter((c) => c !== base);
-    let fetched: FetchedRate[];
-    try {
-      fetched = await this.client.fetchRates(base, quotes, day, day);
-    } catch {
-      return;
-    }
-    if (this.databaseClosed) return;
-    this.storeFetched(fetched);
-    if (this.exactRate(base, quote, day) === null) this.markMissing(missingKey);
-  }
-
   private nearestRate(base: string, quote: string, day: string): number | null {
     for (const side of ['past', 'future'] as const) {
       const direct = this.closestRow(base, quote, day, side);
@@ -388,10 +342,6 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
         ...this.repository.delete({ filter: { to_currency: code } }).deleted,
       ];
       this.coverage.clearCurrency(code);
-      for (const key of this.missingUntil.keys()) {
-        const [, base, quote] = key.split(':');
-        if (base === code || quote === code) this.missingUntil.delete(key);
-      }
       this.notifyRates(deleted);
     } catch (err) {
       this.tracker.end([code]);
@@ -490,14 +440,6 @@ export class RateService extends ImportService<RateDto, RateInsert, Fields> {
       .flatMap((from) => codes.map((to) => ({ from, to })))
       .filter(({ from, to }) => from !== to && !this.pairComplete(from, to, yesterday, start))
       .filter(({ from, to }) => this.coverage.missing(from, to, start, yesterday).length > 0);
-  }
-
-  private recentlyMissing(key: string): boolean {
-    return (this.missingUntil.get(key) ?? 0) > this.now().getTime();
-  }
-
-  private markMissing(key: string): void {
-    this.missingUntil.set(key, this.now().getTime() + MISSING_RETRY_MS);
   }
 
   private storeFetched(fetched: FetchedRate[]): number {

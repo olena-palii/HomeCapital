@@ -219,20 +219,4 @@ describe('RateService resync', () => {
 
     await vi.waitFor(() => expect(inEur()).toBe(200));
   });
-
-  it('asks again for a day whose one-day fetch left the rate missing less than an hour ago', async () => {
-    const client = new FakeRatesClient((from, to) => (from === 'GBP' && to === 'PLN' ? undefined : 1.5));
-    const services = newServices(client);
-    await syncedWithEnteredUsdAndImportedGbp(services);
-    expect(await services.rates.getRate('GBP', 'PLN', '2021-01-07')).toMatchObject({ ok: false });
-    client.calls = [];
-    await services.rates.getRate('GBP', 'PLN', '2021-01-07');
-    expect(client.calls).toEqual([]);
-
-    services.rates.resync('GBP');
-    await backgroundSyncEnded(services);
-    await services.rates.getRate('GBP', 'PLN', '2021-01-07');
-
-    expect(client.calls.map((c) => `${c.base} ${c.from}..${c.to}`)).toEqual(['GBP 2021-01-07..2021-01-07']);
-  });
 });

@@ -39,7 +39,6 @@ export type RecordFees = {
 
 export type ExternalAdjustments = { adjustments: Map<number, number>; unconverted: UnconvertedSummary };
 
-export type LinkedTaxes = { taxes: Map<number, number>; unconverted: UnconvertedSummary };
 
 export type LinkedCharges = {
   adjustments: Map<number, number>;
@@ -192,11 +191,6 @@ export class FeeService implements FeeRecordsSource, TransferFeesSource {
   externalAdjustments(table: 'incomes' | 'dividends', recordIds: number[], currency: string): ExternalAdjustments {
     const { adjustments, unconverted } = this.linkedCharges(table, recordIds, currency, 'external');
     return { adjustments, unconverted };
-  }
-
-  linkedTaxes(table: 'incomes' | 'dividends', recordIds: number[], currency: string): LinkedTaxes {
-    const { taxes, unconverted } = this.linkedCharges(table, recordIds, currency, 'taxes');
-    return { taxes, unconverted };
   }
 
   linkedCharges(

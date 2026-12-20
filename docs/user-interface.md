@@ -214,7 +214,7 @@ The fonts are bundled with the app so they display the same way offline. Text is
 | Style      | Font, size, weight                                   | Tailwind                                         | Used for                                                                                                              |
 | ---------- | ---------------------------------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------------------------------- |
 | Display    | Inter 24px, semibold                                 | `text-2xl font-semibold`                         | Totals in comparison cards                                                                                            |
-| Title      | Inter 20px, semibold                                 | `text-xl font-semibold`                          | Page titles, placeholder page title, total amount on data pages                                                       |
+| Title      | Inter 20px, semibold                                 | `text-xl font-semibold`                          | Page titles, total amount on data pages                                                                               |
 | Heading    | Inter 18px, semibold                                 | `text-lg font-semibold`                          | Dialog titles; report section titles; app title in the header (with tight letter spacing, `tracking-tight`)           |
 | Subheading | Inter 16px, semibold                                 | `text-base font-semibold`                        | Titles of import result boxes                                                                                         |
 | Label      | Inter 14px, medium                                   | `text-sm font-medium`                            | Buttons, form field labels, filter titles, sidebar tabs, wizard step labels, "N selected", legend buttons, Reset link |
@@ -507,11 +507,6 @@ The window has three areas:
 When the app starts it opens on **Data → Transactions**. The window opens at 1280 × 800, or smaller to fit the screen. It cannot be made smaller than 600 × 400: the width in which the buttons of every dialog still fit in one row. Until the year list and the currencies are loaded, the working area shows a loading indicator. If they cannot be loaded, it shows an error message box titled "Could not load the app data" with the error message.
 
 **Page titles.** A Data page is titled like its menu item ("Incomes"); EARNINGS → Categories is titled "Income Categories". Report and comparison pages are titled "{Item} Report" and "{Item} Comparison" ("Expenses Report", "Expenses Comparison"); the menu shows the item name only.
-
-**Placeholder for pages that are not built yet.** Until a page is implemented, opening it from the menu shows a placeholder instead of content. It is centered both horizontally and vertically in the working area and has two lines:
-
-- the page title (for example "Incomes" or "Incomes Report") in Title style, `text`;
-- below it, "This view is not yet implemented" in `text-muted`.
 
 ### 3.2 Header
 
@@ -2531,7 +2526,7 @@ Each release is one branch and one pull request. Each item is one commit in it, 
 - [x] **Design tokens and fonts.** Tailwind with the palette as role-ready tokens ([1.1](#11-color-palette)), text styles, bundled Inter and JetBrains Mono, Lucide icons, value formatters ([1.4](#14-value-formats)) and plurals ([1.5](#15-texts-and-plurals)); component tests in Vitest browser mode with a fake `window.api`.
 - [x] **Base components.** Buttons, row icon button, single- and multi-select dropdowns, checkbox, toggle button group, tooltip, empty state, spinner, message boxes ([2](#2-components)).
 - [x] **Dialog frame and keyboard.** Shared dialog frame with Enter / Esc / Tab behavior ([2.3](#23-dialog-frame), [2.4](#24-keyboard)).
-- [x] **Window, header, and sidebar.** Layout, sidebar toggle, Data and Reports tabs, menu, placeholders for pages not built yet; opens on Data → Expenses ([3.1](#31-application-window)–[3.3](#33-sidebar)).
+- [x] **Window, header, and sidebar.** Layout, sidebar toggle, Data and Reports tabs, menu; opens on Data → Expenses ([3.1](#31-application-window)–[3.3](#33-sidebar)).
 - [x] **Year and currency selection.** Shared state for the year and currency, year filter rules between page types, currency selector from the default currencies with disabled currencies that have no rates yet, sync indicator ([3.2](#32-header), [3.4](#34-year-filter)).
 - [x] **Form fields.** Text field, text area, date, amount, and color fields with a label, `*`, and an error text; the same for dropdowns; form rows and spacing; shown in the gallery and in the sample dialog ([2.5](#25-form-fields), [4.2](#42-add--edit-dialog)).
 - [x] **Table components.** Data table with sort headers, row selection, edit column, column widths, empty state, and loading; pagination; shown in the gallery with sample data, with 0, 1, and 5 rows, loading, and horizontal scroll ([Table Layout](#table-layout), [Empty State](#empty-state), [Loading](#loading), [Sorting](#sorting), [Row Selection](#row-selection), [Editing a Row](#editing-a-row), [Pagination](#pagination)).

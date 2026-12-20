@@ -11,6 +11,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A stock with an unknown ticker is marked unverified also when asked again soon.
 
+### Removed
+
+- The placeholder for pages not built yet, and code nothing calls.
+
 ## [1.0.8] - 2026-12-20 - No Comments
 
 ### Changed

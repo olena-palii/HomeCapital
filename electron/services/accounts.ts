@@ -54,11 +54,6 @@ import type { CurrencyService } from './currencies';
 
 export const MULTI_CURRENCY = 'Multi-currency';
 
-export function lastFourOf(text: string): string {
-  const compact = text.replace(/\s/g, '');
-  return /\d{4}$/.test(compact) ? compact.slice(-4) : compact;
-}
-
 export function numberKey(value: string): string {
   return value.replace(/\s/g, '').toLowerCase().split('/')[0];
 }
