@@ -182,4 +182,21 @@ describe('BalanceCheckService coverage', () => {
     unwrap(services.statementImports.updatePeriod(stored.id, { from: '2025-01-01', to: '2025-06-30' }));
     expect(coverage(black.id)).toBe('partly');
   });
+
+  it('sorts by the degree of coverage: none, partly, then covered', () => {
+    const setup = checkSetup();
+    const { services, black, wallet, start } = setup;
+    const third = setup.account({ name: 'Third', currency: 'EUR' });
+    for (const account of [black, wallet, third]) start(account.id, '2025-01-01', 0);
+    statement(services, black.id, '2025-01-01', '2025-12-31');
+    statement(services, wallet.id, '2025-03-01', '2025-12-31');
+    const coverages = (sortOrder: 'asc' | 'desc') =>
+      setup
+        .rows({ period: YEAR_2025, sortBy: 'coverage', sortOrder })
+        .map((row) => row.coverage)
+        .filter((value) => value !== null);
+
+    expect(coverages('asc')).toEqual(['none', 'partly', 'covered']);
+    expect(coverages('desc')).toEqual(['covered', 'partly', 'none']);
+  });
 });

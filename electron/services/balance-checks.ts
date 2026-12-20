@@ -104,6 +104,8 @@ const EXPORT_COLUMNS: [header: string, cell: (row: BalanceCheckRow) => string][]
 
 const COVERAGE_NAMES: Record<StatementCoverage, string> = { covered: 'Covered', partly: 'Partly', none: 'None' };
 
+const COVERAGE_DEGREES: Record<StatementCoverage, number> = { none: 0, partly: 1, covered: 2 };
+
 const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
 const DEFAULT_PAGE_SIZE = 20;
@@ -441,5 +443,7 @@ function byColumn(a: BalanceCheckRow, b: BalanceCheckRow, column: BalanceCheckSo
     return direction * NAME_ORDER.compare(a[column], b[column]);
   const [x, y] = [a[column], b[column]];
   if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+  if (column === 'coverage')
+    return direction * (COVERAGE_DEGREES[x as StatementCoverage] - COVERAGE_DEGREES[y as StatementCoverage]);
   return direction * (typeof x === 'number' ? x - (y as number) : x.localeCompare(y as string));
 }
