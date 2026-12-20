@@ -171,6 +171,8 @@ jobs:
             run: npx vitest run --project unit --shard=3/4
           - name: unit 4/4
             run: npx vitest run --project unit --shard=4/4
+          - name: demo
+            run: npx vitest run --project demo
           - name: release flow and seed
             run: npx vitest run --project release-flow && npm run test:seed
           - name: component 1/3
