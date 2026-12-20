@@ -22,8 +22,8 @@ export function percentage(part: number, base: number): number {
  * which has no share; 0 when no part is above zero.
  */
 export function shares(parts: number[]): (number | null)[] {
-  const base = parts.reduce((sum, part) => (part > 0 ? sum + part : sum), 0);
-  return parts.map((part) => (part < 0 ? null : percentage(part, base)));
+  const base = positiveSum(parts);
+  return parts.map((part) => shareOf(part, base));
 }
 
 /**
@@ -314,7 +314,7 @@ export function institutionKey(institution: FeeInstitution): string {
   return institution.institution_id === null ? institution.institution : String(institution.institution_id);
 }
 
-/** The sum of the amounts above zero: what a share is counted among. */
+/** What a share is counted among. */
 export function positiveSum(amounts: number[]): number {
   return amounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
 }
