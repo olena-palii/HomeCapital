@@ -8,30 +8,23 @@ export type RunOptions = {
   retries?: number;
 };
 
-/** How long every call is blocked after a 429 without suggested Retry-After. */
-const THROTTLE_WAIT_MS = 15 * 60_000;
+/** How long every call is blocked after a 429 that suggests no Retry-After. */
+const DEFAULT_THROTTLE_WAIT_MS = 15 * 60_000;
 /** Cooldown after each failure in a row; the last step repeats until a success. */
 const COOLDOWN_STEPS_MS = [2_000, 30_000, 5 * 60_000, 15 * 60_000];
 
 /** A timed block that grows with every failure in a row. */
 class Cooldown {
-  /** Failures in a row so far. */
-  private failures = 0;
+  private consecutiveFailures = 0;
 
-  /** @param until - timestamp when the block ends; a new cooldown blocks nothing. */
   constructor(
     public until = 0,
     public error?: ClientError,
   ) {}
 
-  /**
-   * Counts one more failure in a row and extends the block one step, capped at the last step.
-   * @param err - the new failure.
-   * @param now - current timestamp.
-   */
-  next(err: ClientError, now: number): void {
-    this.failures++;
-    const step = COOLDOWN_STEPS_MS[Math.min(this.failures, COOLDOWN_STEPS_MS.length) - 1];
+  recordFailure(err: ClientError, now: number): void {
+    this.consecutiveFailures++;
+    const step = COOLDOWN_STEPS_MS[Math.min(this.consecutiveFailures, COOLDOWN_STEPS_MS.length) - 1];
     this.until = now + step;
     this.error = err;
   }
@@ -51,7 +44,7 @@ export class RequestQueue {
   private tail: Promise<unknown> = Promise.resolve();
   /** Track pending requests by their key, so identical requests share one call; removed once settled. */
   private readonly pendingRequests = new Map<string, Promise<unknown>>();
-  /** Whole-service wait after a 429; checked before other cooldowns. */
+  /** Whole-service wait after a 429. */
   private cooldownThrottle?: Cooldown;
   /** Whole-service cooldown after unreachable and server errors. */
   private cooldownWholeService?: Cooldown;
@@ -121,35 +114,31 @@ export class RequestQueue {
       return;
     }
     if (err.kind === 'throttled') {
-      this.cooldownThrottle = new Cooldown(this.now() + (err.throttleWaitMs ?? THROTTLE_WAIT_MS), err);
+      this.cooldownThrottle = new Cooldown(this.now() + (err.throttleWaitMs ?? DEFAULT_THROTTLE_WAIT_MS), err);
       log.warn(`${failedMessage}. Cooldown for this server until ${until(this.cooldownThrottle)}`);
       return;
     }
     if (err.kind === 'client') {
       const cooldown = this.cooldownsPerUrl.get(key) ?? new Cooldown();
       this.cooldownsPerUrl.set(key, cooldown);
-      cooldown.next(err, this.now());
+      cooldown.recordFailure(err, this.now());
       log.warn(`${failedMessage}. Cooldown for this URL until ${until(cooldown)}`);
       return;
     }
     const cooldown = (this.cooldownWholeService ??= new Cooldown());
-    cooldown.next(err, this.now());
+    cooldown.recordFailure(err, this.now());
     log.warn(`${failedMessage}. Cooldown for this server until ${until(cooldown)}`);
   }
 
-  /** Resets the service cooldown and the key's cooldown. */
   private resetCooldowns(key: string): void {
     this.cooldownThrottle = undefined;
     this.cooldownWholeService = undefined;
     this.cooldownsPerUrl.delete(key);
   }
 
-  /**
-   * Checks if the key is currently on cooldown and throws a `cooldown` error if so.
-   */
   private checkCooldowns(key: string) {
-    const cooldowns = [this.cooldownThrottle, this.cooldownWholeService, this.cooldownsPerUrl.get(key)];
-    const cooldown = cooldowns.find((c) => c && this.now() < c.until);
+    const byPriority = [this.cooldownThrottle, this.cooldownWholeService, this.cooldownsPerUrl.get(key)];
+    const cooldown = byPriority.find((c) => c && this.now() < c.until);
     if (!cooldown) return;
     const message = `On cooldown until ${dayjs(cooldown.until).format('HH:mm:ss')} after an earlier failure: ${cooldown.error?.message}`;
     throw new ClientError('cooldown', message);

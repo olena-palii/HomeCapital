@@ -5,8 +5,7 @@
 export class SyncTracker<K> {
   /** The work in progress; a `run` call while it runs shares its result. */
   private running: Promise<unknown> | null = null;
-  /** Keys being downloaded, with how many downloads are fetching each. */
-  private readonly syncing = new Map<K, number>();
+  private readonly downloadsByKey = new Map<K, number>();
   private readonly listeners: (() => void)[] = [];
 
   /** Runs the work, unless work is already running: then the caller gets the result of the running work. */
@@ -33,9 +32,9 @@ export class SyncTracker<K> {
    * @param keys - what a download is about to fetch; repeats count once per download.
    */
   start(keys: K[]): void {
-    const before = this.syncing.size;
-    for (const key of new Set(keys)) this.syncing.set(key, (this.syncing.get(key) ?? 0) + 1);
-    if (this.syncing.size !== before) this.notify();
+    const before = this.downloadsByKey.size;
+    for (const key of new Set(keys)) this.downloadsByKey.set(key, (this.downloadsByKey.get(key) ?? 0) + 1);
+    if (this.downloadsByKey.size !== before) this.notify();
   }
 
   /**
@@ -43,13 +42,13 @@ export class SyncTracker<K> {
    * @param keys - the same keys the download marked.
    */
   end(keys: K[]): void {
-    const before = this.syncing.size;
+    const before = this.downloadsByKey.size;
     for (const key of new Set(keys)) {
-      const left = (this.syncing.get(key) ?? 1) - 1;
-      if (left > 0) this.syncing.set(key, left);
-      else this.syncing.delete(key);
+      const left = (this.downloadsByKey.get(key) ?? 1) - 1;
+      if (left > 0) this.downloadsByKey.set(key, left);
+      else this.downloadsByKey.delete(key);
     }
-    if (this.syncing.size !== before) this.notify();
+    if (this.downloadsByKey.size !== before) this.notify();
   }
 
   /**
@@ -57,7 +56,7 @@ export class SyncTracker<K> {
    * @param key - the key; left out, whether any key is.
    */
   isSyncing(key?: K): boolean {
-    return key === undefined ? this.syncing.size > 0 : this.syncing.has(key);
+    return key === undefined ? this.downloadsByKey.size > 0 : this.downloadsByKey.has(key);
   }
 
   /** Registers a listener called whenever a download starts or ends, that is when the set of keys changes. */

@@ -33,8 +33,8 @@ export class YahooClient implements StockPricesClient {
     // Each timestamp is the start of a trading day; a day on each side catches every time zone, and the dates are
     // then read in the exchange's time zone.
     const params = new URLSearchParams({
-      period1: String(seconds(from) - DAY_SECONDS),
-      period2: String(seconds(to) + 2 * DAY_SECONDS),
+      period1: String(utcMidnightEpochSeconds(from) - DAY_SECONDS),
+      period2: String(utcMidnightEpochSeconds(to) + 2 * DAY_SECONDS),
       interval: '1d',
     });
     const url = `${YAHOO_CHART_URL}/${encodeURIComponent(ticker)}?${params.toString()}`;
@@ -59,11 +59,6 @@ export class YahooClient implements StockPricesClient {
   }
 }
 
-/**
- * Seconds since the epoch at the start of a day in UTC.
- * @param date - calendar date `YYYY-MM-DD`.
- * @returns Unix time in seconds.
- */
-function seconds(date: string): number {
+function utcMidnightEpochSeconds(date: string): number {
   return Date.parse(`${date}T00:00:00Z`) / 1000;
 }
