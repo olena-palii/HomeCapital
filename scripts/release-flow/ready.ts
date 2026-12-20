@@ -10,14 +10,9 @@ import { readVersion } from './version';
 const LOOK_EVERY_MS = 2_000;
 const LOOKS_FOR_COMMIT = 30;
 
-/** The longest name of a branch, with its prefix: a branch cannot be renamed once it has a pull request. */
-const BRANCH_LIMIT = 35;
+const MAX_BRANCH_LENGTH = 35;
 
-/**
- * Makes the branch a ready pull request: brings main in, checks the release, pushes, and opens the pull request with
- * the title and the description of the changelog, or marks a draft one ready and gives it those. A stop on the way
- * pushes nothing and opens nothing. The code is checked by the Quality gate, which runs on every push.
- */
+/** A stop on the way pushes nothing and opens nothing. */
 export async function markReady(ctx: Context): Promise<void> {
   const branch = await releaseBranch(ctx);
   await requireClean(ctx);
@@ -26,9 +21,9 @@ export async function markReady(ctx: Context): Promise<void> {
   if (pr && !(await isAncestor(ctx, pr.headRefOid, 'HEAD'))) {
     throw new Stop(`Pull request #${pr.number} has commits that are not in this checkout. Run 'git pull' first.`);
   }
-  if (!pr && branch.length > BRANCH_LIMIT) {
+  if (!pr && branch.length > MAX_BRANCH_LENGTH) {
     throw new Stop(
-      `The branch name '${branch}' is ${branch.length} characters long; the limit is ${BRANCH_LIMIT}. Rename the ` +
+      `The branch name '${branch}' is ${branch.length} characters long; the limit is ${MAX_BRANCH_LENGTH}. Rename the ` +
         'branch (git branch -m <short-name>) and run this again.',
     );
   }
@@ -44,7 +39,7 @@ export async function markReady(ctx: Context): Promise<void> {
 
   if (!pr) {
     await push(ctx, head, branch);
-    await open(ctx, branch, head);
+    await openPullRequest(ctx, branch, head);
     return;
   }
   if (pr.headRefOid !== head) {
@@ -56,8 +51,7 @@ export async function markReady(ctx: Context): Promise<void> {
   ctx.log(`Pull request #${pr.number} is ready. The Quality gate has started.`);
 }
 
-/** Opens a ready pull request of the branch into main, with the title and the description of the changelog. */
-async function open(ctx: Context, branch: string, head: string): Promise<void> {
+async function openPullRequest(ctx: Context, branch: string, head: string): Promise<void> {
   const version = readVersion(await fileAt(ctx, head, 'package.json'));
   const { name, notes } = releaseOf(await fileAt(ctx, head, 'CHANGELOG.md'), version)!;
   const args = ['pr', 'create', '--base', 'main', '--head', branch, '--title', name, '--body-file', '-'];

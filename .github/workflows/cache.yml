@@ -25,7 +25,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
-      # The same key and install as in .github/actions/dependencies, so the cache saved here is the one ci.yml looks for
+      # Must match the key and install of .github/actions/dependencies
       - name: Dependencies key
         id: deps
         run: |

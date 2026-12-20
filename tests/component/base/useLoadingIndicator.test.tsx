@@ -9,11 +9,8 @@ function Harness({ loading, showAfter }: { loading: boolean; showAfter?: number 
 
 type Props = { loading: boolean; showAfter?: number };
 
-/**
- * Renders the harness, and moves the fake clock on. After each move the same props are rendered again, which makes
- * React render what the timers changed and run its effects before the clock moves again: an effect that ran later,
- * as it can on a slow machine, would start its timer late.
- */
+// Rendering the same props again after each move of the clock runs React's effects before the clock moves on; on a
+// slow machine an effect could otherwise start its timer late.
 async function mount(first: Props) {
   let props = first;
   const screen: RenderResult = await render(<Harness {...props} />);

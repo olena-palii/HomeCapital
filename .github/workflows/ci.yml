@@ -4,10 +4,8 @@ run-name: >-
     && format('PR #{0}: {1} to {2}', github.event.pull_request.number, github.head_ref, github.base_ref)
     || format('Manual run: {0}', github.ref_name) }}
 
-# Every check of the code runs here, without caches: lint, types, circular dependencies, unit, component, and seed
-# tests, the build, and e2e. On the computer of the author only fast checks run, with caches, before each commit;
-# `npm run check:full` runs all of these there on demand. The gate runs on every push to a PR, draft or not. A PR is
-# merged only when the last job, Quality gate, the required check, passed on a branch that is up to date with main.
+# Every check runs here without caches; before a commit only fast cached ones run. The last job, Quality gate, is the
+# required check, so it keeps that name.
 
 on:
   pull_request:
@@ -15,7 +13,6 @@ on:
     types: [opened, synchronize, reopened]
   workflow_dispatch:
 
-# A newer push cancels the run of the one before it.
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
@@ -71,7 +68,7 @@ jobs:
     needs: changes
     runs-on: ubuntu-latest
     env:
-      # Nothing here runs the app; `npm test` rebuilds every package, electron with its download included
+      # `npm test` rebuilds every package, which would download Electron, and nothing here runs it
       ELECTRON_SKIP_BINARY_DOWNLOAD: 1
     steps:
       - name: Checkout
@@ -98,8 +95,7 @@ jobs:
       - name: Circular dependencies
         if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         run: npm run check:circular
-      # Component tests run in Chromium
-      - name: Install Chromium
+      - name: Install Chromium for component tests
         if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         run: npx playwright install --with-deps chromium
       - name: Unit and component tests
@@ -127,13 +123,11 @@ jobs:
         run: |
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-      # e2e runs the compiled app from the project folder, so the installers of `npm run build` are not made here;
-      # release.yml makes them
+      # e2e runs the app from the project folder, so the installers of `npm run build` are left to release.yml
       - name: Compile the app
         run: npx tsc && npx vite build
       - name: Rebuild better-sqlite3 for Electron
         run: npm run rebuild
-      # Electron needs a display, which xvfb gives
       - name: E2E tests
         run: xvfb-run --auto-servernum npm run test:e2e
       - name: Upload Playwright report

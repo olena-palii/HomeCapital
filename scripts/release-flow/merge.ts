@@ -18,8 +18,7 @@ const LOOKS_TO_END = 120;
 /**
  * Squash-merges the pull request of the branch. It must be ready.
  *
- * When main moved, it is brought in, the release is checked again, and the pushed commit goes through the gate again,
- * without asking; when main moves meanwhile, that starts over. Only the commit the gate passed is merged.
+ * When main moved, it is brought in and pushed, and the gate runs again, without asking.
  */
 export async function mergePullRequest(ctx: Context): Promise<void> {
   const branch = await releaseBranch(ctx);

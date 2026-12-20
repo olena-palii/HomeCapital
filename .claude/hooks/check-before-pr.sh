@@ -1,13 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse hook of Claude Code; git commands typed by hand do not go through it. `gh pr ready` and `gh pr merge` are
-# blocked: `npm run pr:ready` and `npm run pr:merge` bring main in and check the release first. Before a pull request
-# is created, and before a push to a branch that has an open pull request, it runs the release check
-# (`npm run check:release`) and blocks the command when it fails. It also checks that the description of a pull
-# request that is created or edited is the changelog section of the version.
-#
-# Lint, types, and circular dependencies are checked, with caches, before each commit (check-before-commit.sh). The
-# Quality gate on GitHub runs every check without caches, the tests, the build, and e2e included, on every push to a
-# pull request; a pull request is merged only when it passed. `npm run check:full` runs them all here.
+# A Claude Code hook, not a git hook. Code checks are not run here: check-before-commit.sh runs the fast ones, and
+# the Quality gate runs all of them on every push to a pull request.
 
 input=$(cat)
 cmd=$(jq -r '.tool_input.command // ""' <<< "$input")
@@ -76,11 +69,8 @@ if [ -n "$creating" ]; then
     echo "The branch name '$branch' is ${#branch} characters long; the limit is 35. Rename the branch (git branch -m <short-name>), push it, and run the command again." >&2
     exit 2
   fi
-  # The pull request is opened ready, so the branch has main in it and the next version on top of it already.
   check=(npm run --silent check:release)
 elif [ -n "$pushing" ]; then
-  # A push is checked when the branch has an open pull request: the Quality gate runs on every push to it. A branch
-  # without one is pushed as is.
   if [ "$(gh pr view --json state --jq .state 2> /dev/null)" != "OPEN" ]; then
     exit 0
   fi

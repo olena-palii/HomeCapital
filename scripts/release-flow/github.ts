@@ -42,11 +42,8 @@ export async function requirePullRequest(ctx: Context, branch: string): Promise<
   return pr;
 }
 
-/**
- * The name of the workflow in `.github/workflows/ci.yml`, and of its last job, the required check: it ends after the
- * other jobs of the workflow and says whether they all passed.
- */
-const GATE = 'Quality gate';
+const GATE_WORKFLOW = 'Quality gate';
+const GATE_JOB = 'Quality gate';
 
 /** A run of a job, as `gh` gives it. */
 type CheckRun = {
@@ -72,13 +69,13 @@ export async function latestGate(ctx: Context, number: number, commit: string): 
     statusCheckRollup: CheckRun[] | null;
   };
   if (headRefOid !== commit) return { state: 'absent' };
-  // A run can leave skipped jobs on its commit, and a newer run cancels the one before it.
   const jobs = (statusCheckRollup ?? []).filter(
-    ({ workflowName, conclusion }) => workflowName === GATE && conclusion !== 'SKIPPED' && conclusion !== 'CANCELLED',
+    ({ workflowName, conclusion }) =>
+      workflowName === GATE_WORKFLOW && conclusion !== 'SKIPPED' && conclusion !== 'CANCELLED',
   );
   if (jobs.length === 0) return { state: 'absent' };
-  // The last job shows up only when the ones before it have ended.
-  const gates = jobs.filter(({ name }) => name === GATE);
+  // GitHub lists the last job only when the ones before it have ended.
+  const gates = jobs.filter(({ name }) => name === GATE_JOB);
   if (gates.length === 0 || jobs.some(({ status }) => status !== 'COMPLETED')) return { state: 'running' };
   const [last] = gates.sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
   return last.conclusion === 'SUCCESS'

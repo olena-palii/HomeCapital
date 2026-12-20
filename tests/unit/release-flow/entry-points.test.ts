@@ -249,8 +249,7 @@ describe('the hook before a commit', SLOW, () => {
     expect(calls().slice(1).sort()).toEqual([...CACHED].sort());
   });
 
-  /** Puts a prettier in front of the fake `npx` that adds a line to each file it is given. */
-  const formatting = (world: World, env: Record<string, string>) => {
+  const withPrettierThatAddsALine = (world: World, env: Record<string, string>) => {
     const script =
       '#!/bin/bash\nwhile [ "$1" != -- ]; do shift; done; shift\nfor f in "$@"; do echo formatted >> "$f"; done\n';
     fs.writeFileSync(path.join(world.folder, 'bin/npx'), script, { mode: 0o755 });
@@ -261,7 +260,7 @@ describe('the hook before a commit', SLOW, () => {
     const world = await World.create();
     world.branch.write('src/with space.ts', 'staged\n');
     await world.branch.git('add', 'src/with space.ts');
-    const env = formatting(world, fakePrograms(world).env);
+    const env = withPrettierThatAddsALine(world, fakePrograms(world).env);
 
     expect((await hook(world, 'git commit -m Mine', env)).code).toBe(0);
 
@@ -274,7 +273,7 @@ describe('the hook before a commit', SLOW, () => {
     world.branch.write('src/part.ts', 'staged\n');
     await world.branch.git('add', 'src/part.ts');
     world.branch.write('src/part.ts', 'staged\nnot staged\n');
-    const env = formatting(world, fakePrograms(world).env);
+    const env = withPrettierThatAddsALine(world, fakePrograms(world).env);
 
     const { code, stdout } = await hook(world, 'git commit -m Mine', env);
 
