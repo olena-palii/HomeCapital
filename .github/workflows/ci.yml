@@ -163,10 +163,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: unit 1/2
-            run: npx vitest run --project unit --shard=1/2
-          - name: unit 2/2
-            run: npx vitest run --project unit --shard=2/2
+          - name: unit 1/4
+            run: npx vitest run --project unit --shard=1/4
+          - name: unit 2/4
+            run: npx vitest run --project unit --shard=2/4
+          - name: unit 3/4
+            run: npx vitest run --project unit --shard=3/4
+          - name: unit 4/4
+            run: npx vitest run --project unit --shard=4/4
           - name: release flow and seed
             run: npx vitest run --project release-flow && npm run test:seed
           - name: component 1/3
