@@ -222,7 +222,7 @@ export class GitHub {
     const workflow = { __typename: 'CheckRun', workflowName: 'Quality gate', detailsUrl: 'https://gate.example/1' };
     const job = (name: string) => ({ ...workflow, name, startedAt: '2026-12-13T10:00:00Z' });
     const statusCheckRollup: object[] = [
-      // Every push to a draft leaves skipped jobs on its commit.
+      // A run that was skipped leaves its jobs on the commit.
       {
         ...workflow,
         name: 'Quality gate',
@@ -231,13 +231,13 @@ export class GitHub {
         startedAt: '2026-12-13T09:00:00Z',
       },
     ];
-    if (!this.pr!.isDraft && gate === 'pending') {
+    if (gate === 'pending') {
       // The last job is not there yet while one before it runs.
       statusCheckRollup.push(
         { ...job('Checks'), status: 'COMPLETED', conclusion: 'SUCCESS' },
         { ...job('E2E'), status: 'IN_PROGRESS', conclusion: '' },
       );
-    } else if (!this.pr!.isDraft && gate !== 'none') {
+    } else if (gate !== 'none') {
       statusCheckRollup.push(
         { ...job('Checks'), status: 'COMPLETED', conclusion: gate },
         { ...job('E2E'), status: 'COMPLETED', conclusion: 'SUCCESS' },
@@ -258,6 +258,14 @@ export class GitHub {
     if (command === 'list') {
       const open = this.pr?.state === 'OPEN' && flag('--head') === this.branch;
       return { stdout: JSON.stringify(open ? [await this.view()] : []) };
+    }
+    if (command === 'create') {
+      if (this.pr?.state === 'OPEN') return { code: 1, stderr: 'a pull request for this branch already exists' };
+      if (flag('--head') !== this.branch || flag('--base') !== 'main')
+        throw new Error(`Unexpected gh ${args.join(' ')}`);
+      const title = flag('--title')!;
+      this.pr = { number: 7, title, body: input, isDraft: args.includes('--draft'), state: 'OPEN' };
+      return { stdout: 'https://github.example/pull/7\n' };
     }
     if (!this.pr || number !== String(this.pr.number)) return { code: 1, stderr: 'no such pull request' };
     if (command === 'view') return { stdout: JSON.stringify(await this.view()) };

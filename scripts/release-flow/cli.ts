@@ -9,11 +9,11 @@ import { syncMain } from './sync';
 const USAGE = `Usage, on the branch of a release:
   npm run sync:main      Bring main in and set the version, the changelog, and the migration number on top of it.
   npm run check:release  Check the version, the changelog, the pull request, and the migration. Changes nothing.
-      -- --preliminary   For a pull request that is being opened: main may have moved.
+      -- --preliminary   Only that the version is higher than the one of main, which may have moved.
       -- --pr <number>   The pull request, where there is no branch to find it by.
   npm run check:all      The same as check:release, for the hook of a checkout older than check:full.
-  npm run check:full    Every code check of the Quality gate, here: lint, types, all tests, build, e2e.
-  npm run pr:ready       Sync, check the release, push, and mark the pull request of the branch ready.
+  npm run check:full     Every code check of the Quality gate, here: lint, types, all tests, build, e2e.
+  npm run pr:ready       Sync, check the release, push, and open a ready pull request of the branch.
   npm run pr:merge       Sync when main moved, push, wait for the Quality gate, and squash-merge.`;
 
 /** GitHub sets it in every run of a workflow. */

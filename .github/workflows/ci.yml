@@ -6,19 +6,18 @@ run-name: >-
 
 # Every check of the code runs here, without caches: lint, types, circular dependencies, unit, component, and seed
 # tests, the build, and e2e. On the computer of the author only fast checks run, with caches, before each commit;
-# `npm run check:full` runs all of these there on demand. A PR is merged only when the last job, Quality gate, the
-# required check, passed on a branch that is up to date with main.
+# `npm run check:full` runs all of these there on demand. The gate runs on every push to a PR, draft or not. A PR is
+# merged only when the last job, Quality gate, the required check, passed on a branch that is up to date with main.
 
 on:
   pull_request:
     branches: [main]
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened]
   workflow_dispatch:
 
-# The runs of a draft have a group of their own. "Ready" pushes and then marks the pull request ready, both within a
-# second; in one group the run of the push, which is skipped as it saw a draft, would cancel the gate.
+# A newer push cancels the run of the one before it.
 concurrency:
-  group: ci-${{ github.ref }}-${{ github.event.pull_request.draft }}
+  group: ci-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
@@ -28,8 +27,6 @@ permissions:
 jobs:
   changes:
     name: Changed areas
-    # Draft PRs are skipped, and every job after this one with them; marking a PR ready for review starts the run
-    if: ${{ github.event_name != 'pull_request' || !github.event.pull_request.draft }}
     runs-on: ubuntu-latest
     outputs:
       code: ${{ steps.changes.outputs.code }}
@@ -150,7 +147,7 @@ jobs:
   gate:
     name: Quality gate
     needs: [changes, checks, e2e]
-    if: ${{ !cancelled() && (github.event_name != 'pull_request' || !github.event.pull_request.draft) }}
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       # E2E is skipped only when the PR touches no code

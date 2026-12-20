@@ -87,7 +87,7 @@ npm run check:circular # no circular imports
 npm run sync:main    # bring main into the branch; version, changelog, and migration number on top of it
 npm run check:release # check the version, changelog, pull request, and migration of the branch
 npm run check:full   # every code check of the Quality gate here: lint, types, all tests, build, e2e
-npm run pr:ready     # sync, check the release, push, and mark the pull request of the branch ready
+npm run pr:ready     # sync, check the release, push, and open a ready pull request of the branch
 npm run pr:merge     # squash-merge the pull request of the branch, synced again when main moved
 ```
 
@@ -100,10 +100,10 @@ folders of the system.
 - **Before each commit** (a Claude Code hook, `.claude/hooks/check-before-commit.sh`): Prettier on the changed files,
   ESLint and TypeScript with caches in `node_modules/.cache`, and circular imports. A few seconds once the caches are
   warm. A lint rule that reads types may still break in a file that did not change; the Quality gate finds it.
-- **Before a pull request is opened, and before a push to one that is ready** (`.claude/hooks/check-before-pr.sh`):
+- **Before a pull request is opened, and before a push to a branch that has one** (`.claude/hooks/check-before-pr.sh`):
   the release check and the description of the pull request.
-- **Quality gate** (GitHub Actions, `.github/workflows/ci.yml`): every check without caches, on a pull request that
-  is ready: release check, lint, types, circular imports, unit, component, and seed tests, the build, and e2e. A pull
+- **Quality gate** (GitHub Actions, `.github/workflows/ci.yml`): every check without caches, on every push to a pull
+  request: release check, lint, types, circular imports, unit, component, and seed tests, the build, and e2e. A pull
   request is merged only when it passed on a branch that is up to date with main.
 - `npm run check:full` runs every code check of the gate on this computer, on demand.
 

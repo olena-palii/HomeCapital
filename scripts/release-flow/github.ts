@@ -72,7 +72,7 @@ export async function latestGate(ctx: Context, number: number, commit: string): 
     statusCheckRollup: CheckRun[] | null;
   };
   if (headRefOid !== commit) return { state: 'absent' };
-  // A push to a draft leaves skipped jobs on its commit, and a newer run cancels the one before it.
+  // A run can leave skipped jobs on its commit, and a newer run cancels the one before it.
   const jobs = (statusCheckRollup ?? []).filter(
     ({ workflowName, conclusion }) => workflowName === GATE && conclusion !== 'SKIPPED' && conclusion !== 'CANCELLED',
   );

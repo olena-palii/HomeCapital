@@ -61,7 +61,7 @@ Maintain a human-readable, up-to-date `CHANGELOG.md` at the project root. Use `n
 
 ## Semantic Versioning
 
-The version of a branch is preliminary: it says which digit the release changes. `npm run sync:main`, and with it "ready" and "merge", makes it the next one after `main`, in `package.json`, `package-lock.json`, and the heading, and puts the section on top with the date of the day. So do not skip numbers that other open PRs have.
+Set the next version after the one of `main`. When `main` moves, `npm run sync:main`, and with it `npm run pr:ready` and `npm run pr:merge`, makes it the next one again, in `package.json`, `package-lock.json`, and the heading, and puts the section on top with the date of the day. So do not skip numbers that other open PRs have.
 
 Given a version number MAJOR.MINOR.PATCH, increment the:
 

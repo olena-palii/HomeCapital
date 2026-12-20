@@ -189,12 +189,47 @@ describe('pr:ready', SLOW, () => {
     expect(world.github.pr!.isDraft).toBe(true);
   });
 
-  test('a branch without a pull request, and one that is ready already, stop it', async () => {
+  test('a branch without a pull request is brought up to date, pushed, and opened ready with the changelog', async () => {
     const world = await World.create();
     await world.release();
-    expect(await world.stopOf(markReady(world.context()))).toContain('no open pull request');
+    await world.land('0.85.0');
 
+    await markReady(world.context());
+
+    expect(world.github.pr).toMatchObject({ title: 'My Release', body: '### Added\n\n- My Release.', isDraft: false });
+    expect(await world.remoteHead()).toBe(await world.branch.git('rev-parse', 'HEAD'));
+    expect(await world.onRemote('my-release', 'package.json')).toContain('0.85.1');
+    const at = (call: string) => world.calls.findIndex((made) => made.startsWith(call));
+    expect(at('git push')).toBeLessThan(at('gh pr create'));
+  });
+
+  test('a release that is not right opens no pull request and pushes nothing', async () => {
+    const world = await World.create();
+    world.branch.write('src/mine.ts', 'mine\n');
+    await world.branch.commit('Mine');
+
+    const message = await world.stopOf(markReady(world.context()));
+
+    expect(message).toContain('The version is not set');
+    expect(message).toContain('No pull request was opened.');
+    expect(world.github.pr).toBeNull();
+    expect(world.calls.filter((call) => /^git push|^gh pr create/.test(call))).toEqual([]);
+  });
+
+  test('a branch name too long to keep opens no pull request', async () => {
+    const world = await World.create();
+    await world.release();
+    await world.branch.git('branch', '-m', 'claude/a-name-that-is-far-too-long-to-keep');
+
+    expect(await world.stopOf(markReady(world.context()))).toContain('the limit is 35');
+    expect(world.github.pr).toBeNull();
+  });
+
+  test('a pull request that is ready already stops it', async () => {
+    const world = await World.create();
+    await world.release();
     await world.openPr({ isDraft: false });
+
     expect(await world.stopOf(markReady(world.context()))).toContain('ready already');
   });
 

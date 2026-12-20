@@ -168,20 +168,20 @@ describe('the hook before a command', SLOW, () => {
     ['git push'],
   ])('%j goes through without a check', async (command) => {
     const world = await World.create();
-    // The pull request of the branch is a draft, which is pushed as it is.
-    const { env, calls } = fakePrograms(world, { gh: { prints: 'OPEN true' } });
+    // The branch has no open pull request, so it is pushed as it is.
+    const { env, calls } = fakePrograms(world, { gh: { prints: 'MERGED' } });
 
     expect((await hook(world, command, env)).code).toBe(0);
     expect(calls().filter((call) => call.startsWith('npm'))).toEqual([]);
   });
 
-  test('scenario 10: a push to a ready pull request runs the release check, and a failure blocks it', async () => {
+  test('scenario 10: a push to a branch with an open pull request, draft or not, runs the release check, and a failure blocks it', async () => {
     const world = await World.create();
-    const passing = fakePrograms(world, { gh: { prints: 'OPEN false' } });
+    const passing = fakePrograms(world, { gh: { prints: 'OPEN' } });
     expect((await hook(world, 'git push', passing.env)).code).toBe(0);
     expect(passing.calls().filter((call) => call.startsWith('npm'))).toEqual(['npm run --silent check:release']);
 
-    const failing = fakePrograms(world, { gh: { prints: 'OPEN false' }, npm: { prints: 'It is wrong.', code: 1 } });
+    const failing = fakePrograms(world, { gh: { prints: 'OPEN' }, npm: { prints: 'It is wrong.', code: 1 } });
     const { code, stderr } = await hook(world, 'git push origin my-release', failing.env);
     expect(code).toBe(2);
     expect(stderr).toContain('It is wrong.');
@@ -200,16 +200,16 @@ describe('the hook before a command', SLOW, () => {
     expect((await hook(world, edit, env)).code).toBe(0);
   });
 
-  test('scenario 16: opening a pull request checks its version as a preliminary one', async () => {
+  test('scenario 16: opening a pull request runs the whole release check', async () => {
     const world = await World.create();
     await world.release();
     const { env, calls } = fakePrograms(world);
     fs.writeFileSync(path.join(world.folder, 'body.md'), '### Added\n\n- My Release.\n');
 
-    const { code } = await hook(world, `gh pr create --draft --body-file ${world.folder}/body.md`, env);
+    const { code } = await hook(world, `gh pr create --body-file ${world.folder}/body.md`, env);
 
     expect(code).toBe(0);
-    expect(calls()).toEqual(['npm run --silent check:release -- --preliminary']);
+    expect(calls()).toEqual(['npm run --silent check:release']);
   });
 });
 

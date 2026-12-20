@@ -11,6 +11,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - The Quality gate on GitHub runs every check, tests, build, and e2e included.
 - Only fast cached checks run before a commit; `npm run check:full` runs the rest locally.
+- `npm run pr:ready` opens a ready pull request; the Quality gate runs on every push.
 
 ## [1.0.1] - 2026-12-20 - Statement Downloads
 
