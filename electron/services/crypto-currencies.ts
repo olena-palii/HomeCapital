@@ -138,8 +138,11 @@ export class CryptoCurrencyStore implements Repository<CryptoCurrencyDto, Crypto
     return this.view.years(column);
   }
 
-  distinct<K extends CryptoCurrencyField>(columns: readonly K[]): Pick<CryptoCurrencyDto, K>[] {
-    return this.view.distinct(columns);
+  distinct<K extends CryptoCurrencyField>(
+    columns: readonly K[],
+    options?: FilterOptions<CryptoCurrencyDto>,
+  ): Pick<CryptoCurrencyDto, K>[] {
+    return this.view.distinct(columns, options);
   }
 
   insert(rows: CryptoCurrencyInsert[]): InsertResult<CryptoCurrencyDto, CryptoCurrencyInsert> {

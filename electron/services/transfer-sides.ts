@@ -247,8 +247,11 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
     return this.flat.years(column);
   }
 
-  distinct<K extends keyof TransferRow>(columns: readonly K[]): Pick<TransferRow, K>[] {
-    return this.flat.distinct(columns);
+  distinct<K extends keyof TransferRow>(
+    columns: readonly K[],
+    options?: FilterOptions<TransferRow>,
+  ): Pick<TransferRow, K>[] {
+    return this.flat.distinct(columns, options);
   }
 
   insert(rows: TransferInsert[]): InsertResult<TransferRow, TransferInsert> {

@@ -192,8 +192,11 @@ export class StatementImportStore implements Repository<StatementImportViewRow, 
     return this.view.years(column);
   }
 
-  distinct<K extends keyof StatementImportViewRow>(columns: readonly K[]): Pick<StatementImportViewRow, K>[] {
-    return this.view.distinct(columns);
+  distinct<K extends keyof StatementImportViewRow>(
+    columns: readonly K[],
+    options?: FilterOptions<StatementImportViewRow>,
+  ): Pick<StatementImportViewRow, K>[] {
+    return this.view.distinct(columns, options);
   }
 
   insert(): InsertResult<StatementImportViewRow, never> {
