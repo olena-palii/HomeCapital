@@ -13,7 +13,6 @@ Desktop app for tracking and analyzing personal finances.
 
 ## Comments
 
-- Code must be clear without comments: a name, a constant, a type, or a smaller function explains it.
-- A comment only for a reason the code cannot show: a workaround, an external constraint, a non-obvious order.
-- No JSDoc that restates names, parameters, return values, or types.
-- In workflows and scripts, the step name is the documentation.
+- No comments in code. The reason goes into a name, a type, a constant, a test, or `docs/`.
+- A tool directive (`eslint-disable`, `@ts-expect-error`) states its reason.
+- The `code/no-comments` lint rule enforces this.
