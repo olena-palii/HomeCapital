@@ -47,11 +47,12 @@ test('a second start on the same data folder quits at once, writes nothing, and 
   const electronBinary = createRequire(import.meta.url)('electron') as string;
 
   const second = spawnSync(electronBinary, [process.cwd(), `--user-data-dir=${userData}`, '--offline'], {
+    encoding: 'utf8',
     env: { ...process.env, E2E_HIDDEN: '1' },
     timeout: 20_000,
   });
 
-  expect(second.status).toBe(0);
+  expect(second.status, `signal ${second.signal}, stderr:\n${second.stderr}`).toBe(0);
   expect(files()).toEqual(before);
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
   expect(await app.evaluate(({ BrowserWindow }) => BrowserWindow.getAllWindows().length)).toBe(1);

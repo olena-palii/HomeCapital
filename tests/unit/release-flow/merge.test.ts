@@ -70,7 +70,7 @@ describe('pr:merge', SLOW, () => {
 
       expect(await world.onRemote('main', `${MIGRATIONS}/0002_mine.sql`)).toContain('CREATE TABLE `mine`');
       expect(await world.onRemote('main', 'package.json')).toContain(`"${next}"`);
-      expect(world.checks).toHaveLength(7);
+      expect(world.checks).toEqual([]);
     },
   );
 
@@ -101,7 +101,7 @@ describe('pr:merge', SLOW, () => {
     },
   );
 
-  test('scenario 6a: a main that moved after ready is brought in, checked, pushed, and merged', async () => {
+  test('scenario 6a: a main that moved after ready is brought in, pushed, gated, and merged', async () => {
     const world = await ready();
     await world.land('0.85.0', (other) => other.write('src/theirs.ts', 'theirs\n'));
     const head = await world.remoteHead();
@@ -112,7 +112,7 @@ describe('pr:merge', SLOW, () => {
     await mergePullRequest(world.context());
 
     expect(looks).toBeGreaterThanOrEqual(4);
-    expect(world.checks).toHaveLength(7);
+    expect(world.checks).toEqual([]);
     const merged = world.github.merged!.sha;
     expect(merged).not.toBe(head);
     expect(merged).toBe(await world.branch.git('rev-parse', 'HEAD'));
@@ -137,21 +137,6 @@ describe('pr:merge', SLOW, () => {
 
     expect(await world.stopOf(mergePullRequest(world.context()))).toContain('is red');
     expect(merges(world)).toEqual([]);
-  });
-
-  test('scenario 6b: a main that moves while the checks run starts it over before anything is pushed', async () => {
-    const world = await ready();
-    await world.land('0.85.0');
-    world.before.set(
-      'npm run build',
-      once(() => world.land('0.85.1')),
-    );
-
-    await mergePullRequest(world.context());
-
-    expect(await world.onRemote('main', 'package.json')).toContain('0.85.2');
-    expect(world.checks).toHaveLength(14);
-    expect(pushes(world)).toHaveLength(1);
   });
 
   test('scenario 6b: a main that moves while the gate runs starts it over', async () => {
@@ -237,20 +222,6 @@ describe('pr:merge', SLOW, () => {
 
     expect(await world.stopOf(mergePullRequest(world.context()))).toContain('src/app.ts');
     expect(await world.branch.state()).toBe(before);
-    expect(world.github.merged).toBeNull();
-  });
-
-  test('scenario 8: a check that fails after main was brought in: nothing is pushed or merged', async () => {
-    const world = await ready();
-    const head = await world.remoteHead();
-    await world.land('0.85.0');
-    world.before.set('npm run test:e2e', () => 'the window did not open');
-
-    const message = await world.stopOf(mergePullRequest(world.context()));
-
-    expect(message).toContain("'npm run test:e2e' failed");
-    expect(message).toContain('the window did not open');
-    expect(await world.remoteHead()).toBe(head);
     expect(world.github.merged).toBeNull();
   });
 

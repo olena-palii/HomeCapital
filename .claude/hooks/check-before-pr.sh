@@ -1,9 +1,6 @@
 #!/usr/bin/env bash
-# PreToolUse hook. `gh pr ready` and `gh pr merge` are blocked: `npm run pr:ready` and `npm run pr:merge` bring main in
-# and check everything first. Before a pull request is created, and before a push to a branch whose pull request is
-# ready, it runs the release check and every local check (`npm run check:all`), and blocks the command when one fails:
-# CI runs only a part of them. It also checks that the description of a pull request that is created or edited is the
-# changelog section of the version.
+# A Claude Code hook, not a git hook. Code checks are not run here: check-before-commit.sh runs the fast ones, and
+# the Quality gate runs all of them on every push to a pull request.
 
 input=$(cat)
 cmd=$(jq -r '.tool_input.command // ""' <<< "$input")
@@ -72,15 +69,12 @@ if [ -n "$creating" ]; then
     echo "The branch name '$branch' is ${#branch} characters long; the limit is 35. Rename the branch (git branch -m <short-name>), push it, and run the command again." >&2
     exit 2
   fi
-  # Its version is preliminary: only `npm run pr:ready` gives it the one on top of main.
-  check=(npm run --silent check:all -- --preliminary)
+  check=(npm run --silent check:release)
 elif [ -n "$pushing" ]; then
-  # A push is checked only when the pull request of the branch is open and ready: the Quality gate runs on it then,
-  # without the tests. A branch without a pull request, or with a draft, is pushed as is.
-  if [ "$(gh pr view --json state,isDraft --jq '.state + " " + (.isDraft | tostring)' 2> /dev/null)" != "OPEN false" ]; then
+  if [ "$(gh pr view --json state --jq .state 2> /dev/null)" != "OPEN" ]; then
     exit 0
   fi
-  check=(npm run --silent check:all)
+  check=(npm run --silent check:release)
 else
   exit 0
 fi

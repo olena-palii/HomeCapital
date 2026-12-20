@@ -19,16 +19,6 @@ afterAll(removeWorlds);
 const MINE = schema({ tables: `${table('mine')}\n\n\n` });
 const THEIRS = schema({ columns: 'extra: text(),' });
 
-const ALL_CHECKS = [
-  'npm run lint',
-  'npm run typecheck',
-  'npm run check:circular',
-  'npm test',
-  'npm run test:seed',
-  'npm run build',
-  'npm run test:e2e',
-];
-
 /** Checks that nothing left this computer: the pull request is a draft, and its branch is as it was. */
 async function expectNothingSent(world: World, head: string): Promise<void> {
   expect(world.github.pr!.isDraft).toBe(true);
@@ -46,7 +36,8 @@ describe('pr:ready', SLOW, () => {
     await markReady(world.context());
 
     expect(world.github.pr!.isDraft).toBe(false);
-    expect(world.checks).toEqual(ALL_CHECKS);
+    // The code is checked by the Quality gate, which starts when the pull request is ready.
+    expect(world.checks).toEqual([]);
     expect(await world.branch.state()).toBe(before);
     expect(world.calls.filter((call) => /^git push|^gh pr edit/.test(call))).toEqual([]);
   });
@@ -97,7 +88,7 @@ describe('pr:ready', SLOW, () => {
     expect(world.github.pr).toMatchObject({ title: 'Quick Fix', body: '### Fixed\n\n- A bug.', isDraft: false });
   });
 
-  test('a main that moved is brought in, checked, and pushed before the pull request is ready', async () => {
+  test('a main that moved is brought in and pushed before the pull request is ready', async () => {
     const world = await World.create();
     await world.release();
     await world.openPr();
@@ -107,7 +98,6 @@ describe('pr:ready', SLOW, () => {
 
     expect(await world.onRemote('my-release', 'CHANGELOG.md')).toContain(`## [0.85.1] - ${TODAY} - My Release`);
     const at = (call: string) => world.calls.findIndex((made) => made.startsWith(call));
-    expect(at('npm run test:e2e')).toBeLessThan(at('git push'));
     expect(at('git push')).toBeLessThan(at('gh pr ready'));
   });
 
@@ -142,36 +132,6 @@ describe('pr:ready', SLOW, () => {
     expect(await world.stopOf(markReady(world.context()))).toContain('id + 0 as id');
     await expectNothingSent(world, head);
     expect(await world.branch.state()).toBe(before);
-  });
-
-  test('scenario 8: a check that fails after main was brought in is shown, and nothing is sent', async () => {
-    const world = await World.create();
-    await world.release();
-    await world.openPr();
-    const head = await world.remoteHead();
-    await world.land('0.85.0');
-    world.before.set('npm test', () => 'expected 1 to be 2');
-
-    const message = await world.stopOf(markReady(world.context()));
-
-    expect(message).toContain("'npm test' failed");
-    expect(message).toContain('expected 1 to be 2');
-    await expectNothingSent(world, head);
-    expect(world.checks).toEqual(ALL_CHECKS.slice(0, 4));
-  });
-
-  test('a commit made while the checks run is not sent unchecked', async () => {
-    const world = await World.create();
-    await world.release();
-    await world.openPr();
-    const head = await world.remoteHead();
-    world.before.set('npm run build', async () => {
-      world.branch.write('src/late.ts', 'late\n');
-      await world.branch.commit('Late');
-    });
-
-    expect(await world.stopOf(markReady(world.context()))).toContain('while the checks ran');
-    await expectNothingSent(world, head);
   });
 
   test('it is marked ready only once GitHub shows the pushed commit, so the gate runs on that one', async () => {
@@ -229,12 +189,47 @@ describe('pr:ready', SLOW, () => {
     expect(world.github.pr!.isDraft).toBe(true);
   });
 
-  test('a branch without a pull request, and one that is ready already, stop it', async () => {
+  test('a branch without a pull request is brought up to date, pushed, and opened ready with the changelog', async () => {
     const world = await World.create();
     await world.release();
-    expect(await world.stopOf(markReady(world.context()))).toContain('no open pull request');
+    await world.land('0.85.0');
 
+    await markReady(world.context());
+
+    expect(world.github.pr).toMatchObject({ title: 'My Release', body: '### Added\n\n- My Release.', isDraft: false });
+    expect(await world.remoteHead()).toBe(await world.branch.git('rev-parse', 'HEAD'));
+    expect(await world.onRemote('my-release', 'package.json')).toContain('0.85.1');
+    const at = (call: string) => world.calls.findIndex((made) => made.startsWith(call));
+    expect(at('git push')).toBeLessThan(at('gh pr create'));
+  });
+
+  test('a release that is not right opens no pull request and pushes nothing', async () => {
+    const world = await World.create();
+    world.branch.write('src/mine.ts', 'mine\n');
+    await world.branch.commit('Mine');
+
+    const message = await world.stopOf(markReady(world.context()));
+
+    expect(message).toContain('The version is not set');
+    expect(message).toContain('No pull request was opened.');
+    expect(world.github.pr).toBeNull();
+    expect(world.calls.filter((call) => /^git push|^gh pr create/.test(call))).toEqual([]);
+  });
+
+  test('a branch name too long to keep opens no pull request', async () => {
+    const world = await World.create();
+    await world.release();
+    await world.branch.git('branch', '-m', 'claude/a-name-that-is-far-too-long-to-keep');
+
+    expect(await world.stopOf(markReady(world.context()))).toContain('the limit is 35');
+    expect(world.github.pr).toBeNull();
+  });
+
+  test('a pull request that is ready already stops it', async () => {
+    const world = await World.create();
+    await world.release();
     await world.openPr({ isDraft: false });
+
     expect(await world.stopOf(markReady(world.context()))).toContain('ready already');
   });
 

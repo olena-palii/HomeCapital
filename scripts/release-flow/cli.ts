@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { checkRelease } from './check';
 import { execIn, Stop, type Context } from './context';
-import { runLocalChecks } from './local-checks';
+import { runFullChecks } from './local-checks';
 import { mergePullRequest } from './merge';
 import { markReady } from './ready';
 import { syncMain } from './sync';
@@ -9,11 +9,12 @@ import { syncMain } from './sync';
 const USAGE = `Usage, on the branch of a release:
   npm run sync:main      Bring main in and set the version, the changelog, and the migration number on top of it.
   npm run check:release  Check the version, the changelog, the pull request, and the migration. Changes nothing.
-      -- --preliminary   For a pull request that is being opened: main may have moved.
+      -- --preliminary   Only that the version is higher than the one of main, which may have moved.
       -- --pr <number>   The pull request, where there is no branch to find it by.
-  npm run check:all      check:release and every local check.
-  npm run pr:ready       Sync, check everything, push, and mark the pull request of the branch ready.
-  npm run pr:merge       Sync when main moved, check, wait for the Quality gate, and squash-merge.`;
+  npm run check:all      The same as check:release, for the hook of a checkout older than check:full.
+  npm run check:full     Every code check of the Quality gate, here: lint, types, all tests, build, e2e.
+  npm run pr:ready       Sync, check the release, push, and open a ready pull request of the branch.
+  npm run pr:merge       Sync when main moved, push, wait for the Quality gate, and squash-merge.`;
 
 /** GitHub sets it in every run of a workflow. */
 const IN_GATE = process.env.GITHUB_ACTIONS === 'true';
@@ -27,25 +28,23 @@ type Run = (ctx: Context) => Promise<unknown>;
 function commandOf(args: string[]): Run | null {
   if (args.length === 1) {
     if (args[0] === 'sync') return syncMain;
+    if (args[0] === 'full') return runFullChecks;
     if (args[0] === 'ready') return markReady;
     if (args[0] === 'merge') return mergePullRequest;
   }
   if (args[0] !== 'check') return null;
-  let options: { all?: boolean; preliminary?: boolean; pr?: string };
+  let options: { preliminary?: boolean; pr?: string };
   try {
     options = parseArgs({
       args: args.slice(1),
-      options: { all: { type: 'boolean' }, preliminary: { type: 'boolean' }, pr: { type: 'string' } },
+      options: { preliminary: { type: 'boolean' }, pr: { type: 'string' } },
     }).values;
   } catch {
     return null;
   }
-  const { all, preliminary, pr } = options;
+  const { preliminary, pr } = options;
   if (pr !== undefined && !/^\d+$/.test(pr)) return null;
-  return async (ctx) => {
-    await checkRelease(ctx, { preliminary, pr: pr === undefined ? undefined : Number(pr), gate: IN_GATE });
-    if (all) await runLocalChecks(ctx);
-  };
+  return (ctx) => checkRelease(ctx, { preliminary, pr: pr === undefined ? undefined : Number(pr), gate: IN_GATE });
 }
 
 /** Prints a reason to stop; on GitHub, as an error of the run. */

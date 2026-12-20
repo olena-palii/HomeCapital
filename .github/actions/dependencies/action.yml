@@ -1,0 +1,51 @@
+name: Dependencies
+description: Sets up Node and node_modules, from the cache that cache.yml fills on main when it has them.
+
+inputs:
+  electron:
+    description: Whether the Electron binary is needed, to run the app.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+    # Without the version of the app, which changes in every PR. cache.yml must compute the same key.
+    - name: Dependencies key
+      id: deps
+      shell: bash
+      run: |
+        key=$(node -e '
+          const fs = require("fs");
+          const lock = JSON.parse(fs.readFileSync("package-lock.json"));
+          delete lock.version;
+          if (lock.packages?.[""]) delete lock.packages[""].version;
+          const hash = require("crypto").createHash("sha256");
+          hash.update(fs.readFileSync(".nvmrc")).update(JSON.stringify(lock));
+          console.log(hash.digest("hex"));')
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    # Only cache.yml saves it, on main, where every PR can read it
+    - name: Restore node_modules
+      id: modules
+      uses: actions/cache/restore@v6
+      with:
+        path: node_modules
+        key: modules-${{ runner.os }}-${{ steps.deps.outputs.key }}
+    # Like the cache, which has no Electron binary
+    - name: Install dependencies
+      if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: npm ci
+      env:
+        ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    # electron has no install script that would download it
+    - name: Electron binary
+      if: ${{ inputs.electron == 'true' }}
+      shell: bash
+      run: |
+        npx --no-install install-electron
+        test -f node_modules/electron/dist/chrome-sandbox

@@ -84,16 +84,12 @@
           {
             "type": "command",
             "command": ".claude/hooks/check-before-pr.sh",
-            "timeout": 900
-          }
-        ]
-      },
-      {
-        "matcher": "Bash(git commit*)",
-        "hooks": [
+            "timeout": 120
+          },
           {
             "type": "command",
-            "command": "npm run format"
+            "command": ".claude/hooks/check-before-commit.sh",
+            "timeout": 300
           }
         ]
       }
