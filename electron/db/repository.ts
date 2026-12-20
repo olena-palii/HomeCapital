@@ -186,7 +186,7 @@ export interface ReadRepository<TRow, TColumn extends keyof TRow = keyof TRow> {
   /** Distinct years of a `YYYY-MM-DD` text column, ascending. */
   years(column: keyof TRow): number[];
   /** Distinct combinations of the given columns' values, unordered. */
-  distinct<K extends keyof TRow>(columns: readonly K[]): Pick<TRow, K>[];
+  distinct<K extends keyof TRow>(columns: readonly K[], options?: FilterOptions<TRow>): Pick<TRow, K>[];
 }
 
 /** Reads and writes of a table. */

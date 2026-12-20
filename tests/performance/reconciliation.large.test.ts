@@ -151,9 +151,7 @@ describe(`Reconciliation on ${count(STORED)} transactions`, () => {
       unwrap(services.transactionLinks.create(id, 'expenses', { ...defaults, category_id: food.id }));
     });
     expect(services.transactions.list({ id: [id], currency: 'EUR' }).items[0].status).toBe('approved');
-    // Measured near 1,500 ms here, against 10 ms for the same record made right after the 10,000 above: the cause is
-    // not found yet.
-    expect(elapsed).toBeLessThan(3_000);
+    expect(elapsed).toBeLessThan(200);
   });
 
   it(`undoes ${count(2 * PAIRS)} approvals of purchases and their refunds in one request`, () => {
