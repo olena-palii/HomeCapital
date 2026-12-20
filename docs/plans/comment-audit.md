@@ -67,29 +67,10 @@ For each: keep, turn into a GitHub issue, or drop.
 - **Expenses and incomes sort by category id, not name** in the backend (noted twice in `src/pages`). Is that
   intended?
 
-## Possible bugs found: not part of this cleanup
+## Possible bugs
 
-These came up while reading the comments. Fixing any of them changes behavior, so none goes into a comment PR. Each
-could become a GitHub issue or a `tdd` fix of its own.
-
-| # | Where | What | Checked |
-|---|---|---|---|
-| P1 | `electron/services/core/converted.ts:1077-1084` | `writing()` sets `keepsConverted = false` when it ends instead of restoring the value before it, unlike `followsTransaction` at :792. A nested write ends the outer write's skip early. | Read and confirmed |
-| P2 | `electron/services/core/fields.ts:218` | The doc says `minLength` applies to a mandatory field only; line 229 applies it to the optional schema too. Either the comment or the code is wrong. | Read and confirmed |
-| P3 | `src/pages/StockPricesPage.tsx:76, 132` | The page config is module-level, so `yesterdayDate()` runs once when the module loads. With the app open past midnight the default date is a day old. `RatesPage` builds its fields when the page opens. The comment at :131 describes it, so it may be known. | Read and confirmed |
-| P4 | `electron/services/transactions.ts:469`, `rules.ts:520` | The view a read goes to is chosen by searching `JSON.stringify(args)` for `"proposal_` or `"pending"` / `"conflicts"`. A search text with those characters matches too. The effect is probably only which view answers, not the result. | Mechanism confirmed; effect not checked |
-| P5 | `electron/services/core` (`rates.ensure`) | A `catch` contradicts the "never rejects" contract in its doc. | Not checked |
-| P6 | `electron/services/services.ts:729` | The "never rejects" claim of `startServices` looks doubtful (and the doc sits above `stopServices`). | Not checked |
-| P7 | `electron/services/tax-fee-reports.ts` | `totalsBy` and `totals` count unconverted hidden fees from two different sources. | Not checked |
-| P8 | Expense report vs income and tax-fee reports | The expense report clamps `limit`; the others reject it. | Not checked |
-| P9 | `electron/db/schema/transactions.ts:72` | Says `original_currency` is "A code of the catalog", while :104-105 and `cryptoCurrencies.ts:8` say a crypto currency is never a catalog code. One is wrong. | Not checked |
-| P10 | `electron/db` `reviewedOptions` | Patches SQL text with `.replace()`; it silently does nothing if that text changes. | Not checked |
-| P11 | `electron/services/capital-reports.ts:362`, trades | Order relies on a stable sort and on `buy` sorting before `sell` alphabetically, which nothing states. | Not checked |
-| P12 | `tests/component` `Button.test.tsx:256`, `TextButton.test.tsx:10`, `IconButton.test.tsx:106`, `DonutChart.test.tsx:25` | Per-test pointer workarounds written before the global reset in `tests/component/setup.ts:32`. Probably no longer needed. | Not checked |
-
-Checked and not a bug: `expenses.ts:136, 158` say only `mandatory` and `regular` come from the category, while the
-code also defaults `subscription` to false. Categories have no subscription column, and `docs/expenses.md:39` says a
-missing subscription means none. The comment is only incomplete.
+Bugs and suspected bugs the audit found are listed in [Bugs to check](#bugs-to-check), at the end. None of them goes
+into a comment PR.
 
 ## Comments that are wrong or out of place
 
@@ -237,7 +218,8 @@ The same comment is repeated because the same code is repeated. One definition, 
 ### 5. A smaller function, or explicit state instead of hidden state
 
 - **Hidden mode flags in `services/core/converted.ts`:** `describing`, `listsTable`, `followsTransaction` and
-  `keepsConverted` should be passed explicitly instead of set on the instance and read across calls. P1 lives here.
+  `keepsConverted` should be passed explicitly instead of set on the instance and read across calls. Bug 1 of
+  [Bugs to check](#bugs-to-check) lives here.
 - **Per-import state in `transactions.ts`:** about 12 fields on the service instance become an import-run object.
 - **Long functions to split into named steps:**
   - `importStatement`, `rowIssues`, `write` and `importRows` (with its `withFileHeader` coupling).
@@ -320,8 +302,7 @@ and a changelog section for `check:release`.
 9. **`tests`.** Last; includes B5 and B6.
 10. **Group 7 moves**, one PR each, only those you approve.
 
-The possible bugs (P1 to P12) are not in any of these. They can become GitHub issues or separate fixes, as you
-decide.
+The bugs in [Bugs to check](#bugs-to-check) are not in any of these. A separate session fixes them.
 
 ## Appendix: every A item
 
@@ -736,3 +717,217 @@ Platform, library, and outside-world facts the code cannot show. All stay. Some 
 | performance/transactions.large.test.ts:45 | "One statement longer than a function call takes arguments" | V8 max argument count (spread) | reword: "130,000 rows exceed V8's argument limit for a spread call." |
 | performance/reconciliation.large.test.ts:154-155 | "Measured near 1,500 ms here, against 10 ms ... the cause is not found yet." | unexplained slow write, limit loosened | keep; also listed under B |
 
+## Bugs to check
+
+Every bug or suspected bug the audit found. None is part of the comment cleanup PRs; a separate session fixes them,
+each with a failing test first (`tdd`).
+
+- **Confirmed** means the code was read and does what the entry says. Whether that is wrong may still need your call.
+- **Possible** means a comment and the code disagree, or an auditor reported it and the code was not read to the end.
+
+### 1. A nested write ends the outer write's skip of conversions
+
+- **Where:** `electron/services/core/converted.ts:1077-1084`, `writing()`.
+- **What:** it sets `keepsConverted` from the patch, then sets it to `false` in `finally`. The sibling helpers save
+  the value before and restore it (`followsTransaction` at :786-792, `onTable` at :624).
+- **How sure:** confirmed in code.
+- **Likely effect:** if a write runs inside another `writing()` (for example from an `afterWrite` hook), the outer
+  write converts its rows again after the inner one ends. That is extra work, or converted rows rewritten when the
+  patch did not touch the converted columns.
+- **How to verify:**
+  - Find every caller of `writing()` and every path where one can run inside another.
+  - Write a test with a nested write that spies on the conversion.
+
+### 2. `minLength` of a text field applies to optional fields too
+
+- **Where:** `electron/services/core/fields.ts:218` (doc), `:229` (code).
+- **What:** the doc says `minLength` is the shortest value "of a mandatory field". The code also applies it to the
+  optional schema.
+- **How sure:** confirmed in code. Either the doc or the code is wrong.
+- **Likely effect:** an optional text field with `minLength` rejects a short value that is not empty.
+- **How to verify:**
+  - List the `StringField`s built with `minLength` that are used optionally.
+  - Check their feature docs in `docs/` for which behavior is meant.
+
+### 3. Stock price dialog: the default date goes stale after midnight
+
+- **Where:** `src/pages/StockPricesPage.tsx:76` (module-level `config`), `:132` (`defaultValue: yesterdayDate()`).
+- **What:** `yesterdayDate()` runs once, when the module loads. `RatesPage` builds the same field when the page
+  opens.
+- **How sure:** confirmed in code. The comment at :131 describes it, so it may be known.
+- **Likely effect:** with the app left open past midnight, Add stock price defaults to the day before yesterday.
+- **How to verify:** a component test that loads the page, moves the clock past midnight with fake timers, opens Add,
+  and checks the Date field.
+
+### 4. The view a read goes to is chosen by searching the arguments as text
+
+- **Where:**
+  - `electron/services/transactions.ts:469`: `withoutProposals`, `JSON.stringify(args).includes('"proposal_')`.
+  - `electron/services/rules.ts:520`: `namesCounts`, `/"(pending|conflicts)"/`.
+- **What:** a search text or a filter value that contains `"proposal_` or `"pending"` also matches, because quotes
+  stay in the serialized text.
+- **How sure:** confirmed in code.
+  - Only false matches are possible. Every proposal column starts with `proposal_` (`PROPOSAL_COLUMNS` at
+    `transactions.ts:372`), so no read that needs the full view misses it.
+- **Likely effect:** such a read goes to the heavier view. The result should be the same and only slower.
+- **How to verify:**
+  - A test that searches transactions for `"proposal_x` and rules for `"pending"`, checking the result and which
+    repository answered.
+  - Better, pick the view from the column names instead of from text.
+
+### 5. Transaction `original_currency`: catalog code or crypto code?
+
+- **Where:**
+  - `electron/db/schema/transactions.ts:72`: "A code of the catalog."
+  - `electron/db/schema/transactions.ts:104-105`: a transaction in a crypto currency is not converted.
+  - `electron/db/schema/cryptoCurrencies.ts:8`: a crypto code is "never the code of a currency of the catalog".
+- **What:** the two schema comments cannot both be right.
+- **How sure:** possible.
+- **Likely effect:** if a transaction in a crypto currency can exist, the field doc is wrong. If not, the view handles
+  a case that cannot happen.
+- **How to verify:**
+  - Import or create a transaction in a crypto code (such as `BTC`) on an account of a crypto exchange, and see
+    whether `CurrencyCodeField` accepts it (`transactions.ts:268`).
+  - Check `docs/transactions.md`.
+
+### 6. One write measured 150 times slower than an identical one
+
+- **Where:** `tests/performance/reconciliation.large.test.ts:154` (B5).
+- **What:** "Measured near 1,500 ms here, against 10 ms for the same record made right after the 10,000 above: the
+  cause is not found yet." The limit is raised to 3,000 ms to cover it.
+- **How sure:** confirmed by the measurement in the test; the cause is unknown.
+- **Likely effect:** the first write of this kind after a large import takes about 1.5 s. Possible causes are a cold
+  cache, a statement that is not prepared yet, a missing index, or a refresh that only the first write triggers.
+- **How to verify:**
+  - Profile that write in the test, and log the SQL with timings.
+  - Run `EXPLAIN QUERY PLAN` for its statements.
+  - Compare with the second write.
+
+### 7. Top expenses clamps `limit`; top incomes and the tax-fee tops reject it
+
+- **Where:**
+  - `electron/services/expense-reports.ts:596-597`: clamps to 1..50.
+  - `electron/services/income-reports.ts:410` and `electron/services/tax-fee-reports.ts:201, 527`: reject through
+    `limitIssues`.
+- **How sure:** confirmed in code. Whether the difference is intended is open.
+- **Likely effect:** `limit: 0` or `limit: 100` returns 1 or 50 expenses, but an error for incomes and taxes.
+- **How to verify:** check `docs/reports.md` and the report docs for which is specified; a test per report.
+
+### 8. Tax-fee report: totals and breakdown count unconverted hidden fees from two sources
+
+- **Where:** `electron/services/tax-fee-reports.ts:720` (`totalsBy` treats `amount === 0` as unconverted), against
+  `totals` reading `FeeService.transferHiddenFees().unconverted`.
+- **How sure:** possible.
+- **Likely effect:** the two agree only while a hidden fee of 0 always means "no rate". A real fee of 0, or a change
+  to that convention, makes the count of unconverted fees differ between the totals and the breakdown.
+- **How to verify:** a test with one hidden fee without a rate and one real fee of 0; compare `totals` with `totalsBy`.
+
+### 9. Expense growth: doc and code disagree with one year of data
+
+- **Where:** `electron/services/expense-reports.ts:253` (doc of `growth_percent`), against `categoryGrowth` (about
+  :1361-1369).
+- **What:**
+  - The doc says the latest year is used "if only one"; the code returns `null` when only one eligible year exists.
+  - The doc also leaves out the `selected_year` branch.
+- **How sure:** possible.
+- **Likely effect:** a category with one year of expenses shows no growth. That is either right with a stale doc, or
+  a missing value.
+- **How to verify:** check `docs/reports.md` (expense growth); a test with a category that has one year of data.
+
+### 10. Coverage sorts alphabetically, not by degree
+
+- **Where:** `electron/services/balance-checks.ts:529` and the coverage column.
+- **What:**
+  - `coverage` sorts as text: `covered < none < partly`.
+  - The doc says text sorts ignoring case, which holds only for the two name columns.
+- **How sure:** possible.
+- **Likely effect:** sorting balance checks by coverage gives an order that is not none, partly, covered.
+- **How to verify:** sort by coverage in a test or in the app; check the spec of balance checks.
+
+### 11. Order relies on things nothing states
+
+- **Where:**
+  - Trades, where buys come before sells only because `buy` sorts before `sell` as text.
+  - `electron/services/capital-reports.ts:362`, which relies on a stable sort.
+- **How sure:** possible.
+- **Likely effect:** renaming an operation value, or changing the sort, reorders same-day trades or report rows.
+- **How to verify:** a test with a buy and a sell on the same day, and with equal sort keys in the capital report.
+
+### 12. `-0` handled in some rounding helpers, not others
+
+- **Where:**
+  - `debts.ts:621` and `transaction-links.ts:202` turn `-0` into `0`.
+  - `transfers.ts:98`, `fees.ts:145` and `built-in-rules.ts:68` do not.
+- **How sure:** possible.
+- **Likely effect:** a transfer or fee amount that rounds to `-0` could show as `-0.00`, or compare oddly in a key.
+- **How to verify:** a test with amounts that round to `-0` in a transfer and a fee; one shared `round2` in core.
+
+### 13. Bank review counts depend on SQL text matched by `.replace()`
+
+- **Where:** `electron/db/schema/proposalCandidates.ts:273-280`, `reviewedOptions`.
+- **What:** it patches the output of `countingOptions` and `REVIEW_OPTIONS` by replacing literal SQL text. If that
+  text changes, the replace does nothing and no error is raised.
+- **How sure:** confirmed in code (the fragility). No current bug is known.
+- **Likely effect:** after an edit to `countingOptions`, the options of transactions under Bank review are counted as
+  normal ones, without any error.
+- **How to verify:** assert that each replace changed the string, or build the SQL from parts.
+
+### 14. `startServices` and `rates.ensure` "never reject"
+
+- **Where:**
+  - `electron/services/services.ts:729-734`.
+  - `electron/services/core/converted.ts:1062-1063`, against the "never rejects" doc at :193.
+- **What:**
+  - The doc of `startServices` sits above `stopServices`, and its "never rejects" claim is unproven: it awaits
+    `rates.syncAll()` and `stockPrices.sync()` directly.
+  - The caller at `electron/main.ts:385` catches and logs, so a rejection costs only a log line.
+  - `converted.ts` catches rejections of `rates.ensure`, which its doc says never rejects.
+- **How sure:** confirmed in code that the doc is misplaced and that rejections are caught. Whether the syncs can
+  reject is possible.
+- **Likely effect:** none for the user today; the contracts are not trusted by their own callers.
+- **How to verify:** tests that make the rate and price clients throw, and check whether `syncAll` and `sync` reject
+  or resolve with an issue.
+
+### 15. HTTP 500 is treated as a client error
+
+- **Where:** `electron/services/clients/errors.ts`; tested at `tests/unit/clients/http.test.ts:94`.
+- **What:** a 500 answer starts a cooldown for that URL only, not for the whole server. No comment says why.
+- **How sure:** confirmed and deliberate (tested); the reason is missing.
+- **Likely effect:** a server that fails every request with 500 is asked again for each URL.
+- **How to verify:** the owner states the reason. Then either an A comment, or a change to `server`.
+
+### 16. Unknown tickers are recognized by the text of an error message
+
+- **Where:** `electron/services/clients/stocks/yahoo.ts:44`: ``err.message.startsWith(`HTTP 404 ${url}`)``.
+- **How sure:** confirmed in code (the fragility). No current bug is known.
+- **Likely effect:** if the message format of the HTTP client changes, an unknown ticker becomes a generic error with
+  a cooldown instead of "stock not found".
+- **How to verify:** a `status` field on `ClientError`, and a test of a 404 that checks the result kind.
+
+### 17. The fee crossover constant differs from the measurement in its comment
+
+- **Where:** `electron/services/fees.ts:164`: says measured near 5,600; `ONE_PASS_IDS = 4000`.
+- **How sure:** possible (perhaps a deliberate margin).
+- **Likely effect:** speed only. Between 4,000 and 5,600 fees, the slower path may be used.
+- **How to verify:** rerun the measurement the comment describes; ask the owner.
+
+### 18. Smaller ones
+
+- **`built-in-rules.ts:191`:** a module-level `dayNumbers` Map that is never cleared.
+  - Possible slow memory growth over a long session; probably small, since there are few dates.
+  - To verify, count its entries after several refreshes.
+- **`partialYear` in `income-reports.ts` and `tax-fee-reports.ts`:** these return the caller's `currentPeriod` object
+  itself, while `cash-flow-reports.ts` copies it.
+  - Harmless unless someone mutates the result.
+  - To verify, consolidate the 4 copies into one.
+
+### Checked, not bugs
+
+- **`electron/services/expenses.ts:136, 158`:** the comments say only `mandatory` and `regular` come from the
+  category, while the code also defaults `subscription` to false. Categories have no subscription column, and
+  `docs/expenses.md:39` says a missing subscription means none. Only the comment is incomplete.
+- **`electron/services/data-transfer.ts:133`:** "Links of fees and of refunds are not written" by Export All. This is
+  specified (`docs/data-storage.md:302`), so it is intended, not a gap. Note that a round trip through Export All and
+  Import All loses those links.
+- **`electron/services/statement-imports.ts:130`:** `NO_IDS = [0]`, unlike `[-1]` elsewhere. It is safe because no
+  statement import has id 0.
