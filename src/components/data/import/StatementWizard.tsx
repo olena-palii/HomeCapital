@@ -44,6 +44,8 @@ import type { TimeZoneChoice } from './timeZones';
 /** What an import of a statement gets besides the rows of its steps. */
 export type StatementMore = {
   fileName: string;
+  /** The rows of the file from its header row on, header first, as the file has them. */
+  rows: string[][];
   /** The dates of Confirm, by key. */
   values: Record<string, string>;
   /** The account of the file, as its field holds it; none when the rows name their accounts. */
@@ -402,6 +404,7 @@ export function StatementWizard({
     setStep({ kind: 'running', fileName: loaded.file.name, rowCount });
     const more: StatementMore = {
       fileName: loaded.file.name,
+      rows: loaded.rows,
       values,
       ...(accountOf(draft) === undefined ? {} : { account: accountOf(draft) }),
       ...(cardOf(draft) === undefined ? {} : { card: cardOf(draft) }),

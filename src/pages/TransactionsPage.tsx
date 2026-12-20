@@ -907,6 +907,7 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
             ...(more.formatId === undefined ? {} : { format_id: more.formatId }),
             time_zone: more.timeZone,
             row_order: more.rowOrder,
+            file_rows: more.rows,
           };
           try {
             return undoable(

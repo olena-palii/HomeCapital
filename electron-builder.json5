@@ -7,7 +7,7 @@
   publish: {
     provider: 'github',
     owner: 'olena-palii',
-    repo: 'GrandCapital',
+    repo: 'HomeCapital',
     releaseType: 'draft',
   },
   directories: {
