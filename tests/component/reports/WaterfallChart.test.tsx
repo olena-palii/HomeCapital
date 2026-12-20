@@ -14,7 +14,7 @@ const steps: WaterfallStep[] = [
 ];
 
 describe('WaterfallChart', () => {
-  it('draws total steps from zero and change steps hanging from the total before them, with labels and amounts', async () => {
+  it('draws total steps from zero and change steps hanging from the total before them, with labels and amounts, and the note of a step in its tooltip', async () => {
     const screen = await render(
       <div style={{ width: 900 }}>
         <WaterfallChart steps={steps} currencySymbol="€" />
@@ -34,26 +34,23 @@ describe('WaterfallChart', () => {
     const rects = () => [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')];
     await expect.poll(() => rects().length).toBe(6);
 
-    // Gross Income (total from 0 to 100k) and Net Income (total from 0 to 79k) share the same baseline (bottom edge).
-    const boxes = rects().map((el) => el.getBoundingClientRect());
-    expect(Math.abs(boxes[0].bottom - boxes[3].bottom)).toBeLessThan(2);
-    expect(Math.abs(boxes[0].bottom - boxes[5].bottom)).toBeLessThan(2);
+    const [grossIncome, taxes, , netIncome, expenses, netSavings] = rects().map((el) => el.getBoundingClientRect());
+    const sameBaselineAsGrossIncome = (total: DOMRect) => Math.abs(grossIncome.bottom - total.bottom);
+    expect(sameBaselineAsGrossIncome(netIncome)).toBeLessThan(2);
+    expect(sameBaselineAsGrossIncome(netSavings)).toBeLessThan(2);
 
-    // Taxes (-20k) hangs from the top of Gross Income (100k) down to 80k (above Net Income at 79k).
-    expect(Math.abs(boxes[1].top - boxes[0].top)).toBeLessThan(2);
-    expect(boxes[1].bottom).toBeLessThan(boxes[0].bottom);
+    expect(Math.abs(taxes.top - grossIncome.top)).toBeLessThan(2);
+    expect(taxes.bottom).toBeLessThan(grossIncome.bottom);
 
-    // Expenses (-50k) hangs from the top of Net Income (79k) down to the top of Net Savings (29k).
-    expect(Math.abs(boxes[4].top - boxes[3].top)).toBeLessThan(2);
-    expect(Math.abs(boxes[4].bottom - boxes[5].top)).toBeLessThan(2);
+    expect(Math.abs(expenses.top - netIncome.top)).toBeLessThan(2);
+    expect(Math.abs(expenses.bottom - netSavings.top)).toBeLessThan(2);
 
-    // Hovering Gross Income shows its tooltip with the note.
     const surface = screen.container.querySelector<SVGSVGElement>('svg.recharts-surface')!;
     const sBounds = surface.getBoundingClientRect();
     await page.elementLocator(surface).hover({
       position: {
-        x: boxes[0].left + boxes[0].width / 2 - sBounds.left,
-        y: boxes[0].top + boxes[0].height / 2 - sBounds.top,
+        x: grossIncome.left + grossIncome.width / 2 - sBounds.left,
+        y: grossIncome.top + grossIncome.height / 2 - sBounds.top,
       },
     });
     await expect.element(page.getByText(/Incomes \+ Dividends/)).toBeVisible();

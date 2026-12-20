@@ -8,10 +8,6 @@ import { memoryDb } from '@db';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 import { addAccount, addBank, unwrap } from './helpers';
 
-/**
- * Services whose save dialog answers a file in a new folder, with Monobank and its account Black 26••••1234, the
- * category Groceries, and the income category Salary; `saved` reads what was written there.
- */
 function withFile() {
   const file = path.join(mkdtempSync(path.join(tmpdir(), 'rules-')), 'rules.json');
   const services = createServices(
@@ -29,7 +25,6 @@ function withFile() {
 
 type Services = ReturnType<typeof withFile>['services'];
 
-/** A rule of Ignore with one condition. */
 const ignoreRule = (name: string, values: Partial<RuleInput> = {}): RuleInput => ({
   name,
   conditions: [{ field: 'amount', operator: 'equals', values: [0] }],
@@ -38,7 +33,6 @@ const ignoreRule = (name: string, values: Partial<RuleInput> = {}): RuleInput =>
   ...values,
 });
 
-/** The stored rules without their system columns, by name. */
 function storedRules(services: Services) {
   return services.rules.list({ kind: ['custom'], size: 100 }).items.map((rule) => ({
     name: rule.name,
@@ -49,10 +43,8 @@ function storedRules(services: Services) {
   }));
 }
 
-/** The rules of the user of a written rules file: those without a kind. */
 const ownRules = (text: string) => (JSON.parse(text) as { kind?: string }[]).filter((rule) => rule.kind === undefined);
 
-/** The text of a rules file of these rules. */
 const fileOf = (rules: unknown[]) => JSON.stringify(rules);
 
 describe('RuleService: rules as a file', () => {
@@ -222,12 +214,11 @@ describe('RuleService: rules as a file', () => {
     expect(approving(target.services)).toEqual(['Opposite side of transfer', 'Zero amount']);
     expect(unwrap(target.services.rules.importFile(source.saved()))).toMatchObject({ duplicates: 9, existing: [] });
 
-    // A file written before the rules had it.
-    const before = (JSON.parse(source.saved()) as Record<string, unknown>[]).map((rule) => ({
+    const writtenBeforeRulesHadAutoApprove = (JSON.parse(source.saved()) as Record<string, unknown>[]).map((rule) => ({
       ...rule,
       auto_approve: undefined,
     }));
-    unwrap(target.services.rules.importFile(fileOf(before), { replace: true }));
+    unwrap(target.services.rules.importFile(fileOf(writtenBeforeRulesHadAutoApprove), { replace: true }));
     expect(approving(target.services)).toEqual([]);
   });
 
@@ -765,13 +756,11 @@ describe('RuleService: rules as a file', () => {
     const july = { date_from: '2027-07-01', date_to: '2027-07-14' };
     const winter = { date_from: '2026-12-24', date_to: '2026-12-31' };
     const conditions = [{ field: 'description', operator: 'does not contain', values: ['rent'] }];
-    /** Vacations as the services store it. */
     const vacations = (services: Services) => {
       const rule = services.rules.list({ kind: ['builtin'] }).items.find((each) => each.kind === 'vacation');
       if (!rule) throw new Error('No rule Vacations');
       return rule;
     };
-    /** `withFile` with the categories Vacation and Household, and Vacations set with both periods. */
     function withVacations() {
       const base = withFile();
       const vacation = unwrap(base.services.categories.create({ name: 'Vacation' }));
@@ -787,12 +776,11 @@ describe('RuleService: rules as a file', () => {
       return { ...base, vacation, household };
     }
 
-    it('a rules file writes Vacations with its category and categories by name, its periods, and its conditions, and reads them back', async () => {
+    it('a rules file writes Vacations with its category and categories by name, its periods, and its conditions, and reads them back into categories of other ids', async () => {
       const source = withVacations();
       unwrap(await source.services.rules.exportFile());
       const written = (JSON.parse(source.saved()) as { kind?: string }[]).find((rule) => rule.kind === 'vacation');
       const target = withFile();
-      // The categories of the target have other ids than those of the source.
       const household = unwrap(target.services.categories.create({ name: 'Household' }));
       const vacation = unwrap(target.services.categories.create({ name: 'Vacation' }));
 

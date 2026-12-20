@@ -2,11 +2,9 @@ import type { ReactNode } from 'react';
 import { agree, countOf } from '../../format/formatters';
 import { MessageBox, TextButton } from '../base';
 
-/** Details of records in the report period whose currency lacks an exchange rate. */
 export type UnconvertedNotice = {
   count: number;
   currencies: string[];
-  /** Singular noun for the unconverted records; defaults to `'expense'`. */
   noun?: string;
   onOpenCurrencies?: () => void;
 };
@@ -14,14 +12,11 @@ export type UnconvertedNotice = {
 export type ReportPeriodBarProps = {
   period: string;
   monthlyNote?: string;
-  /** Optional extra label-value note shown beside Monthly avg (e.g. Tax Year). */
   note?: { label: string; value: string };
   unconverted?: UnconvertedNotice;
-  /** Optional extra note(s) shown below the bar (for example portfolio warnings). */
   extra?: ReactNode;
 };
 
-/** Compact context strip showing report period, monthly divisor note, optional extra note, and unconverted FX warning. */
 export function ReportPeriodBar({ period, monthlyNote, note, unconverted, extra }: ReportPeriodBarProps) {
   const showWarning = unconverted !== undefined && unconverted.count > 0;
   return (

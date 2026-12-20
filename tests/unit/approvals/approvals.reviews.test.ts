@@ -2,8 +2,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { MARCH, byHand, reviewsSetup, unwrap } from './helpers';
 import type { ReviewsSetup } from './helpers';
 
-// Days after the records were made, whose time SQLite sets by its own clock.
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T10:00:00Z') }));
+const DAYS_AFTER_THE_RECORDS_SQLITE_TIMED_BY_ITS_OWN_CLOCK = new Date('2026-06-15T10:00:00Z');
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: DAYS_AFTER_THE_RECORDS_SQLITE_TIMED_BY_ITS_OWN_CLOCK }));
 afterEach(() => vi.useRealTimers());
 
 const VACATION = 'Expense · Vacation';
@@ -11,8 +11,7 @@ const GROCERIES = 'Expense · Groceries';
 const CHOICE = ['pending', '2 options', 'choice'];
 const APPROVED = ['approved', null, null];
 
-/** SILPO approved as Groceries by its rule, with the description `Picnic`, and its review open. */
-function silpo() {
+function silpoApprovedWithItsReviewOpen() {
   const setup = reviewsSetup();
   setup.approved('SILPO');
   setup.save({ periods: [MARCH] });
@@ -20,23 +19,19 @@ function silpo() {
   return setup;
 }
 
-/** The approval the details of a transaction show. */
 const of = ({ services, tx }: ReviewsSetup, description: string) => services.approvals.of(tx(description));
 
-/** What a listed row says of the approval of a transaction: its source, and whether its record was edited. */
 const marks = ({ services, tx }: ReviewsSetup, description: string) => {
   const [row] = services.transactions.list({ id: [tx(description)], currency: 'EUR' }).items;
   return [row.approval_source, row.approval_edited];
 };
 
-/** The descriptions of the transactions the filters keep, A to Z. */
 const listed = ({ services }: ReviewsSetup, filter: object) =>
   services.transactions
     .list({ ...filter, size: 100 })
     .items.map((row) => row.bank_description)
     .sort();
 
-/** Gives the expense of a transaction a description, as the user does. */
 const edit = (setup: ReviewsSetup, description: string) => {
   setup.later();
   unwrap(setup.services.expenses.update(setup.expenseOf(description).id, { description: 'Week' }));
@@ -80,7 +75,7 @@ describe('ApprovalService: the answers of reviews', () => {
   });
 
   it('undo after the undo of an answer undoes the approval that made the expense', () => {
-    const setup = silpo();
+    const setup = silpoApprovedWithItsReviewOpen();
     const { services, answer, undo, shown } = setup;
     answer('SILPO', VACATION);
     undo(['SILPO']);
@@ -94,7 +89,7 @@ describe('ApprovalService: the answers of reviews', () => {
   });
 
   it('undo of an approval from its toast gives back the category of the reviews it answered and deletes the records it made', () => {
-    const setup = silpo();
+    const setup = silpoApprovedWithItsReviewOpen();
     const { services, spend, ruleFor, tx, shown, groceries, expenseOf } = setup;
     spend('Cafe');
     ruleFor('Cafe');
@@ -152,7 +147,7 @@ describe('ApprovalService: the answers of reviews', () => {
   });
 
   it('the filter Rule and the details give Vacations after the result category, and the rules that made the expense after the current one', () => {
-    const setup = silpo();
+    const setup = silpoApprovedWithItsReviewOpen();
     const { services, approved, answer, spend, groceries, save, rule, ruleFor } = setup;
     approved({ bank_description: 'Outside', date: '2026-03-12' });
     spend('Shoes');
@@ -178,7 +173,7 @@ describe('ApprovalService: the answers of reviews', () => {
   });
 
   it('neither an answer nor its undo makes the expense edited, and an edit after the answer does', () => {
-    const setup = silpo();
+    const setup = silpoApprovedWithItsReviewOpen();
     const { answer, undo, save, later } = setup;
     answer('SILPO', VACATION);
     expect([of(setup, 'SILPO')?.edited, marks(setup, 'SILPO')]).toEqual([false, ['manual', false]]);
@@ -196,7 +191,7 @@ describe('ApprovalService: the answers of reviews', () => {
   });
 
   it('an expense edited before its answer is not edited after it, and is edited again after the undo of the answer', () => {
-    const setup = silpo();
+    const setup = silpoApprovedWithItsReviewOpen();
     edit(setup, 'SILPO');
     expect(of(setup, 'SILPO')?.edited).toBe(true);
     setup.later();
@@ -210,7 +205,7 @@ describe('ApprovalService: the answers of reviews', () => {
   });
 
   it('undo of a selection leaves an expense edited after its answer, and undo of one gives it the previous category', () => {
-    const setup = silpo();
+    const setup = silpoApprovedWithItsReviewOpen();
     const { answer, undo, vacation, groceries, shown, expenseOf } = setup;
     answer('SILPO', VACATION);
     edit(setup, 'SILPO');
@@ -224,7 +219,7 @@ describe('ApprovalService: the answers of reviews', () => {
   });
 
   it('undo leaves an expense whose previous category was deleted, and counts it as kept', () => {
-    const setup = silpo();
+    const setup = silpoApprovedWithItsReviewOpen();
     const { services, answer, undo, vacation, groceries, shown, save, expenseOf } = setup;
     answer('SILPO', VACATION);
     save({ category_ids: [] });
@@ -278,10 +273,11 @@ describe('ApprovalService: the answers of reviews', () => {
 
     expect([expenseOf('Money back'), expenseOf('Netflix'), of(setup, 'Money back')]).toEqual(before);
     expect(shown('Money back')).toEqual(APPROVED);
-    // No review was left behind, which would open once Vacations fits the expense again.
     unwrap(services.expenses.update(expenseOf('Money back').id, { refund_of_id: null }));
-    unwrap(services.expenses.update(expenseOf('Money back').id, { category_id: groceries.id }));
-    expect(shown('Money back')).toEqual(APPROVED);
+    const fitsVacationsAgain = { category_id: groceries.id };
+    unwrap(services.expenses.update(expenseOf('Money back').id, fitsVacationsAgain));
+    const noReviewLeftBehindOpens = APPROVED;
+    expect(shown('Money back')).toEqual(noReviewLeftBehindOpens);
   });
 
   it('an answered expense linked by hand to an undone record is deleted with its answer', () => {

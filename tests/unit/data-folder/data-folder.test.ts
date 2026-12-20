@@ -4,8 +4,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { moveOldFolder } from '../../../electron/data-folder';
 
-/** A folder of the app as an older version left it: its database, its settings, the demo, and the snapshots. */
-function oldFolder(root: string): string {
+function folderAsAnOlderVersionLeftIt(root: string): string {
   const folder = path.join(root, 'grand-capital');
   fs.mkdirSync(path.join(folder, 'snapshots'), { recursive: true });
   fs.writeFileSync(path.join(folder, 'data.db'), 'own data');
@@ -15,7 +14,6 @@ function oldFolder(root: string): string {
   return folder;
 }
 
-/** Every file of a folder with its text. */
 function contentOf(folder: string): Record<string, string> {
   return Object.fromEntries(
     fs
@@ -31,7 +29,7 @@ describe('moveOldFolder', () => {
 
   it('moves the old folder to the new name with everything in it, and leaves no old folder', () => {
     const root = temp();
-    const old = oldFolder(root);
+    const old = folderAsAnOlderVersionLeftIt(root);
     const before = contentOf(old);
     const renamed = path.join(root, 'home-capital');
 
@@ -43,7 +41,7 @@ describe('moveOldFolder', () => {
 
   it('uses the new folder when both exist, and leaves the old one as it is', () => {
     const root = temp();
-    const old = oldFolder(root);
+    const old = folderAsAnOlderVersionLeftIt(root);
     const before = contentOf(old);
     const renamed = path.join(root, 'home-capital');
     fs.mkdirSync(renamed);
@@ -68,7 +66,7 @@ describe('moveOldFolder', () => {
 
   it('answers why a rename failed and leaves the old folder as it is', () => {
     const root = temp();
-    const old = oldFolder(root);
+    const old = folderAsAnOlderVersionLeftIt(root);
     const before = contentOf(old);
 
     const moved = moveOldFolder(old, path.join(root, 'missing', 'home-capital'));

@@ -45,8 +45,12 @@ describe('trendItems', () => {
       latestAmount: 150,
     });
     expect(items[0].points).toHaveLength(4);
-    // Without two whole years the card shows the points it has.
-    expect(items[1]).toMatchObject({ name: 'Net Savings', firstYear: 2026, latestYear: 2026, latestAmount: 10 });
+    expect(items[1], 'without two whole years the card shows the points it has').toMatchObject({
+      name: 'Net Savings',
+      firstYear: 2026,
+      latestYear: 2026,
+      latestAmount: 10,
+    });
     expect(items[1].favorable).toBeUndefined();
   });
 
@@ -120,8 +124,11 @@ describe('periodBarOf', () => {
     );
     expect(bar?.unconverted).toEqual({ count: 2, currencies: ['PLN', 'UAH'], noun: 'record', onOpenCurrencies });
     expect(bar?.note).toEqual({ label: 'Tax Year', value: '2025' });
-    // Without a noun the bar names the records itself.
-    expect(periodBarOf({ ...summary, unconverted: { count: 1, currencies: ['PLN'] } })?.unconverted).toEqual({
+    const withoutANounTheBarNamesTheRecords = periodBarOf({
+      ...summary,
+      unconverted: { count: 1, currencies: ['PLN'] },
+    });
+    expect(withoutANounTheBarNamesTheRecords?.unconverted).toEqual({
       count: 1,
       currencies: ['PLN'],
       onOpenCurrencies: undefined,

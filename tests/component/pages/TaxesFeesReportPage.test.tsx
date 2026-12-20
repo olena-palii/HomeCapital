@@ -517,7 +517,7 @@ describe('TaxesFeesReportPage', () => {
     await expect.element(screen.getByText('579.00 €')).toBeVisible();
   });
 
-  it('KPI strip shows Total Taxes & Fees with percent of gross income and unfavorable rise, Taxes Due, Burden Structure, and Settled for settled year', async () => {
+  it('KPI strip shows Total Taxes & Fees with percent of gross income and unfavorable rise on a single-line header, Taxes Due, and Burden Structure', async () => {
     setupApi();
     const screen = await render(
       <div style={{ width: 960 }}>
@@ -535,19 +535,19 @@ describe('TaxesFeesReportPage', () => {
     const burdenCard = screen.getByText('Taxes & Fees', { exact: true }).element().closest('div.rounded-lg')!;
     const dueCard = screen.getByText('Taxes Due', { exact: true }).first().element().closest('div.rounded-lg')!;
     expect(burdenCard.getBoundingClientRect().right).toBeLessThanOrEqual(dueCard.getBoundingClientRect().left);
-    // Single-line header: title and share sit on the same horizontal row
     const titleRect = screen.getByText('Taxes & Fees', { exact: true }).element().getBoundingClientRect();
     const shareRect = screen.getByText('18.0% of all incomes').element().getBoundingClientRect();
-    expect(Math.abs(titleRect.top - shareRect.top)).toBeLessThan(4);
+    const titleAndShareOnOneRow = Math.abs(titleRect.top - shareRect.top) < 4;
+    expect(titleAndShareOnOneRow).toBe(true);
     await expect.element(screen.getByText('2,000.00 €').first()).toBeVisible();
     await expect.element(screen.getByText('12k € paid of 14k € expected')).toBeVisible();
 
     await expect.element(screen.getByText('Burden Structure')).toBeVisible();
     await expect.element(screen.getByRole('progressbar', { name: 'Taxes and Fees Share' })).toBeVisible();
     await expect.element(screen.getByRole('progressbar', { name: 'Direct and Withheld Share' })).toBeVisible();
+  });
 
-    // Whole year + settled taxes due
-    await screen.unmount();
+  it('KPI strip shows Settled for a whole year whose taxes due are settled', async () => {
     setupApi({
       summary: () =>
         Promise.resolve(
@@ -567,33 +567,37 @@ describe('TaxesFeesReportPage', () => {
           }),
         ),
     });
-    const screen2 = await render(<TaxesFeesReportPage scope={{ year: 2024, currency: 'EUR', currencySymbol: '€' }} />);
-    await expect.element(screen2.getByText('Taxes & Fees', { exact: true })).toBeVisible();
-    await expect.element(screen2.getByText('Settled')).toBeVisible();
+    const screen = await render(<TaxesFeesReportPage scope={{ year: 2024, currency: 'EUR', currencySymbol: '€' }} />);
+    await expect.element(screen.getByText('Taxes & Fees', { exact: true })).toBeVisible();
+    await expect.element(screen.getByText('Settled')).toBeVisible();
   });
 
-  it('composition switches between Taxes, Taxes Due, Fees, and Ranked Bars; clicking a part switches breakdown and expands its row', async () => {
+  const buttonOf = (section: Element, text: string) =>
+    Array.from(section.querySelectorAll('button')).find((b) => b.textContent === text)!;
+
+  const renderComposition = async () => {
     setupApi();
     const screen = await render(<TaxesFeesReportPage scope={defaultScope} />);
-
     await expect.element(screen.getByText('Taxes & Fees Composition')).toBeVisible();
+    const compSection = screen.getByRole('heading', { name: 'Taxes & Fees Composition' }).element().closest('section')!;
+    return { screen, compSection };
+  };
+
+  it('composition starts grouped by tax type, and Taxes Due shows the remaining unpaid taxes, only of Consulting since Freelance is settled', async () => {
+    const { screen, compSection } = await renderComposition();
     await expect.element(screen.getByText('Grouped by tax type')).toBeVisible();
 
-    // Switch composition to Taxes Due (only Consulting has due > 0, Freelance is settled)
-    const compSection = screen.getByRole('heading', { name: 'Taxes & Fees Composition' }).element().closest('section')!;
-    const compDueBtn = Array.from(compSection.querySelectorAll('button')).find((b) => b.textContent === 'Taxes Due')!;
-    compDueBtn.click();
+    buttonOf(compSection, 'Taxes Due').click();
     await expect.element(screen.getByText('Remaining unpaid taxes for 2025 tax year')).toBeVisible();
+  });
 
-    // Switch composition to Fees and Ranked Bars
-    const compFeesBtn = Array.from(compSection.querySelectorAll('button')).find((b) => b.textContent === 'Fees')!;
-    compFeesBtn.click();
+  it('composition switches to Fees and Ranked Bars; clicking the Hidden Fee bar switches the breakdown to Fees and expands its row', async () => {
+    const { screen, compSection } = await renderComposition();
+    buttonOf(compSection, 'Fees').click();
     await expect.element(screen.getByText('Commissions & Hidden Fee grouped by type')).toBeVisible();
 
-    const rankedBtn = Array.from(compSection.querySelectorAll('button')).find((b) => b.textContent === 'Ranked Bars')!;
-    rankedBtn.click();
+    buttonOf(compSection, 'Ranked Bars').click();
 
-    // Click Hidden Fee bar -> switches Breakdown to Fees and expands Hidden Fee row
     const hiddenFeeBar = Array.from(compSection.querySelectorAll('button')).find((b) =>
       b.textContent?.includes('Hidden Fee'),
     )!;
@@ -603,7 +607,7 @@ describe('TaxesFeesReportPage', () => {
     await expect.element(screen.getByText('Transfers')).toBeVisible();
   });
 
-  it('breakdowns list columns, Total row, negative tax type with empty share, Settled category, drill-downs, Close, and CSV/PNG export', async () => {
+  const renderBreakdownsWithNegativeMilitaryTax = async () => {
     const { saveCsv, savePng } = setupApi({
       summary: () =>
         Promise.resolve(
@@ -625,13 +629,17 @@ describe('TaxesFeesReportPage', () => {
     });
     const onOpenData = vi.fn();
     const screen = await render(<TaxesFeesReportPage scope={defaultScope} onOpenData={onOpenData} />);
-
-    // Taxes breakdown
     await expect.element(screen.getByRole('columnheader', { name: 'Tax Type' })).toBeVisible();
+    const breakdownSection = () =>
+      screen.getByRole('heading', { name: 'Taxes & Fees Breakdown' }).element().closest('section')!;
+    return { saveCsv, savePng, onOpenData, screen, breakdownSection };
+  };
+
+  it('the Taxes breakdown lists tax types with a negative one; its row expands to countries by name, with View in Data and Close', async () => {
+    const { onOpenData, screen } = await renderBreakdownsWithNegativeMilitaryTax();
     await expect.element(screen.getByRole('cell', { name: 'Military' })).toBeVisible();
     await expect.element(screen.getByRole('cell', { name: '-100.00 €' }).first()).toBeVisible();
 
-    // Expand Tax row -> countries (with country names) + View in Data -> Taxes + Close
     await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
     await expect.element(screen.getByText('Tax by Country')).toBeVisible();
     await expect.element(screen.getByRole('cell', { name: 'Ukraine' })).toBeVisible();
@@ -639,27 +647,23 @@ describe('TaxesFeesReportPage', () => {
     expect(onOpenData).toHaveBeenLastCalledWith({ page: 'data/taxes', filters: { type: ['tax'] } }, expect.any(Object));
     await screen.getByRole('button', { name: 'Close' }).click();
     await expect.element(screen.getByText('Tax by Country')).not.toBeInTheDocument();
+  });
 
-    // Export CSV for taxes
+  it('the Taxes breakdown exports CSV, and the composition exports PNG, with expected filenames', async () => {
+    const { saveCsv, savePng, screen } = await renderBreakdownsWithNegativeMilitaryTax();
     await screen.getByRole('button', { name: 'Export CSV' }).click();
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
     expect(saveCsv.mock.calls[0][0]).toBe('taxes-fees-taxes-2025.csv');
 
-    // Export PNG for composition
     await screen.getByRole('button', { name: 'Export PNG' }).click();
     await expect.poll(() => savePng.mock.calls.length).toBe(1);
     expect(savePng.mock.calls[0][0]).toBe('taxes-fees-composition-taxes-2025-EUR.png');
     expect(toPng).toHaveBeenCalled();
+  });
 
-    // Switch breakdown to Taxes Due -> Consulting + Freelance (Settled)
-    const breakdownSection = screen
-      .getByRole('heading', { name: 'Taxes & Fees Breakdown' })
-      .element()
-      .closest('section')!;
-    const bdDueBtn = Array.from(breakdownSection.querySelectorAll('button')).find(
-      (b) => b.textContent === 'Taxes Due',
-    )!;
-    bdDueBtn.click();
+  it('the Taxes Due breakdown lists Consulting and Freelance as Settled, and the row of Consulting opens Edit Expected Rate and View in Data', async () => {
+    const { onOpenData, screen, breakdownSection } = await renderBreakdownsWithNegativeMilitaryTax();
+    buttonOf(breakdownSection(), 'Taxes Due').click();
     await expect.element(screen.getByRole('columnheader', { name: 'Income Category' })).toBeVisible();
     await expect.element(screen.getByText('Settled')).toBeVisible();
 
@@ -672,10 +676,11 @@ describe('TaxesFeesReportPage', () => {
       { page: 'data/taxes', filters: { yearBy: 'tax_year' } },
       expect.any(Object),
     );
+  });
 
-    // Switch breakdown to Fees -> Banking (Commissions) & Hidden Fee (Transfers)
-    const bdFeesBtn = Array.from(breakdownSection.querySelectorAll('button')).find((b) => b.textContent === 'Fees')!;
-    bdFeesBtn.click();
+  it('the Fees breakdown lists Banking of Commissions and Hidden Fee of Transfers, each with View in Data', async () => {
+    const { onOpenData, screen, breakdownSection } = await renderBreakdownsWithNegativeMilitaryTax();
+    buttonOf(breakdownSection(), 'Fees').click();
     await expect.element(screen.getByRole('columnheader', { name: 'Fee Type' })).toBeVisible();
     await expect.element(screen.getByRole('cell', { name: 'Transfers' })).toBeVisible();
 
@@ -694,18 +699,24 @@ describe('TaxesFeesReportPage', () => {
     );
   });
 
-  it('Insights shows timeline with modes, Taxes by Country, Commissions by Type, Bank Commissions Spotlight, and Largest Taxes & Commissions with links', async () => {
+  const renderInsights = async () => {
     setupApi();
     const onOpenData = vi.fn();
     const screen = await render(<TaxesFeesReportPage scope={defaultScope} onOpenData={onOpenData} />);
-
     await screen.getByRole('tab', { name: 'Insights' }).click();
-
     await expect.element(screen.getByText('Monthly Taxes & Fees Timeline')).toBeVisible();
+    return { onOpenData, screen };
+  };
+
+  it('Insights shows the timeline with modes By Tax Type and Direct / Withheld, and Commissions by Type', async () => {
+    const { screen } = await renderInsights();
     await screen.getByRole('radio', { name: 'By Tax Type' }).click();
     await screen.getByRole('radio', { name: 'Direct / Withheld' }).click();
+    await expect.element(screen.getByText('Commissions by Type')).toBeVisible();
+  });
 
-    // Taxes by Country (including country names and No country) -> clicking a country opens Taxes; No country is not clickable
+  it('Insights Taxes by Country names the countries and No country; a country opens Taxes, and No country is not clickable', async () => {
+    const { onOpenData, screen } = await renderInsights();
     await expect.element(screen.getByText('Taxes by Country')).toBeVisible();
     await expect.element(screen.getByText('Ukraine')).toBeVisible();
     await expect.element(screen.getByText('No country')).toBeVisible();
@@ -715,11 +726,10 @@ describe('TaxesFeesReportPage', () => {
       expect.any(Object),
     );
     expect(screen.getByRole('button', { name: /No country/ }).query()).toBeNull();
+  });
 
-    // Commissions by Type
-    await expect.element(screen.getByText('Commissions by Type')).toBeVisible();
-
-    // Bank Commissions Spotlight
+  it('Insights Bank Commissions Spotlight shows its totals and Largest Hidden Fees, with links to Commissions and Transfers', async () => {
+    const { onOpenData, screen } = await renderInsights();
     await expect.element(screen.getByText('Bank Commissions Spotlight')).toBeVisible();
     await expect.element(screen.getByText('14 transfers with hidden fee')).toBeVisible();
     await expect.element(screen.getByText('579.00 €')).toBeVisible();
@@ -730,29 +740,25 @@ describe('TaxesFeesReportPage', () => {
       .getByRole('heading', { name: 'Bank Commissions Spotlight' })
       .element()
       .closest('section')!;
-    Array.from(spotlightSection.querySelectorAll('button'))
-      .find((b) => b.textContent === 'View in Data → Commissions')!
-      .click();
+    buttonOf(spotlightSection, 'View in Data → Commissions').click();
     expect(onOpenData).toHaveBeenLastCalledWith(
       { page: 'data/commissions', filters: { type: ['banking', 'atm'] } },
       expect.any(Object),
     );
-    Array.from(spotlightSection.querySelectorAll('button'))
-      .find((b) => b.textContent === 'View in Data → Transfers')!
-      .click();
+    buttonOf(spotlightSection, 'View in Data → Transfers').click();
     expect(onOpenData).toHaveBeenLastCalledWith(
       { page: 'data/transfers', filters: { sides: 'both' } },
       expect.any(Object),
     );
+  });
 
-    // Largest Taxes & Largest Commissions
+  it('Insights Largest Taxes and Largest Commissions list their records, each linking to its data sorted by amount', async () => {
+    const { onOpenData, screen } = await renderInsights();
     await expect.element(screen.getByText('Q2 Tax Prepayment')).toBeVisible();
     await expect.element(screen.getByText('Wise SWIFT Wire')).toBeVisible();
 
     const largestTaxesSection = screen.getByRole('heading', { name: 'Largest Taxes' }).element().closest('section')!;
-    Array.from(largestTaxesSection.querySelectorAll('button'))
-      .find((b) => b.textContent === 'View in Data → Taxes')!
-      .click();
+    buttonOf(largestTaxesSection, 'View in Data → Taxes').click();
     expect(onOpenData).toHaveBeenLastCalledWith(
       { page: 'data/taxes', filters: { sort: { column: 'amount', order: 'desc' } } },
       expect.any(Object),
@@ -762,9 +768,7 @@ describe('TaxesFeesReportPage', () => {
       .getByRole('heading', { name: 'Largest Commissions' })
       .element()
       .closest('section')!;
-    Array.from(largestCommSection.querySelectorAll('button'))
-      .find((b) => b.textContent === 'View in Data → Commissions')!
-      .click();
+    buttonOf(largestCommSection, 'View in Data → Commissions').click();
     expect(onOpenData).toHaveBeenLastCalledWith(
       { page: 'data/commissions', filters: { sort: { column: 'amount', order: 'desc' } } },
       expect.any(Object),
@@ -798,12 +802,16 @@ describe('TaxesFeesReportPage', () => {
     await expect.element(screen.getByText('No commissions in this period')).toBeVisible();
   });
 
-  it('History shows Taxes & Fees History with By Tax Type toggle, and Trends cards with unfavorable rise, compared years, and not links', async () => {
+  const renderHistory = async () => {
     setupApi();
     const screen = await render(<TaxesFeesReportPage scope={defaultScope} />);
-
     await screen.getByRole('tab', { name: 'History' }).click();
     await expect.element(screen.getByText('Taxes & Fees History')).toBeVisible();
+    return screen;
+  };
+
+  it('History shows Taxes & Fees History with By Tax Type toggle, and Trends cards', async () => {
+    const screen = await renderHistory();
     await screen.getByRole('radio', { name: 'By Tax Type' }).click();
 
     await expect.element(screen.getByText('Trends')).toBeVisible();
@@ -811,19 +819,24 @@ describe('TaxesFeesReportPage', () => {
     await expect.element(screen.getByText('Income Taxes')).toBeVisible();
     await expect.element(screen.getByText('Commissions')).toBeVisible();
     await expect.element(screen.getByText('Hidden Fee')).toBeVisible();
+  });
 
-    // Rise is unfavorable (text-danger)
-    const riseEl = screen.getByText('+16.3%').element();
-    expect(riseEl.className).toContain('text-danger');
-    // Fall is favorable (text-success)
-    const fallEl = screen.getByText('-10.0%').element();
-    expect(fallEl.className).toContain('text-success');
+  it('History Trends color a rise as unfavorable and a fall as favorable', async () => {
+    const screen = await renderHistory();
+    await expect.element(screen.getByText('+16.3%')).toBeVisible();
+    expect(screen.getByText('+16.3%').element().className).toContain('text-danger');
+    expect(screen.getByText('-10.0%').element().className).toContain('text-success');
+  });
 
-    // Compared whole years (2023 -> 2024, leaving out partial 2025)
+  it('History Trends compare whole years, 2023 to 2024, leaving out the partial 2025', async () => {
+    const screen = await renderHistory();
     await expect.element(screen.getByText('2023: 12.9k €')).toBeVisible();
     await expect.element(screen.getByText('2024: 15k €')).toBeVisible();
+  });
 
-    // Cards are not buttons/links
+  it('History Trends cards are not buttons or links', async () => {
+    const screen = await renderHistory();
+    await expect.element(screen.getByText('Trends')).toBeVisible();
     const trendsSection = screen.getByRole('heading', { name: 'Trends' }).element().closest('section')!;
     const cardButtons = Array.from(trendsSection.querySelectorAll('button')).filter(
       (b) => !b.textContent?.includes('Export PNG'),

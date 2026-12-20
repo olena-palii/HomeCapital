@@ -46,11 +46,10 @@ describe('ToggleButton', () => {
         <ToggleButton pressed={false} onPressedChange={vi.fn()} icon={<svg data-testid="off" />}>
           Regular
         </ToggleButton>
-        <p>Elsewhere</p>
+        <p>Away from the buttons, whose hover background differs</p>
       </div>,
     );
-    // Away from the buttons, whose hover background differs.
-    await screen.getByText('Elsewhere').hover();
+    await screen.getByText('Away from the buttons, whose hover background differs').hover();
 
     const look = (name: string, icon: string) => {
       const button = getComputedStyle(screen.getByRole('button', { name }).element());
@@ -58,7 +57,7 @@ describe('ToggleButton', () => {
         color: button.color,
         background: button.backgroundColor,
         border: button.borderTopColor,
-        iconOpacity: opacityWithin(screen.getByTestId(icon).element()),
+        iconOpacity: opacityProductUpToButton(screen.getByTestId(icon).element()),
       };
     };
     await expect.element(screen.getByRole('button', { name: 'Total' })).toBeVisible();
@@ -74,8 +73,7 @@ describe('ToggleButton', () => {
   });
 });
 
-/** Opacity the element is drawn with inside its button: its own times that of its ancestors up to the button. */
-function opacityWithin(element: Element): number {
+function opacityProductUpToButton(element: Element): number {
   let opacity = 1;
   for (let node: Element | null = element; node && node.tagName !== 'BUTTON'; node = node.parentElement) {
     opacity *= Number(getComputedStyle(node).opacity);

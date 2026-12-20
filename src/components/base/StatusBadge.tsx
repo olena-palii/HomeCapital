@@ -9,23 +9,15 @@ export type StatusVariant = 'solid' | 'soft' | 'ghost' | 'dot';
 export type StatusBadgeProps = {
   kind: StatusKind;
   icon: LucideIcon;
-  /** The visible text; the accessible name of a clickable or compact badge. */
   label: string;
-  /** `solid` pill (default), `soft` tinted pill with border, `ghost` quiet icon pill, or `dot` inline indicator (table cells). */
   variant?: StatusVariant;
-  /** Lines of the tooltip, shown one under another; no tooltip without it. */
   tooltip?: readonly string[];
-  /** Turns the icon, for a process that runs. */
   spinning?: boolean;
-  /** Makes the badge a button. */
   onClick?: () => void;
-  /** A 28px circle with only the icon, for little room; the label stays its accessible name. */
   compact?: boolean;
-  /** Layout only. */
   className?: string;
 };
 
-/** Solid colors of each kind, and a darker hover for a clickable badge ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 const solidLooks: Record<StatusKind, { badge: string; hover: string }> = {
   success: { badge: 'bg-success text-on-primary', hover: 'hover:bg-success-strong' },
   warning: { badge: 'bg-warning-light text-on-warning', hover: 'hover:bg-warning-medium' },
@@ -33,7 +25,6 @@ const solidLooks: Record<StatusKind, { badge: string; hover: string }> = {
   neutral: { badge: 'bg-border-strong text-text', hover: 'hover:bg-border-hover' },
 };
 
-/** Soft tinted colors with a 1px border for calm alert pills. */
 const softLooks: Record<StatusKind, { badge: string; hover: string }> = {
   success: {
     badge: 'border border-success-border bg-success-soft text-success-text',
@@ -47,7 +38,6 @@ const softLooks: Record<StatusKind, { badge: string; hover: string }> = {
   neutral: { badge: 'border border-border-strong bg-surface-subtle text-text', hover: 'hover:bg-border' },
 };
 
-/** Icon colors for the quiet `ghost` pill variant; neutral inherits the muted label color. */
 const ghostIcons: Record<StatusKind, string> = {
   success: 'text-success',
   warning: 'text-warning',
@@ -55,7 +45,6 @@ const ghostIcons: Record<StatusKind, string> = {
   neutral: '',
 };
 
-/** Halo and dot colors for the inline `dot` variant used in table columns. */
 const dotLooks: Record<StatusKind, { halo: string; dot: string }> = {
   success: { halo: 'bg-success-halo', dot: 'bg-success' },
   warning: { halo: 'bg-warning-halo', dot: 'bg-warning-medium' },
@@ -63,7 +52,6 @@ const dotLooks: Record<StatusKind, { halo: string; dot: string }> = {
   neutral: { halo: 'bg-neutral-halo', dot: 'bg-border-strong' },
 };
 
-/** A pill or dot+label indicator that names a status in its color ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function StatusBadge({
   kind,
   icon: Icon,

@@ -3,7 +3,6 @@ import { UNKNOWN_CATEGORY_ID } from '@services';
 import { unwrap } from '../helpers';
 import { newServices } from './helpers';
 
-/** Services with the category Salary. The clock of the tests is in 2026. */
 function setup() {
   const { incomeCategories } = newServices();
   const salary = unwrap(incomeCategories.create({ name: 'Salary' }));
@@ -100,15 +99,14 @@ describe('IncomeCategoryService taxes', () => {
 
     expect(rates(2021)).toEqual({ Gift: null, Salary: 5 });
     expect(rates(2022)).toEqual({ Gift: null, Salary: 5 });
-    // 2024 is closer to 2025, but the rate of 2025 starts in 2025.
-    expect(rates(2024)).toEqual({ Gift: null, Salary: 5 });
+    const closerTo2025ButBeforeItsRateStarts = 2024;
+    expect(rates(closerTo2025ButBeforeItsRateStarts)).toEqual({ Gift: null, Salary: 5 });
     expect(rates(2025)).toEqual({ Gift: null, Salary: 6 });
     expect(rates(2026)).toEqual({ Gift: null, Salary: 6 });
-    // Before the first year that has a rate: the rate of that first year.
-    expect(rates(2020)).toEqual({ Gift: null, Salary: 5 });
-    expect(rates(1999)).toEqual({ Gift: null, Salary: 5 });
-    // Without a year: the latest rate.
-    expect(rates()).toEqual({ Gift: null, Salary: 6 });
+    for (const beforeTheFirstYearWithARate of [2020, 1999])
+      expect(rates(beforeTheFirstYearWithARate)).toEqual({ Gift: null, Salary: 5 });
+    const withoutAYearTheLatestRate = rates();
+    expect(withoutAYearTheLatestRate).toEqual({ Gift: null, Salary: 6 });
   });
 
   it('a category with taxes is deleted with them', () => {
@@ -215,8 +213,8 @@ describe('IncomeCategoryService import and export of taxes', () => {
       ['Salary', salary.color, '2024', '18'],
       ['Salary', salary.color, '2025', '19.5'],
     ]);
-    // Without the tax columns a category is one row.
-    expect(unwrap(incomeCategories.export({}, ['name']))).toEqual([['name'], ['Gift'], ['Salary']]);
+    const withoutTaxColumnsOneRowPerCategory = unwrap(incomeCategories.export({}, ['name']));
+    expect(withoutTaxColumnsOneRowPerCategory).toEqual([['name'], ['Gift'], ['Salary']]);
     const { importFields, exportColumns } = incomeCategories.describe();
     expect(importFields.optional).toEqual(expect.arrayContaining(['year', 'tax_rate']));
     expect(exportColumns).toEqual(expect.arrayContaining(['year', 'tax_rate']));

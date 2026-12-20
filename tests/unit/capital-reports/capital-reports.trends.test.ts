@@ -54,12 +54,12 @@ describe('CapitalReportService.trends', () => {
       }),
     );
     const byKey = Object.fromEntries(rows.map((row) => [row.key, row]));
-    // 2022 is 0, 2023 is 1000, 2024 is 1700, 2025 is partial (3200). Growth is (1700 - 1000) / 1000 = 70%.
-    expect(byKey.net_worth.growth_percent).toBeCloseTo(70, 9);
+    const [netWorth2023, netWorth2024] = [1000, 1500 + 200];
+    expect(byKey.net_worth.growth_percent).toBeCloseTo(((netWorth2024 - netWorth2023) / netWorth2023) * 100, 9);
     expect(byKey.net_worth.points[3]).toEqual({ year: 2025, amount: 3200, partial: true });
-    // Investments has no year above 0.
-    expect(byKey.investments.growth_percent).toBeNull();
-    // Cash has only one whole year above 0 (2024: 200).
-    expect(byKey.cash.growth_percent).toBeNull();
+    const investmentsWithNoYearAbove0 = byKey.investments;
+    expect(investmentsWithNoYearAbove0.growth_percent).toBeNull();
+    const cashAbove0OnlyIn2024 = byKey.cash;
+    expect(cashAbove0OnlyIn2024.growth_percent).toBeNull();
   });
 });

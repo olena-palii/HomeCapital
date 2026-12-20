@@ -9,7 +9,6 @@ const choices: FeeChoice[] = [
   { id: 2, date: '2026-03-30', amount: 12.5, currency: 'EUR', type: 'ATM', description: null },
 ];
 
-/** A chooser with defaults for every prop the test does not set. */
 function chooser(props: Partial<FeeChooserProps> = {}) {
   return (
     <FeeChooser
@@ -95,7 +94,6 @@ const tables = [
   { value: 'transfers', label: 'Transfers' },
 ] as const;
 
-/** A chooser of records with defaults for every prop the test does not set. */
 function recordChooser(props: Partial<RecordChooserProps<'incomes' | 'transfers'>> = {}) {
   return (
     <RecordChooser
@@ -127,11 +125,13 @@ describe('RecordChooser', () => {
     await expect
       .element(records.getByRole('listitem'))
       .toHaveTextContent('Monobank Black -> Wise USD1,000.00 EUR2026-03-301,080.00 USD2026-04-02Link');
-    // Top to bottom: the fee, the search, the toggle, the records.
-    const tops = [fee, dialog.getByRole('textbox', { name: 'Search' }), toggle, records].map(
-      (part) => part.element().getBoundingClientRect().top,
-    );
-    expect(tops).toEqual([...tops].sort((a, b) => a - b));
+    const feeSearchToggleRecordsTopToBottom = [
+      fee,
+      dialog.getByRole('textbox', { name: 'Search' }),
+      toggle,
+      records,
+    ].map((part) => part.element().getBoundingClientRect().top);
+    expect(feeSearchToggleRecordsTopToBottom).toEqual([...feeSearchToggleRecordsTopToBottom].sort((a, b) => a - b));
   });
 
   it('a toggle asks for its table, Link gives the record, and Search asks for what is typed', async () => {
@@ -180,10 +180,9 @@ describe('RecordChooser', () => {
       const items = dialog.getByRole('list', { name: 'Matching records' }).getByRole('listitem');
       await expect.poll(() => items.elements().length).toBe(12);
       const top = own.element().getBoundingClientRect().top;
-      // The list starts under the search, not behind it.
-      const header = own.element().parentElement as HTMLElement;
+      const searchHeaderTheListStartsUnder = own.element().parentElement as HTMLElement;
       expect(items.first().element().getBoundingClientRect().top).toBeGreaterThanOrEqual(
-        header.getBoundingClientRect().bottom,
+        searchHeaderTheListStartsUnder.getBoundingClientRect().bottom,
       );
       items.last().element().scrollIntoView();
       const moved = top - own.element().getBoundingClientRect().top;

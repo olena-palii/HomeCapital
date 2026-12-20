@@ -8,10 +8,8 @@ afterEach(() => vi.useRealTimers());
 const CHOICE = ['pending', '2 options', 'choice'];
 const APPROVED = ['approved', null, null];
 
-/** A vacation of January 2026, outside `MARCH`. */
 const JANUARY = { date_from: '2026-01-10', date_to: '2026-01-20' };
 
-/** The listed status and proposal of each transaction. */
 const shownAll = ({ shown }: ReviewsSetup, ...descriptions: string[]) => descriptions.map(shown);
 
 describe('ProposalService: reviews of Vacations', () => {
@@ -130,8 +128,8 @@ describe('ProposalService: reviews of Vacations', () => {
     spend('SILPO', 'Shoes', { bank_description: 'ATB', date: '2026-01-12' });
     ruleFor('SILPO');
     ruleFor('ATB');
-    // The Choice of a pending transaction, as the user had it.
-    answer('SILPO', 'Expense · Groceries');
+    const choiceTheUserHadWhilePending = 'Expense · Groceries';
+    answer('SILPO', choiceTheUserHadWhilePending);
     byHand(setup, 'Shoes', 'expenses', { category_id: groceries.id });
     setup.approve('ATB');
 
@@ -295,11 +293,9 @@ describe('ProposalService: reviews of Vacations', () => {
       reviews: 2,
     });
     expect(shown('SILPO')).toEqual(CHOICE);
-    // A save that opens nothing is stored without asking.
-    expect(unwrap(services.proposals.saveRule(rule.id, { category_ids: [groceries.id] }))).toMatchObject({
-      saved: true,
-      reviews: 0,
-    });
+    const patchThatOpensNoReview = { category_ids: [groceries.id] };
+    const storedWithoutAsking = { saved: true, reviews: 0 };
+    expect(unwrap(services.proposals.saveRule(rule.id, patchThatOpensNoReview))).toMatchObject(storedWithoutAsking);
     expect(save({ periods: [] })).toBe(0);
   });
 

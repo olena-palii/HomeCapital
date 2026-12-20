@@ -18,23 +18,19 @@ export const HOLDING_GROUP_LABELS: Record<HoldingGroup, string> = {
   broker: 'Broker',
 };
 
-/** Display label of an asset class key (`'equities'` → `'Equities'`, `'unknown'` → `'Unknown'`). */
 export function assetClassLabel(key: string): string {
   return ASSET_CLASS_LABELS[key] ?? key;
 }
 
-/** Fixed color for an asset class key, falling back to `unknown` gray. */
 function assetClassColor(key: string): string {
   if (key in assetClassColors) return assetClassColors[key as keyof typeof assetClassColors];
   return assetClassColors.unknown;
 }
 
-/** Display name for a holding or all-time row by group. */
 export function holdingDisplayName(group: HoldingGroup, name: string): string {
   return group === 'asset_class' ? assetClassLabel(name) : name;
 }
 
-/** Display color for a holding or all-time row: fixed for asset classes, fallback palette by rank for stocks/brokers. */
 export function holdingColor(group: HoldingGroup, key: string, rank: number): string {
   if (group === 'asset_class') return assetClassColor(key);
   return chartFallbackPalette[rank % chartFallbackPalette.length];
@@ -50,7 +46,6 @@ function costTone(value: number | null): 'danger' | null {
   return value > 0 ? 'danger' : null;
 }
 
-/** One row of the Holdings Breakdown table with resolved display name and color. */
 export type HoldingsTableRow = {
   key: string;
   group: HoldingGroup;
@@ -63,11 +58,9 @@ export type HoldingsTableRow = {
   unrealized: number;
   return_percent: number | null;
   dividends_gross: number;
-  /** Original backend row; `null` on the Total row. */
   source: HoldingRow | null;
 };
 
-/** Builds the Holdings Breakdown rows and bold Total row from a backend `HoldingsReport`. */
 export function buildHoldingsTable(report: HoldingsReport): {
   rows: HoldingsTableRow[];
   total: HoldingsTableRow;
@@ -111,7 +104,6 @@ export function buildHoldingsTable(report: HoldingsReport): {
   return { rows, total, colors };
 }
 
-/** Columns of the Holdings Breakdown table (user-interface.md). */
 export function holdingsColumns({
   group,
   currency,
@@ -201,7 +193,6 @@ export function holdingsColumns({
   return cols;
 }
 
-/** Columns for the drill-down table inside an expanded Holdings row. */
 export function holdingDrilldownColumns(group: HoldingGroup): ReportColumn<HoldingPart>[] {
   if (group === 'stock') {
     return [
@@ -234,7 +225,6 @@ export function holdingDrilldownColumns(group: HoldingGroup): ReportColumn<Holdi
   ];
 }
 
-/** One row of the All-Time Return Breakdown table with resolved display name and color. */
 export type AllTimeTableRow = {
   key: string;
   name: string;
@@ -252,7 +242,6 @@ export type AllTimeTableRow = {
   source: AllTimeRow | null;
 };
 
-/** Builds the All-Time Return Breakdown rows and bold Total row from a backend `InvestmentAllTimeReport`. */
 export function buildAllTimeTable(report: InvestmentAllTimeReport): {
   rows: AllTimeTableRow[];
   total: AllTimeTableRow;
@@ -294,7 +283,6 @@ export function buildAllTimeTable(report: InvestmentAllTimeReport): {
   return { rows, total };
 }
 
-/** Columns of the All-Time Return Breakdown table. */
 export function allTimeColumns({
   group,
   currency,

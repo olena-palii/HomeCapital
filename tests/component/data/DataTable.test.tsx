@@ -11,14 +11,19 @@ import { shown } from '../wait';
 
 type Row = { id: number; name: string };
 
-/** A selection of the ids picked one by one. */
-const some = (...ids: number[]): Selection => ({ all: false, ids });
-/** A selection of every record but the ids unticked. */
-const every = (...except: number[]): Selection => ({ all: true, except });
+const pickedOneByOne = (...ids: number[]): Selection => ({ all: false, ids });
+const everyRecordBut = (...except: number[]): Selection => ({ all: true, except });
+
+const rgbAlsoOfAColorMixThatChromiumGivesAsSrgbInPartsOfOne = (color: string) => {
+  const parts = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
+  return color.startsWith('color(') ? parts.map((part) => Math.round(part * 255)) : parts;
+};
+
+const PADDING_OF_BOTH_SIDES = 32;
+const TEN_CH_ROUNDS_UNDER_THE_DRAWN_TEXT = 0.1;
 
 const nameColumn: Column<Row> = { id: 'name', header: 'Name', kind: 'text' };
 
-/** A DataTable with defaults for every prop the test does not set. */
 function table<T extends { id: number }>(
   props: Partial<DataTableProps<T>> & Pick<DataTableProps<T>, 'columns' | 'rows'>,
 ) {
@@ -27,7 +32,7 @@ function table<T extends { id: number }>(
       label="Records"
       onSortChange={vi.fn()}
       total={100}
-      selection={some()}
+      selection={pickedOneByOne()}
       onSelectionChange={vi.fn()}
       onEdit={vi.fn()}
       {...props}
@@ -162,13 +167,10 @@ describe('DataTable', () => {
     const dot = pill.querySelector('[data-dot]')!;
     expect(getComputedStyle(dot).backgroundColor).toBe('rgb(22, 163, 74)');
     expect(dot.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    /** The red, green, and blue of a computed color, which a mix reports as `color(srgb r g b)` in parts of 1. */
-    const rgb = (color: string) => {
-      const parts = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-      return color.startsWith('color(') ? parts.map((part) => Math.round(part * 255)) : parts;
-    };
-    // 24% of #16a34a over the white surface.
-    expect(rgb(getComputedStyle(pill).backgroundColor)).toEqual([199, 233, 212]);
+    const green16a34aAt24PercentOverWhite = [199, 233, 212];
+    expect(rgbAlsoOfAColorMixThatChromiumGivesAsSrgbInPartsOfOne(getComputedStyle(pill).backgroundColor)).toEqual(
+      green16a34aAt24PercentOverWhite,
+    );
     const unknown = screen.getByText('Unknown').element().closest('[data-badge]')!;
     expect(unknown.querySelector('[data-dot]')).toBeNull();
     expect(getComputedStyle(unknown).backgroundColor).toBe('rgb(243, 244, 246)');
@@ -211,19 +213,18 @@ describe('DataTable', () => {
     const food = screen.getByText('Food').element();
     const pill = food.closest('[data-badge]')!;
     const icon = pill.querySelector('svg')!;
-    /** The red, green, and blue of a computed color, which a mix reports as `color(srgb r g b)` in parts of 1. */
-    const rgb = (color: string) => {
-      const parts = (color.match(/[\d.]+/g) ?? []).slice(0, 3).map(Number);
-      return color.startsWith('color(') ? parts.map((part) => Math.round(part * 255)) : parts;
-    };
-    // 65% of #16a34a, the rest black.
-    expect(rgb(getComputedStyle(icon).color)).toEqual([14, 106, 48]);
+    const green16a34aAt65PercentRestBlack = [14, 106, 48];
+    expect(rgbAlsoOfAColorMixThatChromiumGivesAsSrgbInPartsOfOne(getComputedStyle(icon).color)).toEqual(
+      green16a34aAt65PercentRestBlack,
+    );
     expect(icon.compareDocumentPosition(food) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(pill.querySelector('[data-dot]')).toBeNull();
 
     document.documentElement.dataset.theme = 'dark';
     try {
-      expect(rgb(getComputedStyle(icon).color)).toEqual([22, 163, 74]);
+      expect(rgbAlsoOfAColorMixThatChromiumGivesAsSrgbInPartsOfOne(getComputedStyle(icon).color)).toEqual([
+        22, 163, 74,
+      ]);
     } finally {
       delete document.documentElement.dataset.theme;
     }
@@ -312,9 +313,10 @@ describe('DataTable', () => {
     const frame = grid.parentElement!;
     const date = screen.getByRole('columnheader', { name: 'Date' }).element().getBoundingClientRect();
     expect([frame.getBoundingClientRect().width, grid.getBoundingClientRect().width]).toEqual([600, frame.clientWidth]);
-    // Date: 10 characters of JetBrains Mono 14px and 16px padding on each side, far from the end of the table.
-    expect(date.width).toBeLessThan(130);
-    expect(grid.getBoundingClientRect().right - date.right).toBeGreaterThan(250);
+    const tenMonoCharactersAt14pxAnd16pxPaddingEachSide = 130;
+    const farFromTheEndOfTheTable = 250;
+    expect(date.width).toBeLessThan(tenMonoCharactersAt14pxAnd16pxPaddingEachSide);
+    expect(grid.getBoundingClientRect().right - date.right).toBeGreaterThan(farFromTheEndOfTheTable);
   });
 
   it('the sortable headers of every kind stand on one line', async () => {
@@ -377,8 +379,7 @@ describe('DataTable', () => {
 
     const width = (name: string) => screen.getByRole('columnheader', { name }).element().getBoundingClientRect().width;
     const sample = screen.getByText('100,000.00').element().getBoundingClientRect().width;
-    // 10ch rounds to a fraction of a pixel under the drawn text.
-    expect(width('Sum')).toBeGreaterThanOrEqual(sample + 32 - 0.1);
+    expect(width('Sum')).toBeGreaterThanOrEqual(sample + PADDING_OF_BOTH_SIDES - TEN_CH_ROUNDS_UNDER_THE_DRAWN_TEXT);
     expect([width('Note') >= 240, width('Tag') >= 192, width('Name') < 100]).toEqual([true, true, true]);
   });
 
@@ -406,8 +407,10 @@ describe('DataTable', () => {
     const columns: Column<Typed>[] = [{ id: 'type', header: 'Type', kind: 'badge', minWidth: 'min-w-24' }];
     const screen = await render(table<Typed>({ columns, rows: [{ id: 1, type: 'Tax' }] }));
 
-    // 96px of values and 16px of padding each side.
-    expect(screen.getByRole('columnheader', { name: 'Type' }).element().getBoundingClientRect().width).toBe(128);
+    const valuesOf96pxAnd16pxPaddingEachSide = 128;
+    expect(screen.getByRole('columnheader', { name: 'Type' }).element().getBoundingClientRect().width).toBe(
+      valuesOf96pxAnd16pxPaddingEachSide,
+    );
   });
 
   it('with no rows a date and an amount column fit 2026-01-01 and 100,000.00, a longText column is at least 240px, and a badge column at least 192px', async () => {
@@ -430,10 +433,9 @@ describe('DataTable', () => {
 
     const width = (name: string) => screen.getByRole('columnheader', { name }).element().getBoundingClientRect().width;
     const sample = (text: string) => screen.getByText(text).element().getBoundingClientRect().width;
-    // 10ch rounds to a fraction of a pixel under the drawn text.
     expect([
-      width('On') >= sample('2026-01-01') + 32 - 0.1,
-      width('Sum') >= sample('100,000.00') + 32 - 0.1,
+      width('On') >= sample('2026-01-01') + PADDING_OF_BOTH_SIDES - TEN_CH_ROUNDS_UNDER_THE_DRAWN_TEXT,
+      width('Sum') >= sample('100,000.00') + PADDING_OF_BOTH_SIDES - TEN_CH_ROUNDS_UNDER_THE_DRAWN_TEXT,
       width('Note') >= 240,
       width('Tag') >= 192,
     ]).toEqual([true, true, true, true]);
@@ -537,8 +539,8 @@ describe('DataTable', () => {
       }),
     );
 
-    // The header checkbox comes first.
-    await userEvent.tab();
+    const headerCheckboxFirst = () => userEvent.tab();
+    await headerCheckboxFirst();
     await userEvent.tab();
     await expect.element(screen.getByRole('button', { name: 'Name' })).toHaveFocus();
     await userEvent.keyboard('{Enter}');
@@ -553,15 +555,15 @@ describe('DataTable', () => {
       { id: 1, name: 'Food' },
       { id: 2, name: 'Rent' },
     ];
-    const screen = await render(table<Row>({ columns, rows, selection: some(99), onSelectionChange }));
+    const screen = await render(table<Row>({ columns, rows, selection: pickedOneByOne(99), onSelectionChange }));
     const boxes = screen.getByRole('checkbox', { name: 'Select row' });
 
     await boxes.nth(1).click();
-    await screen.rerender(table<Row>({ columns, rows, selection: some(99, 2), onSelectionChange }));
+    await screen.rerender(table<Row>({ columns, rows, selection: pickedOneByOne(99, 2), onSelectionChange }));
     await expect.element(boxes.nth(1)).toBeChecked();
     await boxes.nth(1).click();
 
-    expect(onSelectionChange.mock.calls).toEqual([[some(99, 2)], [some(99)]]);
+    expect(onSelectionChange.mock.calls).toEqual([[pickedOneByOne(99, 2)], [pickedOneByOne(99)]]);
   });
 
   it('with every record selected all rows are ticked but those unticked; unticking adds to them and ticking removes', async () => {
@@ -571,7 +573,7 @@ describe('DataTable', () => {
       { id: 1, name: 'Food' },
       { id: 2, name: 'Rent' },
     ];
-    const screen = await render(table<Row>({ columns, rows, selection: every(2), onSelectionChange }));
+    const screen = await render(table<Row>({ columns, rows, selection: everyRecordBut(2), onSelectionChange }));
     const boxes = screen.getByRole('checkbox', { name: 'Select row' });
 
     expect([
@@ -581,7 +583,7 @@ describe('DataTable', () => {
     await boxes.nth(0).click();
     await boxes.nth(1).click();
 
-    expect(onSelectionChange.mock.calls).toEqual([[every(2, 1)], [every()]]);
+    expect(onSelectionChange.mock.calls).toEqual([[everyRecordBut(2, 1)], [everyRecordBut()]]);
   });
 
   it('the header checkbox is checked when every record is selected, empty when none is, and partly selected otherwise', async () => {
@@ -590,7 +592,7 @@ describe('DataTable', () => {
     const states: (string | null)[] = [];
     const screen = await render(table<Row>({ columns, rows }));
     const all = screen.getByRole('checkbox', { name: 'Select all rows' });
-    for (const selection of [some(), every(), some(99), every(99)]) {
+    for (const selection of [pickedOneByOne(), everyRecordBut(), pickedOneByOne(99), everyRecordBut(99)]) {
       await screen.rerender(table<Row>({ columns, rows, selection }));
       states.push(all.element().getAttribute('aria-checked'));
     }
@@ -604,12 +606,17 @@ describe('DataTable', () => {
     const rows = [{ id: 1, name: 'Food' }];
     const screen = await render(table<Row>({ columns, rows, onSelectionChange }));
     const all = screen.getByRole('checkbox', { name: 'Select all rows' });
-    for (const selection of [some(), some(99), every(99), every()]) {
+    for (const selection of [pickedOneByOne(), pickedOneByOne(99), everyRecordBut(99), everyRecordBut()]) {
       await screen.rerender(table<Row>({ columns, rows, selection, onSelectionChange }));
       await all.click();
     }
 
-    expect(onSelectionChange.mock.calls).toEqual([[every()], [every()], [every()], [some()]]);
+    expect(onSelectionChange.mock.calls).toEqual([
+      [everyRecordBut()],
+      [everyRecordBut()],
+      [everyRecordBut()],
+      [pickedOneByOne()],
+    ]);
   });
 
   it('ticking every record one by one selects all, and unticking every record one by one selects none', async () => {
@@ -619,14 +626,18 @@ describe('DataTable', () => {
       { id: 1, name: 'Food' },
       { id: 2, name: 'Rent' },
     ];
-    // Record 3 is on another page.
-    const screen = await render(table<Row>({ columns, rows, total: 3, selection: some(3, 1), onSelectionChange }));
+    const recordOnAnotherPage = 3;
+    const screen = await render(
+      table<Row>({ columns, rows, total: 3, selection: pickedOneByOne(recordOnAnotherPage, 1), onSelectionChange }),
+    );
     const second = screen.getByRole('checkbox', { name: 'Select row' }).nth(1);
     await second.click();
-    await screen.rerender(table<Row>({ columns, rows, total: 3, selection: every(3, 1), onSelectionChange }));
+    await screen.rerender(
+      table<Row>({ columns, rows, total: 3, selection: everyRecordBut(recordOnAnotherPage, 1), onSelectionChange }),
+    );
     await second.click();
 
-    expect(onSelectionChange.mock.calls).toEqual([[every()], [some()]]);
+    expect(onSelectionChange.mock.calls).toEqual([[everyRecordBut()], [pickedOneByOne()]]);
   });
 
   it('the Edit button of a row calls onEdit with that row and does not change the selection', async () => {
@@ -637,7 +648,7 @@ describe('DataTable', () => {
       { id: 2, name: 'Rent' },
     ];
     const screen = await render(
-      table<Row>({ columns: [nameColumn], rows, selection: some(1), onEdit, onSelectionChange }),
+      table<Row>({ columns: [nameColumn], rows, selection: pickedOneByOne(1), onEdit, onSelectionChange }),
     );
 
     await screen.getByRole('button', { name: 'Edit' }).nth(1).click();
@@ -655,7 +666,7 @@ describe('DataTable', () => {
       { id: 2, name: 'Rent' },
     ];
     const screen = await render(
-      table<Row>({ columns: [nameColumn], rows, selection: some(1), onEdit, onDelete, onSelectionChange }),
+      table<Row>({ columns: [nameColumn], rows, selection: pickedOneByOne(1), onEdit, onDelete, onSelectionChange }),
     );
 
     const buttons = screen.getByRole('row').nth(2).getByRole('button').elements();
@@ -684,8 +695,8 @@ describe('DataTable', () => {
     await screen.getByRole('cell', { name: 'Food' }).dblClick();
 
     expect(onEdit).not.toHaveBeenCalled();
-    // Its first click is a click on the row; the second one, which selects a word, is not.
-    expect(onRowClick.mock.calls).toEqual([[rows[0]]]);
+    const onlyTheFirstClickNotTheSecondThatSelectsAWord = [[rows[0]]];
+    expect(onRowClick.mock.calls).toEqual(onlyTheFirstClickNotTheSecondThatSelectsAWord);
     window.getSelection()!.removeAllRanges();
   });
 
@@ -709,13 +720,15 @@ describe('DataTable', () => {
 
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
     await screen.getByRole('button', { name: 'Edit' }).first().click();
-    // A click that ends a text selection leaves the row alone.
-    const range = document.createRange();
-    range.selectNodeContents(screen.getByRole('cell', { name: 'Rent' }).element());
-    window.getSelection()!.removeAllRanges();
-    window.getSelection()!.addRange(range);
-    row(2).dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    window.getSelection()!.removeAllRanges();
+    const clickThatEndsATextSelection = () => {
+      const range = document.createRange();
+      range.selectNodeContents(screen.getByRole('cell', { name: 'Rent' }).element());
+      window.getSelection()!.removeAllRanges();
+      window.getSelection()!.addRange(range);
+      row(2).dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      window.getSelection()!.removeAllRanges();
+    };
+    clickThatEndsATextSelection();
     expect([onRowClick.mock.calls.length, onEdit.mock.calls.length]).toEqual([1, 1]);
   });
 
@@ -732,9 +745,13 @@ describe('DataTable', () => {
     await screen.getByRole('checkbox', { name: 'Select all rows' }).click();
     await userEvent.keyboard('{Tab}');
     expect(document.activeElement).toBe(row(1));
-    // The ring is drawn by every cell of the row, the pinned ones too, so it is the same all around.
-    const rings = [...row(1).querySelectorAll('td')].map((cell) => getComputedStyle(cell).boxShadow);
-    expect(rings.every((ring) => ring.includes('rgb(59, 130, 246)'))).toBe(true);
+    const ringsOfEveryCellPinnedOnesTooForOneRingAllAround = [...row(1).querySelectorAll('td')].map(
+      (cell) => getComputedStyle(cell).boxShadow,
+    );
+    expect(ringsOfEveryCellPinnedOnesTooForOneRingAllAround.every((ring) => ring.includes('rgb(59, 130, 246)'))).toBe(
+      true,
+    );
+    const rings = ringsOfEveryCellPinnedOnesTooForOneRingAllAround;
     expect([rings[0] === rings[1], rings[rings.length - 1] === rings[1]]).toEqual([false, false]);
     expect(getComputedStyle(row(1)).outlineStyle).toBe('none');
     expect(getComputedStyle(row(2).querySelector('td')!).boxShadow).toBe('none');
@@ -742,11 +759,13 @@ describe('DataTable', () => {
     await userEvent.keyboard(' ');
     expect(onRowClick.mock.calls).toEqual([[rows[0]], [rows[0]]]);
 
-    // The checkbox and the Edit button of the row come next and keep their keys.
-    await userEvent.keyboard('{Tab}');
-    await userEvent.keyboard(' ');
-    await userEvent.keyboard('{Tab}');
-    await userEvent.keyboard('{Enter}');
+    const spaceOnTheRowCheckboxAndEnterOnEditThatComeNext = async () => {
+      await userEvent.keyboard('{Tab}');
+      await userEvent.keyboard(' ');
+      await userEvent.keyboard('{Tab}');
+      await userEvent.keyboard('{Enter}');
+    };
+    await spaceOnTheRowCheckboxAndEnterOnEditThatComeNext();
     expect([onRowClick.mock.calls.length, onEdit.mock.calls.length]).toEqual([2, 1]);
     await userEvent.keyboard('{Tab}');
     expect(document.activeElement).toBe(row(2));
@@ -772,7 +791,7 @@ describe('DataTable', () => {
     expect(onRowClick).not.toHaveBeenCalled();
   });
 
-  it('with a row active, Up and Down make the previous or next row the active one and focus it, wherever the focus is', async () => {
+  it('with a row active, Up and Down make the previous or next row the active one and focus it, wherever the focus is, also on nothing in the table', async () => {
     const rows = [
       { id: 1, name: 'Food' },
       { id: 2, name: 'Rent' },
@@ -795,7 +814,6 @@ describe('DataTable', () => {
     const row = (index: number) => screen.getByRole('row').nth(index).element() as HTMLElement;
     await expect.element(screen.getByRole('cell', { name: 'Rent' })).toBeVisible();
 
-    // The focus is on nothing in the table.
     await userEvent.keyboard('{ArrowDown}');
     await expect.poll(() => document.activeElement).toBe(row(3));
     await userEvent.keyboard('{ArrowDown}');
@@ -981,13 +999,12 @@ describe('DataTable', () => {
     expect(rowBox.element()).toBe(document.activeElement);
   });
 
-  it('a load with no rows shows the spinner in place of the empty state, in the middle of the area', async () => {
+  it('a load with no rows shows the spinner in place of the empty state, in the middle of the area of the rows as the empty state is', async () => {
     const screen = await render(table<Row>({ columns: [nameColumn], rows: [], loading: true }));
 
     const spinner = screen.getByRole('status', { name: 'Loading' });
     await expect.element(spinner).toBeVisible();
     await expect.element(screen.getByText('No records yet')).not.toBeInTheDocument();
-    // In the middle of the area of the rows, as the empty state is.
     const area = screen.getByRole('table').element().getBoundingClientRect();
     const box = spinner.element().getBoundingClientRect();
     expect(Math.abs(box.left - area.left - (area.right - box.right))).toBeLessThanOrEqual(1);
@@ -1001,14 +1018,15 @@ describe('DataTable', () => {
 
     const spinner = screen.getByRole('status', { name: 'Loading' });
     await expect.element(await shown(spinner)).toBeVisible();
-    // The area the spinner is centered in stacks above every sticky cell (a cell of the checkbox or Edit column).
-    const area = spinner.element().parentElement!;
-    const sticky = [...screen.getByRole('table').element().querySelectorAll('th, td')].filter(
+    const areaTheSpinnerIsCenteredIn = spinner.element().parentElement!;
+    const stickyCheckboxAndEditCells = [...screen.getByRole('table').element().querySelectorAll('th, td')].filter(
       (cell) => getComputedStyle(cell).position === 'sticky',
     );
-    expect(sticky.length).toBeGreaterThan(0);
-    for (const cell of sticky)
-      expect(Number(getComputedStyle(area).zIndex)).toBeGreaterThan(Number(getComputedStyle(cell).zIndex));
+    expect(stickyCheckboxAndEditCells.length).toBeGreaterThan(0);
+    for (const cell of stickyCheckboxAndEditCells)
+      expect(Number(getComputedStyle(areaTheSpinnerIsCenteredIn).zIndex)).toBeGreaterThan(
+        Number(getComputedStyle(cell).zIndex),
+      );
   });
 
   it('the table keeps its height whatever the state of the header checkbox', async () => {
@@ -1019,7 +1037,7 @@ describe('DataTable', () => {
     ];
     const heights: number[] = [];
     const screen = await render(table<Row>({ columns, rows }));
-    for (const selection of [some(), some(1), every()]) {
+    for (const selection of [pickedOneByOne(), pickedOneByOne(1), everyRecordBut()]) {
       await screen.rerender(table<Row>({ columns, rows, selection }));
       heights.push(screen.getByRole('table').element().getBoundingClientRect().height);
     }
@@ -1089,14 +1107,14 @@ describe('DataTable without selection or edit', () => {
         rows={rows}
         onSortChange={vi.fn()}
         total={2}
-        selection={some()}
+        selection={pickedOneByOne()}
         onSelectionChange={vi.fn()}
       />,
     );
 
     expect(screen.getByRole('button', { name: 'Edit' }).elements()).toHaveLength(0);
-    // Checkbox, Name, and the filler: no edit cell after it.
-    expect(screen.getByRole('row').nth(1).element().querySelectorAll('td')).toHaveLength(3);
+    const checkboxNameAndFiller = 3;
+    expect(screen.getByRole('row').nth(1).element().querySelectorAll('td')).toHaveLength(checkboxNameAndFiller);
   });
 
   it('a column with render shows what render returns for each row', async () => {
@@ -1144,8 +1162,10 @@ describe('DataTable hidden header', () => {
 
     const header = screen.getByRole('columnheader', { name: 'Default' });
     await expect.element(header).toBeInTheDocument();
-    // 28px of the button and 16px of padding on each side; the text "DEFAULT" alone is wider than the button.
-    expect(header.element().getBoundingClientRect().width).toBe(60);
+    const buttonOf28pxAnd16pxPaddingEachSideNarrowerThanTheTextDefault = 60;
+    expect(header.element().getBoundingClientRect().width).toBe(
+      buttonOf28pxAnd16pxPaddingEachSideNarrowerThanTheTextDefault,
+    );
   });
 });
 
@@ -1174,9 +1194,9 @@ describe('DataTable scrolled sideways', () => {
     const inner = frame.getBoundingClientRect();
     expect(box.getBoundingClientRect().left).toBeCloseTo(inner.left + 1, 0);
     expect(edit.getBoundingClientRect().right).toBeCloseTo(inner.right - 1, 0);
-    // Opaque, so the cells passing under it do not show through.
+    const transparentSoCellsUnderItShowThrough = 'rgba(0, 0, 0, 0)';
     expect([getComputedStyle(box).backgroundColor, getComputedStyle(edit).backgroundColor]).not.toContain(
-      'rgba(0, 0, 0, 0)',
+      transparentSoCellsUnderItShowThrough,
     );
     await screen.getByRole('button', { name: 'Edit' }).click();
     expect(onEdit).toHaveBeenCalledOnce();

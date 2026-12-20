@@ -3,7 +3,6 @@ import { ruleFields } from '@db';
 import { fits, reasonOf } from '@services/rule-conditions';
 import type { RuleCondition, RuleTransaction } from '@services/rule-conditions';
 
-/** A transaction of -45 EUR on 2026-03-10 at the account 1 of the institution 1, described `SILPO 123 KYIV`. */
 function transaction(values: Partial<RuleTransaction> = {}): RuleTransaction {
   return {
     date: '2026-03-10',

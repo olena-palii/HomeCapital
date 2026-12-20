@@ -29,13 +29,11 @@ const rows: Row[] = [
 ];
 const total: Row = { name: 'Total', amount: 3000, share: 100 };
 
-/** A ReportTable with defaults for every prop the test does not set. */
 const table = (props: Partial<ReportTableProps<Row>> = {}) => (
   <ReportTable<Row> columns={columns} rows={rows} total={total} {...props} />
 );
 
-/** The text of every cell, row by row, header first; the empty space after the columns is not a cell of a column. */
-const cells = (element: HTMLElement) =>
+const cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns = (element: HTMLElement) =>
   [...element.querySelectorAll('tr')].map((tr) =>
     [...tr.querySelectorAll('th:not([aria-hidden]), td:not([aria-hidden])')].map((cell) => cell.textContent),
   );
@@ -45,7 +43,9 @@ describe('ReportTable', () => {
     const screen = await render(table());
 
     await expect.element(screen.getByRole('table')).toBeVisible();
-    expect(cells(screen.getByRole('table').element() as HTMLElement)).toEqual([
+    expect(
+      cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns(screen.getByRole('table').element() as HTMLElement),
+    ).toEqual([
       ['Category', 'Total', 'Total %'],
       ['Bills', '2,000.00', '66.7%'],
       ['Food', '1,000.00', '33.3%'],
@@ -136,11 +136,13 @@ describe('ReportTable', () => {
     expect([frame.borderTopWidth, frame.borderTopColor, frame.borderTopLeftRadius]).toEqual(['1px', border, '8px']);
     expect(element.parentElement!.getBoundingClientRect().width).toBe(900);
     expect(element.getBoundingClientRect().width).toBe(898);
-    // Columns packed to the left: every column as wide as its content, the empty space after the last one.
-    const share = screen.getByText('Total %', { exact: true }).element().getBoundingClientRect();
-    expect(share.right).toBeLessThan(element.getBoundingClientRect().left + 400);
-    // The line runs over every cell, the first column included, whose background would cover a line of the row.
-    for (const td of element.querySelectorAll('tbody td, tfoot td'))
+    const lastColumnOfColumnsPackedToTheLeft = screen
+      .getByText('Total %', { exact: true })
+      .element()
+      .getBoundingClientRect();
+    expect(lastColumnOfColumnsPackedToTheLeft.right).toBeLessThan(element.getBoundingClientRect().left + 400);
+    const everyCellWithTheFirstColumnWhoseBackgroundWouldCoverARowLine = element.querySelectorAll('tbody td, tfoot td');
+    for (const td of everyCellWithTheFirstColumnWhoseBackgroundWouldCoverARowLine)
       expect([getComputedStyle(td).borderTopWidth, getComputedStyle(td).borderTopColor]).toEqual(['1px', border]);
 
     const bills = screen.getByRole('row', { name: /Bills/ });
@@ -215,7 +217,7 @@ describe('ReportTable', () => {
     const screen = await render(<ReportTable columns={mutedColumns} rows={zeroRows} total={zeroTotal} />);
     const element = screen.getByRole('table').element() as HTMLElement;
 
-    expect(cells(element)).toEqual([
+    expect(cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns(element)).toEqual([
       ['Category', 'Total', 'Total %'],
       ['Bills', '100.00', '100.0%'],
       ['Zero', '—', '—'],
@@ -249,7 +251,7 @@ describe('ReportTable', () => {
     const screen = await render(<ReportTable columns={richColumns} rows={richRows} total={richTotal} />);
     const element = screen.getByRole('table').element() as HTMLElement;
 
-    expect(cells(element)).toEqual([
+    expect(cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns(element)).toEqual([
       ['Category', 'Count', 'Share'],
       ['Bills', '1,234', '66.7%'],
       ['Food', '5', '33.3%'],
@@ -265,46 +267,48 @@ describe('ReportTable', () => {
     expect(element.querySelector('tfoot td:nth-child(3) [aria-hidden]')).toBeNull();
   });
 
-  it('sorts rows on sortable headers: text starts asc and numeric starts desc', async () => {
-    const sortRows: Row[] = [
-      { name: 'Food', amount: 1000, share: 33.3 },
-      { name: 'Travel', amount: 3000, share: 50.0 },
-      { name: 'Bills', amount: 2000, share: 16.7 },
-    ];
-    const sortColumns: ReportColumn<Row>[] = [
-      { key: 'name', header: 'Category', kind: 'text', value: (r) => r.name, sortable: true },
-      { key: 'amount', header: 'Total', kind: 'amount', value: (r) => r.amount, sortable: true },
-      columns[2],
-    ];
-    const screen = await render(<ReportTable columns={sortColumns} rows={sortRows} total={total} />);
-    const element = screen.getByRole('table').element() as HTMLElement;
+  it.each([
+    {
+      header: 'Total',
+      kind: 'numeric',
+      first: { sort: 'descending', order: ['Travel', 'Bills', 'Food'] },
+      second: { sort: 'ascending', order: ['Food', 'Bills', 'Travel'] },
+    },
+    {
+      header: 'Category',
+      kind: 'text',
+      first: { sort: 'ascending', order: ['Bills', 'Food', 'Travel'] },
+      second: { sort: 'descending', order: ['Travel', 'Food', 'Bills'] },
+    },
+  ])(
+    'sorts rows on the $kind header $header: $first.sort on the first click, $second.sort on the second',
+    async ({ header, first, second }) => {
+      const sortRows: Row[] = [
+        { name: 'Food', amount: 1000, share: 33.3 },
+        { name: 'Travel', amount: 3000, share: 50.0 },
+        { name: 'Bills', amount: 2000, share: 16.7 },
+      ];
+      const sortColumns: ReportColumn<Row>[] = [
+        { key: 'name', header: 'Category', kind: 'text', value: (r) => r.name, sortable: true },
+        { key: 'amount', header: 'Total', kind: 'amount', value: (r) => r.amount, sortable: true },
+        columns[2],
+      ];
+      const screen = await render(<ReportTable columns={sortColumns} rows={sortRows} total={total} />);
+      const element = screen.getByRole('table').element() as HTMLElement;
 
-    // First click on numeric column -> desc
-    await screen.getByRole('button', { name: 'Total' }).click();
-    expect(cells(element).map((r) => r[0])).toEqual(['Category', 'Travel', 'Bills', 'Food', 'Total']);
-    expect(screen.getByRole('columnheader', { name: 'Total' }).element().getAttribute('aria-sort')).toBe('descending');
+      for (const click of [first, second]) {
+        await screen.getByRole('button', { name: header }).click();
+        expect(cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns(element).map((r) => r[0])).toEqual([
+          'Category',
+          ...click.order,
+          'Total',
+        ]);
+        expect(screen.getByRole('columnheader', { name: header }).element().getAttribute('aria-sort')).toBe(click.sort);
+      }
+    },
+  );
 
-    // Second click on numeric column -> asc
-    await screen.getByRole('button', { name: 'Total' }).click();
-    expect(cells(element).map((r) => r[0])).toEqual(['Category', 'Food', 'Bills', 'Travel', 'Total']);
-    expect(screen.getByRole('columnheader', { name: 'Total' }).element().getAttribute('aria-sort')).toBe('ascending');
-
-    // First click on text column -> asc
-    await screen.getByRole('button', { name: 'Category' }).click();
-    expect(cells(element).map((r) => r[0])).toEqual(['Category', 'Bills', 'Food', 'Travel', 'Total']);
-    expect(screen.getByRole('columnheader', { name: 'Category' }).element().getAttribute('aria-sort')).toBe(
-      'ascending',
-    );
-
-    // Second click on text column -> desc
-    await screen.getByRole('button', { name: 'Category' }).click();
-    expect(cells(element).map((r) => r[0])).toEqual(['Category', 'Travel', 'Food', 'Bills', 'Total']);
-    expect(screen.getByRole('columnheader', { name: 'Category' }).element().getAttribute('aria-sort')).toBe(
-      'descending',
-    );
-  });
-
-  it('a third click on a sorted column returns the rows to the order they were given in, with the Total and footer rows in place', async () => {
+  it('a third click on a sorted numeric or text column returns the rows to the order they were given in, with the Total and footer rows in place', async () => {
     const sortRows: Row[] = [
       { name: 'Food', amount: 1000, share: 33.3 },
       { name: 'Travel', amount: 3000, share: 50.0 },
@@ -324,7 +328,7 @@ describe('ReportTable', () => {
       />,
     );
     const element = screen.getByRole('table').element() as HTMLElement;
-    const names = () => cells(element).map((r) => r[0]);
+    const names = () => cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns(element).map((r) => r[0]);
     const sortOf = (name: string) => screen.getByRole('columnheader', { name }).element().getAttribute('aria-sort');
     const tail = ['Less: Taxes Due', 'Total'];
 
@@ -336,7 +340,6 @@ describe('ReportTable', () => {
     expect(names()).toEqual(['Category', 'Food', 'Travel', 'Bills', ...tail]);
     expect(sortOf('Total')).toBeNull();
 
-    // A text column goes ascending, descending, and back as well.
     await screen.getByRole('button', { name: 'Category' }).click();
     await screen.getByRole('button', { name: 'Category' }).click();
     expect(names()).toEqual(['Category', 'Travel', 'Food', 'Bills', ...tail]);
@@ -358,7 +361,7 @@ describe('ReportTable', () => {
     ];
     const screen = await render(<ReportTable columns={sortColumns} rows={sortRows} total={total} />);
     const element = screen.getByRole('table').element() as HTMLElement;
-    const names = () => cells(element).map((r) => r[0]);
+    const names = () => cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns(element).map((r) => r[0]);
     const sortOf = (name: string) => screen.getByRole('columnheader', { name }).element().getAttribute('aria-sort');
 
     await screen.getByRole('button', { name: 'Total' }).click();
@@ -424,13 +427,11 @@ describe('ReportTable', () => {
         onSortChange={onSortChange}
       />,
     );
-    expect(cells(screen.getByRole('table').element() as HTMLElement).map((r) => r[0])).toEqual([
-      'Category',
-      'Bills',
-      'Food',
-      'Travel',
-      'Total',
-    ]);
+    expect(
+      cellTextsHeaderFirstWithoutTheSpaceAfterTheColumns(screen.getByRole('table').element() as HTMLElement).map(
+        (r) => r[0],
+      ),
+    ).toEqual(['Category', 'Bills', 'Food', 'Travel', 'Total']);
     await screen.getByRole('button', { name: 'Total' }).click();
     expect(onSortChange).toHaveBeenCalledWith({ key: 'amount', direction: 'desc' });
   });
@@ -466,14 +467,14 @@ describe('ReportTable', () => {
     const tableEl = screen.getByRole('table').element();
     const bodyRows = [...tableEl.querySelectorAll('tbody tr')];
     expect(bodyRows).toHaveLength(3);
-    // Expanded row immediately follows Bills (index 0 -> expanded at index 1)
-    expect(bodyRows[1].querySelector('td')?.getAttribute('colspan')).toBe(String(columns.length + 1));
-    expect(bodyRows[1].textContent).toBe('Details for Bills');
-    expect(getComputedStyle(bodyRows[0]).backgroundColor).toBe(surfaceMuted);
-    expect(getComputedStyle(bodyRows[0].querySelector('td')!).backgroundColor).toBe(surfaceMuted);
+    const [billsBodyRow, expandedRightAfterBills] = bodyRows;
+    expect(expandedRightAfterBills.querySelector('td')?.getAttribute('colspan')).toBe(String(columns.length + 1));
+    expect(expandedRightAfterBills.textContent).toBe('Details for Bills');
+    expect(getComputedStyle(billsBodyRow).backgroundColor).toBe(surfaceMuted);
+    expect(getComputedStyle(billsBodyRow.querySelector('td')!).backgroundColor).toBe(surfaceMuted);
 
-    // Clicking again collapses
-    await billsRow.click();
+    const clickAgainToCollapse = () => billsRow.click();
+    await clickAgainToCollapse();
     await expect.element(screen.getByTestId('expanded')).not.toBeInTheDocument();
   });
 

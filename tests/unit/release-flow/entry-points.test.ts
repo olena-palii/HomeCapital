@@ -8,11 +8,6 @@ afterAll(removeWorlds);
 
 const PROJECT = path.resolve(__dirname, '../../..');
 
-/**
- * Puts programs that only write down how they were called in front of the real `gh`, `npm`, and `npx`.
- * @param answers - what a program prints, and the code it ends with.
- * @returns the variables to run something with, and the calls so far.
- */
 function fakePrograms(world: World, answers: Record<string, { prints?: string; code?: number }> = {}) {
   const folder = path.join(world.folder, 'bin');
   const log = path.join(world.folder, 'calls.txt');
@@ -41,11 +36,11 @@ describe('the commands of package.json', SLOW, () => {
       scripts: Record<string, string>;
     };
     const cli = 'tsx scripts/release-flow/cli.ts';
+    const forTheHookOfACheckoutOlderThanCheckFull = { 'check:all': `${cli} check` };
     expect(scripts).toMatchObject({
       'sync:main': `${cli} sync`,
       'check:release': `${cli} check`,
-      // The hook of a checkout older than check:full still runs check:all, which is the release check now.
-      'check:all': `${cli} check`,
+      ...forTheHookOfACheckoutOlderThanCheckFull,
       'check:full': `${cli} full`,
       'pr:ready': `${cli} ready`,
       'pr:merge': `${cli} merge`,
@@ -134,7 +129,6 @@ describe('the hook before a command', SLOW, () => {
   const HOOK = path.join(PROJECT, '.claude/hooks/check-before-pr.sh');
   const READY = '{"state":"OPEN","isDraft":false}';
 
-  /** Gives the hook a command, as Claude Code does. */
   const hook = (world: World, command: string, env: Record<string, string>): Promise<Result> =>
     execIn(world.branch.root, env)(HOOK, [], {
       input: JSON.stringify({ tool_input: { command }, cwd: world.branch.root }),
@@ -168,8 +162,8 @@ describe('the hook before a command', SLOW, () => {
     ['git push'],
   ])('%j goes through without a check', async (command) => {
     const world = await World.create();
-    // The branch has no open pull request, so it is pushed as it is.
-    const { env, calls } = fakePrograms(world, { gh: { prints: 'MERGED' } });
+    const noOpenPullRequestSoItIsPushedAsItIs = { gh: { prints: 'MERGED' } };
+    const { env, calls } = fakePrograms(world, noOpenPullRequestSoItIsPushedAsItIs);
 
     expect((await hook(world, command, env)).code).toBe(0);
     expect(calls().filter((call) => call.startsWith('npm'))).toEqual([]);
@@ -221,7 +215,6 @@ describe('the hook before a commit', SLOW, () => {
     'npm run --silent check:circular',
   ];
 
-  /** Gives the hook a command, as Claude Code does. */
   const hook = (world: World, command: string, env: Record<string, string>): Promise<Result> =>
     execIn(world.branch.root, env)(HOOK, [], {
       input: JSON.stringify({ tool_input: { command }, cwd: world.branch.root }),

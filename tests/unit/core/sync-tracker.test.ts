@@ -1,8 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { SyncTracker } from '@services/core/sync-tracker';
 
-/** A piece of work that ends when `finish` is called. */
-function pending<R>() {
+function workThatEndsOnFinish<R>() {
   let finish!: (value: R) => void;
   const promise = new Promise<R>((resolve) => (finish = resolve));
   return { promise, finish };
@@ -11,7 +10,7 @@ function pending<R>() {
 describe('SyncTracker run', () => {
   it('a call while the work runs gets the result of the running work; a later call runs again', async () => {
     const tracker = new SyncTracker<string>();
-    const first = pending<number>();
+    const first = workThatEndsOnFinish<number>();
     let runs = 0;
     const work = () => {
       runs += 1;

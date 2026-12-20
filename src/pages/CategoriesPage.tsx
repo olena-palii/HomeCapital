@@ -8,21 +8,19 @@ import { categoryIcon, categoryIconGroups } from './shared/category-icons';
 import { CategoryIconCell } from './shared/CategoryIconCell';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 
-/** The filters of the Categories page, as the backend's `list` takes them. */
 type CategoryFilter = Required<Pick<NonNullable<Parameters<Api['categories']['list']>[0]>, 'mandatory' | 'regular'>>;
 
-/** Choices of the Mandatory and Regular filters. */
 const yesNoAll: SelectOption<CategoryFilter['mandatory']>[] = [
   { value: 'all', label: 'All' },
   { value: 'yes', label: 'Yes' },
   { value: 'no', label: 'No' },
 ];
 
-/** The values of the Add / Edit form, as the backend's `create` takes them. */
 type CategoryValues = Pick<CategoryDto, 'color' | 'icon' | 'name' | 'mandatory' | 'regular'>;
 
-/** The lists of the page: a color for the next new category, far from the colors of the others. */
 type ColorChoices = { newColor: string };
+
+const COLOR_UNTIL_A_NEW_ONE_LOADS = '#2563eb';
 
 const config: DataPageConfig<
   CategoryDto,
@@ -33,7 +31,6 @@ const config: DataPageConfig<
   ColorChoices
 > = {
   title: 'Categories',
-  // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.categories.list(request),
   columns: [
     { id: 'color', header: 'Color', kind: 'color' },
@@ -43,7 +40,6 @@ const config: DataPageConfig<
       kind: 'text',
       render: (row) => <CategoryIconCell icon={row.icon} />,
     },
-    // The category as other tables show it. It keeps the width of a long text, so it does not jump.
     {
       id: 'name',
       header: 'Name',
@@ -57,7 +53,6 @@ const config: DataPageConfig<
     { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
   ],
   defaultSort: { column: 'name', order: 'asc' },
-  // Loaded again after every write, so the next new category gets a color unlike the one just added.
   choices: { newColor: () => window.api.categories.randomColor() },
   filters: {
     defaults: { mandatory: 'all', regular: 'all' },
@@ -89,9 +84,8 @@ const config: DataPageConfig<
     {
       id: 'color',
       label: 'Color',
-      defaultValue: '#2563eb',
-      // A new category starts with a color of its own; the dice asks for another one.
-      initialValue: (choices) => choices.newColor ?? '#2563eb',
+      defaultValue: COLOR_UNTIL_A_NEW_ONE_LOADS,
+      initialValue: (choices) => choices.newColor ?? COLOR_UNTIL_A_NEW_ONE_LOADS,
       render: ({ value, onChange, disabled }) => (
         <ColorField
           label="Color"
@@ -143,7 +137,6 @@ const config: DataPageConfig<
   export: (selection, columns) => window.api.categories.export(selection, columns as (keyof CategoryDto)[]),
 };
 
-/** Data → Categories (user-interface.md 5.2). */
 export function CategoriesPage() {
   return <DataPage config={config} />;
 }

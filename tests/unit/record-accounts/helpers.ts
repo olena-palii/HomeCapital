@@ -3,10 +3,6 @@ import { refundsSetup } from '../refunds/helpers';
 
 export { unwrap };
 
-/**
- * The services of the refund tests with what adds a record of each of the five tables, the bank Oschadbank, and what adds
- * an account: by default a multi-currency account of that bank.
- */
 export function accountsSetup() {
   const base = refundsSetup();
   const { services } = base;

@@ -44,38 +44,29 @@ import { UndoApprovalDialog } from './transactions/UndoApprovalDialog';
 import { alsoDeletes } from './transactions/links';
 import { historyOf, operationOptions } from './transactions/history';
 
-/** A row of the table, as `transactions.list` answers it. */
 type TransactionRow = Awaited<ReturnType<typeof window.api.transactions.list>>['items'][number];
 type TransactionPage = Awaited<ReturnType<typeof window.api.transactions.list>>;
 
-/** Money in, money out: the sign of the amount. */
 type Flow = 'in' | 'out';
 
-/** The filters of the page (user-interface.md 5.19). */
 type TransactionFilter = AccountFilter & {
   flow: Flow[];
   original_amount: AmountRangeText;
   original_currency: string[];
   bank_status: string[];
-  /** The statement imports that wrote the transactions; set by the filter Statement or by a link of Statements. */
   statement_import_id: string[];
-  /** Read only with a statement: the transactions it wrote so. */
   operation: StatementOperation[];
-  /** Pending, Approved, or Ignored; on Reconciliation the tab sets it. */
   status: TransactionStatus[];
 };
 
-/** The lists of the page: the accounts with those of the transactions, the institutions, and the stored values. */
 type TransactionChoices = AccountChoices & {
   institutions: InstitutionDto[];
-  /** Every card: active ones first. */
   cards: CardChoice[];
   originalCurrencies: string[];
   statuses: string[];
   statementImports: { id: number; file_name: string; imported_at: number }[];
 };
 
-/** The import fields set by hand: the institution and the account, as ids. */
 type TransactionValues = { institution_id: string; account_id: string };
 
 const flowOptions: { value: Flow; label: string }[] = [
@@ -89,13 +80,10 @@ const statusOptions: { value: TransactionStatus; label: string }[] = [
   { value: 'ignored', label: 'Ignored' },
 ];
 
-/** The value of the option of no account of the file in the account control of the statement wizard. */
 const NO_ACCOUNT = '-';
 
-/** The value of the option of no card of the file in the card control of the statement wizard. */
 const NO_CARD = '-';
 
-/** The account of a transaction as the table shows it; in the details panel one part of it, laid out as text. */
 function accountOf(row: TransactionRow, show?: 'institution' | 'account') {
   return (
     <AccountLabel
@@ -111,18 +99,14 @@ function accountOf(row: TransactionRow, show?: 'institution' | 'account') {
   );
 }
 
-/** A value the details panel shows only when the transaction has it. */
 const valueOrNone = (value: string | null | undefined) => (value === null || value === undefined ? null : value);
 
-/** An amount the details panel shows only when the transaction has it. */
 const amountOrNone = (value: number | null | undefined) =>
   value === null || value === undefined ? null : formatAmount(value);
 
-/** The currency of the commission: its own, or else that of the transaction; none without a commission. */
 const commissionCurrency = (row: TransactionRow) =>
   row.bank_commission_amount === null ? null : (row.bank_commission_currency ?? row.original_currency);
 
-/** A text column of a value from the file, hidden until ticked in Columns. */
 const textColumn = (id: keyof TransactionRow, header: string): Column<TransactionRow> => ({
   id,
   header,
@@ -132,7 +116,6 @@ const textColumn = (id: keyof TransactionRow, header: string): Column<Transactio
   detail: (row) => valueOrNone(row[id] as string | null),
 });
 
-/** An amount column of a value from the file, hidden until ticked in Columns. */
 const amountColumn = (id: keyof TransactionRow, header: string): Column<TransactionRow> => ({
   id,
   header,
@@ -142,16 +125,11 @@ const amountColumn = (id: keyof TransactionRow, header: string): Column<Transact
   detail: (row) => amountOrNone(row[id] as number | null),
 });
 
-/**
- * The columns of the page: those of user-interface.md 5.19 shown, every other field hidden until ticked. Amount and
- * Currency follow the amounts toggle of the header; the details always show the amount as entered.
- */
 const columns: Column<TransactionRow>[] = [
   { id: 'date', header: 'Date', kind: 'date', sortable: true },
   {
     ...textColumn('time', 'Time'),
     kind: 'text',
-    // The moment of a transaction with a time, which the table does not show.
     detailAfter: [
       {
         label: () => 'UTC Date Time',
@@ -166,7 +144,6 @@ const columns: Column<TransactionRow>[] = [
     sortable: true,
     sortBy: 'account_id',
     value: (row) => row.account_name,
-    // Everything that names the account, so an exported file is imported back into the same accounts.
     exportColumns: [
       { id: 'institution', header: 'Institution' },
       { id: 'account', header: 'Account Name' },
@@ -186,12 +163,10 @@ const columns: Column<TransactionRow>[] = [
   {
     id: 'amount',
     header: 'Amount',
-    // Named so in a file, so converted amounts are never imported as entered ones by accident.
     exportHeader: 'Converted Amount',
     kind: 'amount',
     sortable: true,
     value: (row) => row.amount ?? null,
-    // With original amounts, and always in the details, the amount as entered.
     original: { id: 'original_amount', header: 'Amount' },
     detail: (row) => formatAmount(row.original_amount),
   },
@@ -232,7 +207,6 @@ const columns: Column<TransactionRow>[] = [
   amountColumn('bank_commission_amount', 'Commission Amount'),
   {
     ...textColumn('bank_commission_currency', 'Commission Currency'),
-    // A commission the file gives without a currency is in the currency of the transaction.
     value: commissionCurrency,
     detail: commissionCurrency,
   },
@@ -245,7 +219,6 @@ const columns: Column<TransactionRow>[] = [
   textColumn('bank_external_commission', 'External Commission'),
 ];
 
-/** The names of the import fields, as the wizard lists them. */
 const importLabels: Record<string, string> = {
   institution_id: 'Institution',
   account_id: 'Account',
@@ -261,7 +234,6 @@ const importLabels: Record<string, string> = {
   bank_description: 'Description',
 };
 
-/** Other headers a field of a statement is mapped from when no column has its key or name. */
 const importAliases: Record<string, string[]> = {
   original_amount: ['Original Amount'],
   original_currency: ['Original Currency', 'CCY'],
@@ -274,13 +246,10 @@ const importAliases: Record<string, string[]> = {
   bank_commission_type: ['Charges', 'Charge Bearer'],
 };
 
-/** The fields of the account of a statement, in every mode. */
 const accountFields = ['institution_id', 'account_id', 'account_number', 'card_number'];
 
-/** The fields every statement has: the date, the amount, and the description. */
 const bankMain = ['date', 'time', 'original_amount', 'original_currency', 'bank_description'];
 
-/** The fields of a trade of a broker or a crypto exchange: the main fields with its direction, its asset, its quantity, and its price. */
 const tradeMain = [
   'date',
   'time',
@@ -293,29 +262,22 @@ const tradeMain = [
   'bank_description',
 ];
 
-/** The kind of the institutions of each mode of the import. */
 const modeKinds: Record<string, InstitutionDto['kind']> = { bank: 'bank', broker: 'broker', crypto: 'exchange' };
 
-/** The kinds of the institutions whose accounts a step of any statement may set, as the other side of its rows. */
 const otherSideKinds: AccountChoice['institution_kind'][] = ['cash', 'exchange'];
 
-/** What Map asks while a statement has no account set by hand and no column of account or card numbers. */
 const accountMessage = 'Please map account through Account, Account Number, or Card Number';
 
-/** What a statement needs besides the required fields: an account set by hand or a column of account or card numbers. */
 const accountNeeds = [[{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }]];
 
-/** The fields of a transaction in the order of the table, without the account. */
 const tableOrder = columns.map((column) => column.original?.id ?? column.id).filter((id) => id !== 'account');
 
-/** The sections of a mode: the account, the main fields, and every other field in Other, in the order of the table. */
 const sectionsOf = (main: string[]) => [
   { name: 'Account', fields: accountFields },
   { name: 'Main', fields: main },
   { name: 'Other', fields: tableOrder.filter((id) => !main.includes(id)) },
 ];
 
-/** A mode of the import: a statement needs an account besides the required fields. */
 const modeOf = (key: string, main: string[]): ImportMode => ({
   key,
   fields: [],
@@ -324,22 +286,14 @@ const modeOf = (key: string, main: string[]): ImportMode => ({
   message: accountMessage,
 });
 
-/** The three kinds of statements: of a bank, of a broker, and of a crypto exchange. */
 const importModes: ImportMode[] = [modeOf('bank', bankMain), modeOf('broker', tradeMain), modeOf('crypto', tradeMain)];
 
-/** The optional import fields: every field of the modes but the required ones. */
 const optionalImport = [
   ...new Set(importModes.flatMap((mode) => (mode.sections ?? []).flatMap((each) => each.fields))),
 ].filter((key) => !['institution_id', 'date', 'original_amount'].includes(key));
 
-/** The account of the file of a statement and the card picked beside it. */
 type AccountAndCard = { account: string; card: string };
 
-/**
- * Account and Card of the Format step, side by side, each without the institution chosen above. Card lists the cards
- * of the institution, or of the account chosen, active first, after No card. A picked card sets Account to its
- * account; another account, or From the rows, clears a card not of it; No card clears the card and keeps the account.
- */
 function AccountAndCardSelect({
   accounts,
   cards,
@@ -394,18 +348,12 @@ function AccountAndCardSelect({
   );
 }
 
-/** The lines of a result about what the rules with auto approval did. */
 const approvalCounts = ({ auto_approved }: StatementImportResult): ImportCount[] => [
   { count: auto_approved?.approved ?? 0, noun: 'record', verb: 'approved automatically' },
   { count: auto_approved?.ignored ?? 0, noun: 'record', verb: 'ignored automatically' },
   { count: auto_approved?.failed ?? 0, noun: 'record', verb: 'could not be approved automatically' },
 ];
 
-/**
- * The result of a statement import as the wizard shows it.
- * @param result - the result.
- * @param approvals - the lines about the automatic approvals.
- */
 function outcomeOf(result: StatementImportResult, approvals = approvalCounts(result)): StatementOutcome {
   return {
     ...result,
@@ -419,19 +367,15 @@ function outcomeOf(result: StatementImportResult, approvals = approvalCounts(res
   };
 }
 
-/** The data of a result, or its issues as the error of the wizard. */
 function dataOf<T>(result: Result<T>): T {
   if (!result.ok) throw new Error(result.issues.map((issue) => issue.message).join('\n'));
   return result.data;
 }
 
-/** The controls of the import values set by hand: the institution of the kind of the mode, then an account. */
 const importControls = {
   institution_id: (page: { choices: Partial<TransactionChoices> }): ValueControl => {
-    /** The institutions of the kind of the mode. */
     const ofMode = (mode: string | undefined) =>
       (page.choices.institutions ?? []).filter((institution) => !mode || institution.kind === modeKinds[mode]);
-    /** The institution held, while it is of the kind of the mode; none once another mode is shown. */
     const held = (value: unknown, mode: string | undefined) =>
       ofMode(mode).some((institution) => String(institution.id) === value) ? String(value) : '';
     return {
@@ -450,10 +394,8 @@ const importControls = {
     };
   },
   account_id: (page: { choices: Partial<TransactionChoices> }): ValueControl => {
-    /** The accounts of the institution set by hand. */
     const ofInstitution = (values: Record<string, unknown>) =>
       (page.choices.accounts ?? []).filter((account) => String(account.institution_id) === values.institution_id);
-    /** The accounts a step may set: those of the institution, then those that may hold the other side of its rows. */
     const ofStep = (values: Record<string, unknown>) => [
       ...ofInstitution(values),
       ...(page.choices.accounts ?? []).filter(
@@ -461,26 +403,20 @@ const importControls = {
           String(account.institution_id) !== values.institution_id && otherSideKinds.includes(account.institution_kind),
       ),
     ];
-    /** The account the control holds: an id, or, on Format, the account and the card picked. */
     const accountOf = (value: unknown) =>
       typeof value === 'object' && value ? (value as AccountAndCard).account : value;
-    /** The account held, while it is one of these; none once another institution leaves it out. */
     const heldOf = (value: unknown, accounts: AccountChoice[]) => {
       const account = accountOf(value);
       return accounts.some((each) => String(each.id) === account) ? String(account) : '';
     };
-    /** The cards of the institution set by hand. */
     const cardsOfInstitution = (values: Record<string, unknown>) =>
       (page.choices.cards ?? []).filter((card) => String(card.institution_id) === values.institution_id);
-    /** The card held, while it is one of those; none once another institution is set. */
     const heldCard = (value: unknown, values: Record<string, unknown>) => {
       const card = typeof value === 'object' && value ? (value as AccountAndCard).card : '';
       return cardsOfInstitution(values).some((each) => String(each.id) === card) ? card : '';
     };
     return {
       start: '',
-      // The statement wizard and the format editor ask for the account of the file with an option of no account
-      // first: the rows name their accounts. There a card may be picked beside it, which sets its account.
       render: ({ value, onChange, values, none }) =>
         none === undefined ? (
           <SearchSelect
@@ -506,13 +442,10 @@ const importControls = {
         return account !== undefined && String(account.institution_id) !== values.institution_id;
       },
       fileText: (value, values) => heldOf(value, ofInstitution(values)),
-      // A format keeps the card picked on Format, and opens with it.
       card: {
         of: (value) => (typeof value === 'object' && value ? (value as AccountAndCard).card : undefined),
         value: (account, card) => ({ account, card }),
       },
-      // The steps list of the statement wizard names an account by its name and its shown number, and one of another
-      // institution with its institution.
       short: (text, values) => {
         const account = (page.choices.accounts ?? []).find((each) => String(each.id) === text);
         if (!account) return text;
@@ -525,7 +458,6 @@ const importControls = {
   },
 };
 
-/** The description of the page. */
 type TransactionConfig = DataPageConfig<
   TransactionRow,
   TransactionFilter,
@@ -535,24 +467,15 @@ type TransactionConfig = DataPageConfig<
   TransactionChoices
 >;
 
-/** The config of the table of transactions: the rows, the columns, the lists, and the filters. */
 export type TransactionTable = Pick<
   TransactionConfig,
   'list' | 'filledColumns' | 'query' | 'defaultSort' | 'columns' | 'choices'
 > & { filters: NonNullable<TransactionConfig['filters']> };
 
-/**
- * The table of transactions, as Transactions shows it and Reconciliation shares it (user-interface.md 5.19): the
- * columns, the search, the lists, and the filters. Reconciliation leaves out the filter Status, which its tabs stand
- * for.
- * @param withStatus - whether the table has the filter Status.
- */
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation shows the table of the page.
 export function transactionTable(withStatus: boolean): TransactionTable {
   return {
-    // The page shows no proposal, so it asks for none; Reconciliation lists by its own call.
     list: (request) => window.api.transactions.list({ ...(request as object), withProposals: false }),
-    // Columns with data: the page has many columns, and a statement fills only some of them.
     filledColumns: (query) => window.api.transactions.filledColumns(query),
     query: (
       {
@@ -661,7 +584,6 @@ export function transactionTable(withStatus: boolean): TransactionTable {
               <SearchMultiSelect
                 aria-label="Statement"
                 value={value.statement_import_id}
-                // Without a statement the operation means nothing: it goes with it.
                 onChange={(statement_import_id) =>
                   onChange({
                     ...value,
@@ -672,7 +594,6 @@ export function transactionTable(withStatus: boolean): TransactionTable {
                 options={choices.statementImports.map((statement) => ({
                   value: String(statement.id),
                   label: statement.file_name,
-                  // The date and the time one under another, so a long file name has more room.
                   aside: formatDateTime(statement.imported_at).split(' '),
                 }))}
                 placeholder="All statements"
@@ -697,7 +618,6 @@ export function transactionTable(withStatus: boolean): TransactionTable {
   };
 }
 
-/** The description of the page (user-interface.md 5.19). */
 const transactionsConfig = (): TransactionConfig => ({
   ...transactionTable(true),
   title: 'Transactions',
@@ -709,20 +629,15 @@ const transactionsConfig = (): TransactionConfig => ({
   ],
   details: {
     badge: (row) => <TransactionStatusBadge status={row.status} />,
-    // The statements: the records made of the transaction are its Linked Records.
     relations: async (id) =>
       (await window.api.transactions.relations(id)).filter((relation) => relation.table === 'statement_imports'),
     relationFilters: { statement_imports: (id) => ({ transaction_id: [String(id)] }) },
     history: async (id) => historyOf(await window.api.transactionHistory.of(id), columns),
-    // Read only here: each record opens on its own page; records are made and changed on Reconciliation.
     extra: (row, page) => <LinkedRecords id={row.id} version={page.answer} />,
   },
-  // The records made of the transactions go with them.
   deleteNote: async (selection) => alsoDeletes(await window.api.transactions.relations(selection as never)),
   rowName: (row) => `${formatDate(row.date)} ${formatAmount(row.original_amount)} ${row.original_currency}`,
-  // A transaction is never edited: the page has no Add, Edit, or Bulk Update, and no fields of a dialog.
   fields: [],
-  // The deleted rows are answered as stored, without the columns of the list.
   batchDelete: (selection) => window.api.transactions.batchDelete(selection as never) as never,
   export: (selection, exported) => window.api.transactions.export(selection as never, exported as never),
   import: {
@@ -736,16 +651,10 @@ const transactionsConfig = (): TransactionConfig => ({
   },
 });
 
-/** The mode of the statement wizard for each kind of institution. */
 const modeOfKind = Object.fromEntries(Object.entries(modeKinds).map(([mode, kind]) => [kind, mode]));
 
-/** The groups of fields that name the account of a row, of which every step gives one while the file has none. */
 const accountGroups = [{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }];
 
-/**
- * The flags of the statement wizard on the fields of a statement: the institution, the account, the currency, and the
- * commission of the amount.
- */
 const flagged = (fields: WizardField[]): WizardField[] =>
   fields.map((field) => ({
     ...field,
@@ -755,11 +664,6 @@ const flagged = (fields: WizardField[]): WizardField[] =>
     commission: field.key === 'bank_commission_amount' || undefined,
   }));
 
-/**
- * The fields of a statement as the format editor shows them, with the controls of the institution and the account,
- * as the import of the page gives them to the statement wizard.
- * @param choices - the institutions and the accounts.
- */
 function statementFields(
   choices: Partial<Pick<TransactionChoices, 'institutions' | 'accounts' | 'cards'>>,
 ): WizardField[] {
@@ -779,10 +683,6 @@ function statementFields(
   );
 }
 
-/**
- * The institutions as the statement wizard and the format editor list them: with the icon and the mode of their kind.
- * @param choices - the institutions.
- */
 function statementInstitutions(choices: Partial<Pick<TransactionChoices, 'institutions'>>) {
   return (choices.institutions ?? []).map((institution) => ({
     id: institution.id,
@@ -792,12 +692,6 @@ function statementInstitutions(choices: Partial<Pick<TransactionChoices, 'instit
   }));
 }
 
-/**
- * A step as the import of transactions takes it: without the column of the institution, which the wizard sets by
- * hand in every step and the import takes as an option.
- * @param step - the rows and columns of a step as the wizard hands them.
- */
-/** The amount of each row of a step as the import stores it, for the preview of a step whose amount includes the commission. */
 const previewAmounts = (step: StepRows) => window.api.transactions.statementAmounts(withoutInstitution(step));
 
 function withoutInstitution(step: StepRows): StatementStep {
@@ -813,10 +707,6 @@ function withoutInstitution(step: StepRows): StatementStep {
   };
 }
 
-/**
- * The institution the wizard set by hand in every step: the cell of its column in the first row of a step.
- * @param steps - the rows and columns of the steps as the wizard hands them.
- */
 function institutionOf(steps: StepRows[]): number {
   for (const step of steps) {
     const at = (step.rows[0] ?? []).findIndex((name) => step.columns[name] === 'institution_id');
@@ -825,16 +715,10 @@ function institutionOf(steps: StepRows[]): number {
   return Number.NaN;
 }
 
-/**
- * The import of a statement on the page: the statement wizard with the stored formats, read again after one is
- * saved, and the undo of what the import approved automatically (user-interface.md 5.19).
- */
 function StatementImport({ fields, choices, onImported, onDownload, onClose }: ImportDialogProps<TransactionChoices>) {
   const [formats, setFormats] = useState<StoredFormat[] | null>(null);
   const [zones, setZones] = useState<{ choices: TimeZoneChoice[]; local: string } | null>(null);
-  /** The undo of the automatic approvals the dialog asks about. */
   const [undoing, setUndoing] = useState<Undoing | null>(null);
-  /** Whether the demo is open: the import then goes into the demo data. */
   const [demo, setDemo] = useState(false);
   const load = () => window.api.statementFormats.all().then(setFormats);
   useEffect(() => {
@@ -846,7 +730,6 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
   }, []);
   if (!formats || !zones) return null;
 
-  /** The outcome of an import, with Undo Approvals while it has an approval. */
   const undoable = (result: StatementImportResult): StatementOutcome => {
     const id = result.auto_approved?.approval_id ?? null;
     if (id === null) return outcomeOf(result);
@@ -867,7 +750,6 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
     };
   };
 
-  /** Undoes the approvals the dialog asked about; a refusal stays in the dialog. */
   const undo = async ({ id, done }: Undoing) => {
     const result = await window.api.approvals.undo({ approval_id: [id] });
     if (!result.ok) return result.issues.map((issue) => issue.message).join('\n');
@@ -940,15 +822,8 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
   );
 }
 
-/** An undo of the approval of an import that waits for an answer: what it does, and what is told once it is done. */
 type Undoing = { id: number; counts: UndoApprovalCounts; done: (counts: UndoApprovalCounts) => void };
 
-/**
- * A format without the accounts its steps set that no longer exist: such a step shows its account empty, to be chosen
- * again, as the import refuses it.
- * @param format - the format.
- * @param accounts - every account.
- */
 function withKnownAccounts<F extends StatementFormat>(format: F, accounts: { id: number }[]): F {
   const known = new Set(accounts.map((account) => String(account.id)));
   return {
@@ -960,16 +835,11 @@ function withKnownAccounts<F extends StatementFormat>(format: F, accounts: { id:
   };
 }
 
-/**
- * The format editor with the fields of a statement, the institutions with their modes, and the groups of the account,
- * as the import of the page gives them to the statement wizard: for the page Statement Formats.
- */
 export function StatementFormatEditor({
   choices,
   format,
   ...props
 }: Omit<FormatEditorProps, 'fields' | 'institutions' | 'modes' | 'oneOf'> & {
-  /** The institutions, the accounts, and the cards. */
   choices: Partial<Pick<TransactionChoices, 'institutions' | 'accounts' | 'cards'>>;
 }) {
   return (
@@ -986,13 +856,10 @@ export function StatementFormatEditor({
 }
 
 export type TransactionsPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
 };
 
-/** Statements → Transactions (user-interface.md 5.19). */
 export function TransactionsPage({ scope, onWrite }: TransactionsPageProps) {
   const config = useMemo(() => transactionsConfig(), []);
   return <DataPage config={config} scope={scope} onWrite={onWrite} />;

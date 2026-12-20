@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import type { CurrencySyncStatus, SyncStatus } from '@services';
 import { syncState } from '../../../src/layout/sync-state';
 
-/** Sync status of currencies with the given statuses, `syncing` overall when asked. */
 const status = (statuses: (CurrencySyncStatus | null)[], syncing = false): SyncStatus => ({
   syncing,
   currencies: statuses.map((s, i) => ({ code: `C${i}`, status: s, syncing: false })),

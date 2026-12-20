@@ -22,14 +22,11 @@ const TO = [
   'received_amount',
   'received_currency',
 ];
-/** The cells of an outgoing side: 100 EUR sent on 2026-03-10 from the account these cells name. */
 const from = (institution = '', account = '') => [institution, account, '2026-03-10', '100', 'EUR'];
-/** The cells of an incoming side: 100 EUR received on 2026-03-10 on the account these cells name. */
 const to = (institution = '', account = '', digits = '') => [institution, account, digits, '2026-03-10', '100', 'EUR'];
 const NO_FROM = ['', '', '', '', ''];
 const NO_TO = ['', '', '', '', '', ''];
 const file = (...rows: string[][]) => [[...FROM, ...TO], ...rows];
-/** The error of each failed row. */
 const errors = (result: { failedRows: string[][] }) =>
   result.failedRows.slice(1).map((cells) => cells[cells.length - 1]);
 
@@ -45,18 +42,17 @@ describe('TransferService.import', () => {
       type: 'fx',
     });
     addTransfer(services, received(black.id, { received_description: 'salary' }));
-    // In an order that does not depend on the ids.
-    const values = () =>
+    const valuesInAnOrderFreeOfIds = () =>
       services.transfers
         .list()
         .items.map((row) => JSON.stringify(sidesOf(row)))
         .sort();
-    const before = values();
+    const before = valuesInAnOrderFreeOfIds();
     const exported = unwrap(services.transfers.export({}, COLUMNS));
     unwrap(services.transfers.batchDelete({}));
     const result = services.transfers.import(exported);
     expect([result.imported, result.failed, result.created]).toEqual([4, 0, {}]);
-    expect(values()).toEqual(before);
+    expect(valuesInAnOrderFreeOfIds()).toEqual(before);
     expect(services.transfers.list().items[0].origin).toBe('imported');
   });
 
@@ -138,11 +134,10 @@ describe('TransferService.import', () => {
     const wallet = [...from('', 'Wallet'), ...NO_TO];
     const twice = services.transfers.import(file(wallet, wallet, wallet));
     expect([twice.imported, twice.duplicates]).toEqual([2, 1]);
-    // The other direction is another transfer, and so is the same money received only.
-    const reversed = services.transfers.import(
+    const otherDirectionAndReceivedOnly = services.transfers.import(
       file([...from('', 'White'), ...to('', 'Black')], [...NO_FROM, ...to('', 'Wallet')]),
     );
-    expect([reversed.imported, reversed.duplicates]).toEqual([2, 0]);
+    expect([otherDirectionAndReceivedOnly.imported, otherDirectionAndReceivedOnly.duplicates]).toEqual([2, 0]);
   });
 
   it('a row with one side is a duplicate of that side of a stored transfer, whatever its other side and its type', () => {
@@ -150,18 +145,17 @@ describe('TransferService.import', () => {
     const statement = file([...from('Monobank', 'Black'), ...NO_TO]);
     expect(services.transfers.import(statement).imported).toBe(1);
     const [outgoing] = services.transfers.list().items;
-    // Linked with what was received, the stored transfer has two sides.
-    const incoming = addTransfer(services, received(wallet.id));
-    unwrap(services.transfers.merge(outgoing.id, incoming.id));
+    const receivedSideToMerge = addTransfer(services, received(wallet.id));
+    unwrap(services.transfers.merge(outgoing.id, receivedSideToMerge.id));
     const again = services.transfers.import(statement);
     expect([again.imported, again.duplicates]).toEqual([0, 1]);
     expect(services.transfers.list().total).toBe(1);
-    // Each stored side is counted once: a second identical row is another transfer.
-    const twice = services.transfers.import(file(statement[1], statement[1]));
-    expect([twice.imported, twice.duplicates]).toEqual([1, 1]);
-    // A row with both sides is still compared as a whole.
-    const whole = services.transfers.import(file([...from('Monobank', 'Black'), ...to('', 'White')]));
-    expect([whole.imported, whole.duplicates]).toEqual([1, 0]);
+    const storedSideCountedOnce = services.transfers.import(file(statement[1], statement[1]));
+    expect([storedSideCountedOnce.imported, storedSideCountedOnce.duplicates]).toEqual([1, 1]);
+    const bothSidesComparedAsAWhole = services.transfers.import(
+      file([...from('Monobank', 'Black'), ...to('', 'White')]),
+    );
+    expect([bothSidesComparedAsAWhole.imported, bothSidesComparedAsAWhole.duplicates]).toEqual([1, 0]);
   });
 
   it('a row keeps the rules of a transfer: the currency of an account with one, the dates, and the type', () => {
@@ -181,15 +175,17 @@ describe('TransferService.import', () => {
       'Received date cannot be more than 1 day before the sent date',
       'Invalid type: wire. Expected format: transfer | atm | fx',
     ]);
-    // A row without a type is an FX for two currencies; one that names the wrong type fails.
-    const typed = services.transfers.import([
+    const untypedIsFxOfTwoCurrenciesAndWrongTypeFails = services.transfers.import([
       [...FROM, ...TO, 'type'],
       [...from('', 'Black'), ...koruna('2026-03-11', '2600', 'CZK'), ''],
       [...from('', 'Black'), ...koruna('2026-03-11', '2700', 'CZK'), 'transfer'],
       [...from('', 'Black'), ...to('', 'White'), 'fx'],
     ]);
-    expect([typed.imported, typed.failed]).toEqual([1, 2]);
-    expect(errors(typed)).toEqual([
+    expect([
+      untypedIsFxOfTwoCurrenciesAndWrongTypeFails.imported,
+      untypedIsFxOfTwoCurrenciesAndWrongTypeFails.failed,
+    ]).toEqual([1, 2]);
+    expect(errors(untypedIsFxOfTwoCurrenciesAndWrongTypeFails)).toEqual([
       'A transfer between two currencies is an FX',
       'An FX transfer needs two currencies',
     ]);
@@ -215,15 +211,13 @@ describe('TransferService.import', () => {
       'Black',
       direction,
     ];
+    const signDroppedForADirection = [row('-75', 'Incoming'), row('40', 'outgoing'), row('-15', ' OUTGOING ')];
     const result = services.transfers.import([
       header,
       row('-250.50', '', 'card payment'),
       row('1200', '', 'salary'),
       row('\u2212 30'),
-      // With a direction the sign says nothing: it is dropped.
-      row('-75', 'Incoming'),
-      row('40', 'outgoing'),
-      row('-15', ' OUTGOING '),
+      ...signDroppedForADirection,
     ]);
     expect([result.imported, result.failed]).toEqual([6, 0]);
     const rows = services.transfers.list({ sortBy: 'id', sortOrder: 'asc' }).items;
@@ -255,15 +249,15 @@ describe('TransferService.import', () => {
   it('a row of a statement keeps the rules: its direction is one of two, and its side needs its values', () => {
     const { services } = setup();
     const header = ['date', 'amount', 'amount_currency', 'account', 'direction'];
+    const zeroAmountLeftAndIsNoAmount = ['2026-03-10', '0', 'EUR', 'Black', ''];
+    const directionAloneGivesNoSide = ['', '', '', '', 'incoming'];
     const result = services.transfers.import([
       header,
       ['2026-03-10', '100', 'EUR', 'Black', 'sideways'],
-      // An amount of nothing is of money that left, and no amount at all.
-      ['2026-03-10', '0', 'EUR', 'Black', ''],
+      zeroAmountLeftAndIsNoAmount,
       ['2026-03-10', '', 'EUR', 'Black', 'incoming'],
       ['2026-03-10', '100', 'EUR', 'Blak', ''],
-      // A direction alone gives no side.
-      ['', '', '', '', 'incoming'],
+      directionAloneGivesNoSide,
     ]);
     expect([result.imported, result.failed]).toEqual([0, 5]);
     expect(errors(result)).toEqual([
@@ -277,9 +271,8 @@ describe('TransferService.import', () => {
     expect(result.failedRows[1]).toEqual(['2026-03-10', '100', 'EUR', 'Black', 'sideways', expect.any(String)]);
   });
 
-  it('the columns of no side and the columns of a side may stand in one row', () => {
+  it('the columns of no side and the columns of a side may stand in one row: a withdrawal and the cash it gave', () => {
     const { services, black, wallet } = setup();
-    // A withdrawal of a statement, with the cash it gave named by its own columns.
     const result = services.transfers.import([
       [
         'date',
@@ -310,18 +303,25 @@ describe('TransferService.import', () => {
     const other = ['to_account', 'received_amount', 'received_currency', 'received_date'];
     const out = (date = '') => ['Black', '100', 'EUR', date];
     const into = (date = '') => ['White', '100', 'EUR', date];
-    const result = services.transfers.import([
-      [...header, ...other],
-      // One date for the whole row, as a statement of a crypto exchange has.
-      ['2026-02-10', ...out(), ...into()],
+    const oneDateOfTheRowAsACryptoExchangeWrites = [['2026-02-10', ...out(), ...into()]];
+    const takenFromTheOtherSide = [
       ['', ...out('2026-02-11'), ...into()],
       ['', ...out(), ...into('2026-02-12')],
-      // A date of its own stands.
+    ];
+    const ownDatesStand = [
       ['2026-02-13', ...out(), ...into('2026-02-15')],
       ['', ...out('2026-02-16'), ...into('2026-02-17')],
-      // A side the row does not have takes no date: the row keeps one side.
+    ];
+    const missingSideTakesNoDate = [
       ['2026-02-18', '', '', '', '', ...into()],
       ['', ...out('2026-02-19'), '', '', '', ''],
+    ];
+    const result = services.transfers.import([
+      [...header, ...other],
+      ...oneDateOfTheRowAsACryptoExchangeWrites,
+      ...takenFromTheOtherSide,
+      ...ownDatesStand,
+      ...missingSideTakesNoDate,
     ]);
     expect(errors(result)).toEqual([]);
     expect(result.imported).toBe(7);
@@ -344,17 +344,19 @@ describe('TransferService.import', () => {
     const out = (description = '') => ['Black', '2026-02-10', '100', 'EUR', description];
     const into = (description = '') => ['White', '2026-02-10', '100', 'EUR', description];
     const NONE = ['', '', '', '', ''];
-    const result = services.transfers.import([
-      [...header, ...other],
-      // One description for the whole row, as a statement of a crypto exchange has.
-      ['Buy', ...out(), ...into()],
-      // A description of its own stands, and is not taken by the other side.
+    const oneDescriptionOfTheRowAsACryptoExchangeWrites = ['Buy', ...out(), ...into()];
+    const ownDescriptionStandsAndIsNotTakenByTheOtherSide = [
       ['Buy', ...out('Card'), ...into()],
       ['', ...out('Card'), ...into()],
-      // A side the row does not have takes no description: the row keeps one side.
-      ['Top up', ...NONE, ...into()],
-      // A description alone names no side.
-      ['Note', ...NONE, ...NONE],
+    ];
+    const missingSideTakesNoDescription = ['Top up', ...NONE, ...into()];
+    const descriptionAloneNamesNoSide = ['Note', ...NONE, ...NONE];
+    const result = services.transfers.import([
+      [...header, ...other],
+      oneDescriptionOfTheRowAsACryptoExchangeWrites,
+      ...ownDescriptionStandsAndIsNotTakenByTheOtherSide,
+      missingSideTakesNoDescription,
+      descriptionAloneNamesNoSide,
     ]);
     expect(errors(result)).toEqual(['A transfer needs at least one side']);
     expect(result.imported).toBe(4);

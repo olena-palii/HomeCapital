@@ -2,6 +2,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { ColorField, TextInput } from '../../../src/components/base';
 
+function pickInSystemPicker(swatch: HTMLInputElement, color: string) {
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(swatch, color);
+  swatch.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
 describe('ColorField', () => {
   it('shows the color in a swatch as high as a field, and its hex code in lowercase, Numeric style, text-secondary', async () => {
     const screen = await render(
@@ -33,9 +38,7 @@ describe('ColorField', () => {
     );
     const swatch = screen.getByLabelText('Color').element() as HTMLInputElement;
 
-    // What the system picker does when the user picks a color in it.
-    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(swatch, '#16a34a');
-    swatch.dispatchEvent(new Event('input', { bubbles: true }));
+    pickInSystemPicker(swatch, '#16a34a');
 
     expect(onChange).toHaveBeenCalledExactlyOnceWith('#16a34a');
     await expect.element(screen.getByLabelText('Disabled')).toBeDisabled();

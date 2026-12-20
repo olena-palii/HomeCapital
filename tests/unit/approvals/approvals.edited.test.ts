@@ -2,20 +2,17 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { approvalsSetup, byHand, refundOf, transferOf, unwrap } from './helpers';
 import type { ApprovalsSetup } from './helpers';
 
-/** The clock of the writes moves on, so a write after an approval has a later time. */
-const later = () => vi.setSystemTime(Date.now() + 60_000);
+const moveTheClockOfTheWritesOn = () => vi.setSystemTime(Date.now() + 60_000);
 
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T10:00:00Z') }));
 afterEach(() => vi.useRealTimers());
 
-/** The expense Approve made of a transaction gets the category Subscriptions. */
-function edit(setup: ApprovalsSetup, description: string, values: Record<string, unknown> = {}) {
-  later();
+function editToSubscriptions(setup: ApprovalsSetup, description: string, values: Record<string, unknown> = {}) {
+  moveTheClockOfTheWritesOn();
   const [expense] = setup.records(description);
   unwrap(setup.services.expenses.update(expense.id, { category_id: setup.subscriptions.id, ...values }));
 }
 
-/** The other side of `Out` of -500, on Card of Privat. */
 const IN = { bank_description: 'In', original_amount: 500, date: '2026-03-04', account_number: '11112222' };
 
 const editedOf = (setup: ApprovalsSetup, description: string) =>
@@ -27,7 +24,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.spend('SILPO 1', 'SILPO 2');
     setup.ruleFor('SILPO');
     setup.batch('SILPO 1', 'SILPO 2');
-    edit(setup, 'SILPO 2');
+    editToSubscriptions(setup, 'SILPO 2');
 
     expect(setup.undo(['SILPO 1', 'SILPO 2'])).toMatchObject({ undone: 1, edited: 0, kept: 1, manual: 0 });
 
@@ -40,7 +37,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.spend('SILPO 1', 'SILPO 2');
     setup.ruleFor('SILPO');
     setup.batch('SILPO 1', 'SILPO 2');
-    edit(setup, 'SILPO 2');
+    editToSubscriptions(setup, 'SILPO 2');
 
     expect(setup.undo(['SILPO 1', 'SILPO 2'], { edited: true })).toMatchObject({ undone: 2, edited: 1, kept: 0 });
     expect(setup.status('SILPO 2')).toBe('pending');
@@ -50,7 +47,7 @@ describe('ApprovalService.undo: edited records', () => {
     const setup = approvalsSetup();
     refundOf(setup);
     setup.batch('SILPO', 'SILPO back');
-    later();
+    moveTheClockOfTheWritesOn();
     const [refund] = setup.records('SILPO back');
     unwrap(setup.services.expenses.update(refund.id, { description: 'Returned' }));
 
@@ -63,7 +60,7 @@ describe('ApprovalService.undo: edited records', () => {
     const setup = approvalsSetup();
     refundOf(setup);
     setup.batch('SILPO', 'SILPO back');
-    later();
+    moveTheClockOfTheWritesOn();
     const [purchase] = setup.records('SILPO');
     unwrap(setup.services.expenses.update(purchase.id, { description: 'Week' }));
 
@@ -76,7 +73,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.spend('SILPO 1');
     setup.ruleFor('SILPO');
     setup.batch('SILPO 1');
-    later();
+    moveTheClockOfTheWritesOn();
     unwrap(
       setup.services.expenses.batchUpdate([setup.records('SILPO 1')[0].id], { category_id: setup.subscriptions.id }),
     );
@@ -84,7 +81,6 @@ describe('ApprovalService.undo: edited records', () => {
     expect(setup.undo(['SILPO 1'])).toMatchObject({ undone: 0, kept: 1 });
   });
 
-  /** `SILPO 1` of -10 approved, and the amount a later import gives it. */
   function followSetup() {
     const setup = approvalsSetup();
     const row = { bank_description: 'SILPO 1', bank_transaction_id: 'TX-1' };
@@ -92,7 +88,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.ruleFor('SILPO');
     setup.batch('SILPO 1');
     const change = () => {
-      later();
+      moveTheClockOfTheWritesOn();
       return setup.spend({ ...row, original_amount: -12 });
     };
     const edited = () => setup.services.approvals.of(setup.tx('SILPO 1'))?.edited;
@@ -111,7 +107,7 @@ describe('ApprovalService.undo: edited records', () => {
 
   it('a record edited before its transaction changed stays edited', () => {
     const setup = followSetup();
-    edit(setup, 'SILPO 1');
+    editToSubscriptions(setup, 'SILPO 1');
 
     setup.change();
 
@@ -122,7 +118,7 @@ describe('ApprovalService.undo: edited records', () => {
   it('the undo of an import that changed a transaction does not make its record edited', () => {
     const setup = followSetup();
     const { statement_import_id } = setup.change();
-    later();
+    moveTheClockOfTheWritesOn();
 
     unwrap(setup.services.statementImports.batchDelete([statement_import_id as number]));
 
@@ -137,7 +133,7 @@ describe('ApprovalService.undo: edited records', () => {
     byHand(setup, 'Out', 'transfers', { type: 'transfer' });
     setup.file(setup.privat, [IN]);
     setup.approve('In');
-    later();
+    moveTheClockOfTheWritesOn();
 
     setup.spend({ ...out, date: '2026-03-02' });
 
@@ -158,7 +154,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.file(setup.mono, [
       { ...usd, bank_description: 'Out', original_amount: -1000, account_number: '26205678', date: '2026-03-07' },
     ]);
-    later();
+    moveTheClockOfTheWritesOn();
 
     setup.approve('Out');
 
@@ -174,7 +170,7 @@ describe('ApprovalService.undo: edited records', () => {
       setup.spend({ bank_description: 'Out', original_amount: -500 });
       const { statement_import_id } = setup.file(setup.privat, [IN]);
       setup.approve('Out');
-      later();
+      moveTheClockOfTheWritesOn();
 
       unwrap<unknown>(remove(setup, statement_import_id as number));
 
@@ -189,7 +185,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.batch('SILPO', 'SILPO back');
     setup.spend({ bank_description: 'Other', original_amount: -60, date: '2026-03-01' });
     const other = byHand(setup, 'Other', 'expenses', { category_id: setup.groceries.id });
-    later();
+    moveTheClockOfTheWritesOn();
     unwrap(setup.services.refunds.link('expenses', setup.records('SILPO back')[0].id, other.id));
 
     expect(setup.undo(['SILPO back'])).toMatchObject({ undone: 0, kept: 1 });
@@ -202,7 +198,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.approve('Out');
     setup.file(setup.privat, [IN]);
     byHand(setup, 'In', 'transfers', { type: 'transfer' });
-    later();
+    moveTheClockOfTheWritesOn();
 
     unwrap(setup.services.transfers.merge(setup.records('Out')[0].id, setup.records('In')[0].id));
 
@@ -214,7 +210,7 @@ describe('ApprovalService.undo: edited records', () => {
     const setup = approvalsSetup();
     transferOf(setup);
     setup.approve('Out');
-    later();
+    moveTheClockOfTheWritesOn();
 
     unwrap(setup.services.transfers.split(setup.records('Out')[0].id));
 
@@ -224,10 +220,11 @@ describe('ApprovalService.undo: edited records', () => {
   it('a record Approve itself linked or merged is not edited, also one approved earlier that got its other side, and its fee', () => {
     const setup = approvalsSetup();
     const usd = { original_currency: 'USD', account_number: '33334444' };
-    // The transfer approved first has the later date, so the merge moves it and its fee to the other one.
+    const laterDateOfTheTransferApprovedFirst = '2026-03-08';
+    const date = laterDateOfTheTransferApprovedFirst;
     setup.file(setup.xtb, [
-      { ...usd, bank_description: 'In', original_amount: 1000, bank_commission_amount: 2, date: '2026-03-08' },
-      { ...usd, bank_description: 'Fee', original_amount: -2, date: '2026-03-08' },
+      { ...usd, bank_description: 'In', original_amount: 1000, bank_commission_amount: 2, date },
+      { ...usd, bank_description: 'Fee', original_amount: -2, date },
     ]);
     setup.ruleFor('In', { results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }] });
     setup.batch('In', 'Fee');
@@ -240,9 +237,9 @@ describe('ApprovalService.undo: edited records', () => {
         date: '2026-03-07',
       },
     ]);
-    later();
+    moveTheClockOfTheWritesOn();
     setup.approve('Out');
-    later();
+    moveTheClockOfTheWritesOn();
 
     expect(setup.undo(['In', 'Fee', 'Out'])).toMatchObject({ undone: 3, kept: 0 });
   });
@@ -252,12 +249,12 @@ describe('ApprovalService.undo: edited records', () => {
     setup.spend({ bank_description: 'Out', original_amount: -500 });
     setup.ruleFor('Out', { results: [{ action: 'create', table: 'transfers', transfer_type: 'transfer' }] });
     setup.approve('Out');
-    later();
+    moveTheClockOfTheWritesOn();
     unwrap(setup.services.transfers.update(setup.records('Out')[0].id, { sent_description: 'Savings' }));
     setup.file(setup.privat, [
       { bank_description: 'In', original_amount: 500, date: '2026-03-04', account_number: '11112222' },
     ]);
-    later();
+    moveTheClockOfTheWritesOn();
     setup.approve('In');
 
     expect(setup.undo(['In'])).toMatchObject({ undone: 0, kept: 1 });
@@ -267,7 +264,7 @@ describe('ApprovalService.undo: edited records', () => {
     const setup = approvalsSetup();
     transferOf(setup);
     setup.approve('Out');
-    later();
+    moveTheClockOfTheWritesOn();
     unwrap(setup.services.rates.create({ date: '2026-03-03', from_currency: 'EUR', to_currency: 'USD', rate: 1.1 }));
 
     expect(setup.undo(['Out'])).toMatchObject({ undone: 2, kept: 0 });
@@ -278,7 +275,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.spend('SILPO 1', 'SILPO 2');
     setup.ruleFor('SILPO');
     setup.batch('SILPO 1', 'SILPO 2');
-    later();
+    moveTheClockOfTheWritesOn();
     const [expense] = setup.records('SILPO 2');
 
     unwrap(
@@ -302,7 +299,7 @@ describe('ApprovalService.undo: edited records', () => {
     setup.spend('SILPO');
     setup.ruleFor('SILPO');
     setup.approve('SILPO');
-    later();
+    moveTheClockOfTheWritesOn();
     const [expense] = setup.records('SILPO');
     unwrap(
       setup.services.transactionLinks.split('expenses', expense.id, {

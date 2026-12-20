@@ -4,7 +4,6 @@ import { newServices } from './helpers';
 
 const IN_USE = 'Stocks with related records cannot be deleted.\nPlease delete or reassign the records first.';
 
-/** Services with the stock VT, which has two dividends, and the stock BNDX, which has none. */
 function setup() {
   const services = newServices();
   const ibkr = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
@@ -44,7 +43,6 @@ describe('StockService.relations', () => {
 });
 
 describe('StockService with investments', () => {
-  /** Services with the stock BNDX, which has one investment and no dividend. */
   function withInvestment() {
     const { services, vt, bndx } = setup();
     const broker_id = services.institutions.choices(['broker'])[0].id;

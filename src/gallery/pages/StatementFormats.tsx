@@ -28,7 +28,6 @@ import {
 import type { StatementOutcome, StepCounts, TimeZoneChoice, WizardField } from '../../components/data';
 import { Section } from '../chrome';
 
-/** Zones of the catalog as the app answers them: UTC first, then in the alphabetical order of region and city. */
 const timeZones: TimeZoneChoice[] = [
   { name: 'UTC', country: null, region: null, city: 'UTC', offsets: ['+00:00'] },
   {
@@ -43,10 +42,8 @@ const timeZones: TimeZoneChoice[] = [
   { name: 'Europe/Prague', country: 'Czechia', region: 'Europe', city: 'Prague', offsets: ['+01:00', '+02:00'] },
 ];
 
-/** The field of the time zone of a Format screen, set to this zone. */
 const timeZoneField = (value: string) => ({ options: timeZoneOptions(timeZones), value, onChange: () => undefined });
 
-/** Invented institutions, with the icons the app gives a bank and a broker. */
 const institutions = [
   { id: 1, name: 'Northbank', icon: Landmark, mode: 'bank' },
   { id: 2, name: 'Southbank', icon: Landmark, mode: 'bank' },
@@ -55,7 +52,6 @@ const institutions = [
   { id: 5, name: 'Harbor Broker', icon: Building2, mode: 'broker' },
 ];
 
-/** The options of the institutions, with the icon of each, as every institution dropdown of the gallery shows them. */
 function institutionOptions() {
   return institutions.map((institution) => ({
     value: String(institution.id),
@@ -64,13 +60,10 @@ function institutionOptions() {
   }));
 }
 
-/** The fields that name the account of a row: while the file has no account, every step gives one of them. */
 const accountGroups = [{ name: 'account', fields: ['acct', 'acct_no'] }];
 
-/** The value of the option of no account in the account dropdown: a dropdown value cannot be empty. */
-const noAccount = '-';
+const nonEmptyNoAccountValue = '-';
 
-/** Invented accounts of each institution. */
 const accounts: Record<string, string[]> = {
   '1': ['Black card', 'Savings'],
   '2': ['Everyday'],
@@ -79,14 +72,11 @@ const accounts: Record<string, string[]> = {
   '5': ['Brokerage'],
 };
 
-/** Invented accounts a step of any institution may set, as the other side of its rows. */
 const otherSides = ['Cash - Wallet', 'Coinplace - Main'];
 
-/** The icon of an invented account, by its name. */
 const accountIcon = (name: string) =>
   name.includes('card') || name.includes('Card') ? CreditCard : name === 'Savings' ? PiggyBank : Wallet;
 
-/** The fields of a statement, with invented keys; the institution and the account take a dropdown. */
 const fields: WizardField[] = [
   {
     key: 'bank',
@@ -118,20 +108,18 @@ const fields: WizardField[] = [
       start: '',
       render: ({ value, onChange, values, none }) => {
         const ofBank = accounts[typeof values.bank === 'string' ? values.bank : ''] ?? [];
-        // The account of the file is one of the institution; a step may also set the other side of its rows.
         const own = none === undefined ? [...ofBank, ...otherSides] : ofBank;
         const chosen = typeof value === 'string' && own.includes(value) ? value : undefined;
-        // The option of no account, which the statement wizard asks for, is chosen while no account is.
         return (
           <Select
             label="Account"
-            value={chosen ?? (none ? noAccount : undefined)}
+            value={chosen ?? (none ? nonEmptyNoAccountValue : undefined)}
             placeholder="Select account..."
             options={[
-              ...(none ? [{ value: noAccount, label: none }] : []),
+              ...(none ? [{ value: nonEmptyNoAccountValue, label: none }] : []),
               ...own.map((name) => ({ value: name, label: name, icon: accountIcon(name) })),
             ]}
-            onChange={(next) => onChange(next === noAccount ? '' : next)}
+            onChange={(next) => onChange(next === nonEmptyNoAccountValue ? '' : next)}
           />
         );
       },
@@ -149,10 +137,6 @@ const fields: WizardField[] = [
   { key: 'memo', label: 'Description', required: false },
 ];
 
-/**
- * The modes of Map, by the kind of the institution: a step of a bank shows Kind among the other fields, a step of a
- * broker among its main fields.
- */
 const modes: ImportMode[] = [
   { key: 'bank', main: ['day', 'sum', 'ccy', 'memo'], other: ['kind'] },
   { key: 'broker', main: ['day', 'kind', 'sum', 'ccy', 'memo'], other: [] },
@@ -167,7 +151,6 @@ const modes: ImportMode[] = [
   needs: [],
 }));
 
-/** The formats the gallery starts with: invented layouts of invented institutions. */
 const startFormats: StoredFormat[] = [
   {
     id: 1,
@@ -307,7 +290,6 @@ const startFormats: StoredFormat[] = [
   },
 ];
 
-/** A sample file of each scenario: invented people, accounts, and amounts. */
 const scenarios: { key: string; label: string; file: string; text: string[] }[] = [
   {
     key: 'fits',
@@ -405,30 +387,28 @@ const scenarios: { key: string; label: string; file: string; text: string[] }[] 
   },
 ];
 
-/** The file of a scenario. */
 const fileOf = (key: string) => {
   const scenario = scenarios.find((each) => each.key === key) ?? scenarios[0];
   return new File([scenario.text.join('\n')], scenario.file, { type: 'text/csv' });
 };
 
-/** The formats saved in the gallery: kept until the page reloads, so a saved format is found by the next scenario. */
-let kept: StoredFormat[] = startFormats;
+let keptUntilReload: StoredFormat[] = startFormats;
 
-/** Stores a format as the service would: a taken name is refused; with `id` it replaces that one. */
 function store(format: StatementFormat, id?: number): { ok: true } | { ok: false; message: string } {
-  const taken = kept.some((other) => other.id !== id && other.name.toLowerCase() === format.name.toLowerCase());
+  const taken = keptUntilReload.some(
+    (other) => other.id !== id && other.name.toLowerCase() === format.name.toLowerCase(),
+  );
   if (taken) return { ok: false, message: 'A format with this name already exists' };
-  const old = kept.find((other) => other.id === id);
-  kept = old
-    ? kept.map((other) => (other.id === id ? { ...format, id: old.id, last_used_at: Date.now() } : other))
-    : [...kept, { ...format, id: Math.max(0, ...kept.map((other) => other.id)) + 1, last_used_at: Date.now() }];
+  const old = keptUntilReload.find((other) => other.id === id);
+  keptUntilReload = old
+    ? keptUntilReload.map((other) => (other.id === id ? { ...format, id: old.id, last_used_at: Date.now() } : other))
+    : [
+        ...keptUntilReload,
+        { ...format, id: Math.max(0, ...keptUntilReload.map((other) => other.id)) + 1, last_used_at: Date.now() },
+      ];
   return { ok: true };
 }
 
-/**
- * The outcome of an import made up from the rows of each step: with duplicates, the first row of each step is one;
- * with failed rows, the last row of each step with two or more rows fails.
- */
 function outcomeOf(steps: StepRows[], options: { duplicates: boolean; failed: boolean }): StatementOutcome {
   const counts: StepCounts[] = steps.map(({ name, rows }) => {
     const total = rows.length - 1;
@@ -454,16 +434,11 @@ function outcomeOf(steps: StepRows[], options: { duplicates: boolean; failed: bo
   };
 }
 
-/** The result after the approvals were undone. */
 const undone = (outcome: StatementOutcome): StatementOutcome => ({
   ...outcome,
   counts: [{ count: 3, noun: 'approval', verb: 'undone' }],
 });
 
-/**
- * An outcome of an import whose rules approved some records, with Undo Approvals, which undoes them at once here.
- * @param failed - how many records a table refused.
- */
 const withApprovals = (outcome: StatementOutcome, failed = 0): StatementOutcome => ({
   ...outcome,
   counts: [
@@ -474,7 +449,6 @@ const withApprovals = (outcome: StatementOutcome, failed = 0): StatementOutcome 
   action: { label: 'Undo Approvals', icon: Undo2, onClick: (done) => done(undone(outcome)) },
 });
 
-/** A date of a sample file as ISO: `2026-03-01` stays, `01.03.2026` and `01.03.2026 10:15` turn around. */
 function isoDate(cell: string): string | undefined {
   const text = cell.trim();
   if (/^\d{4}-\d{2}-\d{2}/.test(text)) return text.slice(0, 10);
@@ -482,10 +456,6 @@ function isoDate(cell: string): string | undefined {
   return dotted ? `${dotted[3]}-${dotted[2]}-${dotted[1]}` : undefined;
 }
 
-/**
- * The period of a statement as the page will give it for Confirm: the earliest and the latest date of the rows of
- * every step, read from the column mapped to the date.
- */
 function periodOf(steps: StepRows[]): Record<string, string> {
   const dates = steps
     .flatMap(({ rows, columns }) => {
@@ -497,7 +467,6 @@ function periodOf(steps: StepRows[]): Record<string, string> {
   return dates.length === 0 ? {} : { from: dates[0], to: dates[dates.length - 1] };
 }
 
-/** A screen of a dialog, as wide as the dialog with its padding, with its name above and its step indicator. */
 function Screen({
   title,
   steps,
@@ -506,10 +475,8 @@ function Screen({
   children,
 }: {
   title: string;
-  /** The steps of the indicator the dialog shows on this screen, and the place of the one shown. */
   steps?: readonly string[];
   current?: number;
-  /** The screen draws the body and the footer of the dialog itself, with their padding, as the step view does. */
   bare?: boolean;
   children: ReactNode;
 }) {
@@ -537,24 +504,16 @@ function Screen({
 
 const noop = () => undefined;
 
-/** The steps of the indicators of the wizard, the editor, and the step view. */
 const wizardSteps = ['Upload', 'Format', 'Steps', 'Preview', 'Result'] as const;
 const editorSteps = ['Format', 'Steps', 'Preview'] as const;
 const stepViewSteps = ['Map', 'Filter', 'Preview'] as const;
 
-/** The keys the format reads in a special way, as the fields above flag them. */
 const keys = { amount: 'sum', currency: 'ccy' };
 
-/** The label of each field, by key. */
 const labels = Object.fromEntries(fields.map((field) => [field.key, field.label]));
 
-/** A stored format of the gallery, by its id. */
 const formatOf = (id: number) => startFormats.find((format) => format.id === id) ?? startFormats[0];
 
-/**
- * A sample file as the wizard reads it: from the row that heads the columns of the format, else from the row
- * detected.
- */
 function readScenario(key: string, format?: StoredFormat) {
   const scenario = scenarios.find((each) => each.key === key) ?? scenarios[0];
   const bytes = new TextEncoder().encode(scenario.text.join('\n'));
@@ -564,7 +523,6 @@ function readScenario(key: string, format?: StoredFormat) {
   return { name: scenario.file, rows: read.rows, lead: read.lead, settings: read.settings };
 }
 
-/** The account control of the account field, as the wizard and the editor draw it with `From the rows`. */
 function accountInput(institution: string, account: string | undefined) {
   const control = fields.find((field) => field.account)?.control;
   return control?.render({
@@ -575,13 +533,11 @@ function accountInput(institution: string, account: string | undefined) {
   });
 }
 
-/** The institution of a format as Format shows it: the name with the icon of its kind. */
 function institutionText(id: number) {
   const institution = institutions.find((each) => each.id === id);
   return { kind: 'text' as const, name: institution?.name ?? '', icon: institution?.icon };
 }
 
-/** The steps of a format as Steps lists them for a file, derived as the wizard derives them. */
 function stepItems(format: StatementFormat, rows: string[][] | undefined, fileAccount: string | undefined) {
   const counts = rows ? stepCounts(rows, format, keys) : undefined;
   const needed = fileAccount === undefined ? accountGroups : [];
@@ -594,7 +550,6 @@ function stepItems(format: StatementFormat, rows: string[][] | undefined, fileAc
   }));
 }
 
-/** The rows and columns of every step as the wizard gives them to the import: the institution set by hand on each. */
 function importSteps(format: StatementFormat, rows: string[][]) {
   const steps = format.steps.map((step) => ({
     ...step,
@@ -603,12 +558,10 @@ function importSteps(format: StatementFormat, rows: string[][]) {
   return applyFormat(rows, { ...format, steps }, keys).steps;
 }
 
-/** The card statement of April read by its format: purchases, fees, and rows no step takes. */
 const card = formatOf(1);
 const cardFile = readScenario('untaken', card);
 const cardRead = applyFormat(cardFile.rows, card, keys);
 
-/** The card format with a step that writes the other side of its refunds on an account of a crypto exchange. */
 const cardBothSides: StoredFormat = {
   ...card,
   steps: [
@@ -623,23 +576,19 @@ const cardBothSides: StoredFormat = {
   ],
 };
 
-/** The current account of Westbank, whose step Money out sets no account. */
 const westbank = formatOf(5);
 const westbankFile = readScenario('in-out', westbank);
 
-/** The card format with its fees taking no row of the file. */
 const cardNoFees: StoredFormat = {
   ...card,
   steps: [card.steps[0], { ...card.steps[1], filters: [{ column: 'Kind', condition: 'one-of', values: ['Cash'] }] }],
 };
 
-/** The card format with its steps taking no row of the file. */
 const cardNothing: StoredFormat = {
   ...card,
   steps: card.steps.map((step) => ({ ...step, filters: [{ column: 'Kind', condition: 'one-of', values: ['Cash'] }] })),
 };
 
-/** The formats Format offers for the card file: those that fit it, and No format. */
 const cardFormats = [
   ...fittingFormats(readScenario('untaken').lead, startFormats).map(({ format }) => ({
     value: String(format.id),
@@ -648,17 +597,13 @@ const cardFormats = [
   { value: '-', label: 'No format' },
 ];
 
-/** The file of Format as the wizard and the editor give it to `FormatSetupStep`. */
 const formatFile = (read: ReturnType<typeof readScenario>) => ({ ...read, onSettingsChange: noop });
 
-/** The value of New format and of no sample file in the switches of the Format editor page. */
 const newFormat = 'new';
 const noSample = '-';
 
-/** The result of an import of the card statement, made up from the rows of its steps. */
 const cardResult: StatementOutcome = outcomeOf(importSteps(card, cardFile.rows), { duplicates: true, failed: false });
 
-/** The dates of Preview, as the wizard shows them above the previews. */
 function PreviewDates({ steps }: { steps: StepRows[] }) {
   const period = periodOf(steps);
   return (
@@ -669,7 +614,6 @@ function PreviewDates({ steps }: { steps: StepRows[] }) {
   );
 }
 
-/** Filter of a step with typed values, as the format editor shows it without a sample file. */
 function TypedFilter() {
   const [filters, setFilters] = useState<Parameters<typeof FilterStep>[0]['filters']>([
     { column: 1, condition: 'one-of', values: ['Card', 'Refund'] },
@@ -690,7 +634,6 @@ function TypedFilter() {
   );
 }
 
-/** Filter of a step that maps the commission: whether the amount includes it, and who paid it. */
 function CommissionFilter({
   sign = 'as-is',
   checked: startChecked,
@@ -722,24 +665,22 @@ function CommissionFilter({
   );
 }
 
-/** The formats kept in memory, and storing one there. */
 function useFormats() {
-  const [formats, setFormats] = useState(kept);
-  /** Stores a format and shows the formats there are now. */
+  const [formats, setFormats] = useState(keptUntilReload);
   const save = (format: StatementFormat, id?: number) => {
     const result = store(format, id);
-    setFormats(kept);
+    setFormats(keptUntilReload);
     return Promise.resolve(result);
   };
-  /** Marks the format applied by an import as used last, as the service does. */
   const use = (id: number) => {
-    kept = kept.map((format) => (format.id === id ? { ...format, last_used_at: Date.now() } : format));
-    setFormats(kept);
+    keptUntilReload = keptUntilReload.map((format) =>
+      format.id === id ? { ...format, last_used_at: Date.now() } : format,
+    );
+    setFormats(keptUntilReload);
   };
   return { formats, save, use };
 }
 
-/** The wizard of statements over the sample files, with the formats kept in memory, and its new screens. */
 export function StatementWizardPage() {
   const [scenario, setScenario] = useState(scenarios[0].key);
   const [duplicates, setDuplicates] = useState(false);
@@ -1047,7 +988,6 @@ export function StatementWizardPage() {
   );
 }
 
-/** The format editor: a new format and a stored one, with and without a sample file. */
 export function FormatEditorPage() {
   const { formats, save } = useFormats();
   const [chosen, setChosen] = useState(newFormat);

@@ -20,7 +20,6 @@ const fields: FormFields<Values> = [
   },
 ];
 
-/** Bulk Update of 3 records over Note and Done; `onSave` and `onClose` are spies unless given. */
 function dialog(props: Partial<BulkUpdateDialogProps<Values>> = {}) {
   return (
     <BulkUpdateDialog<Values>
@@ -36,8 +35,7 @@ function dialog(props: Partial<BulkUpdateDialogProps<Values>> = {}) {
 
 type Shape = { kind: string; size: string };
 
-/** Size is shown for every kind but `flat`, as a field that depends on another is. */
-const shapeFields: FormFields<Shape> = [
+const sizeShownForEveryKindButFlat: FormFields<Shape> = [
   { id: 'kind', label: 'Kind', defaultValue: '', render: (control) => <TextInput label="Kind" {...control} /> },
   {
     id: 'size',
@@ -51,7 +49,7 @@ describe('BulkUpdateDialog fields that depend on another', () => {
   const shapes = (props: Partial<BulkUpdateDialogProps<Shape>> = {}) => (
     <BulkUpdateDialog<Shape>
       count={2}
-      fields={shapeFields}
+      fields={sizeShownForEveryKindButFlat}
       bulk={[{ field: 'kind' }, { field: 'size' }]}
       onSave={vi.fn(() => Promise.resolve(null))}
       onClose={vi.fn()}
@@ -85,8 +83,8 @@ describe('BulkUpdateDialog fields that depend on another', () => {
     await box.getByRole('button', { name: 'Update' }).click();
     await expect.poll(() => onSave.mock.lastCall?.[0]).toEqual({ kind: 'flat' });
 
-    // Unticked, the entered kind no longer counts: the records keep their own.
-    await box.getByRole('checkbox', { name: 'Update Kind' }).click();
+    const untickSoTheRecordsKeepTheirOwnKind = () => box.getByRole('checkbox', { name: 'Update Kind' }).click();
+    await untickSoTheRecordsKeepTheirOwnKind();
     await expect.poll(() => offered(box)).toEqual(['Update Kind', 'Update Size']);
     await expect.element(box.getByRole('textbox', { name: 'Size' })).toHaveValue('small');
   });
@@ -131,8 +129,8 @@ describe('BulkUpdateDialog', () => {
     await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveValue('none');
     await expect.element(box.getByRole('button', { name: 'Update' })).toBeEnabled();
     await box.getByRole('checkbox', { name: 'Update Done' }).click();
-    // The value control of Done is named Done; the checkbox that ticks the field is Update Done.
-    await expect.element(box.getByRole('checkbox', { name: 'Done' })).toBeChecked();
+    const valueControlOfDoneApartFromUpdateDone = box.getByRole('checkbox', { name: 'Done' });
+    await expect.element(valueControlOfDoneApartFromUpdateDone).toBeChecked();
 
     await box.getByRole('checkbox', { name: 'Update Note' }).click();
     await expect.element(box.getByRole('textbox', { name: 'Note' })).not.toBeInTheDocument();
@@ -201,7 +199,7 @@ describe('BulkUpdateDialog', () => {
     await expect.element(box.getByText('Note is too long')).not.toBeInTheDocument();
   });
 
-  it('an error of a field that is not ticked, or not offered, is in the message box', async () => {
+  it('an error of a field that is not ticked, or not offered, is in the message box; that of a ticked field is under the field only', async () => {
     const onSave = vi.fn(() =>
       Promise.resolve({
         fields: { note: 'Note is too long', done: 'Done follows the note', name: 'Name is taken' },
@@ -215,7 +213,6 @@ describe('BulkUpdateDialog', () => {
     await box.getByRole('button', { name: 'Update' }).click();
 
     const alert = box.getByRole('alert');
-    // The error of Note is under its field only.
     await expect.element(alert).toHaveTextContent('Done follows the note Name is taken');
     await expect.element(box.getByRole('textbox', { name: 'Note' })).toHaveAccessibleDescription('Note is too long');
   });
@@ -286,11 +283,9 @@ describe('BulkUpdateDialog layout', () => {
     await box.getByRole('checkbox', { name: 'Update Done' }).click();
     const value = box.getByRole('checkbox', { name: 'Done' });
     await expect.element(value).toBeVisible();
-    // The elements shown before the click; the check mark it adds is new.
-    const elements = [box.element(), ...box.element().querySelectorAll('*')];
-    /** The place of every element shown before the click. */
+    const elementsShownBeforeTheClickThatAddsACheckMark = [box.element(), ...box.element().querySelectorAll('*')];
     const places = () =>
-      elements.map((element) => {
+      elementsShownBeforeTheClickThatAddsACheckMark.map((element) => {
         const { x, y, width, height } = element.getBoundingClientRect();
         return [x, y, width, height];
       });

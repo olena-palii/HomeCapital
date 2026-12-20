@@ -6,7 +6,6 @@ import type { TopRecordItem } from './TopRecordsCard';
 
 export type PassiveIncomeSpotlightCardProps = {
   total: number;
-  /** Share of passive income in total gross income; `null` when below zero. */
   sharePercent: number | null;
   monthlyAverage: number;
   annualizedTotal: number | null;
@@ -20,7 +19,6 @@ export type PassiveIncomeSpotlightCardProps = {
   onOpenDividends?: () => void;
 };
 
-/** Computes two-part shares where a side below zero has no share and the other fills the bar if positive. */
 function twoPartShares(left: number, right: number): { left: number | null; right: number | null } {
   if (left < 0 && right < 0) return { left: null, right: null };
   if (left < 0) return { left: null, right: right > 0 ? 100 : 0 };
@@ -31,7 +29,6 @@ function twoPartShares(left: number, right: number): { left: number | null; righ
   return { left: leftPct, right: Math.max(0, 100 - leftPct) };
 }
 
-/** Insights spotlight card showing total passive income, monthly average, dividends vs passive incomes mix, and top payouts. */
 export function PassiveIncomeSpotlightCard({
   total,
   sharePercent,

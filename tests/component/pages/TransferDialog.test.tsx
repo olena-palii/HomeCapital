@@ -3,7 +3,7 @@ import { render } from 'vitest-browser-react';
 import type { SaveErrors } from '../../../src/components/data';
 import { TransferDialog } from '../../../src/pages/transfers/TransferDialog';
 import type { TransferValues } from '../../../src/pages/transfers/transfers';
-import { ACCOUNTS, CURRENCIES } from './transfer-fixtures';
+import { ACCOUNTS_IN_CHOICES_ORDER_CASH_FIRST, CURRENCIES_NAMED_BY_CODE } from './transfer-fixtures';
 import type { AccountChoice } from './transfer-fixtures';
 
 const TYPES = [
@@ -12,8 +12,7 @@ const TYPES = [
   { value: 'fx', label: 'FX' },
 ] as const;
 
-/** The values Add opens with: nothing chosen, EUR, the day the page was opened. */
-const NEW: TransferValues = {
+const ADD_OPENS_WITH_NOTHING_CHOSEN_IN_EUR_ON_DAY_PAGE_OPENED: TransferValues = {
   type: 'transfer',
   from_account_id: '',
   sent_amount: '',
@@ -27,41 +26,37 @@ const NEW: TransferValues = {
   received_description: '',
 };
 
-/** Renders the dialog; `onSave` answers that the transfer was saved unless told otherwise. */
 async function open(
   props: {
     mode?: 'add' | 'edit';
     initial?: Partial<TransferValues>;
     errors?: SaveErrors | null;
-    /** The save never answers. */
-    pending?: boolean;
-    /** The accounts the dialog offers; those of the bank and of Cash unless given. */
+    saveNeverAnswers?: boolean;
     accounts?: AccountChoice[];
   } = {},
 ) {
   const onSave = vi.fn<(values: TransferValues) => Promise<SaveErrors | null>>(() =>
-    props.pending ? new Promise(() => {}) : Promise.resolve(props.errors ?? null),
+    props.saveNeverAnswers ? new Promise(() => {}) : Promise.resolve(props.errors ?? null),
   );
   const mode = props.mode ?? 'add';
   const screen = await render(
     <TransferDialog
       mode={mode}
-      initial={{ ...NEW, ...props.initial }}
-      accounts={props.accounts ?? ACCOUNTS}
-      currencies={CURRENCIES}
+      initial={{ ...ADD_OPENS_WITH_NOTHING_CHOSEN_IN_EUR_ON_DAY_PAGE_OPENED, ...props.initial }}
+      accounts={props.accounts ?? ACCOUNTS_IN_CHOICES_ORDER_CASH_FIRST}
+      currencies={CURRENCIES_NAMED_BY_CODE}
       typeOptions={TYPES}
       onSave={onSave}
       onClose={() => {}}
     />,
   );
   const dialog = screen.getByRole('dialog', { name: mode === 'add' ? 'Add Transfer' : 'Edit Transfer' });
-  /** A control of a card by its full name: "From Account *" is Account of the sender, "Received Date *" Date of the recipient. */
-  const field = (role: 'combobox' | 'textbox', name: string) => {
-    const [, side, rest] = /^(From|Sent|To|Received) (.*)$/.exec(name) as unknown as [string, string, string];
+  const field = (role: 'combobox' | 'textbox', nameWithSide: string) => {
+    const [, side, rest] = /^(From|Sent|To|Received) (.*)$/.exec(nameWithSide) as unknown as [string, string, string];
     const card = side === 'From' || side === 'Sent' ? 'From · Sender' : 'To · Recipient';
     return dialog
       .getByRole('region', { name: card })
-      .getByRole(role, { name: rest.startsWith('Amount') ? name : rest });
+      .getByRole(role, { name: rest.startsWith('Amount') ? nameWithSide : rest });
   };
   const pick = async (name: string, option: string | RegExp) => {
     await field('combobox', name).click();
@@ -88,7 +83,7 @@ describe('Transfer dialog sides', () => {
     expect(dialog.getByRole('status').query()).toBeNull();
   });
 
-  it('Sent only and Received only leave one card with its warning, and Save sends that side only', async () => {
+  it('Sent only and Received only leave one card with its warning, the fields of the only side open with no Edit, and Save sends that side only', async () => {
     const { dialog, pick, text, save } = await open();
     await pick('From Account *', 'Monobank - Black');
     await text('Sent Amount *').fill('100');
@@ -110,7 +105,6 @@ describe('Transfer dialog sides', () => {
     await dialog.getByRole('radio', { name: 'Received only' }).click();
     await expect.element(dialog.getByRole('status')).toHaveTextContent('Link the outgoing transfer later.');
     expect(dialog.getByRole('region', { name: 'From · Sender' }).query()).toBeNull();
-    // The fields of the only side are open, with no Edit.
     await expect.element(text('Received Amount *')).toHaveValue('100');
     expect(dialog.getByRole('button', { name: 'Edit' }).query()).toBeNull();
     await pick('To Account *', 'Cash - Wallet');
@@ -124,14 +118,14 @@ describe('Transfer dialog sides', () => {
 });
 
 describe('Transfer dialog recipient', () => {
-  it('in Syncing the recipient is as the sender; Edit gives it values of its own, and Sync makes it as the sender again', async () => {
+  it('in Syncing the recipient is as the sender, with the amount standing out in the line; Edit gives it values of its own that do not follow the sender, and Sync makes it as the sender again', async () => {
     const { dialog, text } = await open();
     const card = dialog.getByRole('region', { name: 'To · Recipient' });
     await text('Sent Amount *').fill('500');
     await text('Sent Description').fill('Savings');
     await expect.element(card.getByText('Received 500.00 EUR on 2025-03-10')).toBeVisible();
-    // The amount stands out in the line.
-    expect(card.getByText('500.00 EUR', { exact: true }).element().tagName).toBe('STRONG');
+    const amountInLine = card.getByText('500.00 EUR', { exact: true }).element();
+    expect(amountInLine.tagName).toBe('STRONG');
     expect(text('Received Amount *').query()).toBeNull();
 
     await card.getByRole('button', { name: 'Edit' }).click();
@@ -139,7 +133,6 @@ describe('Transfer dialog recipient', () => {
     await expect.element(text('Received Amount *')).toHaveValue('500');
     await expect.element(text('Received Description')).toHaveValue('Savings');
     await text('Received Amount *').fill('495');
-    // In Editing nothing of the recipient follows the sender.
     await text('Sent Amount *').fill('600');
     await text('Sent Description').fill('Savings March');
     await expect.element(text('Received Amount *')).toHaveValue('495');
@@ -154,19 +147,16 @@ describe('Transfer dialog recipient', () => {
 });
 
 describe('Transfer dialog type', () => {
-  it('an account with a currency sets the currency of its card, and two currencies make an FX with the fields open', async () => {
+  it('an account with a currency sets the currency of its card, which cannot be changed then, and two currencies make an FX with the recipient in Editing, received in an amount of its own', async () => {
     const { dialog, field, pick, text, type } = await open();
     await pick('To Account *', 'Monobank - Koruna CZK');
     await expect.element(field('combobox', 'Received Currency *')).toHaveTextContent('CZK');
-    // The currency of an account that has one cannot be changed; that of another account can.
     await expect.element(field('combobox', 'Received Currency *')).toBeDisabled();
     await expect.element(field('combobox', 'Sent Currency *')).toBeEnabled();
     await expect.element(type('FX')).toBeChecked();
     await expect.element(dialog.getByText('Auto-detected')).toBeVisible();
-    // Another currency is received in an amount of its own.
     await text('Sent Amount *').fill('100');
     await expect.element(text('Received Amount *')).toHaveValue('');
-    // The recipient is in Editing, and can be made as the sender again.
     await expect.element(dialog.getByRole('button', { name: 'Sync' })).toBeVisible();
 
     await pick('From Account *', 'Monobank - Koruna CZK');
@@ -174,7 +164,7 @@ describe('Transfer dialog type', () => {
     await expect.element(type('Transfer')).toBeChecked();
   });
 
-  it('an account of Cash with another account makes an ATM, received the day it was sent', async () => {
+  it('an account of Cash with another account makes an ATM, received the day it was sent; a type chosen by hand stays until an account or a currency changes', async () => {
     const { dialog, pick, text, type } = await open();
     await pick('From Account *', 'Monobank - Black');
     await pick('To Account *', 'Cash - Wallet');
@@ -186,7 +176,6 @@ describe('Transfer dialog type', () => {
     await text('Sent Date *').fill('2025-03-05');
     await expect.element(text('Received Date *')).toHaveValue('2025-03-05');
 
-    // A type chosen by hand stays until an account or a currency changes.
     await type('Transfer').click();
     expect(dialog.getByText('Auto-detected').query()).toBeNull();
     await text('Sent Amount *').fill('20');
@@ -227,9 +216,8 @@ describe('Transfer dialog FX by hand', () => {
     });
   });
 
-  it('FX chosen for two currencies changes nothing', async () => {
+  it('FX chosen for two currencies changes nothing, also on an ATM of Cash and a bank account in another currency', async () => {
     const { field, pick, type } = await open();
-    // An account of Cash and a bank account in another currency: an ATM by itself.
     await pick('From Account *', 'Cash - Wallet');
     await pick('To Account *', 'Monobank - Koruna CZK');
     await expect.element(type('ATM')).toBeChecked();
@@ -240,21 +228,36 @@ describe('Transfer dialog FX by hand', () => {
 });
 
 describe('Transfer dialog ATM by hand', () => {
-  it('ATM chosen for two accounts of one kind clears the To account; one of Cash and another stay', async () => {
-    const { dialog, pick, type } = await open();
-    const to = dialog.getByRole('region', { name: 'To · Recipient' }).getByRole('combobox', { name: 'Account *' });
-    // Two bank accounts.
+  const openAtm = async () => {
+    const opened = await open();
+    const to = opened.dialog
+      .getByRole('region', { name: 'To · Recipient' })
+      .getByRole('combobox', { name: 'Account *' });
+    return { ...opened, to };
+  };
+
+  it('ATM chosen for two bank accounts clears the To account', async () => {
+    const { pick, type, to } = await openAtm();
     await pick('From Account *', 'Monobank - Black');
     await pick('To Account *', /White/);
     await type('ATM').click();
     await expect.element(to).toHaveTextContent('Select account...');
     await expect.element(type('ATM')).toBeChecked();
-    // An account of Cash with a bank account is what an ATM is.
+  });
+
+  it('ATM chosen for an account of Cash and a bank account keeps the To account', async () => {
+    const { pick, type, to } = await openAtm();
+    await pick('From Account *', 'Monobank - Black');
     await pick('To Account *', 'Cash - Wallet');
     await type('Transfer').click();
     await type('ATM').click();
     await expect.element(to).toHaveTextContent('Cash - Wallet');
-    // Two accounts of Cash.
+  });
+
+  it('ATM chosen for two accounts of Cash clears the To account', async () => {
+    const { pick, type, to } = await openAtm();
+    await pick('From Account *', 'Monobank - Black');
+    await pick('To Account *', 'Cash - Wallet');
     await pick('From Account *', 'Cash - Wallet');
     await type('ATM').click();
     await expect.element(to).toHaveTextContent('Select account...');
@@ -262,7 +265,7 @@ describe('Transfer dialog ATM by hand', () => {
 });
 
 describe('Transfer dialog Transfer by hand', () => {
-  it('Transfer chosen for two currencies gives the recipient the currency of the sender', async () => {
+  it('Transfer chosen for two currencies gives the recipient the currency of the sender, and keeps a To account that takes any currency', async () => {
     const { dialog, field, pick, type, save } = await open();
     await pick('From Account *', 'Monobank - Black');
     await pick('To Account *', /White/);
@@ -271,7 +274,6 @@ describe('Transfer dialog Transfer by hand', () => {
     await expect.element(type('FX')).toBeChecked();
     await type('Transfer').click();
     await expect.element(field('combobox', 'Received Currency *')).toHaveTextContent('EUR');
-    // An account that takes any currency stays.
     expect(await save()).toMatchObject({ type: 'transfer', to_account_id: '2', received_currency: 'EUR' });
   });
 
@@ -357,7 +359,7 @@ describe('Transfer dialog between the cards', () => {
 });
 
 describe('Transfer dialog errors and Edit', () => {
-  it('an issue of a field shows under that field, and an issue of the whole transfer in the message box', async () => {
+  it('an issue of a field shows under that field, and an issue of the whole transfer in the message box; the fields of the recipient open for the issue of one of them, and a field that changes loses its issue', async () => {
     const errors = {
       fields: { from_account_id: 'From account is required', received_amount: 'Received amount is required' },
       message: 'An ATM transfer cannot have two bank accounts',
@@ -366,16 +368,14 @@ describe('Transfer dialog errors and Edit', () => {
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect.element(dialog.getByRole('alert')).toHaveTextContent('An ATM transfer cannot have two bank accounts');
     await expect.element(dialog.getByText('From account is required')).toBeVisible();
-    // The fields of the recipient open for the issue of one of them.
     await expect.element(dialog.getByText('Received amount is required')).toBeVisible();
     await expect.element(text('Received Amount *')).toBeVisible();
     await expect.element(dialog.getByRole('button', { name: 'Sync' })).toBeVisible();
-    // A field that changes loses its issue.
     await pick('From Account *', 'Monobank - Black');
     expect(dialog.getByText('From account is required').query()).toBeNull();
   });
 
-  it('Edit opens with the sides and the values of the transfer, and keeps its type', async () => {
+  it('Edit opens with the sides and the values of the transfer, and keeps its type; a received amount that differs from what was sent does not follow it', async () => {
     const stored = {
       type: 'fx' as const,
       from_account_id: '1',
@@ -390,7 +390,6 @@ describe('Transfer dialog errors and Edit', () => {
     await expect.element(type('FX')).toBeChecked();
     expect(dialog.getByText('Auto-detected').query()).toBeNull();
     await expect.element(dialog.getByText('Diff: -2.00 EUR')).toBeVisible();
-    // What differs from what was sent was set, and does not follow it.
     await text('Sent Amount *').fill('120');
     await expect.element(text('Received Amount *')).toHaveValue('98');
     expect(await save()).toMatchObject({ ...stored, sent_amount: '120', received_description: '' });
@@ -447,7 +446,7 @@ describe('Transfer dialog errors and Edit', () => {
   });
 
   it('while the transfer is saved, Sides, Type, and Edit take no click', async () => {
-    const { dialog, type } = await open({ pending: true });
+    const { dialog, type } = await open({ saveNeverAnswers: true });
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect.element(dialog.getByRole('radio', { name: 'Sent only' })).toBeDisabled();
     await expect.element(type('FX')).toBeDisabled();

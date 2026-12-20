@@ -62,9 +62,10 @@ describe('TransactionService.importStatement', () => {
     expect(items.map((item) => [item.original_amount, item.bank_description, item.bank_transaction_id])).toEqual(
       rows.map((each) => [Number(each[1]), each[3] || null, each[4] || null]),
     );
-    // The history of each names its row of the file, so the answer of the write went to the right one.
-    const places = items.map((item) => services.statements.historyOf(item.id).map((entry) => entry.row));
-    expect(places).toEqual(rows.map((_, n) => [n + 1]));
+    const fileRowInTheHistoryOfEachSoEachWriteAnsweredItsOwnRow = items.map((item) =>
+      services.statements.historyOf(item.id).map((entry) => entry.row),
+    );
+    expect(fileRowInTheHistoryOfEachSoEachWriteAnsweredItsOwnRow).toEqual(rows.map((_, n) => [n + 1]));
   });
 
   it('reads a date with a short month name, with or without a time', () => {
@@ -399,12 +400,10 @@ describe('TransactionService.importStatement', () => {
 });
 
 describe('TransactionService.importStatement: the date is not in the future', () => {
-  /** The UTC date and time of the clock of the tests, moved by seconds. */
   const at = (seconds: number) => {
     const iso = new Date(NOW.getTime() + seconds * 1000).toISOString();
     return { date: iso.slice(0, 10), time: iso.slice(11, 19) };
   };
-  /** The local date of the clock of the tests, moved by days. */
   const day = (days: number) => {
     const moved = new Date(NOW.getFullYear(), NOW.getMonth(), NOW.getDate() + days);
     const pad = (n: number) => String(n).padStart(2, '0');

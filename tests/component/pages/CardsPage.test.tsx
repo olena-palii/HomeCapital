@@ -8,7 +8,6 @@ import { PageLinksContext } from '../../../src/pages/data/relations';
 
 type CardRow = Awaited<ReturnType<Api['cards']['list']>>['items'][number];
 
-/** An account as `accounts.choices()` answers it. */
 const account = (id: number, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
@@ -26,7 +25,6 @@ const account = (id: number, fields: Partial<AccountChoice> = {}): AccountChoice
   ...fields,
 });
 
-/** Main of Fio, Universal of Wise, and Wallet of Cash. */
 const accountChoices = () =>
   Promise.resolve([
     account(5, {
@@ -49,7 +47,6 @@ const accountChoices = () =>
     }),
   ]);
 
-/** The card Black of Main, as the list answers it. */
 const card = (id: number, fields: Partial<CardRow> = {}): CardRow => ({
   id,
   account_id: 4,
@@ -72,7 +69,6 @@ const card = (id: number, fields: Partial<CardRow> = {}): CardRow => ({
   ...fields,
 });
 
-/** A `cards.list` that answers with these rows and records every request. */
 const listStub = (items: CardRow[]) =>
   vi.fn<Api['cards']['list']>(() => Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }));
 

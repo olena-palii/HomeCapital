@@ -15,56 +15,29 @@ import { popupSpacing } from '../../styles/popups';
 import { Tooltip } from './Tooltip';
 import { fieldDisabled } from './field-styles';
 
-/** An option of a `MultiSelect`. */
 export type MultiSelectOption<V extends string> = SelectOption<V> &
   OptionMark & {
-    /** Shown after the label in the list only, such as Closed for a closed account; never in the trigger. */
     description?: string;
   };
 
 export type MultiSelectProps<V extends string> = {
-  /** The chosen values. */
   value: readonly V[];
   onChange: (values: V[]) => void;
   options: readonly MultiSelectOption<V>[];
-  /** Label while nothing is chosen, such as "Columns". */
   placeholder: string;
-  /**
-   * Label while everything is chosen, such as "All columns". Without it the list has no Select all, and everything
-   * chosen is "{N} selected".
-   */
   allLabel?: string;
-  /**
-   * Rows above the options that act on the whole choice, such as Default columns. One with `checked` is a mode that
-   * stays on until it is switched off or the choice changes by hand.
-   */
   presets?: readonly MultiSelectPreset[];
-  /**
-   * The trigger's own label for the choice, such as Default columns, in place of the one worked out from it; `labels`
-   * are every one it can give, so the trigger keeps its width.
-   */
   label?: { text: string | undefined; labels: readonly string[] };
-  /**
-   * An X in the trigger, as in a search field, that resets the choice: shown while `onClear` is given. Its room is
-   * kept while it is not shown, so the trigger keeps its width.
-   */
   clear?: { label: string; onClear?: () => void };
-  /** Layout only. */
   className?: string;
 };
 
-/** A row of a `MultiSelect` that sets the whole choice. */
 export type MultiSelectPreset = {
   label: string;
-  /** For a mode: whether it is on. Without it the row is an action. */
   checked?: boolean;
   onSelect: () => void;
 };
 
-/**
- * Label of the trigger ([user-interface.md 2.1](../../../docs/user-interface.md#21-multi-select-dropdown)).
- * @returns the all label, the placeholder, the one chosen option's label, or "{N} selected".
- */
 function triggerLabel<V extends string>({ value, options, placeholder, allLabel, label }: MultiSelectProps<V>): string {
   if (label?.text !== undefined) return label.text;
   if (value.length === 0) return placeholder;
@@ -77,8 +50,12 @@ function selectedLabel(count: number): string {
   return `${formatNumber(count, 0)} selected`;
 }
 
-/** Every label the trigger can show, so its width does not change with the choice. */
-function labelCandidates<V extends string>({ options, placeholder, allLabel, label }: MultiSelectProps<V>): string[] {
+function everyTriggerLabelForStableWidth<V extends string>({
+  options,
+  placeholder,
+  allLabel,
+  label,
+}: MultiSelectProps<V>): string[] {
   const counts = options.slice(2).map((_, i) => selectedLabel(i + 2));
   return [
     ...(label?.labels ?? []),
@@ -89,19 +66,15 @@ function labelCandidates<V extends string>({ options, placeholder, allLabel, lab
   ];
 }
 
-/**
- * Multi-select dropdown with Select all ([user-interface.md 2.1](../../../docs/user-interface.md#21-multi-select-dropdown)).
- * The trigger is as wide as its longest possible label, up to 240px; a cut label is shown whole in a tooltip.
- */
 export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
   const { value, options } = props;
-  // Select all: checked when everything is chosen, a dash when only some is; a click selects all, or none when all.
   const selectAllState: CheckedState =
     value.length === 0 ? false : value.length === options.length ? true : 'indeterminate';
   const label = triggerLabel(props);
   const labelRef = useRef<HTMLSpanElement>(null);
   const truncated = useIsTextCut(labelRef, label);
   const { clear } = props;
+  const roomKeptForClear = <span className="size-6 shrink-0" aria-hidden />;
   const trigger = (
     <Tooltip content={label} disabled={!truncated}>
       <DropdownMenu.Trigger
@@ -113,9 +86,8 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
           !clear && props.className,
         )}
       >
-        <DropdownLabel label={label} candidates={labelCandidates(props)} ref={labelRef} />
-        {/* The room of the X, kept while it is not shown, so the trigger keeps its width. */}
-        {clear && <span className="size-6 shrink-0" aria-hidden />}
+        <DropdownLabel label={label} candidates={everyTriggerLabelForStableWidth(props)} ref={labelRef} />
+        {clear && roomKeptForClear}
         <ChevronDown className="size-4 shrink-0 transition-transform group-data-[state=open]:rotate-180" aria-hidden />
       </DropdownMenu.Trigger>
     </Tooltip>
@@ -123,7 +95,6 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
   return (
     <DropdownMenu.Root>
       {clear ? (
-        // The X stands over the trigger, not in it: a button cannot hold another one.
         <span className={classes('relative inline-flex', props.className)}>
           {trigger}
           {clear.onClear && (
@@ -193,7 +164,6 @@ export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {
   );
 }
 
-/** A preset row: a mode with its checkbox, or an action; choosing it keeps the menu open. */
 function PresetRow({ preset }: { preset: MultiSelectPreset }) {
   const rowClass = classes(
     'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text outline-none select-none',
@@ -224,7 +194,6 @@ function PresetRow({ preset }: { preset: MultiSelectPreset }) {
   );
 }
 
-/** One checkbox row of the menu; ticking it keeps the menu open. */
 function MenuCheckbox({
   label,
   icon: Icon,
@@ -244,14 +213,15 @@ function MenuCheckbox({
   disabled?: boolean;
   onChange: (checked: boolean) => void;
 }) {
+  const nameOverOwnContentIcons = content === undefined ? undefined : [label, description].filter(Boolean).join(' ');
   return (
     <DropdownMenu.CheckboxItem
       checked={checked}
+
       disabled={disabled}
       onCheckedChange={(state) => onChange(state === true)}
       onSelect={(event) => event.preventDefault()}
-      // Own content has icons with names of their own: the option is still named by its label.
-      aria-label={content === undefined ? undefined : [label, description].filter(Boolean).join(' ')}
+      aria-label={nameOverOwnContentIcons}
       className={classes(
         'font-body flex cursor-pointer items-center gap-2 px-3 py-2 text-text break-words outline-none select-none',
         'data-[highlighted]:bg-surface-subtle data-[disabled]:pointer-events-none data-[disabled]:text-text-faint',
@@ -260,8 +230,6 @@ function MenuCheckbox({
     >
       <CheckboxBox checked={checked} />
       {content === undefined && Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
-      {/* min-w-0 lets a long label wrap inside the list instead of widening it. */}
-      {/* The description stands on the baseline of the label, also after own content with icons. */}
       <span className="flex min-w-0 items-baseline gap-2">
         {content === undefined ? (
           <span className="min-w-0">{label}</span>

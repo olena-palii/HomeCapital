@@ -6,16 +6,12 @@ import { DataPage } from './data/DataPage';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { kindIcons, kindNames } from './accounts/institutions';
 
-/** The kinds the user picks; Cash is built in. */
 type Kind = Exclude<InstitutionDto['kind'], 'cash'>;
 
-/** The filters of the page, as the backend's `list` takes them. */
 type InstitutionFilter = { kind: Kind[] };
 
-/** The values of the Add / Edit form, as the backend's `create` takes them. */
 type InstitutionValues = { kind: Kind; name: string; code: string };
 
-/** The choices of the Kind filter and field. */
 const kindOptions: SelectOption<Kind>[] = [
   { value: 'bank', label: 'Bank' },
   { value: 'broker', label: 'Broker' },
@@ -30,10 +26,8 @@ const config: DataPageConfig<
   InstitutionFilter
 > = {
   title: 'Banks & Brokers',
-  // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.institutions.list(request),
   columns: [
-    // A grey badge with the icon of the kind before its name.
     {
       id: 'kind',
       header: 'Kind',
@@ -43,14 +37,12 @@ const config: DataPageConfig<
       icon: (row) => kindIcons[row.kind],
       minWidth: 'min-w-24',
     },
-    // Long text keeps the width of 30 characters, the most a name shows before it is cut, so it does not jump.
     { id: 'name', header: 'Name', kind: 'longText', sortable: true },
     {
       id: 'code',
       header: 'Code',
       kind: 'text',
       sortable: true,
-      // As the dialog names the code of a broker; a bank has none there, so none in its details.
       detailLabel: 'Ticker Symbol',
     },
   ],
@@ -90,7 +82,6 @@ const config: DataPageConfig<
       id: 'code',
       label: 'Ticker Symbol',
       defaultValue: '',
-      // Only a broker has a code, and it needs one.
       render: ({ values, ...control }) =>
         values.kind === 'broker' && <TextInput label="Ticker Symbol" required placeholder="IBKR" {...control} />,
     },
@@ -98,13 +89,11 @@ const config: DataPageConfig<
   valuesOf: (row) => ({ kind: row.kind as Kind, name: row.name, code: row.code ?? '' }),
   create: (values) => window.api.institutions.create(values),
   update: (id, values) => window.api.institutions.update(id, values),
-  // No bulk update: the Update button is not shown.
   batchDelete: (selection) => window.api.institutions.batchDelete(selection),
   fileName: 'institutions',
   export: (selection, columns) => window.api.institutions.export(selection, columns as (keyof InstitutionDto)[]),
 };
 
-/** Accounts → Banks & Brokers (user-interface.md 5.11). */
 export function InstitutionsPage() {
   return <DataPage config={config} />;
 }

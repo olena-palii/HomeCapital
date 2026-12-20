@@ -3,7 +3,6 @@ import { baseTable } from './base';
 import { categories } from './categories';
 import { rules } from './rules';
 
-/** A category of expenses the built-in rule Vacations applies to: each once per rule. */
 export const ruleCategories = baseTable(
   'rule_categories',
   {

@@ -39,8 +39,8 @@ describe('RefundService: the original of a refund', () => {
     unwrap(link(back.id, bought.id));
     unwrap(link(back.id, zero.id));
     expect(services.expenses.get(back.id)?.refund_of_id).toBe(zero.id);
-    // An original with a refund is no refund itself, so it takes no original.
-    expect(link(more.id, back.id)).toMatchObject({ ok: false });
+    const originalWithARefund = back;
+    expect(link(more.id, originalWithARefund.id)).toMatchObject({ ok: false });
   });
 
   it('works in each of the five tables, and create and update take refund_of_id', () => {
@@ -119,10 +119,9 @@ describe('RefundService: the original of a refund', () => {
       expect(ids(true), table).toEqual([charged.id, back.id]);
       expect(ids(false), table).toEqual([pending.id, lone.id]);
     }
-    // A tax that is not a withholding tax takes no record: it is in neither answer.
-    const advance = add.taxes({ withheld: false });
-    expect(services.taxes.list({ linked: false }).items.map((row) => row.id)).not.toContain(advance.id);
-    expect(services.taxes.list({ linked: true }).items.map((row) => row.id)).not.toContain(advance.id);
+    const advanceTaxNotWithheld = add.taxes({ withheld: false });
+    expect(services.taxes.list({ linked: false }).items.map((row) => row.id)).not.toContain(advanceTaxNotWithheld.id);
+    expect(services.taxes.list({ linked: true }).items.map((row) => row.id)).not.toContain(advanceTaxNotWithheld.id);
   });
 
   it('export, import, and a bulk update of a table neither read nor write the original', () => {

@@ -6,21 +6,15 @@ import { formatAmount } from '../../format/formatters';
 import { feeTypeLabel } from '../fees/feeTypes';
 import { UnlinkDialog } from '../fees/UnlinkDialog';
 
-/** The messages of a failed answer, or of a thrown error, as one text. */
-const messageOf = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
+const errorText = (reason: unknown) => (reason instanceof Error ? reason.message : String(reason));
 const issuesOf = (issues: { message: string }[]) => issues.map((issue) => issue.message).join('; ');
 
-/** How a page names its refunds: "Refund" and "Refunds" of an "expense". */
 export type RefundNames = {
-  /** A record with an amount below zero: "Refund", "Return", "Reversal". */
   name: string;
-  /** Several of them, as the title of their section: "Refunds". */
   plural: string;
-  /** A record of the page in the singular: "expense". */
   noun: string;
 };
 
-/** A listed record of a page with refunds, as far as its links go. */
 export type RefundRow = {
   id: number;
   date: string;
@@ -30,11 +24,9 @@ export type RefundRow = {
   refund_of_id: number | null;
 };
 
-/** What a card shows of a record another one is linked to. */
 type Linked = {
   id: number;
   label: string;
-  /** Whether a tax or a commission was taken before the money reached any account. */
   external?: boolean;
   date: string;
   original_amount: number;
@@ -42,50 +34,34 @@ type Linked = {
   description: string | null;
 };
 
-/**
- * What names a record on its page. The backend names a commission and a tax by their stored type: the page names
- * the type "Social", not "social", and an External one as the fees of a record do.
- */
-const labelOf = (table: RefundTable, { label, external }: Pick<Linked, 'label' | 'external'>) =>
+const pageLabelOf = (table: RefundTable, { label, external }: Pick<Linked, 'label' | 'external'>) =>
   table === 'commissions' || table === 'taxes' ? (feeTypeLabel(table, label, external) ?? label) : label;
 
-/** A record another one is linked to, as a card. */
 const cardOf = (table: RefundTable, record: Linked) => ({
   id: record.id,
-  label: labelOf(table, record),
+  label: pageLabelOf(table, record),
   parts: [{ date: record.date, amount: record.original_amount, currency: record.original_currency }],
   description: record.description,
 });
 
+const unsignedAsAFeeLine = (amount: number) => Math.abs(amount);
+
 const titleCase = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 
 export type RefundLinksProps = {
-  /** The table of the record. */
   table: RefundTable;
-  /** The record, as its listed row has it. */
   row: RefundRow;
   names: RefundNames;
-  /** Anything that is new when the record may have changed, such as the answer of the list: the links load again. */
   version?: unknown;
-  /** Called after a link was made or taken away: the rows load again. */
   onWritten: () => void;
 };
 
-/**
- * The links of a record to the refunds of its page, in its details panel (user-interface.md 4.1, Refunds). A refund
- * has the section of the record it gives back, with Link, which opens the chooser of records, and the confirmation
- * of unlinking. A record that has refunds lists them, with the share given back and a button that unlinks each.
- * Linking and unlinking write at once.
- */
 export function RefundLinks({ table, row, names, version, onWritten }: RefundLinksProps) {
   const { id } = row;
   const { name, plural, noun } = names;
   const [linking, setLinking] = useState(false);
-  /** What is being unlinked: the original of this refund, or one of the refunds of this record. */
   const [removing, setRemoving] = useState<{ refundId: number; text: string; from: string } | null>(null);
-  // The links of the record before stay while those of this one load, so the sections never empty and fill again
-  // and what is under them does not move. Until they are loaded nothing is unlinked through them.
-  const { data: shown, loaded } = usePanelLoad(id, async (): Promise<RecordRefunds> => {
+  const { data: shown, loaded: loadedForThisRecord } = usePanelLoad(id, async (): Promise<RecordRefunds> => {
     const none = { original: null, items: [], percent: null };
     try {
       const result = await window.api.refunds.of(table, id);
@@ -96,13 +72,12 @@ export function RefundLinks({ table, row, names, version, onWritten }: RefundLin
   }, [table, version]);
   const isRefund = row.original_amount < 0;
 
-  /** Unlinks a refund; resolves to why it failed, or to `null` when done. */
   const unlink = async (refundId: number): Promise<string | null> => {
     try {
       const result = await window.api.refunds.unlink(table, [refundId]);
       if (!result.ok) return issuesOf(result.issues);
     } catch (reason) {
-      return messageOf(reason);
+      return errorText(reason);
     }
     setRemoving(null);
     onWritten();
@@ -114,10 +89,8 @@ export function RefundLinks({ table, row, names, version, onWritten }: RefundLin
     key: String(item.id),
     date: item.date,
     kind: name,
-    // As a fee of a record: the name, the amount, and the date. The panel has no room for a description.
     type: null,
-    // Under the name of the section the minus says nothing: a line is written as a fee is, without it.
-    amount: Math.abs(item.original_amount),
+    amount: unsignedAsAFeeLine(item.original_amount),
     currency: item.original_currency,
   }));
 
@@ -126,16 +99,15 @@ export function RefundLinks({ table, row, names, version, onWritten }: RefundLin
       {isRefund && shown && (
         <ForSection
           title={`${name} For`}
-          // The table of the record is the one of the page: the card is the one the chooser draws.
           record={shown.original && cardOf(table, shown.original)}
           onLink={() => setLinking(true)}
           onRemove={() =>
-            loaded &&
+            loadedForThisRecord &&
             shown.original &&
             setRemoving({
               refundId: id,
               text: `Unlink this ${name.toLowerCase()} from`,
-              from: `${titleCase(noun)} ${labelOf(table, shown.original)} ${amountOf(shown.original)}`,
+              from: `${titleCase(noun)} ${pageLabelOf(table, shown.original)} ${amountOf(shown.original)}`,
             })
           }
         />
@@ -147,7 +119,7 @@ export function RefundLinks({ table, row, names, version, onWritten }: RefundLin
           percent={shown?.percent ?? null}
           onRemove={(key) => {
             const item = shown?.items.find((other) => String(other.id) === key);
-            if (loaded && item)
+            if (loadedForThisRecord && item)
               setRemoving({
                 refundId: item.id,
                 text: `Unlink this ${noun} from`,
@@ -188,11 +160,9 @@ type OriginalChooserProps = {
   table: RefundTable;
   row: RefundRow;
   names: RefundNames;
-  /** Called when the chooser closes; `linked` after a record was linked. */
   onClose: (linked: boolean) => void;
 };
 
-/** The chooser of the record a refund gives back: loads the records the refund may be of, and links one. */
 function OriginalChooser({ table, row, names, onClose }: OriginalChooserProps) {
   const [search, setSearch] = useState('');
   const [found, setFound] = useState<RefundCandidate[]>();
@@ -216,7 +186,7 @@ function OriginalChooser({ table, row, names, onClose }: OriginalChooserProps) {
       if (result.ok) return onClose(true);
       setError(issuesOf(result.issues));
     } catch (reason) {
-      setError(messageOf(reason));
+      setError(errorText(reason));
     }
     setBusy(false);
   };

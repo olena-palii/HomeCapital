@@ -1,13 +1,9 @@
 #!/usr/bin/env bash
-# A Claude Code hook, not a git hook. Code checks are not run here: check-before-commit.sh runs the fast ones, and
-# the Quality gate runs all of them on every push to a pull request.
 
 input=$(cat)
 cmd=$(jq -r '.tool_input.command // ""' <<< "$input")
-# A command written on several lines is one command.
 cmd=${cmd//\\$'\n'/ }
 
-# Every `gh pr <name>` of the command, with its arguments.
 gh_pr() {
   grep -oE "(^|[^[:alnum:]_-])gh[[:space:]]([^;&|]*[[:space:]])?pr[[:space:]]+($1)([^[:alnum:]_-][^;&|]*|$)" <<< "$cmd"
 }
@@ -16,7 +12,6 @@ if [ -n "$(gh_pr merge)" ]; then
   echo "'gh pr merge' does not check whether main has moved. Use 'npm run pr:merge' on the branch of the pull request, and only when the user asked to merge." >&2
   exit 2
 fi
-# `gh pr ready --undo` turns a pull request back into a draft and needs no checks.
 if gh_pr ready | grep -qv -- '--undo'; then
   echo "'gh pr ready' does not bring main in. Use 'npm run pr:ready' on the branch of the pull request, and only when the user asked to mark it ready." >&2
   exit 2
@@ -30,14 +25,10 @@ if [ -z "$describing$pushing" ]; then exit 0; fi
 cd "$(jq -r '.cwd // "."' <<< "$input")" || exit 0
 cd "$(git rev-parse --show-toplevel)" || exit 0
 
-# Text without the empty lines before and after it.
 trimmed() {
   awk 'NF { found = 1 } found' | awk '{ lines[NR] = $0 } NF { last = NR } END { for (i = 1; i <= last; i++) print lines[i] }'
 }
 
-# The description of a pull request is the changelog section of the version and nothing else: no summary, no test
-# plan, no "Generated with" line. It is given as a file, with a path written out in the command, so it can be read
-# here. An edit that does not touch the description is not checked.
 body_flag='(^|[[:space:]])(--body|-b)([[:space:]=]|$)'
 file_flag='(^|[[:space:]])(--body-file|-F)[[:space:]=]+'
 if [ -n "$creating" ] || { [ -n "$describing" ] && grep -qE "$body_flag|$file_flag" <<< "$cmd"; }; then
@@ -61,8 +52,6 @@ if [ -n "$creating" ] || { [ -n "$describing" ] && grep -qE "$body_flag|$file_fl
   fi
 fi
 
-# A branch cannot be renamed once it has a pull request, so its name is checked when the pull request is created.
-# The limit is for the whole name, with its prefix (`claude/`).
 if [ -n "$creating" ]; then
   branch=$(git branch --show-current)
   if (( ${#branch} > 35 )); then

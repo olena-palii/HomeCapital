@@ -57,7 +57,6 @@ describe('A rule result Debt', () => {
   });
 });
 
-/** Opens a debt of a transaction of Black named by its description, as New record → Debt does. */
 function openDebt(setup: BuiltInSetup, description: string, amount: number) {
   setup.file(setup.mono, [{ bank_description: description, original_amount: amount, date: '2026-03-01' }]);
   unwrap(setup.services.transactionLinks.create(setup.tx(description), 'debt_records', { kind: 'opening' }));

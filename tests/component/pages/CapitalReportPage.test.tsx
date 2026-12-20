@@ -562,106 +562,126 @@ describe('CapitalReportPage', () => {
     expect(onOpenDebts).toHaveBeenCalledTimes(1);
   });
 
-  it('renders KPI strip, runway without expenses message, Capital Composition toggles, negative slice note, Accounts & Cash Balances drill-down, and exports', async () => {
-    const onOpenData = vi.fn();
-    const { files } = setup({
-      summary: () =>
-        Promise.resolve(
-          makeSummary({
-            composition: {
-              by_type: [
-                { key: 'investments', name: 'Investments', amount: 125000, percent: 70.2 },
-                { key: 'banks', name: 'Banks', amount: 50000, percent: 28.1 },
-                { key: 'cash', name: 'Cash', amount: -500, percent: null },
-              ],
-              by_institution: [
-                { key: '1', name: 'Interactive Brokers', amount: 135000, percent: 75.8 },
-                { key: '2', name: 'Monobank', amount: 40000, percent: 22.5 },
-              ],
-              by_currency: [
-                { key: 'EUR', name: 'EUR', amount: 118000, percent: 66.3 },
-                { key: 'USD', name: 'USD', amount: 60000, percent: 33.7 },
-              ],
-            },
-          }),
-        ),
+  describe('Overview with a negative cash slice', () => {
+    const negativeCashComposition = {
+      by_type: [
+        { key: 'investments', name: 'Investments', amount: 125000, percent: 70.2 },
+        { key: 'banks', name: 'Banks', amount: 50000, percent: 28.1 },
+        { key: 'cash', name: 'Cash', amount: -500, percent: null },
+      ],
+      by_institution: [
+        { key: '1', name: 'Interactive Brokers', amount: 135000, percent: 75.8 },
+        { key: '2', name: 'Monobank', amount: 40000, percent: 22.5 },
+      ],
+      by_currency: [
+        { key: 'EUR', name: 'EUR', amount: 118000, percent: 66.3 },
+        { key: 'USD', name: 'USD', amount: 60000, percent: 33.7 },
+      ],
+    };
+
+    async function renderOverview() {
+      const onOpenData = vi.fn();
+      const { files } = setup({
+        summary: () => Promise.resolve(makeSummary({ composition: negativeCashComposition })),
+      });
+      const screen = await render(<CapitalReportPage scope={scope2025} onOpenData={onOpenData} />);
+      return { screen, files, onOpenData };
+    }
+
+    it('renders the KPI strip with the runway and its change', async () => {
+      const { screen } = await renderOverview();
+
+      await expect.element(screen.getByText('Net Worth')).toBeVisible();
+      await expect.element(screen.getByText('176,500.00 €')).toBeVisible();
+      await expect.element(screen.getByText('+34.5k €')).toBeVisible();
+      await expect.element(screen.getByText('vs 2024').first()).toBeVisible();
+      await expect.element(screen.getByText(/run-rate/)).not.toBeInTheDocument();
+      await expect.element(screen.getByText('Liquid Cash', { exact: true })).toBeVisible();
+      await expect.element(screen.getByText('51,500.00 €').first()).toBeVisible();
+      await expect.element(screen.getByText('Investment Portfolio')).toBeVisible();
+      await expect.element(screen.getByText('4 stocks')).toBeVisible();
+      await expect.element(screen.getByText('Capital Runway')).toBeVisible();
+      await expect.element(screen.getByText('3.7 years')).toBeVisible();
+      await expect.element(screen.getByText(/^Liquid Cash:/)).not.toBeInTheDocument();
+      await expect.element(screen.getByText('+8 months')).toBeVisible();
     });
 
-    const screen = await render(<CapitalReportPage scope={scope2025} onOpenData={onOpenData} />);
+    it('notes the negative slice under Capital Composition', async () => {
+      const { screen } = await renderOverview();
 
-    // KPI strip
-    await expect.element(screen.getByText('Net Worth')).toBeVisible();
-    await expect.element(screen.getByText('176,500.00 €')).toBeVisible();
-    await expect.element(screen.getByText('+34.5k €')).toBeVisible();
-    await expect.element(screen.getByText('vs 2024').first()).toBeVisible();
-    await expect.element(screen.getByText(/run-rate/)).not.toBeInTheDocument();
-    await expect.element(screen.getByText('Liquid Cash', { exact: true })).toBeVisible();
-    await expect.element(screen.getByText('51,500.00 €').first()).toBeVisible();
-    await expect.element(screen.getByText('Investment Portfolio')).toBeVisible();
-    await expect.element(screen.getByText('4 stocks')).toBeVisible();
-    await expect.element(screen.getByText('Capital Runway')).toBeVisible();
-    await expect.element(screen.getByText('3.7 years')).toBeVisible();
-    await expect.element(screen.getByText(/^Liquid Cash:/)).not.toBeInTheDocument();
-    await expect.element(screen.getByText('+8 months')).toBeVisible();
+      await expect.element(screen.getByText('Cash -500.00 € is not shown')).toBeVisible();
+    });
 
-    // Negative slice note under composition
-    await expect.element(screen.getByText('Cash -500.00 € is not shown')).toBeVisible();
+    it('switches the composition group and view, and exports the PNG of it', async () => {
+      const { screen, files } = await renderOverview();
 
-    // Switch composition group and view + PNG export
-    await expect.element(screen.getByText('Grouped by type')).toBeVisible();
-    await screen.getByRole('radio', { name: 'By Institution' }).click();
-    await expect.element(screen.getByText('Grouped by institution')).toBeVisible();
-    await expect.element(screen.getByText('Interactive Brokers').first()).toBeVisible();
-    await screen.getByRole('radio', { name: 'By Currency' }).click();
-    await screen.getByRole('radio', { name: 'Ranked Bars' }).click();
-    await screen.getByRole('button', { name: 'Export PNG' }).first().click();
-    await expect.poll(() => (toPng as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(0);
-    await expect.poll(() => files.savePng.mock.calls.length).toBe(1);
-    expect(files.savePng.mock.calls[0][0]).toBe('capital-composition-by_currency-2025-EUR.png');
+      await expect.element(screen.getByText('Grouped by type')).toBeVisible();
+      await screen.getByRole('radio', { name: 'By Institution' }).click();
+      await expect.element(screen.getByText('Grouped by institution')).toBeVisible();
+      await expect.element(screen.getByText('Interactive Brokers').first()).toBeVisible();
+      await screen.getByRole('radio', { name: 'By Currency' }).click();
+      await screen.getByRole('radio', { name: 'Ranked Bars' }).click();
+      await screen.getByRole('button', { name: 'Export PNG' }).first().click();
+      await expect.poll(() => (toPng as ReturnType<typeof vi.fn>).mock.calls.length).toBeGreaterThan(0);
+      await expect.poll(() => files.savePng.mock.calls.length).toBe(1);
+      expect(files.savePng.mock.calls[0][0]).toBe('capital-composition-by_currency-2025-EUR.png');
+    });
 
-    // Accounts table, filters, taxes due line, Net Total / Total
-    await expect.element(screen.getByText('Multi-currency')).toBeVisible();
-    await expect.element(screen.getByText('Taxes Due')).toBeVisible();
-    const taxesRow = screen.getByText('Taxes Due').element().closest('tr')!;
-    expect(taxesRow.className).not.toContain('bg-surface-muted');
-    expect(taxesRow.querySelector('.text-danger')).not.toBeNull();
-    await expect.element(screen.getByText('Net Total')).toBeVisible();
+    it('lists the accounts with a Taxes Due line in danger color and a Net Total', async () => {
+      const { screen } = await renderOverview();
 
-    // Export CSV
-    await screen.getByRole('button', { name: 'Export CSV' }).click();
-    await expect.poll(() => files.saveCsv.mock.calls.length).toBe(1);
-    expect(files.saveCsv.mock.calls[0][0]).toBe('capital-accounts-2025.csv');
+      await expect.element(screen.getByText('Multi-currency')).toBeVisible();
+      await expect.element(screen.getByText('Taxes Due')).toBeVisible();
+      const taxesRow = screen.getByText('Taxes Due').element().closest('tr')!;
+      expect(taxesRow.className).not.toContain('bg-surface-muted');
+      expect(taxesRow.querySelector('.text-danger')).not.toBeNull();
+      await expect.element(screen.getByText('Net Total')).toBeVisible();
+    });
 
-    // Filter to Banks -> shows Total only (no Taxes Due)
-    await screen.getByRole('radio', { name: 'Banks' }).click();
-    await expect.element(screen.getByText('Total', { exact: true })).toBeVisible();
-    await expect.element(screen.getByText('Taxes Due')).not.toBeInTheDocument();
+    it('exports the accounts as CSV', async () => {
+      const { screen, files } = await renderOverview();
 
-    // Filter to Cash -> shows Total only
-    await screen.getByRole('radio', { name: 'Cash' }).click();
-    await expect.element(screen.getByText('Total', { exact: true })).toBeVisible();
-    await expect.element(screen.getByText('Taxes Due')).not.toBeInTheDocument();
+      await screen.getByRole('button', { name: 'Export CSV' }).click();
+      await expect.poll(() => files.saveCsv.mock.calls.length).toBe(1);
+      expect(files.saveCsv.mock.calls[0][0]).toBe('capital-accounts-2025.csv');
+    });
 
-    // Switch back to All, expand Monobank account, check drill-down, View in Data -> Balance Check, and Close
-    await screen.getByRole('radio', { name: 'All' }).click();
-    await screen.getByText('Monobank').first().click();
-    await expect.element(screen.getByText('Original Balance')).toBeVisible();
-    await expect.element(screen.getByText('Converted', { exact: true })).toBeVisible();
-    await expect.element(screen.getByText('30,000.00 EUR')).toBeVisible();
-    await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
-    expect(onOpenData).toHaveBeenCalledTimes(1);
-    expect(onOpenData.mock.calls[0][0]).toEqual({ page: 'data/balances', filters: { account_id: ['1'] } });
-    expect(typeof (onOpenData.mock.calls[0][1] as { scrollTop: number }).scrollTop).toBe('number');
-    await screen.getByRole('button', { name: 'Close' }).click();
-    await expect.element(screen.getByText('Original Balance')).not.toBeInTheDocument();
+    it.each(['Banks', 'Cash'])('filtered to %s, shows a Total without Taxes Due', async (filter) => {
+      const { screen } = await renderOverview();
+      await expect.element(screen.getByText('Taxes Due')).toBeVisible();
 
-    // Switching account filter closes opened details and does not remember it across tabs
-    await screen.getByText('Monobank').first().click();
-    await expect.element(screen.getByText('Original Balance')).toBeVisible();
-    await screen.getByRole('radio', { name: 'Banks' }).click();
-    await expect.element(screen.getByText('Original Balance')).not.toBeInTheDocument();
-    await screen.getByRole('radio', { name: 'All' }).click();
-    await expect.element(screen.getByText('Original Balance')).not.toBeInTheDocument();
+      await screen.getByRole('radio', { name: filter }).click();
+      await expect.element(screen.getByText('Total', { exact: true })).toBeVisible();
+      await expect.element(screen.getByText('Taxes Due')).not.toBeInTheDocument();
+    });
+
+    it('expands an account into its balances, opens Data Balance Check for it, and closes', async () => {
+      const { screen, onOpenData } = await renderOverview();
+
+      await screen.getByRole('radio', { name: 'Banks' }).click();
+      await screen.getByRole('radio', { name: 'All' }).click();
+      await screen.getByText('Monobank').first().click();
+      await expect.element(screen.getByText('Original Balance')).toBeVisible();
+      await expect.element(screen.getByText('Converted', { exact: true })).toBeVisible();
+      await expect.element(screen.getByText('30,000.00 EUR')).toBeVisible();
+      await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
+      expect(onOpenData).toHaveBeenCalledTimes(1);
+      expect(onOpenData.mock.calls[0][0]).toEqual({ page: 'data/balances', filters: { account_id: ['1'] } });
+      expect(typeof (onOpenData.mock.calls[0][1] as { scrollTop: number }).scrollTop).toBe('number');
+      await screen.getByRole('button', { name: 'Close' }).click();
+      await expect.element(screen.getByText('Original Balance')).not.toBeInTheDocument();
+    });
+
+    it('closes the opened account on another account filter, and does not reopen it on the way back', async () => {
+      const { screen } = await renderOverview();
+
+      await screen.getByText('Monobank').first().click();
+      await expect.element(screen.getByText('Original Balance')).toBeVisible();
+      await screen.getByRole('radio', { name: 'Banks' }).click();
+      await expect.element(screen.getByText('Original Balance')).not.toBeInTheDocument();
+      await screen.getByRole('radio', { name: 'All' }).click();
+      await expect.element(screen.getByText('Original Balance')).not.toBeInTheDocument();
+    });
   });
 
   it('shows No expenses in the last 12 months when monthly_expenses is 0', async () => {
@@ -680,60 +700,86 @@ describe('CapitalReportPage', () => {
     await expect.element(screen.getByText('No expenses in the last 12 months')).toBeVisible();
   });
 
-  it('renders Insights tab: Monthly Capital Timeline, Runway Scenarios (Cards, Table, Visual Bars, CSV, PNG), and Capital Change Attribution', async () => {
-    const { files } = setup({
-      summary: () =>
-        Promise.resolve(
-          makeSummary({
-            attribution: {
-              start: 142000,
-              cash_flow: 19500,
-              market_gain: -5000,
-              final: 156500,
-              net_invested: 10000,
-            },
-          }),
-        ),
+  describe('Insights tab with a market loss', () => {
+    async function renderInsights() {
+      const { files } = setup({
+        summary: () =>
+          Promise.resolve(
+            makeSummary({
+              attribution: {
+                start: 142000,
+                cash_flow: 19500,
+                market_gain: -5000,
+                final: 156500,
+                net_invested: 10000,
+              },
+            }),
+          ),
+      });
+      const screen = await render(<CapitalReportPage scope={scope2025} />);
+      await screen.getByRole('tab', { name: 'Insights' }).click();
+      return { screen, files };
+    }
+
+    it('renders Monthly Capital Timeline and Capital Runway Scenarios with the net passive income', async () => {
+      const { screen } = await renderInsights();
+
+      await expect.element(screen.getByText('Monthly Capital Timeline')).toBeVisible();
+      await expect.element(screen.getByText('Capital Runway Scenarios')).toBeVisible();
+      await expect.element(screen.getByText('Net passive income: 2,600.00 € / mo')).toBeVisible();
     });
 
-    const screen = await render(<CapitalReportPage scope={scope2025} />);
-    await screen.getByRole('tab', { name: 'Insights' }).click();
+    it('shows the runway scenarios as cards', async () => {
+      const { screen } = await renderInsights();
 
-    await expect.element(screen.getByText('Monthly Capital Timeline')).toBeVisible();
-    await expect.element(screen.getByText('Capital Runway Scenarios')).toBeVisible();
-    await expect.element(screen.getByText('Net passive income: 2,600.00 € / mo')).toBeVisible();
+      await expect.element(screen.getByText('Minimum')).toBeVisible();
+      await expect.element(screen.getByText('Mandatory only')).toBeVisible();
+      await expect.element(screen.getByText('Current Baseline')).toBeVisible();
+      await expect.element(screen.getByText('Stress Test')).toBeVisible();
+      await expect.element(screen.getByText('+30% Spend')).toBeVisible();
+      await expect.element(screen.getByText('No end')).toBeVisible();
+    });
 
-    // Cards view
-    await expect.element(screen.getByText('Minimum')).toBeVisible();
-    await expect.element(screen.getByText('Mandatory only')).toBeVisible();
-    await expect.element(screen.getByText('Current Baseline')).toBeVisible();
-    await expect.element(screen.getByText('Stress Test')).toBeVisible();
-    await expect.element(screen.getByText('+30% Spend')).toBeVisible();
-    await expect.element(screen.getByText('No end')).toBeVisible();
+    it('exports the scenario cards as CSV', async () => {
+      const { screen, files } = await renderInsights();
 
-    // Export CSV from Cards
-    await screen.getByRole('button', { name: 'Export CSV' }).click();
-    await expect.poll(() => files.saveCsv.mock.calls.length).toBe(1);
-    expect(files.saveCsv.mock.calls[0][0]).toBe('capital-runway-scenarios-2025.csv');
+      await screen.getByRole('button', { name: 'Export CSV' }).click();
+      await expect.poll(() => files.saveCsv.mock.calls.length).toBe(1);
+      expect(files.saveCsv.mock.calls[0][0]).toBe('capital-runway-scenarios-2025.csv');
+    });
 
-    // Switch basis to Liquid Cash Only & view to Table
-    await screen.getByRole('radio', { name: 'Liquid Cash Only' }).click();
-    await screen.getByRole('radio', { name: 'Table' }).click();
-    await expect.element(screen.getByText('Passive Coverage')).toBeVisible();
-    await expect.element(screen.getByText('+2 years')).toBeVisible();
-    await expect.element(screen.getByText('+10 months')).toBeVisible();
+    async function showLiquidCashTable(screen: Awaited<ReturnType<typeof renderInsights>>['screen']) {
+      await screen.getByRole('radio', { name: 'Liquid Cash Only' }).click();
+      await screen.getByRole('radio', { name: 'Table' }).click();
+    }
 
-    // Switch view to Visual Bars & export PNG (Export PNG replaces Export CSV)
-    await screen.getByRole('radio', { name: 'Visual Bars' }).click();
-    await expect.element(screen.getByText('Without passive income')).toBeVisible();
-    await expect.element(screen.getByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument();
-    await screen.getByRole('button', { name: 'Export PNG' }).nth(1).click();
-    await expect.poll(() => files.savePng.mock.calls.length).toBe(1);
-    expect(files.savePng.mock.calls[0][0]).toBe('capital-runway-scenarios-liquid-cash-2025-EUR.png');
+    it('shows the Liquid Cash Only scenarios as a table with Passive Coverage', async () => {
+      const { screen } = await renderInsights();
 
-    // Capital Change Attribution with Market Loss
-    await expect.element(screen.getByText('Capital Change Attribution')).toBeVisible();
-    await expect.element(screen.getByText('Market Loss')).toBeVisible();
+      await showLiquidCashTable(screen);
+      await expect.element(screen.getByText('Passive Coverage')).toBeVisible();
+      await expect.element(screen.getByText('+2 years')).toBeVisible();
+      await expect.element(screen.getByText('+10 months')).toBeVisible();
+    });
+
+    it('as Visual Bars, offers Export PNG in place of Export CSV', async () => {
+      const { screen, files } = await renderInsights();
+
+      await showLiquidCashTable(screen);
+      await screen.getByRole('radio', { name: 'Visual Bars' }).click();
+      await expect.element(screen.getByText('Without passive income')).toBeVisible();
+      await expect.element(screen.getByRole('button', { name: 'Export CSV' })).not.toBeInTheDocument();
+      await screen.getByRole('button', { name: 'Export PNG' }).nth(1).click();
+      await expect.poll(() => files.savePng.mock.calls.length).toBe(1);
+      expect(files.savePng.mock.calls[0][0]).toBe('capital-runway-scenarios-liquid-cash-2025-EUR.png');
+    });
+
+    it('renders Capital Change Attribution with Market Loss', async () => {
+      const { screen } = await renderInsights();
+
+      await expect.element(screen.getByText('Capital Change Attribution')).toBeVisible();
+      await expect.element(screen.getByText('Market Loss')).toBeVisible();
+    });
   });
 
   it('renders History tab: Capital History and Trends with all four cards', async () => {

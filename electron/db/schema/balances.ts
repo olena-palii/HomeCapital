@@ -14,7 +14,6 @@ export const balances = convertibleTable('balances', {
 
 export const balancesConverted = convertedTable(balances, 'balances_converted');
 
-/** Balances with their converted amounts, their account, and the institution of that account. */
 export const balancesView = sqliteView('balances_list').as((qb) =>
   qb
     .select({
@@ -22,7 +21,6 @@ export const balancesView = sqliteView('balances_list').as((qb) =>
       currency: balancesConverted.currency,
       amount: balancesConverted.amount,
       rate_match: balancesConverted.rate_match,
-      // A balance is written by hand: it is of no transaction.
       transaction_sequence: sql<number | null>`null`.as('transaction_sequence'),
       institution_id: sql<number>`${institutions.id}`.as('institution_id'),
       institution_name: sql<string>`${institutions.name}`.as('institution_name'),

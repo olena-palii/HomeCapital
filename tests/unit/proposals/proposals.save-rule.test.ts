@@ -4,10 +4,6 @@ import { builtInOf } from './helpers';
 
 const IGNORE = [{ action: 'ignore' as const }];
 
-/**
- * `approvalsSetup` with `valuesOf`, a Sure rule of one description with auto approval as the dialog sends it, `save`,
- * which saves a rule, and `names`, the stored rules of the user.
- */
 function saveSetup() {
   const base = approvalsSetup();
   const { services, groceries } = base;
@@ -135,8 +131,8 @@ describe('ProposalService: the save of a rule', () => {
     const { services, builtIn, save, status } = setup;
     const income = services.rules.list({ kind: ['custom'] }).items[0];
 
-    // Income is pending: neither its commission nor its tax is approved, so nothing is asked.
-    expect(builtIn('commission')).toMatchObject({ saved: true, auto_approved: null });
+    const nothingAskedWhileIncomeIsPending = { saved: true, auto_approved: null };
+    expect(builtIn('commission')).toMatchObject(nothingAskedWhileIncomeIsPending);
     expect(['Income', 'Fee', 'Tax'].map(status)).toEqual(Array(3).fill('pending'));
 
     expect(save(income.id, { auto_approve: true })).toEqual({ saved: false, approves: 2, ignores: 0, reviews: 0 });
@@ -171,9 +167,13 @@ describe('ProposalService: the save of a rule', () => {
       });
     expect(names()).toEqual([]);
 
-    // A dividend needs the stock its asset names.
-    const dividend = valuesOf('Dividend', { results: [{ action: 'create', table: 'dividends' }] });
-    expect(save(null, dividend, true)).toMatchObject({ saved: true, auto_approved: { approved: 0, failed: 1 } });
+    const dividendWithoutTheStockOfItsAsset = valuesOf('Dividend', {
+      results: [{ action: 'create', table: 'dividends' }],
+    });
+    expect(save(null, dividendWithoutTheStockOfItsAsset, true)).toMatchObject({
+      saved: true,
+      auto_approved: { approved: 0, failed: 1 },
+    });
     expect(names()).toEqual(['Rule Dividend']);
     expect(['Streaming', 'Dividend'].map(status)).toEqual(['pending', 'pending']);
   });

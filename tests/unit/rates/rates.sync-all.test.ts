@@ -112,7 +112,6 @@ describe('RateService.syncAll', () => {
 });
 
 describe('RateService.syncAll with records', () => {
-  /** An expense in EUR on 2021-01-05: the default pairs need rates from 2021-01-01. */
   function addRecord(services: ReturnType<typeof newExpenseServices>) {
     const record = { date: '2021-01-05', original_amount: 1, original_currency: 'EUR' };
     unwrap(services.expenses.create({ ...record, category_id: categoryId(services) }));
@@ -126,8 +125,8 @@ describe('RateService.syncAll with records', () => {
     for (const date of ['2021-01-03', '2021-01-07']) {
       unwrap(services.expenses.create({ date, original_amount: 1, original_currency: 'PLN', category_id }));
     }
-    // The background fetch after the writes fails; syncAll asks again.
-    await vi.waitFor(() => expect(client.calls.some((c) => c.base === 'PLN')).toBe(true));
+    const backgroundFetchFailed = () => client.calls.some((c) => c.base === 'PLN');
+    await vi.waitFor(() => expect(backgroundFetchFailed()).toBe(true));
     client.failFor = () => undefined;
     client.calls = [];
     await services.rates.syncAll();
@@ -187,8 +186,8 @@ describe('RateService.syncAll with records', () => {
     const record = { date: '2021-01-05', original_amount: 1, original_currency: 'PLN' };
     unwrap(services.expenses.create({ ...record, category_id: categoryId(services) }));
     const running = services.rates.syncAll();
-    // The default pairs are answered one by one, until the sync asks for the rates of PLN.
-    while (!client.calls.some((c) => c.base === 'PLN')) await client.releaseNext();
+    const syncAsksForPln = () => client.calls.some((c) => c.base === 'PLN');
+    while (!syncAsksForPln()) await client.releaseNext();
     const gbp = services.currencies.list({ search: 'GBP' }).items.find((c) => c.code === 'GBP')!;
     services.currencies.favorite(gbp.id);
     await client.release();

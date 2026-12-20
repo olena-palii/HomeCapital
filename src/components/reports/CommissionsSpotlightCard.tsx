@@ -7,7 +7,6 @@ export type CommissionInstitutionItem = {
   key: string;
   name: string;
   total: number;
-  /** Share of total commissions; `null` when below zero. */
   percent: number | null;
   tradeCount: number;
   averagePerTrade: number | null;
@@ -17,7 +16,6 @@ export type CommissionsSpotlightCardProps = {
   total: number;
   trading: number;
   service: number;
-  /** Share of trading commissions in total; `null` when total is not above 0. */
   tradingPercent: number | null;
   tradeCount: number;
   averagePerTrade: number | null;
@@ -26,7 +24,6 @@ export type CommissionsSpotlightCardProps = {
   onOpenCommissions?: () => void;
 };
 
-/** Two-part shares for Trading vs Service; a negative side or non-positive total has no share. */
 function splitShares(trading: number, service: number, tradingPercent: number | null) {
   if (tradingPercent === null) return { trading: null, service: null };
   if (trading < 0) return { trading: null, service: service > 0 ? 100 : 0 };
@@ -35,7 +32,6 @@ function splitShares(trading: number, service: number, tradingPercent: number | 
   return { trading: clamped, service: Math.max(0, 100 - clamped) };
 }
 
-/** Insights spotlight card for investment commissions: totals, Trading vs Service split, average per trade, and institutions. */
 export function CommissionsSpotlightCard({
   total,
   trading,

@@ -48,8 +48,8 @@ describe('TaxService withholding tax', () => {
       services.taxes.create({ date: '2026-03-10', original_amount: 1, original_currency: 'EUR', income_id: paid.id }),
     ).toMatchObject({ ok: false });
     expect(unwrap(services.taxes.update(plain.id, { withheld: true, income_id: paid.id })).income_id).toBe(paid.id);
-    // A patch that takes the mark away and names a record says two things at once: it is rejected, not half done.
-    expect(services.taxes.update(plain.id, { withheld: false, income_id: paid.id })).toEqual({
+    const unmarksAndNamesARecord = { withheld: false, income_id: paid.id };
+    expect(services.taxes.update(plain.id, unmarksAndNamesARecord)).toEqual({
       ok: false,
       issues: [{ field: 'income_id', ...issue }],
     });

@@ -7,13 +7,11 @@ import type { PriceServices } from './helpers';
 
 afterEach(() => setOnlineCheck(() => true));
 
-/** Waits for a sync started in the background to end. */
-const settled = (services: PriceServices) =>
+const backgroundSyncEnded = (services: PriceServices) =>
   vi.waitFor(() => expect(services.stockPrices.syncStatus().syncing).toBe(false));
 
 const stock = (services: PriceServices, ticker: string) => services.stocks.findByTicker(ticker)!;
 
-/** Every stored price as `date close origin`, in date order. */
 const closesOf = (services: PriceServices) =>
   services.stockPrices
     .list({ size: 100, sortBy: 'date', sortOrder: 'asc' })
@@ -136,18 +134,18 @@ describe('StockPriceService sync', () => {
   });
 
   it('a new sync symbol on a synced stock replaces its fetched closes with those of the new symbol over the whole range, without a call to sync', async () => {
-    // The plain ticker is another security at the source, listed on 2026-03-13 only.
+    const plainTickerIsAnotherSecurityListedOn13th = (date: string) => (date < '2026-03-13' ? undefined : 7);
     const client = new FakePricesClient((ticker, date) =>
-      ticker === 'ICOM.L' ? 50 : date < '2026-03-13' ? undefined : 7,
+      ticker === 'ICOM.L' ? 50 : plainTickerIsAnotherSecurityListedOn13th(date),
     );
     const services = newPriceServices(client);
     addBuy(services, 'ICOM', '2026-03-10');
-    await settled(services);
+    await backgroundSyncEnded(services);
     expect(closesOf(services)).toEqual(['2026-03-13 7 fetched', '2026-03-14 7 fetched']);
 
     client.calls = [];
     unwrap(services.stocks.update(stock(services, 'ICOM').id, { sync_symbol: 'ICOM.L' }));
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(client.calls).toEqual([{ ticker: 'ICOM.L', from: '2026-03-10', to: '2026-03-14' }]);
     expect(closesOf(services)).toEqual(days('2026-03-10', '2026-03-14').map((day) => `${day} 50 fetched`));
@@ -159,12 +157,12 @@ describe('StockPriceService sync', () => {
     unwrap(services.stocks.create({ ticker: 'WEBN', sync_symbol: 'WEBN.DE' }));
     addBuy(services, 'VT', '2026-03-13');
     addBuy(services, 'WEBN', '2026-03-13');
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     client.calls = [];
     unwrap(services.stocks.update(stock(services, 'VT').id, { ticker: 'VWRA' }));
     unwrap(services.stocks.update(stock(services, 'WEBN').id, { ticker: 'WEBG' }));
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(client.calls).toEqual([{ ticker: 'VWRA', from: '2026-03-13', to: '2026-03-14' }]);
     const prices = services.stockPrices.list({ size: 50, sortBy: 'date', sortOrder: 'asc' }).items;
@@ -180,7 +178,7 @@ describe('StockPriceService sync', () => {
     const client = new FakePricesClient((ticker) => (ticker === 'ICOM.L' ? 50 : 7));
     const services = newPriceServices(client);
     addBuy(services, 'ICOM', '2026-03-11');
-    await settled(services);
+    await backgroundSyncEnded(services);
     unwrap(services.stockPrices.batchDelete({}));
     addPrice(services, { stock: 'ICOM', date: '2026-03-11', close: 8 });
     services.stockPrices.import([
@@ -196,7 +194,7 @@ describe('StockPriceService sync', () => {
     ]);
 
     unwrap(services.stocks.update(stock(services, 'ICOM').id, { sync_symbol: 'ICOM.L' }));
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(closesOf(services)).toEqual([
       '2026-03-11 8 manual',
@@ -210,7 +208,7 @@ describe('StockPriceService sync', () => {
     const client = new FakePricesClient();
     const services = newPriceServices(client);
     addBuy(services, 'VT', '2026-03-13');
-    await settled(services);
+    await backgroundSyncEnded(services);
     const before = closesOf(services);
 
     client.calls = [];
@@ -230,7 +228,7 @@ describe('StockPriceService sync', () => {
     };
 
     addBuy(services, 'ICOM', '2026-03-13');
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(client.calls.map((c) => c.ticker)).toEqual(['ICOM', 'ICOM.L']);
     expect(closesOf(services)).toEqual(['2026-03-13 50 fetched', '2026-03-14 50 fetched']);
@@ -238,11 +236,11 @@ describe('StockPriceService sync', () => {
 
   it('a symbol changed while a sync fetches the stock, whose old symbol the source then does not know, leaves the stock verified and not failed', async () => {
     const client = new FakePricesClient();
-    // The sync the buy starts fails, so the stock is still to fetch.
-    client.failFor = () => new ClientError('server', 'HTTP 503');
+    const failTheSyncOfTheBuySoTheStockIsStillToFetch = () => new ClientError('server', 'HTTP 503');
+    client.failFor = failTheSyncOfTheBuySoTheStockIsStillToFetch;
     const services = newPriceServices(client);
     addBuy(services, 'ICOM', '2026-03-13');
-    await settled(services);
+    await backgroundSyncEnded(services);
     client.failFor = () => undefined;
     client.unknown.add('ICOM');
     client.calls = [];
@@ -279,7 +277,7 @@ describe('StockPriceService sync', () => {
     const client = new FakePricesClient();
     const services = newPriceServices(client);
     addBuy(services, 'VT', '2026-03-12');
-    await settled(services);
+    await backgroundSyncEnded(services);
     unwrap(services.stockPrices.batchDelete({}));
     setOnlineCheck(() => false);
 
@@ -342,13 +340,13 @@ describe('StockPriceService onPricesChanged', () => {
     client.unknown.add('VT.X');
     const services = newPriceServices(client);
     addBuy(services, 'VT', '2026-03-13');
-    await settled(services);
+    await backgroundSyncEnded(services);
     const changes: { stock_id: number; date: string }[][] = [];
     services.stockPrices.onPricesChanged((c) => changes.push(c));
 
     const id = stock(services, 'VT').id;
     unwrap(services.stocks.update(id, { sync_symbol: 'VT.X' }));
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(changes).toEqual([
       [
@@ -362,7 +360,7 @@ describe('StockPriceService onPricesChanged', () => {
   it('is called after a sync that stored prices, and not after a sync that stored none', async () => {
     const services = newPriceServices();
     addBuy(services, 'VT', '2026-03-13');
-    await settled(services);
+    await backgroundSyncEnded(services);
     const changes: { stock_id: number; date: string }[][] = [];
     services.stockPrices.onPricesChanged((c) => changes.push(c));
 

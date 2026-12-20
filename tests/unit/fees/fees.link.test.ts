@@ -57,8 +57,8 @@ describe('FeeService: the link of a fee', () => {
     });
     expect(services.fees.unlink('taxes', [997])).toEqual({ ok: false, issues: [{ message: 'Not found id=997' }] });
     expect(services.fees.of('transfers', 999)).toEqual({ ok: false, issues: [{ message: 'Not found id=999' }] });
-    // Nothing was written by the failed calls.
-    expect(feesOf('transfers', moved.id)).toEqual([['commission', fee.id]]);
+    const linksAfterFailedCalls = feesOf('transfers', moved.id);
+    expect(linksAfterFailedCalls).toEqual([['commission', fee.id]]);
   });
 
   it('linking changes nothing else of a fee but makes a commission of an investment one, and a fee goes with a record of any date, currency, and type', () => {
@@ -73,13 +73,13 @@ describe('FeeService: the link of a fee', () => {
     const paid = tax({ date: '2024-02-02', original_currency: 'GBP', type: 'military' });
     unwrap(services.fees.link('commissions', [fee.id], 'investments', bought.id));
     unwrap(services.fees.link('taxes', [paid.id], 'investments', bought.id));
-    // The link is a write of the row, so only the time of its last write may move with it. A commission linked to an
-    // investment is an investment.
+    const lastWriteTime = expect.any(Number) as number;
+    const investmentCommission = true;
     expect(services.commissions.get(fee.id)).toEqual({
       ...before,
       investment_id: bought.id,
-      investment: true,
-      updated_at: expect.any(Number) as number,
+      investment: investmentCommission,
+      updated_at: lastWriteTime,
     });
     expect(services.commissions.get(fee.id)).toMatchObject({ origin: 'imported' });
     expect(feesOf('investments', bought.id)).toEqual([

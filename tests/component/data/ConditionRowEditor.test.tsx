@@ -9,8 +9,7 @@ const currencies = [
   { value: 'USD', label: 'USD' },
 ];
 
-/** Choice fields of two lists of their own with the same ids, and two fields of the list of currencies. */
-const fields: ConditionFieldOption[] = [
+const choicesOfTwoListsWithTheSameIdsAndTwoFieldsOfCurrencies: ConditionFieldOption[] = [
   {
     value: 'account',
     label: 'Account',
@@ -35,14 +34,13 @@ const fields: ConditionFieldOption[] = [
   },
 ];
 
-/** The condition `onChange` answers after the field of `condition` is set to `field`. */
-async function changeField(condition: ConditionDraft, field: string) {
+async function conditionOnChangeAnswersAfterSettingTheField(condition: ConditionDraft, field: string) {
   const onChange = vi.fn();
   const screen = await render(
     <ConditionRowEditor
       condition={condition}
       index={0}
-      fields={fields}
+      fields={choicesOfTwoListsWithTheSameIdsAndTwoFieldsOfCurrencies}
       canRemove={false}
       onChange={onChange}
       onRemove={() => {}}
@@ -56,13 +54,21 @@ async function changeField(condition: ConditionDraft, field: string) {
 
 describe('ConditionRowEditor', () => {
   it('a field of another list of choices starts with no value, and one of the same list keeps them', async () => {
-    expect(await changeField({ field: 'institution', operator: 'is one of', values: ['1'] }, 'Account')).toEqual({
+    expect(
+      await conditionOnChangeAnswersAfterSettingTheField(
+        { field: 'institution', operator: 'is one of', values: ['1'] },
+        'Account',
+      ),
+    ).toEqual({
       field: 'account',
       operator: 'is one of',
       values: [],
     });
     expect(
-      await changeField({ field: 'currency', operator: 'is one of', values: ['EUR'] }, 'Bank Original Currency'),
+      await conditionOnChangeAnswersAfterSettingTheField(
+        { field: 'currency', operator: 'is one of', values: ['EUR'] },
+        'Bank Original Currency',
+      ),
     ).toEqual({
       field: 'bank_original_currency',
       operator: 'is one of',

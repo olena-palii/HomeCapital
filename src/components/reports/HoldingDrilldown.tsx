@@ -27,7 +27,6 @@ export type HoldingDrilldownProps<Row> = {
   onClose: () => void;
 };
 
-/** Expanded row drill-down panel showing sub-positions table and period activity tiles. */
 export function HoldingDrilldown<Row>({
   title,
   color,

@@ -2,32 +2,31 @@ import { useEffect, useState } from 'react';
 import { RefreshCw } from 'lucide-react';
 import { Button, useLoadingIndicator } from '../../components/base';
 
-/**
- * Sync rates of user-interface.md 5.3 and 5.4: starts a sync of every currency, and turns while one runs.
- * @param running - a sync runs, started here or in the background.
- */
+const SPIN_AT_ONCE = { showAfter: 0 };
+
+const failureShownByStatusesAndLoggedByMainProcess = () => undefined;
+const statusAskedAgainOnNextEvent = () => undefined;
+
+const WIDTH_OF_SYNC_RATES_TEXT = 'min-w-30';
+const WIDTH_OF_SYNC_PRICES_TEXT = 'min-w-32';
+
 export function SyncRatesButton({ running }: { running: boolean }) {
-  // From the click until `syncAll` settles, so the button changes before the first sync event.
-  const [starting, setStarting] = useState(false);
-  // Turns at least 400 ms, so a short sync is still seen (user-interface.md 2, Loading indicator).
-  const syncing = useLoadingIndicator(starting || running, { showAfter: 0 });
+  const [startedBeforeFirstSyncEvent, setStartedBeforeFirstSyncEvent] = useState(false);
+  const syncing = useLoadingIndicator(startedBeforeFirstSyncEvent || running, SPIN_AT_ONCE);
   const syncRates = async () => {
-    setStarting(true);
-    // What failed is not shown: the statuses in the header and the table show what is still missing, and the main
-    // process logs a call that failed.
+    setStartedBeforeFirstSyncEvent(true);
     try {
       await window.api.rates.syncAll();
     } catch {
-      // Nothing to show.
+      failureShownByStatusesAndLoggedByMainProcess();
     }
-    setStarting(false);
+    setStartedBeforeFirstSyncEvent(false);
   };
   return (
     <Button
       variant="success"
       icon={RefreshCw}
-      // As wide as "Sync rates", the longer text, so the button keeps its width while it syncs.
-      className="min-w-30"
+      className={WIDTH_OF_SYNC_RATES_TEXT}
       spinning={syncing}
       disabled={syncing}
       onClick={() => void syncRates()}
@@ -37,14 +36,9 @@ export function SyncRatesButton({ running }: { running: boolean }) {
   );
 }
 
-/**
- * Sync prices of user-interface.md 5.13 and 5.15: starts a sync of the prices of every stock with investments, and turns while
- * one runs, started here or in the background.
- */
 export function SyncPricesButton() {
   const [running, setRunning] = useState(false);
-  // From the click until `sync` settles, so the button changes before the first sync event.
-  const [starting, setStarting] = useState(false);
+  const [startedBeforeFirstSyncEvent, setStartedBeforeFirstSyncEvent] = useState(false);
   useEffect(() => {
     let current = true;
     const load = async () => {
@@ -52,7 +46,7 @@ export function SyncPricesButton() {
         const status = await window.api.stockPrices.syncStatus();
         if (current) setRunning(status.syncing);
       } catch {
-        // The button stays as it is; the next event asks again.
+        statusAskedAgainOnNextEvent();
       }
     };
     void load();
@@ -62,24 +56,21 @@ export function SyncPricesButton() {
       unsubscribe();
     };
   }, []);
-  // Turns at least 400 ms, so a short sync is still seen (user-interface.md 2, Loading indicator).
-  const syncing = useLoadingIndicator(starting || running, { showAfter: 0 });
+  const syncing = useLoadingIndicator(startedBeforeFirstSyncEvent || running, SPIN_AT_ONCE);
   const syncPrices = async () => {
-    setStarting(true);
-    // What failed is not shown: the statuses in the table show what is still missing, and the main process logs it.
+    setStartedBeforeFirstSyncEvent(true);
     try {
       await window.api.stockPrices.sync();
     } catch {
-      // Nothing to show.
+      failureShownByStatusesAndLoggedByMainProcess();
     }
-    setStarting(false);
+    setStartedBeforeFirstSyncEvent(false);
   };
   return (
     <Button
       variant="success"
       icon={RefreshCw}
-      // As wide as "Sync prices", the longer text, so the button keeps its width while it syncs.
-      className="min-w-32"
+      className={WIDTH_OF_SYNC_PRICES_TEXT}
       spinning={syncing}
       disabled={syncing}
       onClick={() => void syncPrices()}

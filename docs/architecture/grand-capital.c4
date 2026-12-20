@@ -6,7 +6,7 @@
 // but goes against a rule in electron/README.md or src/README.md; there is none now.
 // The import rules themselves are enforced by `npm run lint` (boundaries in eslint.config.js).
 // Left out: src/gallery (a development tool, not part of the app), src/styles (used by every component),
-// electron/config.ts, and what main.ts does with Electron itself (the window, the save dialog, the logs folder).
+// and what main.ts does with Electron itself (the window, the save dialog, the logs folder).
 // An arrow says that at least one file of a folder imports the other folder; it does not say how many.
 
 specification {

@@ -1,7 +1,5 @@
 
 
-#!/usr/bin/env bash
-# PreToolUse hook — blocks Bash commands
 
 cmd=$(jq -r '.tool_input.command // ""')
 

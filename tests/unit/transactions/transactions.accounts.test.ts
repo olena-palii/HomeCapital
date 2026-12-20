@@ -5,13 +5,10 @@ import type { Services } from './helpers';
 
 const HEADER = ['date', 'account_number', 'original_amount', 'original_currency'];
 const CARDS = ['date', 'card_number', 'original_amount', 'original_currency'];
-/** A row of 10 in a currency on 2026-03-10 of the account this number names. */
 const line = (number: string, currency = 'EUR', date = '2026-03-10') => [date, number, '10', currency];
-/** The error of each failed row. */
 const errors = (result: { failedRows: string[][] }) =>
   result.failedRows.slice(1).map((cells) => cells[cells.length - 1]);
 
-/** Creates a card of an account. */
 const card = (services: Services, account_id: number, last_four: string, input: Record<string, unknown> = {}) =>
   unwrap(services.cards.create({ account_id, name: 'Card', last_four, currency: 'EUR', ...input }));
 
@@ -83,12 +80,11 @@ describe('TransactionService.importStatement: the accounts of a file', () => {
       { account_id: black.id, original_currency: 'EUR' },
     ]);
     expect(errors(result)).toEqual(['Currency is required']);
-    // A step that maps no currency takes it from the card too.
-    const unmapped = importInto(services, mono.id, undefined, [
+    const stepWithoutCurrencyTakesItFromTheCard = importInto(services, mono.id, undefined, [
       ['date', 'card_number', 'original_amount'],
       ['2026-03-14', '**** 4410', '20'],
     ]);
-    expect(unmapped.imported).toBe(1);
+    expect(stepWithoutCurrencyTakesItFromTheCard.imported).toBe(1);
     expect(picked(services, ['original_currency']).pop()).toEqual({ original_currency: 'USD' });
   });
 

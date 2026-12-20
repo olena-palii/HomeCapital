@@ -8,8 +8,7 @@ import type { AccountChoices, AccountFilter } from './offeredAccounts';
 
 export type { AccountChoices, AccountFilter };
 
-/** The institutions of the accounts of the records, as options: each once. */
-function institutionOptions(choices: Partial<AccountChoices>): SearchOption[] {
+function uniqueInstitutionOptions(choices: Partial<AccountChoices>): SearchOption[] {
   const options = new Map<string, SearchOption>();
   for (const account of offeredAccounts(choices, { institution_id: [] }))
     options.set(String(account.institution_id), {
@@ -24,18 +23,11 @@ export type AccountFilterGroupsProps<TFilter extends AccountFilter> = {
   value: TFilter;
   onChange: (value: TFilter) => void;
   choices: Partial<AccountChoices>;
-  /** False on a page with an institution filter of its own: no Institutions group here. */
   institutions?: boolean;
-  /** An option of Accounts before the accounts, for the records without one: Unknown. */
   unknown?: SearchOption;
-  /** An option of Accounts after Unknown, on a page whose records may be External. */
   external?: SearchOption;
 };
 
-/**
- * The groups Institutions and Accounts of a filter panel. Accounts offers the accounts of the chosen institutions,
- * and a change of those keeps only the chosen accounts that are still offered.
- */
 export function AccountFilterGroups<TFilter extends AccountFilter>({
   value,
   onChange,
@@ -44,7 +36,7 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
   unknown,
   external,
 }: AccountFilterGroupsProps<TFilter>) {
-  const narrow = (next: Pick<AccountFilter, 'institution_id'>) =>
+  const narrowAccountsToChosenInstitutions = (next: Pick<AccountFilter, 'institution_id'>) =>
     onChange({ ...value, ...next, account_id: keptAccounts(choices, next, value.account_id, unknown, external) });
   return (
     <>
@@ -53,8 +45,8 @@ export function AccountFilterGroups<TFilter extends AccountFilter>({
           <SearchMultiSelect
             aria-label="Institutions"
             value={value.institution_id}
-            onChange={(institution_id) => narrow({ institution_id })}
-            options={institutionOptions(choices)}
+            onChange={(institution_id) => narrowAccountsToChosenInstitutions({ institution_id })}
+            options={uniqueInstitutionOptions(choices)}
             placeholder="All institutions"
             allLabel="All institutions"
             searchPlaceholder="Search institution..."

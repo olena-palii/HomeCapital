@@ -1,8 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
+import type { Locator } from 'vitest/browser';
 import { Tooltip } from '../../../src/components/base';
 import { shownTooltip } from '../tooltip';
+
+async function leaveForGoodAsRadixDecidesOnNextPointerMove(elsewhere: Locator) {
+  await elsewhere.hover();
+  await elsewhere.hover({ position: { x: 1, y: 1 } });
+}
 
 describe('Tooltip', () => {
   it('hovering the element shows the tooltip text, and moving away hides it', async () => {
@@ -18,9 +24,7 @@ describe('Tooltip', () => {
     await screen.getByText('Groceries...').hover();
     await expect.element(await shownTooltip(screen)).toHaveTextContent('Groceries for the whole week');
 
-    // Radix decides on the next pointer move whether the pointer left for good; a real mouse sends many moves.
-    await screen.getByText('elsewhere').hover();
-    await screen.getByText('elsewhere').hover({ position: { x: 1, y: 1 } });
+    await leaveForGoodAsRadixDecidesOnNextPointerMove(screen.getByText('elsewhere'));
     await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
   });
 
@@ -86,8 +90,9 @@ describe('Tooltip', () => {
     await screen.getByText('W').hover();
     await expect.element(await shownTooltip(screen)).toBeInTheDocument();
 
-    // The visible box: Radix also renders the text once more, hidden, for screen readers.
-    const box = document.querySelector('[data-radix-popper-content-wrapper]')!.getBoundingClientRect();
-    expect(box.left).toBeGreaterThanOrEqual(8);
+    const visibleBoxNotRadixHiddenCopyForScreenReaders = document
+      .querySelector('[data-radix-popper-content-wrapper]')!
+      .getBoundingClientRect();
+    expect(visibleBoxNotRadixHiddenCopyForScreenReaders.left).toBeGreaterThanOrEqual(8);
   });
 });

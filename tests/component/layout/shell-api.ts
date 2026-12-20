@@ -3,11 +3,9 @@ import type { BackupScheduleState } from '@ipc';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs, FakeApi } from '../fake-api';
 
-/** A year of the year list with its whole calendar year as the period. */
 export const yearPeriod = (year: number): YearPeriod => ({ year, from: `${year}-01-01`, to: `${year}-12-31` });
 
-/** The Total row of a summary without expenses. */
-const noTotals: SummaryRow = {
+const totalRowWithoutExpenses: SummaryRow = {
   category_id: null,
   category: 'Total',
   color: null,
@@ -39,10 +37,24 @@ const noTotals: SummaryRow = {
   non_mandatory_non_regular: 0,
 };
 
+const builtInUnknownCategory = {
+  id: 0,
+  name: 'Unknown',
+  mandatory: false,
+  regular: false,
+  color: '#8b929c',
+  icon: 'tag' as const,
+  target: 'expenses' as const,
+  created_at: 0,
+  updated_at: 0,
+  origin: 'preloaded' as const,
+};
+
+const accountsOfExpensesNone: never[] = [];
+
 const noRateMatches: RateMatchCounts = { exact: 0, nearest: 0, cross: 0, missing: 0, exact_percent: 0 };
 
-/** The scheduled backups as a new install has them: off, with no folder. */
-const scheduleOff: BackupScheduleState = {
+const scheduleOfNewInstall: BackupScheduleState = {
   enabled: false,
   folder: null,
   frequency: 'daily',
@@ -51,24 +63,20 @@ const scheduleOff: BackupScheduleState = {
   last_attempt: null,
 };
 
-/** Sync status in which every default currency is synced and has rates. */
 export const syncedStatus = (codes: string[]): SyncStatus => ({
   syncing: false,
   currencies: codes.map((code) => ({ code, status: 'synced', syncing: false, noRates: false })),
 });
 
-/**
- * Fake `window.api` with what the app frame loads at start: the years 2023 to 2025, the default currencies EUR, USD,
- * and UAH, all synced and the only currencies; the own database open, not the demo; and no categories, expenses, transactions, and rates, for the Categories, Expenses, Transactions, and Rates pages and the Expenses report. `stubs` replace any of these methods or add others.
- */
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
+  const ownDatabaseNotDemo = { open: false, welcome: false };
   const symbols: Record<string, string> = { EUR: '€', USD: '$', UAH: '₴' };
   return installFakeApi({
     ...stubs,
     years: { list: () => Promise.resolve([2023, 2024, 2025].map(yearPeriod)), ...stubs.years },
-    backups: { state: () => Promise.resolve(scheduleOff), ...stubs.backups },
-    demo: { state: () => Promise.resolve({ open: false, welcome: false }), ...stubs.demo },
+    backups: { state: () => Promise.resolve(scheduleOfNewInstall), ...stubs.backups },
+    demo: { state: () => Promise.resolve(ownDatabaseNotDemo), ...stubs.demo },
     currencies: {
       defaultCodes: () => Promise.resolve(codes),
       list: () =>
@@ -101,29 +109,11 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     categories: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
       randomColor: () => Promise.resolve('#c2410c'),
-      // Only the built-in Unknown.
-      choices: () =>
-        Promise.resolve([
-          {
-            id: 0,
-            name: 'Unknown',
-            mandatory: false,
-            regular: false,
-            color: '#8b929c',
-            icon: 'tag' as const,
-            target: 'expenses' as const,
-            created_at: 0,
-            updated_at: 0,
-            origin: 'preloaded' as const,
-          },
-        ]),
+      choices: () => Promise.resolve([builtInUnknownCategory]),
       ...stubs.categories,
     },
-    // The Account field and filters of Expenses and Transactions load the accounts.
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
-    // The statement wizard of Transactions loads the cards.
     cards: { choices: () => Promise.resolve([]), ...stubs.cards },
-    // The Institution filter of Transactions, the page the app opens on.
     institutions: { choices: () => Promise.resolve([]), ...stubs.institutions },
     transactions: {
       list: () => {
@@ -145,8 +135,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     expenses: {
       list: () => Promise.resolve({ items: [], total: 0, totalPages: 0, page: 1, size: 10 }),
       originalCurrencies: () => Promise.resolve([]),
-      // No expense has an account.
-      options: () => Promise.resolve([]),
+      options: () => Promise.resolve(accountsOfExpensesNone),
       ...stubs.expenses,
     },
     expenseReports: {
@@ -158,7 +147,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
             whole_months: { from: '', to: '', months: 0 },
             is_partial: false,
             rows: [],
-            totals: noTotals,
+            totals: totalRowWithoutExpenses,
             slices: [],
             other_categories: [],
             unconverted: { count: 0, currencies: [] },
@@ -180,7 +169,10 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
           },
         }),
       monthlySummary: () =>
-        Promise.resolve({ ok: true, data: { period: { from: '', to: '', months: 0 }, rows: [], totals: noTotals } }),
+        Promise.resolve({
+          ok: true,
+          data: { period: { from: '', to: '', months: 0 }, rows: [], totals: totalRowWithoutExpenses },
+        }),
       monthlyTimeline: () =>
         Promise.resolve({
           ok: true,

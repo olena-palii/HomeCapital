@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { comparisonSetup, unwrap } from '../comparison-reports/helpers';
 
-/**
- * One set of data over 2024 and 2025: incomes with taxes and commissions, trades of two stocks in two currencies with
- * a sale, closes, balances of a bank, a broker, and Cash in two currencies, and expenses every month, refunds and a
- * currency without a rate among them.
- */
 function comparisonData() {
   const setup = comparisonSetup();
   const { black, main, wallet, balance, buy, sell, close, stock, rate, taxRates, income, tax, commission, expense } =
@@ -55,7 +50,6 @@ function comparisonData() {
   return setup;
 }
 
-/** Pairs of sides: whole years, a part of a year against a later one, and a side without a whole month. */
 const PAIRS = [
   { first: { from: '2024-01-01', to: '2024-12-31' }, second: { from: '2025-01-01', to: '2025-12-31' } },
   { first: { from: '2024-02-10', to: '2024-06-20' }, second: { from: '2025-01-15', to: '2025-06-14' } },

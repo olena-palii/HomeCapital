@@ -65,16 +65,12 @@ import { ruleChoiceLoaders } from './rules/choices';
 import { useRuleSave } from './rules/useRuleSave';
 import type { SaveRule } from './rules/useRuleSave';
 
-/** A row of the table, as `rules.list` answers it. */
 type RuleRow = Awaited<ReturnType<typeof window.api.rules.list>>['items'][number];
 
-/** The level of a rule as it is listed: Choice for a rule of several results. */
 type ListedLevel = RuleRow['level'];
 
-/** The type of a rule as the filter Type picks it: a built-in rule or a rule of the user. */
 type RuleType = 'builtin' | 'custom';
 
-/** The filters of the page. */
 type RuleFilter = {
   result: ResultKind[];
   level: ListedLevel[];
@@ -82,13 +78,10 @@ type RuleFilter = {
   type: 'all' | RuleType;
 };
 
-/** What the filters send to `rules.list`. */
 type RuleQuery = { result: ResultKind[]; level: ListedLevel[]; enabled?: 'yes' | 'no'; kind?: RuleType[] };
 
-/** The kind of a built-in rule. */
 type BuiltInKind = Exclude<RuleRow['kind'], 'custom' | 'vacation'>;
 
-/** A built-in rule as its dialog edits it: what it shows and what Save sends. */
 type BuiltInValues = {
   kind: BuiltInKind;
   name: string;
@@ -102,10 +95,8 @@ type BuiltInValues = {
   conditions: RuleInput['conditions'];
 };
 
-/** A period of Vacations: a first and a last date. */
 type Period = RuleRow['periods'][number];
 
-/** Vacations as its dialog edits it: what it shows and what Save sends. */
 type VacationValues = {
   name: string;
   enabled: boolean;
@@ -115,10 +106,6 @@ type VacationValues = {
   conditions: RuleInput['conditions'];
 };
 
-/**
- * What Add and Edit hold: the rule to edit, by its id, and the rule as saved; a built-in rule or Vacations as its
- * dialog edits it.
- */
 type RuleValues = { id?: number; rule?: RuleInput; builtIn?: BuiltInValues; vacation?: VacationValues };
 
 const typeOptions: SelectOption<RuleFilter['type']>[] = [
@@ -135,7 +122,6 @@ const enabledOptions: SelectOption<RuleFilter['enabled']>[] = [
   { value: 'disabled', label: 'Disabled' },
 ];
 
-/** A disabled rule is dimmed in every column. */
 const dimmed = (row: RuleRow) => (row.enabled ? undefined : 'opacity-60');
 
 const columns: Column<RuleRow>[] = [
@@ -196,7 +182,6 @@ const columns: Column<RuleRow>[] = [
     header: 'Auto Approval',
     kind: 'flag',
     sortable: true,
-    // Only a rule that has it is marked.
     value: (row) => row.auto_approve || null,
   },
   {
@@ -229,9 +214,6 @@ const columns: Column<RuleRow>[] = [
   },
 ];
 
-/**
- * Add and Edit of a rule: the form of a rule, with Cancel and Save.
- */
 function RuleDialog({
   initial,
   page,
@@ -273,7 +255,6 @@ function RuleDialog({
   );
 }
 
-/** Conditions (optional) of the dialog of a built-in rule: a card each, every one removable, and Add condition. */
 function OptionalConditions({
   conditions,
   options,
@@ -328,15 +309,12 @@ function OptionalConditions({
   );
 }
 
-/** What the dialog of each built-in rule shows of its matches: the limits it takes and the lines of the rest. */
 const BUILT_IN_SHAPES: Record<
   BuiltInKind,
   {
     exact: { days: boolean; line?: string };
     close: { days: boolean; percent?: string; line?: string };
-    /** A line about both matches. */
     both?: string;
-    /** A close match of a transfer is Sure on a named account: the dialog says so, and the details name no level. */
     unleveled?: boolean;
   }
 > = {
@@ -368,7 +346,6 @@ const BUILT_IN_SHAPES: Record<
   },
 };
 
-/** A built-in rule of the table as its dialog edits it. */
 function builtInOf(row: RuleRow): BuiltInValues {
   return {
     kind: row.kind as BuiltInKind,
@@ -384,7 +361,6 @@ function builtInOf(row: RuleRow): BuiltInValues {
   };
 }
 
-/** What Save of a built-in rule sends: its enabled, auto approval, priority, the limits of its kind, and its conditions. */
 function builtInPatch(values: BuiltInValues) {
   const shape = BUILT_IN_SHAPES[values.kind];
   return {
@@ -398,14 +374,12 @@ function builtInPatch(values: BuiltInValues) {
   };
 }
 
-/** A whole number of a box as Save sends it: as typed when it is no number, for the service to answer. */
-function wholeOf(text: string): number {
+function wholeOrAsTypedForTheServiceToName(text: string): number {
   const trimmed = text.trim();
   const number = Number(trimmed);
   return (trimmed !== '' && Number.isFinite(number) ? number : trimmed) as number;
 }
 
-/** A section of the dialog of a built-in rule: its name over a card with its fixed Level, what is beside it, and its limits. */
 function MatchSection({
   title,
   level,
@@ -439,10 +413,6 @@ function MatchSection({
   );
 }
 
-/**
- * Edit of a built-in rule: Priority and Enabled, its fixed result, the limits of its exact match, with Enable auto
- * approval beside its Level, and of its close match, and its conditions, none needed. Its name and its result never change.
- */
 function BuiltInRuleDialog({
   initial,
   values,
@@ -470,9 +440,9 @@ function BuiltInRuleDialog({
     enabled,
     auto_approve: autoApprove,
     priority: priorityOf(priority),
-    exact_days: shape.exact.days ? wholeOf(exactDays) : null,
-    close_days: shape.close.days ? wholeOf(closeDays) : null,
-    close_percent: shape.close.percent ? wholeOf(closePercent) : null,
+    exact_days: shape.exact.days ? wholeOrAsTypedForTheServiceToName(exactDays) : null,
+    close_days: shape.close.days ? wholeOrAsTypedForTheServiceToName(closeDays) : null,
+    close_percent: shape.close.percent ? wholeOrAsTypedForTheServiceToName(closePercent) : null,
     conditions: sentConditions(conditions, fields),
   });
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave({ ...initial, builtIn: saved() }));
@@ -503,7 +473,6 @@ function BuiltInRuleDialog({
       <span className="font-body text-text-muted">{text}</span>
     </div>
   );
-  /** What the amounts of a match compare, under its label as the value of a box is. */
   const amount = (text: string) => (
     <div className="flex flex-col gap-1">
       <span className="font-label text-text">Amount</span>
@@ -589,13 +558,10 @@ function BuiltInRuleDialog({
   );
 }
 
-/** A period as a line names it: `2027-07-01 to 2027-07-14`. */
 const periodLine = (period: Period) => `${period.date_from} to ${period.date_to}`;
 
-/** The periods with the latest first date first, as the service lists them. */
 const latestFirst = (periods: Period[]) => [...periods].sort((a, b) => b.date_from.localeCompare(a.date_from));
 
-/** Vacations of the table as its dialog edits it. */
 function vacationOf(row: RuleRow): VacationValues {
   return {
     name: row.name,
@@ -607,16 +573,10 @@ function vacationOf(row: RuleRow): VacationValues {
   };
 }
 
-/** What Save of Vacations sends: its enabled, result category, categories, periods, and conditions. */
 function vacationPatch({ enabled, category_id, category_ids, periods, conditions }: VacationValues) {
   return { enabled, category_id, category_ids, periods, conditions };
 }
 
-/**
- * Edit of Vacations: Enabled, the category of its result, the categories of expenses it applies to, its dates, the
- * latest first, a period not saved yet with the badge New, and its conditions, none needed. It has no priority and no
- * matches.
- */
 function VacationsDialog({
   initial,
   values,
@@ -649,7 +609,6 @@ function VacationsDialog({
   });
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave({ ...initial, vacation: saved() }));
   const options = fieldOptions(page.choices, conditions);
-  // A period is new while no stored period has its dates.
   const stored = new Set(values.periods.map(periodLine));
   const changePeriods = (next: Period[]) => {
     setPeriods(latestFirst(next));
@@ -752,10 +711,8 @@ function VacationsDialog({
   );
 }
 
-/** `Within 1 day`, `Within 3 days`. */
 const withinDays = (days: number | null) => `Within ${days ?? 0} ${days === 1 ? 'day' : 'days'}`;
 
-/** The exact and the close match of a built-in rule as the cards of its details: the limits and lines of its kind. */
 function matchesOf(row: RuleRow): RuleMatchItem[] {
   const shape = BUILT_IN_SHAPES[row.kind as BuiltInKind];
   return [
@@ -781,10 +738,6 @@ function matchesOf(row: RuleRow): RuleMatchItem[] {
   ];
 }
 
-/**
- * The sections of the details of a rule, under its values and its buttons: Conditions, a line each, then Results, a
- * line each, or Matches of a built-in rule, a card each; of Vacations Result, Categories, Dates, and Conditions.
- */
 function RuleSections({ row, choices }: { row: RuleRow; choices: Partial<RuleChoices> }) {
   const conditions = row.conditions.map((condition) => conditionLine(condition, choices));
   if (row.kind === 'vacation') {
@@ -814,11 +767,6 @@ function RuleSections({ row, choices }: { row: RuleRow; choices: Partial<RuleCho
   );
 }
 
-/**
- * The description of the page.
- * @param reloadOn - registers what loads the rows again.
- * @param saveRule - the save of every dialog.
- */
 const rulesConfig = (
   reloadOn: (reload: () => void) => () => void,
   saveRule: SaveRule,
@@ -833,7 +781,6 @@ const rulesConfig = (
     ...(enabled === 'all' ? {} : { enabled: enabled === 'enabled' ? ('yes' as const) : ('no' as const) }),
     ...(type === 'all' ? {} : { kind: [type] }),
   }),
-  // No sort of its own: the page opens in the order of the service, the built-in rules first.
   columns,
   reloadOn,
   details: { extra: (row, page) => <RuleSections row={row} choices={page.choices} /> },
@@ -911,22 +858,17 @@ const rulesConfig = (
 
 const noRule: Result<never> = { ok: false, issues: [{ message: 'No rule to save' }] };
 
-/** The issues of a failed call as one text. */
 const issuesOf = (result: Extract<Result<unknown>, { ok: false }>) =>
   result.issues.map((issue) => issue.message).join('\n');
 
-/** What the page asks or tells after Import or Export. */
 type Notice = { kind: 'replace'; text: string; names: string[] } | { kind: 'failed'; title: string; message: string };
 
-/** Statements → Classification Rules: the rules of the user, their file, and how many pending transactions each fits. */
 export function ClassificationRulesPage() {
-  // What loads the rows of the page again, registered by the data page; an import calls it.
-  const [reloads] = useState(() => new Set<() => void>());
+  const [rowReloadersOfTheDataPage] = useState(() => new Set<() => void>());
   const [toast, setToast] = useState<{
     message: string;
     tone: ToastTone;
     icon: LucideIcon;
-    /** Opens Reconciliation, where the transactions went. */
     open?: boolean;
     key: number;
   } | null>(null);
@@ -953,15 +895,14 @@ export function ClassificationRulesPage() {
   );
   const [config] = useState(() =>
     rulesConfig((reload) => {
-      reloads.add(reload);
-      return () => reloads.delete(reload);
+      rowReloadersOfTheDataPage.add(reload);
+      return () => rowReloadersOfTheDataPage.delete(reload);
     }, saveRule),
   );
   const file = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const reload = () => reloads.forEach((each) => each());
+  const reload = () => rowReloadersOfTheDataPage.forEach((each) => each());
 
-  /** Stores the rules of a file; stored names ask first and are replaced only on yes; rules not stored are shown. */
   const importText = async (text: string, replace = false) => {
     const result = await (replace ? window.api.rules.importFile(text, { replace }) : window.api.rules.importFile(text));
     if (!result.ok) return setNotice({ kind: 'failed', title: 'Import failed', message: issuesOf(result) });

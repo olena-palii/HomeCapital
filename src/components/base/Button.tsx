@@ -12,10 +12,8 @@ const variants: Record<ButtonVariant, string> = {
   success: 'bg-success text-on-primary hover:bg-success-strong',
 };
 
-/** Minimum width: buttons of one size line up, a longer text makes a button wider. */
 export type ButtonSize = 'standard' | 'wide' | 'fit';
 
-/** Minimum width: 100px with an icon, 80px for a text-only button, 128px for a wide one, none for a fit one. */
 function minWidth(size: ButtonSize, hasIcon: boolean): string {
   if (size === 'fit') return '';
   if (size === 'wide') return 'min-w-32';
@@ -24,18 +22,12 @@ function minWidth(size: ButtonSize, hasIcon: boolean): string {
 
 export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant: ButtonVariant;
-  /** `standard` by default: 100px with an icon, 80px without; `wide` (128px) for Import CSV and Export CSV; `fit`
-   * (as wide as its content) for Add of a data page. */
   size?: ButtonSize;
-  /** Lucide icon drawn before the text. */
   icon?: LucideIcon;
-  /** 34px high like the fields beside it, for the toolbar and the selection bar; 8px vertical padding otherwise. */
   toolbar?: boolean;
-  /** The icon turns, for a running process such as Syncing... of Sync rates. */
   spinning?: boolean;
 };
 
-/** Button of [user-interface.md 2](../../../docs/user-interface.md#2-components). */
 export function Button({
   variant,
   size = 'standard',
@@ -47,15 +39,16 @@ export function Button({
   type = 'button',
   ...props
 }: ButtonProps) {
+  const heightOfFieldsBeside = toolbar ? 'h-8.5' : 'py-2';
+  const textOnOneLineKeepingWidth = 'shrink-0 whitespace-nowrap';
   return (
     <button
       type={type}
       className={classes(
         'font-label inline-flex cursor-pointer items-center justify-center gap-2 rounded-md px-3',
-        // The text stays on one line and the button keeps its width when its row is narrow.
-        'shrink-0 whitespace-nowrap',
-        // A fixed height, so buttons with and without a border are as high as the fields.
-        toolbar ? 'h-8.5' : 'py-2',
+        textOnOneLineKeepingWidth,
+
+        heightOfFieldsBeside,
         minWidth(size, Icon !== undefined),
         'disabled:pointer-events-none disabled:opacity-50',
         focusRing,
@@ -72,22 +65,15 @@ export function Button({
 
 export type RowIconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
   icon: LucideIcon;
-  /** Accessible name: the button has no text. */
   label: string;
-  /**
-   * A 24px square that reads as a button at once, as the order buttons of Currencies: `bordered` with a border on
-   * white, `solid` filled with action for the stronger of two actions.
-   */
   frame?: 'bordered' | 'solid';
 };
 
-/** Colors of a framed row icon button. */
 const frames: Record<NonNullable<RowIconButtonProps['frame']>, string> = {
   bordered: 'border border-border-strong bg-surface text-text hover:bg-surface-muted',
   solid: 'bg-action text-on-action hover:bg-action-hover',
 };
 
-/** Icon-only button in a table row; the row marks itself with the `group` class to brighten the icon on hover. */
 export function RowIconButton({ icon: Icon, label, frame, className, type = 'button', ...props }: RowIconButtonProps) {
   return (
     <button

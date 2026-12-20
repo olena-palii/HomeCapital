@@ -48,7 +48,6 @@ type ReportTab = 'overview' | 'insights' | 'history';
 
 export type DebtsReportPageProps = {
   scope: ReportScope;
-  /** Opens a page of Data with filters; `view` is where the user was, to come back to. */
   onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
 };
@@ -71,7 +70,6 @@ const TREND_META: Record<DebtTrendKey, { name: string; color: string; favorable:
   lent: { name: 'Lent', color: chartSeriesColors.lent, favorable: 'down' },
 };
 
-/** The one series of the charts: what a direction owes at the end of a month or a year. */
 const restSeries = (direction: DebtDirection): StackedBarSeries[] => [
   { key: 'rest', name: direction === 'borrowed' ? 'You Owe' : 'Owed to You', color: DIRECTION_COLORS[direction] },
 ];
@@ -112,7 +110,6 @@ function isHistoryEmpty(points: DebtHistoryPoint[]): boolean {
 
 const isTrendsEmpty = (trends: DebtTrends) => trends.rows.every((row) => row.points.every((p) => p.amount === 0));
 
-/** Reports -> Debts Report. */
 export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsReportPageProps) {
   const [tab, setTab] = useState<ReportTab>('overview');
   const [timelineSide, setTimelineSide] = useState<DebtDirection>('borrowed');
@@ -121,7 +118,6 @@ export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsRe
   const pageRef = useRef<HTMLDivElement>(null);
   const { pngOf, csvOf, alert } = useReportExport();
 
-  /** The options of History and Trends: the period of the last year only when it ends before December 31. */
   const historyOptions = ({ range, latestPeriod, partialYear }: YearRequest) => ({
     currency: scope.currency,
     ...range,
@@ -153,7 +149,6 @@ export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsRe
   const summaryData = shownOf(report.data.summary);
   const openData = shownOf(report.data.open);
   const closedData = shownOf(report.data.closed);
-  // The Lent parts are shown only while a Lent debt has a figure in the period.
   const hasLent = summaryData?.has_lent ?? false;
   const shownTimelineSide = hasLent ? timelineSide : 'borrowed';
   const shownHistorySide = hasLent ? historySide : 'borrowed';
@@ -172,7 +167,6 @@ export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsRe
         }
       : undefined;
 
-  /** Opens a debt of Open Debts or Closed Debts on Data → Debts, with its details. */
   const openDebt = (row: DebtListRow) => {
     if (!onOpenData) return;
     const scrollTop = pageRef.current ? (findScrollContainer(pageRef.current)?.scrollTop ?? 0) : 0;
@@ -201,7 +195,6 @@ export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsRe
   const sideToggle = (value: DebtDirection, onChange: (next: DebtDirection) => void) =>
     hasLent ? <ToggleGroup type="single" options={DIRECTION_OPTIONS} value={value} onChange={onChange} /> : undefined;
 
-  /** What a direction had to repay in the year: the rest from the year before and the new debts. */
   const progressNote = (direction: DebtDirection) =>
     summaryData && (
       <span className="font-caption text-text-muted tabular-nums">
@@ -452,7 +445,6 @@ export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsRe
   );
 }
 
-/** The years of the history of one direction, oldest first. */
 function historyRows(points: DebtHistoryPoint[], direction: DebtDirection): DebtHistoryRow[] {
   return points.map((point) => ({
     key: String(point.year),

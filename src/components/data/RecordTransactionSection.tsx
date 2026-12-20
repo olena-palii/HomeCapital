@@ -2,7 +2,6 @@ import { ArrowUpRight } from 'lucide-react';
 import { TextButton } from '../base';
 import { formatAmount } from '../../format/formatters';
 
-/** The statement transaction a record came from, as shown in the record's details panel. */
 export type LinkedTransactionInfo = {
   id: number;
   bank_description: string | null;
@@ -12,18 +11,11 @@ export type LinkedTransactionInfo = {
 };
 
 export type RecordTransactionSectionProps = {
-  /** The linked transaction; `undefined` while loading, `null` when the record is not linked. */
   transaction?: LinkedTransactionInfo | null;
-  /** Opens the transaction's details or page. */
   onOpen: (transactionId: number) => void;
-  /** Heading of the section; defaults to "Transaction". A side of a transfer names its own. */
   title?: string;
 };
 
-/**
- * The Transaction section of a linked record's details panel: Bank Description, Counterparty, and Operation Amount
- * (when present), with a link that opens the transaction.
- */
 export function RecordTransactionSection({
   transaction,
   onOpen,

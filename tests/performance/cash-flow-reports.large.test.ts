@@ -6,13 +6,8 @@ import { setup } from '../unit/transfers/helpers';
 import { fastest } from './timing';
 
 const LIMIT_MS = 200;
-/**
- * The limit of `history` alone: it adds up four reports (the incomes, the taxes and fees, the expenses, and the
- * investments) over 10 years, one read of each, and was measured at 231-242 ms.
- */
 const HISTORY_LIMIT_MS = 400;
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
-/** Every day of the data: about 10 years before the test clock's today, 2026-03-15. */
 const DATES = days('2016-03-15', '2026-03-14');
 const INCOME_CATEGORIES = ['Salary', 'Rent', 'Bonus', 'Interest'];
 const EXPENSE_CATEGORIES = Array.from({ length: 20 }, (_, i) => `Category ${i + 1}`);
@@ -20,7 +15,6 @@ const STOCKS = Array.from({ length: 50 }, (_, i) => `S${String(i + 1).padStart(2
 const INCOMES = 20_000;
 const DIVIDENDS = 5_000;
 const EXPENSES = 50_000;
-/** Of the taxes and of the commissions, those linked to the incomes: taxes withheld, commissions External. */
 const TAXES = 10_000;
 const COMMISSIONS = 10_000;
 const LINKED = 2_500;
@@ -29,17 +23,14 @@ const INVESTMENTS = 5_000;
 const YEAR = { currency: 'EUR', from: '2025-01-01', to: '2025-12-31' };
 const ALL_YEARS = { currency: 'EUR', from: 2016, to: 2026, current_period: { from: '2026-01-01', to: '2026-03-14' } };
 
-/** The day of the `n`-th of `count` records spread evenly over the data. */
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 
-/** Runs a report and fails when the fastest of three runs takes `limit` ms or longer. */
 function timed<T>(run: () => T, limit = LIMIT_MS): T {
   const { answer, elapsed } = fastest(run);
   expect(elapsed).toBeLessThan(limit);
   return answer;
 }
 
-/** One dataset of about 10 years of every kind shared by the tests, one report per test so each reports its own duration. */
 describe('Cash flow reports on 10 years of data', () => {
   const { services } = setup();
   const reports = services.cashFlowReports;
@@ -91,7 +82,6 @@ describe('Cash flow reports on 10 years of data', () => {
         ]),
       ]),
     ).toMatchObject({ failed: 0 });
-    /** The income the `n`-th linked fee goes with: every eighth one, on its day. */
     const incomeOf = (n: number) => ({ row: String(n * 8 + 1), date: dayOf(n * 8, INCOMES) });
     const taxIds = importedIds(taxes, [
       ['date', 'original_amount', 'original_currency', 'withheld', 'external'],
@@ -124,7 +114,6 @@ describe('Cash flow reports on 10 years of data', () => {
         incomeIds[Number(incomeOf(n).row) - 1],
       ]),
     );
-    // Transfers from EUR to USD that lose a little.
     transfers.import([
       [
         ...['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'],
@@ -135,7 +124,6 @@ describe('Cash flow reports on 10 years of data', () => {
         return ['Monobank', 'Black', date, '100', 'EUR', 'Monobank', 'White', date, String(105 - (n % 3)), 'USD'];
       }),
     ]);
-    // Three buys of 2 for each sale of 1 per stock: positions only grow.
     investments.import([
       ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ...Array.from({ length: INVESTMENTS }, (_, n) => [

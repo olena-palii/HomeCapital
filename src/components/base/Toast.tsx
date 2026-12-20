@@ -11,14 +11,10 @@ export type ToastProps = {
   message: string;
   tone?: ToastTone;
   icon?: LucideIcon;
-  /** Optional inline link action, such as "Open" to jump to the affected record. */
   action?: { label: string; onClick: () => void };
-  /** Auto-dismiss delay in ms; pass `0` to keep open until dismissed. Defaults to 6000. */
   durationMs?: number;
-  /** Where the toast anchors in the window; defaults to `top-right` so it stays in view beside the details panel. */
   position?: ToastPosition;
   onClose: () => void;
-  /** Layout only. */
   className?: string;
 };
 
@@ -33,19 +29,21 @@ const iconColors: Record<ToastTone, string> = {
   neutral: 'text-text-muted',
 };
 
-/** Transient notification anchored in the window, with an optional action link and close button. */
+const DEFAULT_TOAST_MS = 6000;
+
 export function Toast({
   message,
   tone = 'neutral',
   icon: Icon,
   action,
-  durationMs = 6000,
+  durationMs = DEFAULT_TOAST_MS,
   position = 'top-right',
   onClose,
   className,
 }: ToastProps) {
   useEffect(() => {
-    if (durationMs <= 0) return;
+    const keepsOpenUntilDismissed = durationMs <= 0;
+    if (keepsOpenUntilDismissed) return;
     const timer = setTimeout(onClose, durationMs);
     return () => clearTimeout(timer);
   }, [durationMs, message, onClose]);

@@ -7,7 +7,6 @@ import { installFakeApi } from '../../fake-api';
 
 type Summary = { rows: string[] };
 
-/** A promise the test resolves when it wants the call to answer. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
   let reject!: (reason: unknown) => void;
@@ -21,11 +20,6 @@ function deferred<T>() {
 const ok = <T,>(data: T): Result<T> => ({ ok: true, data });
 const hasNoRows = (data: Summary) => data.rows.length === 0;
 
-/**
- * Renders `useReport` with deps the test changes: `update(deps)` renders it again with them.
- * @param deps - the first deps.
- * @param loaders - the loaders of every render.
- */
 async function mount<T extends Record<string, unknown>>(deps: unknown[], loaders: ReportLoaders<T>) {
   const out: { current?: Report<T> } = {};
   function Probe({ deps }: { deps: unknown[] }) {
@@ -126,12 +120,17 @@ describe('useReport', () => {
 
   it('a call that was empty or error reloads without previous', async () => {
     installFakeApi({});
-    // The first load answers at once; the second never does.
     let reloading = false;
-    const later = new Promise<Result<Summary>>(() => {});
+    const reloadNeverAnswers = new Promise<Result<Summary>>(() => {});
     const { report, update } = await mount([2025, 'EUR'], {
-      summary: { load: () => (reloading ? later : Promise.resolve(ok<Summary>({ rows: [] }))), isEmpty: hasNoRows },
-      monthly: { load: () => (reloading ? later : Promise.reject(new Error('IPC failed'))), isEmpty: hasNoRows },
+      summary: {
+        load: () => (reloading ? reloadNeverAnswers : Promise.resolve(ok<Summary>({ rows: [] }))),
+        isEmpty: hasNoRows,
+      },
+      monthly: {
+        load: () => (reloading ? reloadNeverAnswers : Promise.reject(new Error('IPC failed'))),
+        isEmpty: hasNoRows,
+      },
     });
     await expect.poll(() => report().data).toEqual({ summary: { status: 'empty' }, monthly: { status: 'error' } });
 
@@ -181,7 +180,7 @@ describe('useReport', () => {
     await expect.poll(() => years).toEqual([2025, 2026]);
   });
 
-  it('what a call answered is kept for the current deps also when it is empty, through a refresh, and not after it fails', async () => {
+  it('what a call answered is kept for the current deps also when it is empty, through a refresh until the new answer, not past a change of deps, and not after it fails', async () => {
     installFakeApi({});
     let answer: Result<Summary> = ok({ rows: [] });
     let hold: Promise<void> = Promise.resolve();
@@ -191,7 +190,6 @@ describe('useReport', () => {
     await expect.poll(() => report().data.summary).toEqual({ status: 'empty' });
     expect(report().answered).toEqual({ summary: { rows: [] } });
 
-    // A refresh keeps it until the new answer; a change of deps drops it at once.
     const gate = deferred<void>();
     hold = gate.promise;
     report().refresh();
@@ -307,14 +305,13 @@ describe('useReport', () => {
 
   it('after unmount it no longer listens to onDataChanged, and an answer that arrives later changes nothing', async () => {
     installFakeApi({});
-    // Counts the listeners the hook keeps on the event.
     const subscribe = window.api.onDataChanged.bind(window.api);
-    let listening = 0;
+    let listenersKept = 0;
     window.api.onDataChanged = (cb) => {
-      listening += 1;
+      listenersKept += 1;
       const off = subscribe(cb);
       return () => {
-        listening -= 1;
+        listenersKept -= 1;
         off();
       };
     };
@@ -326,10 +323,10 @@ describe('useReport', () => {
       return null;
     }
     const screen = await render(<Probe />);
-    await expect.poll(() => listening).toBe(1);
+    await expect.poll(() => listenersKept).toBe(1);
 
     await screen.unmount();
-    expect(listening).toBe(0);
+    expect(listenersKept).toBe(0);
     answer.resolve(ok({ rows: ['Bills'] }));
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(shown).toBe(0);

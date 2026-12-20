@@ -18,18 +18,15 @@ import type { ReportScope } from '../../../src/pages/reports/useReport';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
 
-// The drawing itself is not tested: it answers this image.
 vi.mock('html-to-image', () => ({ toPng: vi.fn(() => Promise.resolve('data:image/png;base64,iVBORw0KGgo=')) }));
 
 type Reports = Api['expenseReports'];
 
-/** The year list: 2024 whole, 2025 narrowed to its data, from March to today. */
 const years: YearPeriod[] = [
   { year: 2024, from: '2024-01-01', to: '2024-12-31' },
   { year: 2025, from: '2025-03-01', to: '2025-11-22' },
 ];
 
-/** A summary row of a category, its split amounts and percentages of `of`. */
 function row(
   category_id: number | null,
   category: string,
@@ -286,7 +283,6 @@ const defaultCategoryHistory: CategoryHistory = {
   },
 };
 
-/** The backend of the page: the year list and all report calls, each recording what it was asked. */
 function backend(stubs: Partial<Reports> = {}, extra: ApiStubs = {}) {
   const reports = {
     summary: vi.fn<Reports['summary']>(stubs.summary ?? (() => Promise.resolve(summaryOf([bills, food], totals)))),
@@ -347,10 +343,10 @@ function backend(stubs: Partial<Reports> = {}, extra: ApiStubs = {}) {
 
 const scope: ReportScope = { year: 2025, currency: 'EUR', currencySymbol: '€' };
 
-/** The text of every cell of a table, row by row, header first; the empty space after the columns is no cell. */
+const cellsButNotTheSpaceAfterTheColumns = 'th:not([aria-hidden]), td:not([aria-hidden])';
 const cellsOf = (table: Element) =>
   [...table.querySelectorAll('tr')].map((tr) =>
-    [...tr.querySelectorAll('th:not([aria-hidden]), td:not([aria-hidden])')].map((cell) => cell.textContent),
+    [...tr.querySelectorAll(cellsButNotTheSpaceAfterTheColumns)].map((cell) => cell.textContent),
   );
 
 describe('ExpensesReportPage', () => {
@@ -369,7 +365,6 @@ describe('ExpensesReportPage', () => {
     }
     await expect.element(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
 
-    // KPI strip cards
     await expect.element(screen.getByText('Expenses', { exact: true })).toBeVisible();
     await expect.element(screen.getByText('3,000.00 €', { exact: true }).first()).toBeVisible();
     await expect.element(screen.getByText('20 records')).toBeVisible();
@@ -422,25 +417,22 @@ describe('ExpensesReportPage', () => {
       .element(section.getByText('2 active categories · Top 2 (Bills, Food) account for 100.0%'))
       .toBeVisible();
 
-    // Donut is first (left) and active by default
     const radios = [...section.element().querySelectorAll('[role="radio"]')];
     expect(radios.map((el) => el.textContent)).toEqual(['Donut', 'Ranked Bars']);
     await expect.element(section.getByRole('radio', { name: 'Donut' })).toHaveAttribute('aria-checked', 'true');
     await expect.element(section.getByText('3k €', { exact: true })).toBeVisible();
 
-    // Other (1) is displayed as non-interactive text and clicking it does nothing
     await expect.element(section.getByText('Other (1)')).toBeVisible();
     await expect.element(section.getByRole('button', { name: /Other \(1\)/ })).not.toBeInTheDocument();
     await section.getByText('Other (1)').click();
     await expect.element(section.getByText('Travel')).not.toBeInTheDocument();
 
-    // Switch to Ranked Bars (no Split Mandatory / Optional checkbox)
     await section.getByRole('radio', { name: 'Ranked Bars' }).click();
     await expect.element(section.getByText('2,000.00 €')).toBeVisible();
     expect(section.element().querySelector('[role="checkbox"]')).toBeNull();
   });
 
-  it('Expense Breakdown supports Yearly and Monthly Avg (with average count and currency symbols), sorting, and CSV export', async () => {
+  it('Expense Breakdown supports Yearly and Monthly Avg (with average count and currency symbols), sorting, and CSV export in the mode and order shown, with plain numbers', async () => {
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true, data: { saved: true, path: '/x.csv' } }),
     );
@@ -450,11 +442,9 @@ describe('ExpensesReportPage', () => {
     const table = section.getByRole('table');
     await expect.element(table).toBeVisible();
 
-    // Only Yearly and Monthly Avg toggles (no Both or Detailed)
     const radios = [...section.element().querySelectorAll('[role="radio"]')];
     expect(radios.map((el) => el.textContent)).toEqual(['Yearly', 'Monthly Avg']);
 
-    // Default: Yearly with currency symbols
     expect(cellsOf(table.element())).toEqual([
       ['Category', 'Yearly', 'Share', 'Mandatory', 'Regular', 'Subscriptions', 'Count'],
       ['Bills', '2,000.00 €', '66.7%', '2,000.00 €', '2,000.00 €', '—', '8'],
@@ -462,7 +452,6 @@ describe('ExpensesReportPage', () => {
       ['Total', '3,000.00 €', '100.0%', '2,400.00 €', '2,000.00 €', '0.00 €', '20'],
     ]);
 
-    // Switch to Monthly Avg and sort by Count descending (Food: 1.5 before Bills: 1.0)
     await section.getByRole('radio', { name: 'Monthly Avg' }).click();
     await section.getByRole('button', { name: 'Count' }).click();
 
@@ -473,7 +462,6 @@ describe('ExpensesReportPage', () => {
       ['Total', '375.00 €', '100.0%', '300.00 €', '250.00 €', '0.00 €', '2.5'],
     ]);
 
-    // Export CSV respects current mode and sort order (raw numeric amounts without symbol)
     await section.getByRole('button', { name: 'Export CSV' }).click();
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
     expect(saveCsv).toHaveBeenCalledWith('expense-breakdown-2025.csv', [
@@ -484,7 +472,7 @@ describe('ExpensesReportPage', () => {
     ]);
   });
 
-  it('a third click on a sorted column of Expense Breakdown returns the default order, in the table and in the file', async () => {
+  it('a third click on a sorted column of Expense Breakdown clears the sort, not left ascending, so the next click starts the cycle again, in the table and in the file', async () => {
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true, data: { saved: true, path: '/x.csv' } }),
     );
@@ -504,7 +492,6 @@ describe('ExpensesReportPage', () => {
     expect(names()).toEqual(['Category', 'Bills', 'Food', 'Total']);
     expect(section.getByRole('columnheader', { name: 'Count' }).element().getAttribute('aria-sort')).toBeNull();
 
-    // The next click starts the cycle again, which shows the sort was cleared and not left ascending.
     await section.getByRole('button', { name: 'Count' }).click();
     expect(names()).toEqual(['Category', 'Food', 'Bills', 'Total']);
     await section.getByRole('button', { name: 'Count' }).click();
@@ -555,10 +542,9 @@ describe('ExpensesReportPage', () => {
     const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
 
     await expect.element(breakdown.getByRole('table')).toBeVisible();
-    // Initial mount fetches overall top 5 + top 5 subscriptions
-    expect(topExpenses).toHaveBeenCalledTimes(2);
+    const overallTopAndTopSubscriptions = 2;
+    expect(topExpenses).toHaveBeenCalledTimes(overallTopAndTopSubscriptions);
 
-    // Click Bills in Donut legend -> expands Bills drill-down in Expense Breakdown and scrolls row into view
     await categories.getByRole('button', { name: /Bills/ }).click();
     await expect.element(breakdown.getByText('Monthly Spending (2025)')).toBeVisible();
     await expect.element(breakdown.getByText('Annual insurance')).toBeVisible();
@@ -573,22 +559,21 @@ describe('ExpensesReportPage', () => {
       category_id: 1,
       limit: 5,
     });
-    expect(topExpenses).toHaveBeenCalledTimes(3);
+    const withTopOfBills = overallTopAndTopSubscriptions + 1;
+    expect(topExpenses).toHaveBeenCalledTimes(withTopOfBills);
 
-    // Deep-link button calls onOpenData with category_id and amount descending sort
     await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
     expect(onOpenData).toHaveBeenCalledWith(
       { page: 'data/expenses', filters: { category_id: ['1'], sort: { column: 'amount', order: 'desc' } } },
       { scrollTop: 0 },
     );
 
-    // Close and reopen Bills -> served from cache without another API call
     await breakdown.getByRole('button', { name: 'Close' }).click();
     await expect.element(breakdown.getByText('Monthly Spending (2025)')).not.toBeInTheDocument();
 
     await breakdown.getByRole('cell', { name: 'Bills' }).click();
     await expect.element(breakdown.getByText('Annual insurance')).toBeVisible();
-    expect(topExpenses).toHaveBeenCalledTimes(3);
+    expect(topExpenses).toHaveBeenCalledTimes(withTopOfBills);
   });
 
   it('Insights tab renders Monthly Spending Timeline, Flexibility Matrix, Currency Mix, and Largest Expenses with deep-links', async () => {
@@ -601,7 +586,6 @@ describe('ExpensesReportPage', () => {
 
     await screen.getByRole('tab', { name: 'Insights' }).click();
 
-    // Monthly Spending Timeline
     const timeline = screen.getByRole('region', { name: 'Monthly Spending Timeline' });
     await expect.element(timeline.getByText(/May \(600\.00 €\)/)).toBeVisible();
     await expect.element(timeline.getByText('Avg: 375 €')).toBeVisible();
@@ -610,7 +594,6 @@ describe('ExpensesReportPage', () => {
     await timeline.getByRole('button', { name: 'Export PNG' }).click();
     await expect.poll(() => savePng.mock.lastCall?.[0]).toBe('expense-monthly-timeline-2025-EUR.png');
 
-    // Spending Flexibility Matrix
     const matrix = screen.getByRole('region', { name: 'Spending Flexibility Matrix' });
     for (const title of ['Fixed Essentials', 'Irregular Essentials', 'Recurring Lifestyle', 'One-off Discretionary']) {
       await expect.element(matrix.getByText(title)).toBeVisible();
@@ -621,7 +604,6 @@ describe('ExpensesReportPage', () => {
       { scrollTop: 0 },
     );
 
-    // Spending by Original Currency
     const mix = screen.getByRole('region', { name: 'Spending by Original Currency' });
     await expect.element(mix.getByText('EUR')).toBeVisible();
     await mix.getByRole('button', { name: /USD/ }).click();
@@ -630,7 +612,6 @@ describe('ExpensesReportPage', () => {
       expect.anything(),
     );
 
-    // Largest Expenses
     const top = screen.getByRole('region', { name: 'Largest Expenses' });
     await expect.element(top.getByText('Annual insurance')).toBeVisible();
     await expect.element(top.getByText('850.00 USD')).toBeVisible();
@@ -666,7 +647,6 @@ describe('ExpensesReportPage', () => {
     await historySection.getByRole('button', { name: 'Export PNG' }).click();
     await expect.poll(() => savePng.mock.lastCall?.[0]).toBe('expense-history-2024-2025-EUR.png');
 
-    // Trends
     const catHistory = screen.getByRole('region', { name: 'Trends' });
     await expect.element(catHistory.getByText('All Subscriptions')).toBeVisible();
     await expect.element(catHistory.getByText('Bills')).toBeVisible();
@@ -729,10 +709,8 @@ describe('ExpensesReportPage', () => {
     });
     const screen = await render(<ExpensesReportPage scope={scope} />);
 
-    // ReportPeriodBar stays visible even when there is no data for the selected year
     await expect.element(screen.getByText('2025-03-01 – 2025-11-22')).toBeVisible();
 
-    // Overview tab: single empty state, no individual empty section headers
     await expect.element(screen.getByText('No data available for 2025', { exact: true })).toBeVisible();
     expect(screen.container.querySelectorAll('section')).toHaveLength(0);
 
@@ -833,7 +811,6 @@ describe('ExpensesReportPage', () => {
       selected_year: 2024,
     });
 
-    // Switch currency to USD while summary is pending: previous € symbol stays until USD summary resolves
     await screen.rerender(<ExpensesReportPage scope={{ year: 2024, currency: 'USD', currencySymbol: '$' }} />);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await expect.element(screen.getByText('3,000.00 €', { exact: true }).first()).toBeInTheDocument();
@@ -872,8 +849,8 @@ describe('ExpensesReportPage', () => {
       .mockResolvedValueOnce({ ok: false, issues: [{ message: 'Disk full' }] });
     backend({}, { files: { savePng } });
     const screen = await render(<ExpensesReportPage scope={scope} />);
-    // Away from the donut, whose hovered slice replaces the total in its center.
-    await screen.getByRole('heading', { name: 'Expenses Report' }).hover();
+    const awayFromDonutWhoseHoveredSliceHidesTheTotal = screen.getByRole('heading', { name: 'Expenses Report' });
+    await awayFromDonutWhoseHoveredSliceHidesTheTotal.hover();
     const section = screen.getByRole('region', { name: 'Expenses by Category' });
     await expect.element(section.getByText('3k €', { exact: true })).toBeVisible();
 
@@ -886,7 +863,6 @@ describe('ExpensesReportPage', () => {
     expect(node.textContent).not.toContain('Export PNG');
     expect(node.textContent).not.toContain('Ranked Bars');
 
-    // Second export fails -> opens Could not export alert
     await section.getByRole('button', { name: 'Export PNG' }).click();
     const alert = screen.getByRole('dialog', { name: 'Could not export' });
     await expect.element(alert.getByText('Disk full')).toBeVisible();

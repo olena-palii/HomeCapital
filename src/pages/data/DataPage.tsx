@@ -53,30 +53,19 @@ export type DataPageProps<
   TChoices extends object = object,
 > = {
   config: DataPageConfig<TRow, TFilter, TValues, TPage, TQuery, TChoices>;
-  /** Left out by a page that does not depend on the year (Categories). */
   scope?: DataScope;
-  /** Called after every write (add, edit, bulk update, delete, import) of a page with a `scope`. */
   onWrite?: () => void;
-  /** Filters applied on mount (for example when deep-linking from a report). */
   initialFilters?: Partial<TFilter>;
-  /** Sort applied on mount instead of `config.defaultSort` (for example when deep-linking from a report). */
   initialSort?: Sort;
-  /** Shows a back arrow before the title, to the page that deep-linked here. */
   back?: PageBack;
-  /** Buttons of the page's own in the title row, before Add: Sync prices of Stocks. */
   actions?: ReactNode;
-  /** Buttons of a page's own file in the title row, after Add, where Import CSV and Export CSV stand. */
   fileActions?: ReactNode;
 };
 
-/** The value a column shows for a row. */
 function cellValue<TRow>(column: Column<TRow>, row: TRow): CellValue {
   return column.value ? column.value(row) : (row[column.id as keyof TRow] as CellValue);
 }
 
-/**
- * Whether the Add / Edit dialog shows a field for a record with these values: a field that renders nothing is hidden.
- */
 function shownInDialog<TValues, TChoices>(
   field: FormFields<TValues, TChoices>[number],
   values: TValues,
@@ -90,28 +79,21 @@ function shownInDialog<TValues, TChoices>(
   return control !== null && control !== undefined && control !== false;
 }
 
-/** An empty value in the details panel. */
 const noValue = <span className="text-text-faint">{'\u2014'}</span>;
 
-/**
- * What the details panel shows for a column of a row (user-interface.md 4.1, Details Panel).
- * @returns the content, or `null` for a column the panel leaves out for this row.
- */
 function detailValue<TRow>(column: Column<TRow>, row: TRow): ReactNode {
   if (column.kind === 'buttons') return null;
   const value = detailContent(column, row);
-  // A date and a number are in the font the table writes them in; a column with its own content sets its fonts itself.
-  return value !== null && value !== noValue && !column.detail && numericKinds.includes(column.kind) ? (
+  const setsItsOwnFonts = Boolean(column.detail);
+  return value !== null && value !== noValue && !setsItsOwnFonts && numericKinds.includes(column.kind) ? (
     <span className="font-numeric">{value}</span>
   ) : (
     value
   );
 }
 
-/** The kinds of column the table writes in the numeric font. */
 const numericKinds: Column<unknown>['kind'][] = ['date', 'amount', 'rate'];
 
-/** The content of `detailValue`, before the font of its kind. */
 function detailContent<TRow>(column: Column<TRow>, row: TRow): ReactNode {
   if (column.detail) {
     const own = column.detail(row);
@@ -120,10 +102,8 @@ function detailContent<TRow>(column: Column<TRow>, row: TRow): ReactNode {
   if (column.render) return column.render(row);
   const value = cellValue(column, row);
   if (value === null || value === undefined || value === '') return noValue;
-  // A text is whole in the panel, which cuts a value by its own width, not by the length the table cuts it at.
   if (column.kind === 'text' || column.kind === 'longText') return String(value);
   const cell = <CellContent kind={column.kind} value={value} color={column.color?.(row)} icon={column.icon?.(row)} />;
-  // What the table shows as an icon alone is named in words after it, as the panel has the room the table lacks.
   if (column.kind === 'flag')
     return (
       <span className="inline-flex items-center gap-2">
@@ -135,18 +115,12 @@ function detailContent<TRow>(column: Column<TRow>, row: TRow): ReactNode {
     return (
       <span className="inline-flex items-center gap-2">
         {cell}
-        {/* The code as the color field of the Add / Edit dialog writes it. */}
         <span className="font-numeric text-text-secondary">{String(value).toLowerCase()}</span>
       </span>
     );
   return cell;
 }
 
-/**
- * The errors of a write for a dialog: an issue with a field under that field (the first one per field), the others
- * and a failed call in its message.
- * @returns `null` when the write worked.
- */
 async function saveErrors(write: () => Promise<Result<unknown>>): Promise<SaveErrors | null> {
   let result: Result<unknown>;
   try {
@@ -164,19 +138,16 @@ async function saveErrors(write: () => Promise<Result<unknown>>): Promise<SaveEr
   return { fields, message: others.length > 0 ? others.join('\n') : null };
 }
 
-/** The messages of a failed `Result`, one per line. */
 function messageOf(issues: { message: string }[]): string {
   return issues.map((issue) => issue.message).join('\n');
 }
 
-/** Today's local date as `YYYY-MM-DD`, for file names. */
 function today(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** The dialog the page shows, if any. */
 type OpenDialog<TRow> =
   | { kind: 'add' }
   | { kind: 'edit'; row: TRow }
@@ -193,10 +164,15 @@ type OpenDialog<TRow> =
   | { kind: 'action'; row: TRow }
   | null;
 
-/** A record name as title words: "category" is "Category", "income category" "Income Category". */
+const firstOfItsField = (column: { id: string }, index: number, all: { id: string }[]) =>
+  all.findIndex((other) => other.id === column.id) === index;
+
+const TALL_AS_WORKING_AREA_FOR_REFRESH_PILL = 'min-h-full';
+
+const ENDS_LEFT_OF_OPEN_PANEL = 'pr-(--details-width)';
+
 const titleCase = (noun: string) => noun.replace(/\b\w/g, (letter) => letter.toUpperCase());
 
-/** A page of the Data tab: title, toolbar, table, and pagination (user-interface.md 4.1). */
 export function DataPage<
   TRow extends { id: number },
   TFilter extends object,
@@ -215,23 +191,16 @@ export function DataPage<
   fileActions,
 }: DataPageProps<TRow, TFilter, TValues, TPage, TQuery, TChoices>) {
   const links = usePageLinks();
-  // The filters the page was opened with: its own, or those of a link from another page.
   const openedWith = initialFilters ?? (links.filters as Partial<TFilter> | undefined);
   const state = useDataPage(config, scope, openedWith, initialSort);
-  // What the filters and fields see besides their own value.
   const context = { choices: state.choices, scope };
   const { batchUpdate } = config;
-  // A page with `total` lists records with a summary: one `ListSummary`, or one per part.
   const summary = (state.answer as { summary?: ListSummary & Record<string, ListSummary> } | undefined)?.summary;
   const totals = config.total === undefined ? [] : Array.isArray(config.total) ? config.total : [config.total];
   const summaryOf = (part: string | undefined) => (part === undefined ? summary : summary?.[part]);
-  // The symbol of every currency the scope has had, so while a new currency loads the total keeps the currency and
-  // symbol of the amount it shows.
-  const [symbols, setSymbols] = useState<Record<string, string>>({});
-  if (scope && symbols[scope.currency] !== scope.currencySymbol)
-    setSymbols({ ...symbols, [scope.currency]: scope.currencySymbol });
-  // The columns a filter hides are set when what it hides changes; Columns may change them until then. A column the
-  // filter hid before is shown again, and one hidden in Columns stays hidden.
+  const [symbolsOfCurrenciesShown, setSymbolsOfCurrenciesShown] = useState<Record<string, string>>({});
+  if (scope && symbolsOfCurrenciesShown[scope.currency] !== scope.currencySymbol)
+    setSymbolsOfCurrenciesShown({ ...symbolsOfCurrenciesShown, [scope.currency]: scope.currencySymbol });
   const hides = config.filters?.hides?.(state.filters);
   const hidesKey = hides?.join(',');
   const hiddenByFilter = useRef<string[]>([]);
@@ -240,67 +209,50 @@ export function DataPage<
     if (!hides) return;
     const kept = state.hidden.filter((id) => !hiddenByFilter.current.includes(id));
     setHidden([...new Set([...kept, ...hides])]);
-    // Only what the filter itself hid: a column hidden in Columns before is not shown by it again.
     hiddenByFilter.current = hides.filter((id) => !kept.includes(id));
     // eslint-disable-next-line react-hooks/exhaustive-deps -- the ids by their text: a render builds a new list
   }, [hidesKey]);
   const [open, setOpen] = useState<OpenDialog<TRow>>(null);
-  // What changes outside the page loads the rows again, without a notice: the page shows what is stored.
   const { reloadOn } = config;
   const [reloadPending, setReloadPending] = useState(false);
   useEffect(() => reloadOn?.(() => setReloadPending(true)), [reloadOn]);
-  // Until the first answer or load error only the controls show, so the data appears at once: rows, total, and pages.
   const answered = state.answer !== undefined || state.error;
   const opening = useLoadingIndicator(!answered);
-  const hidden = !answered && 'invisible';
-  // The app keeps the page left in sight until this one has its first rows, or shows its spinner.
+  const hiddenUntilFirstAnswer = !answered && 'invisible';
   const onShown = useContext(ReportShownContext);
   useEffect(() => {
     if (answered || opening) onShown();
   }, [answered, opening, onShown]);
   const close = () => setOpen(null);
-  // The row of the details panel, while it is among the rows shown; its relations load again with every answer.
-  // A page opened on a record shows its details once its rows load.
   const [detailsId, setDetailsId] = useState<number | null>(links.details ?? null);
-  // The rows never move under an open details panel or dialog: the load waits until both are closed. A load that
-  // moves no row waits for dialogs only.
-  if (reloadPending && (detailsId === null || config.reloadUnderDetails) && open === null) {
+  const rowsFreeToMove = (detailsId === null || config.reloadUnderDetails) && open === null;
+  if (reloadPending && rowsFreeToMove) {
     setReloadPending(false);
     state.reload();
   }
-  // Set by Left or Right with the panel open: the panel shows the first record of the page asked for once it loads.
-  const [openFirst, setOpenFirst] = useState(false);
-  // The record of the panel in this render: the one it moves to once the rows it waits for loaded, so the panel never
-  // passes through none on the way to it.
+  const [openFirstOfPageAsked, setOpenFirstOfPageAsked] = useState(false);
   let currentId = detailsId;
-  const among = state.rows.some((row) => row.id === detailsId);
-  if (openFirst && !state.loading) {
-    setOpenFirst(false);
-    if (!among) {
+  const detailsAmongRows = state.rows.some((row) => row.id === detailsId);
+  if (openFirstOfPageAsked && !state.loading) {
+    setOpenFirstOfPageAsked(false);
+    if (!detailsAmongRows) {
       currentId = state.rows[0]?.id ?? null;
       setDetailsId(currentId);
     }
-  }
-  // A row that left the rows shown (deleted, or another page of rows) takes its panel with it.
-  else if (detailsId !== null && !state.loading && !among) {
+  } else if (detailsId !== null && !state.loading && !detailsAmongRows) {
     currentId = null;
     setDetailsId(null);
   }
   const detailsRow = state.rows.find((row) => row.id === currentId);
   const shownId = detailsRow?.id;
-  /** The page before or after, with the details of its first record; nothing past the first or the last page. */
   const stepPage = (step: -1 | 1) => {
     const next = state.page + step;
     if (next < 1 || next > Math.ceil(state.total / state.pageSize)) return;
     state.setPage(next);
-    setOpenFirst(true);
+    setOpenFirstOfPageAsked(true);
   };
-  // Every section of the panel loads through the panel, which opens once they are loaded and keeps what each showed
-  // until that of the next row loads (user-interface.md 4.1, Details Panel). The panel stays open, and its record
-  // stays the one loaded for, while Left or Right loads another page of rows.
   const panelId = currentId ?? undefined;
   const { loads: panelLoads, shown: panelShown, ready: panelReady } = usePanelReveal(panelId !== undefined, panelId);
-  // The values of the panel change with its sections: the row before stays shown until they loaded for this one.
   const panelRow = useHeldRecord(detailsRow, panelReady);
   const loadRelations = config.details?.relations;
   const { data: relations, loaded: relationsLoaded } = usePanelLoad(
@@ -323,43 +275,32 @@ export function DataPage<
     [state.answer],
     panelLoads,
   );
-  // The values Add opens with, from the choices loaded by now.
   const defaults = Object.fromEntries(
     config.fields.map((field) => [field.id, field.initialValue?.(state.choices) ?? field.defaultValue]),
   ) as TValues;
-  /** The Edit values of a row: by default the row's fields of the same keys. */
   const valuesOf =
     config.valuesOf ??
     ((row: TRow) =>
       Object.fromEntries(config.fields.map((field) => [field.id, row[field.id as keyof TRow]])) as TValues);
-  /**
-   * Opens Bulk Update with the values the selected rows share, as the form holds them; a load that fails opens it
-   * with none.
-   */
   const openBulk = async () => {
     let shared: Record<string, unknown> = {};
     try {
       const result = await config.batchValues?.(state.selected());
       if (result?.ok) shared = result.data;
     } catch {
-      // Bulk Update still works from its usual starts.
+      shared = {};
     }
     const held = valuesOf(shared as TRow) as Record<string, unknown>;
     const common = Object.keys(shared).filter((key) => shared[key] !== null && key in held);
     setOpen({ kind: 'bulk', common: Object.fromEntries(common.map((key) => [key, held[key]])) });
   };
 
-  /** After a write: the rows and choices load again, and the header learns of it, as the years may have changed. */
   const written = () => {
     state.reload();
     links.onWrite?.();
     if (scope) onWrite?.();
   };
 
-  /**
-   * Writes; when it worked, closes the dialog and loads the rows again, otherwise gives the errors to show.
-   * @param clearSelection - true for a write to the selected records, which ends the selection.
-   */
   const save = async (write: () => Promise<Result<unknown>>, clearSelection = false): Promise<SaveErrors | null> => {
     const errors = await saveErrors(write);
     if (errors) return errors;
@@ -369,10 +310,6 @@ export function DataPage<
     return null;
   };
 
-  /**
-   * Bulk Update: writes the selected records; when the backend kept some of them as they were, says how many after
-   * the dialog closes.
-   */
   const saveBulk = async (patch: Partial<TValues>): Promise<SaveErrors | null> => {
     if (!batchUpdate) return null;
     let rejected = 0;
@@ -391,15 +328,12 @@ export function DataPage<
     return errors;
   };
 
-  /** The control of a value set by hand of an import field: the one the page gives, or the pick of a currency. */
   const valueControl = (key: keyof TValues & string): ValueControl | undefined => {
     const own = config.import?.controls?.[key];
     if (own) return own(context);
-    // A currency without a control of its own is picked from every currency, not typed.
     return isCurrencyKey(key) ? currencyControl(config.import?.labels?.[key] ?? key) : undefined;
   };
 
-  /** The fields of the import dialog: the required, then the optional ones, with their import labels. */
   const importFields: WizardField[] = [
     ...(config.import?.required ?? []).map((key) => ({ key, required: true })),
     ...(config.import?.optional ?? []).map((key) => ({ key, required: false })),
@@ -409,29 +343,25 @@ export function DataPage<
     label: config.import?.labels?.[key] ?? key,
     aliases: config.import?.aliases?.[key],
     control: valueControl(key),
-    // The amount of a record: the wizard offers what to do with the sign of its column.
     amount: key === 'original_amount' || undefined,
     handOnly: config.import?.handOnly?.includes(key) || undefined,
   }));
 
-  /** True while the amounts toggle shows original amounts: a column with `original` shows that field. */
-  const original = scope?.converted === false;
-  // One array per state, so the table keeps its column definitions and rows between renders.
-  const columns = useMemo(() => toggledColumns(config.columns, !original), [config.columns, original]);
-  // A selection with a row that cannot be deleted, among the rows shown, offers no Delete.
+  const showsOriginalAmounts = scope?.converted === false;
+  const columns = useMemo(
+    () => toggledColumns(config.columns, !showsOriginalAmounts),
+    [config.columns, showsOriginalAmounts],
+  );
   const selectionDeletable =
     !config.deletable ||
     state.rows.every((row) => !isSelected(state.selection, row.id) || (config.deletable?.(row) ?? true));
 
-  // The values of the details panel: the columns with the dialog field each one shows, in the order of the dialog
-  // fields, then the columns without a field; or in the order the page gives.
   const detailColumns = useMemo(() => {
     const fieldIndex = (id: string) => {
       const own = config.columns.find((column) => column.id === id);
       const ids = [id, `${id}_id`, own?.sortBy, own?.original?.id];
       return config.fields.findIndex((field) => ids.includes(field.id));
     };
-    // An amount and its currency are always the original ones, whatever the table shows, under their own names.
     const shown = config.columns.map(({ original: field, ...column }) =>
       field
         ? {
@@ -452,17 +382,14 @@ export function DataPage<
   }, [config]);
 
   const shownColumns = config.columns.filter((column) => !state.hidden.includes(column.id));
-  /** The field and the file header of a shown column: its original ones with original amounts. */
   const exportColumns = shownColumns
     .flatMap((column) =>
-      original && column.original
+      showsOriginalAmounts && column.original
         ? [column.original]
         : (column.exportColumns ?? [{ id: column.id, header: column.exportHeader ?? column.header }]),
     )
-    // Two columns may show one field of the file, such as the converted currency of two amounts: it is written once.
-    .filter((column, index, all) => all.findIndex((other) => other.id === column.id) === index);
+    .filter(firstOfItsField);
 
-  /** Exports every matching record with the shown columns, headed by their full names, and saves the file. */
   const exportCsv = async () => {
     const fail = (message: string) => setOpen({ kind: 'exportFailed', message });
     if (!config.export) return;
@@ -474,29 +401,23 @@ export function DataPage<
       if (!exported.ok) return fail(messageOf(exported.issues));
       const [, ...rows] = exported.data;
       const header = exportColumns.map((column) => column.header);
-      // The year of the records, when one is selected (user-interface.md 4.6).
-      const year = scope && scope.year !== 'all' && !config.fileWithoutYear ? `-${scope.year}` : '';
-      const saved = await window.api.files.saveCsv(`${config.fileName}${year}-${today()}.csv`, [header, ...rows]);
+      const yearOfRecords = scope && scope.year !== 'all' && !config.fileWithoutYear ? `-${scope.year}` : '';
+      const saved = await window.api.files.saveCsv(`${config.fileName}${yearOfRecords}-${today()}.csv`, [
+        header,
+        ...rows,
+      ]);
       if (!saved.ok) fail(messageOf(saved.issues));
     } catch (error) {
       fail(error instanceof Error ? error.message : String(error));
     }
   };
 
-  /**
-   * After an import call settles, whatever its result and whether or not the wizard is still open: the records load
-   * again from page 1, with the selection cleared.
-   */
   const afterImport = () => {
     state.setSelection(noSelection);
     state.setPage(1);
     written();
   };
 
-  /**
-   * Deletes the selection, or one row by its own Delete button; when some records were kept, Cannot Delete names them.
-   * One row leaves the rest of the selection as it is; the selection ends after deleting the selection.
-   */
   const remove = async (row?: TRow) => {
     let kept: BatchDeleteResult<TRow>['errors'] = [];
     const errors = await save(async () => {
@@ -504,7 +425,6 @@ export function DataPage<
       if (result.ok) kept = result.data.errors;
       return result;
     }, !row);
-    // A deleted row leaves the selection; a kept one stays as it was.
     if (!errors && row && kept.length === 0) {
       if (state.selection.all)
         state.setSelection({ all: true, except: state.selection.except.filter((id) => id !== row.id) });
@@ -518,33 +438,30 @@ export function DataPage<
     return null;
   };
 
-  // What Confirm Deletion adds to its question, asked for before it opens.
   const [deleteNote, setDeleteNote] = useState<string | null>(null);
-  // Counts the times the note was asked for: an answer to an earlier asking is for other records, and is dropped.
-  const noteAsked = useRef(0);
-  /** Opens Confirm Deletion for the selection, or for one row; with a note, once the note is known, so it opens whole. */
+  const latestDeleteNoteAsked = useRef(0);
   const askDelete = (row?: TRow) => {
-    const asked = ++noteAsked.current;
+    const asked = ++latestDeleteNoteAsked.current;
     const show = (note: string | null) => {
-      if (asked !== noteAsked.current) return;
+      if (asked !== latestDeleteNoteAsked.current) return;
       setDeleteNote(note);
       setOpen(row ? { kind: 'deleteRow', row } : { kind: 'delete' });
     };
     if (!config.deleteNote) return show(null);
     const count = row ? 1 : selectedCount(state.selection, state.total);
-    // Without its note, the dialog still asks.
-    void config.deleteNote(row ? [row.id] : state.selected(), count).then(show, () => show(null));
+    const askWithoutNote = () => show(null);
+    void config.deleteNote(row ? [row.id] : state.selected(), count).then(show, askWithoutNote);
   };
 
-  // Absent on a page whose records come only from an import and are never edited.
   const { create, update } = config;
-  /** The notice of Edit of a record made of a transaction; none for another record. */
   const editNotice = (row: TRow) =>
     (config.locked?.(row) ?? []).length > 0 ? lockedNotice(config.lockedNotice ?? editLockedNotice) : undefined;
 
+  const nothingToExportOnceAnswered = answered && (state.total === 0 || shownColumns.length === 0);
+  const reloadsByItself = Boolean(reloadOn);
+
   return (
-    // At least as tall as the working area, so the refresh pill sits at its bottom on a short page too.
-    <div className="relative flex min-h-full flex-col">
+    <div className={classes('relative flex flex-col', TALL_AS_WORKING_AREA_FOR_REFRESH_PILL)}>
       <div className="flex flex-col gap-4">
         <PageTitle
           title={config.title}
@@ -569,9 +486,7 @@ export function DataPage<
                   icon={Download}
                   size="wide"
                   onClick={() => void exportCsv()}
-                  // Nothing to export: no matching records, or no column shown. Before the first answer it looks as
-                  // usual, so the title row stays the same while the page opens.
-                  disabled={answered && (state.total === 0 || shownColumns.length === 0)}
+                  disabled={nothingToExportOnceAnswered}
                 >
                   Export CSV
                 </Button>
@@ -579,8 +494,7 @@ export function DataPage<
             </>
           }
         />
-        {/* The data hides until the first answer; its wrappers lay their children out as the page's own. */}
-        <div className={classes('contents', hidden)}>
+        <div className={classes('contents', hiddenUntilFirstAnswer)}>
           {scope && totals.length > 0 && (
             <div className="flex flex-wrap gap-3 self-start">
               {totals.map(({ label, noun, part }) => {
@@ -592,7 +506,7 @@ export function DataPage<
                     title={label}
                     amount={shown?.totalAmount ?? 0}
                     currency={currency}
-                    currencySymbol={symbols[currency] ?? scope.currencySymbol}
+                    currencySymbol={symbolsOfCurrenciesShown[currency] ?? scope.currencySymbol}
                     count={shown?.count ?? state.total}
                     unconverted={shown?.unconverted ?? 0}
                     noun={noun}
@@ -649,7 +563,7 @@ export function DataPage<
             ),
           }}
         />
-        <div className={classes('contents', hidden)}>
+        <div className={classes('contents', hiddenUntilFirstAnswer)}>
           <DataTable
             label={config.title}
             columns={columns}
@@ -677,8 +591,7 @@ export function DataPage<
             activeId={shownId}
             onPageStep={stepPage}
           />
-          {/* Ends left of the open panel, as wide as the panel, so the page of rows stays in sight. */}
-          <div className={classes(panelShown && 'pr-(--details-width)')}>
+          <div className={classes(panelShown && ENDS_LEFT_OF_OPEN_PANEL)}>
             <Pagination
               page={state.page}
               pageSize={state.pageSize}
@@ -694,7 +607,6 @@ export function DataPage<
               waiting={!panelShown}
               title={config.details?.title ?? `${titleCase(config.recordName)} Details`}
               details={detailColumns.flatMap(({ column, field }): (Detail | DetailDivider)[] => {
-                // A value whose field the dialog does not show for this record is left out.
                 if (field && !shownInDialog(field, valuesOf(panelRow), context)) return [];
                 const after = (column.detailAfter ?? [])
                   .map(({ label, value }) => ({ label: label(panelRow), value: value(panelRow) }))
@@ -704,7 +616,6 @@ export function DataPage<
                     ...column.detailRows.flatMap((line): (Detail | DetailDivider)[] => {
                       if ('divider' in line) return line.divider(panelRow) ? [{ divider: true as const }] : [];
                       const shown = line.value(panelRow);
-                      // A value that is not set is the empty value of the panel; `null` leaves the row out.
                       return shown === null
                         ? []
                         : [{ label: line.label, value: shown === '' ? noValue : shown, longText: line.longText }];
@@ -720,11 +631,9 @@ export function DataPage<
                   ? null
                   : relations
                     ? relations.map((relation) => ({
-                        // A table may be listed once per operation: the transactions an import created, updated, ...
                         key: relationKey(relation),
                         label: relationLabel(relation),
                         onOpen: () => {
-                          // The links of the row before open nothing while those of this one load.
                           if (!relationsLoaded) return;
                           const target = relationPage(relation.table, detailsRow.id);
                           const own = config.details?.relationFilters?.[relation.table];
@@ -757,8 +666,7 @@ export function DataPage<
               onDelete={config.deletable?.(panelRow) === false ? undefined : () => askDelete(panelRow)}
               onClose={() => {
                 setDetailsId(null);
-                // A panel closed while the page asked for loads stays closed.
-                setOpenFirst(false);
+                setOpenFirstOfPageAsked(false);
               }}
             >
               {config.details?.extra?.(detailsRow, { scope, answer: state.answer, written, choices: state.choices })}
@@ -926,8 +834,7 @@ export function DataPage<
             />
           ))}
       </div>
-      {/* A page that loads its rows again by itself needs no notice. */}
-      {state.stale && !reloadOn && <RefreshPill onRefresh={state.reload} />}
+      {state.stale && !reloadsByItself && <RefreshPill onRefresh={state.reload} />}
       {opening && (
         <div className="absolute inset-0 flex items-center justify-center">
           <Spinner />

@@ -1,11 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import { addRate, addTransfer, received, sent, setup } from './helpers';
+import type { Services } from './helpers';
 import { linksSetup } from '../transaction-links/helpers';
 
-/**
- * Three transfers: 100 EUR from Black to White, received two days later with a description; 100 EUR sent from Black
- * in February (ATM); and 30 USD received on Wallet on the last day of 2025.
- */
 function listed() {
   const context = setup();
   const { services, black, white, wallet } = context;
@@ -19,6 +16,10 @@ function listed() {
     type: 'fx',
   });
   return { ...context, both, out, incoming };
+}
+
+function idsBy(services: Services, filter: object) {
+  return services.transfers.list({ ...filter, sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.id);
 }
 
 describe('TransferService.list', () => {
@@ -50,46 +51,47 @@ describe('TransferService.list', () => {
     expect(ids('2025-01-01', '2025-12-31')).toEqual([incoming.id]);
   });
 
-  it('filters by type, by account and institution on either side, and by currency of either side', () => {
-    const context = listed();
-    const { services, black, white, wallet, both, out, incoming } = context;
-    const ids = (filter: object) =>
-      services.transfers.list({ ...filter, sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.id);
+  it('filters by type, by account on either side, and by currency of either side', () => {
+    const { services, black, white, wallet, both, out, incoming } = listed();
+    const ids = (filter: object) => idsBy(services, filter);
     expect(ids({ type: ['atm', 'fx'] })).toEqual([out.id, incoming.id]);
     expect(ids({ account_id: [black.id] })).toEqual([both.id, out.id]);
     expect(ids({ account_id: [white.id] })).toEqual([both.id]);
     expect(ids({ account_id: [white.id, wallet.id] })).toEqual([both.id, incoming.id]);
     expect(ids({ account_id: [9999] })).toEqual([]);
     expect(ids({ account_id: [black.id], type: ['atm'] })).toEqual([out.id]);
-    // An institution matches by the account of either side, as an account does.
-    const { mono } = context;
-    expect(ids({ institution_id: [mono.id] })).toEqual([both.id, out.id]);
-    expect(ids({ institution_id: [0] })).toEqual([incoming.id]);
-    // The filters name one account together: the account White is of Monobank, the account Wallet is not.
-    expect(ids({ institution_id: [mono.id], account_id: [white.id, wallet.id] })).toEqual([both.id]);
     expect(ids({ currencies: ['USD'] })).toEqual([incoming.id]);
     expect(ids({ currencies: ['usd', 'EUR'] })).toEqual([both.id, out.id, incoming.id]);
     expect(services.transfers.originalCurrencies()).toEqual(['EUR', 'USD']);
+  });
+
+  it('an institution matches by the account of either side, as an account does', () => {
+    const { services, mono, both, out, incoming } = listed();
+    expect(idsBy(services, { institution_id: [mono.id] })).toEqual([both.id, out.id]);
+    expect(idsBy(services, { institution_id: [0] })).toEqual([incoming.id]);
+  });
+
+  it('an institution and accounts filter together: White is of Monobank and Wallet is not', () => {
+    const { services, mono, white, wallet, both } = listed();
+    expect(idsBy(services, { institution_id: [mono.id], account_id: [white.id, wallet.id] })).toEqual([both.id]);
   });
 
   it('amount_range keeps a transfer whose sent amount or received amount is in it; a one-sided one by its side', () => {
     const { services, both, out, incoming } = listed();
     const ids = (amount_range: { from?: number; to?: number }) =>
       services.transfers.list({ amount_range, sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.id);
-    // Sent 100 and received 98.5; sent 100 only; received 30 only.
     expect(ids({ from: 98, to: 99 })).toEqual([both.id]);
     expect(ids({ from: 100 })).toEqual([both.id, out.id]);
     expect(ids({ to: 50 })).toEqual([incoming.id]);
     expect(ids({ from: 40, to: 90 })).toEqual([]);
   });
 
-  it('with has, amount_range compares only that side', () => {
+  it('with has, amount_range compares only that side: of 100 sent and 98.5 received, only 98.5 is in 98 to 99', () => {
     const { services, both } = listed();
     const ids = (has: 'outgoing' | 'incoming') =>
       services.transfers
         .list({ has, amount_range: { from: 98, to: 99 }, sortBy: 'id', sortOrder: 'asc' })
         .items.map((row) => row.id);
-    // Sent 100 and received 98.5: only what was received is in the range.
     expect(ids('outgoing')).toEqual([]);
     expect(ids('incoming')).toEqual([both.id]);
   });
@@ -106,7 +108,10 @@ describe('TransferService.list', () => {
       services.transfers.list({ sides, sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.id);
     expect(ids('both')).toEqual([both.id]);
     expect(ids('one')).toEqual([out.id, incoming.id]);
-    // `has` keeps the transfers that have the side, with or without the other one.
+  });
+
+  it('has keeps the transfers that have the side, with or without the other one', () => {
+    const { services, both, out, incoming } = listed();
     const having = (has: 'outgoing' | 'incoming', sides?: 'one') =>
       services.transfers.list({ has, sides, sortBy: 'id', sortOrder: 'asc' }).items.map((row) => row.id);
     expect(having('outgoing')).toEqual([both.id, out.id]);
@@ -125,17 +130,20 @@ describe('TransferService.list', () => {
     expect(ids('from bla')).toEqual([both.id]);
   });
 
-  it('with a currency a row has each amount converted, and sorting by them follows the converted amounts', () => {
+  it('with a currency a row has each amount converted, sorted by them with a row without the amount last', () => {
     const { services, both, out, incoming } = listed();
     addRate(services, '2025-12-31', 'USD', 'EUR', 0.5);
     const rows = services.transfers.list({ currency: 'EUR', sortBy: 'received_converted', sortOrder: 'asc' }).items;
-    // A row without the amount goes last in either direction.
     expect(rows.map((row) => row.id)).toEqual([incoming.id, both.id, out.id]);
     expect(rows[0]).toMatchObject({ currency: 'EUR', sent_converted: null, received_converted: 15 });
     expect(rows[1]).toMatchObject({ sent_converted: 100, received_converted: 98.5, to_account: 'Monobank - White' });
     const desc = services.transfers.list({ currency: 'EUR', sortBy: 'received_converted', sortOrder: 'desc' }).items;
     expect(desc.map((row) => row.id)).toEqual([both.id, incoming.id, out.id]);
-    // Without a default currency the converted columns are not there, and the default order is used.
+  });
+
+  it('without a default currency the converted columns are not there, and the default order is used', () => {
+    const { services, both, out, incoming } = listed();
+    addRate(services, '2025-12-31', 'USD', 'EUR', 0.5);
     const plain = services.transfers.list({ currency: 'PLN', sortBy: 'received_converted' }).items;
     expect(plain.map((row) => row.id)).toEqual([both.id, out.id, incoming.id]);
     expect(plain[0].sent_converted).toBeUndefined();
@@ -148,7 +156,11 @@ describe('TransferService.list', () => {
       sent: { totalAmount: 200, currency: 'EUR', unconverted: 0, count: 2 },
       received: { totalAmount: 113.5, currency: 'EUR', unconverted: 0, count: 2 },
     });
-    // Sent on the 10th, received on the 12th: a range that ends on the 11th counts what was sent only.
+  });
+
+  it('a date range that ends between the sent date and the received date counts what was sent only', () => {
+    const { services } = listed();
+    addRate(services, '2025-12-31', 'USD', 'EUR', 0.5);
     expect(
       services.transfers.list({ currency: 'EUR', date_from: '2026-03-01', date_to: '2026-03-11' }).summary,
     ).toEqual({
@@ -163,7 +175,11 @@ describe('TransferService.list', () => {
       sent: { totalAmount: 100, count: 1 },
       received: { totalAmount: 0, count: 0 },
     });
-    // In a currency that is not default nothing is converted; the counts stay.
+  });
+
+  it('in a currency that is not default nothing is converted; the counts stay', () => {
+    const { services } = listed();
+    addRate(services, '2025-12-31', 'USD', 'EUR', 0.5);
     expect(services.transfers.list({ currency: 'PLN' }).summary).toEqual({
       sent: { totalAmount: 0, currency: 'PLN', unconverted: 2, count: 2 },
       received: { totalAmount: 0, currency: 'PLN', unconverted: 2, count: 2 },
@@ -185,13 +201,12 @@ describe('TransferService.list by the transactions of its sides', () => {
 });
 
 describe('TransferService.list in the order of the transactions', () => {
-  it('transfers of one date are listed by the sequence of their transactions by default', () => {
+  it('transfers of one date follow the order of their transactions by default, newest statement row first', () => {
     const { services, link } = linksSetup();
     const back = link('Money back', 'transfers', { received_amount: 12 });
     const salary = link('Salary', 'transfers', { received_amount: 800 });
     const ids = (options = {}) => services.transfers.list(options).items.map((item) => item.id);
 
-    // The statement is written newest first: Salary, its second row, is newer than Money back, its third.
     expect(ids({ currency: 'EUR' })).toEqual([salary.id, back.id]);
   });
 });

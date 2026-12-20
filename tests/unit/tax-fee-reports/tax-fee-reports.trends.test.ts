@@ -10,12 +10,13 @@ describe('TaxFeeReportService.trends', () => {
     tax(140, { type: 'tax', date: '2025-03-10' });
     tax(40, { type: 'social', date: '2024-04-10' });
     tax(60, { type: 'social', date: '2025-04-10' });
-    // Tax without a rate should not create a military row
-    tax(80, { type: 'military', original_currency: 'PLN', date: '2024-05-01' });
+    const militaryInPlnWithoutRateMakesNoRow = { type: 'military', original_currency: 'PLN', date: '2024-05-01' };
+    tax(80, militaryInPlnWithoutRateMakesNoRow);
     commission(10, { type: 'banking', account_id: black.id, date: '2023-02-01' });
     commission(20, { type: 'broker', date: '2025-06-01' });
-    transfer(95, { sent_date: '2024-07-01', received_date: '2024-07-01' }); // hidden fee 5
-    transfer(90, { sent_date: '2025-07-01', received_date: '2025-07-01' }); // hidden fee 10
+    const sent = 100;
+    transfer(sent - 5, { sent_date: '2024-07-01', received_date: '2024-07-01' });
+    transfer(sent - 10, { sent_date: '2025-07-01', received_date: '2025-07-01' });
 
     const result = unwrap(reports.trends(RANGE));
     expect(result.rows).toEqual([
@@ -77,20 +78,21 @@ describe('TaxFeeReportService.trends', () => {
     tax(100, { type: 'tax', date: '2023-03-10' });
     tax(120, { type: 'tax', date: '2024-03-10' });
     tax(30, { type: 'tax', date: '2025-01-10' });
-    // Social only in 2024 and partial 2025 -> only one whole year above 0 -> growth_percent is null
-    tax(50, { type: 'social', date: '2024-05-01' });
+    const socialInOneWholeYearOnly = 50;
+    tax(socialInOneWholeYearOnly, { type: 'social', date: '2024-05-01' });
     tax(80, { type: 'social', date: '2025-01-15' });
-    // Commissions only in 2023 -> latest whole year (2024) is 0, so growth is -100%
-    commission(10, { type: 'banking', date: '2023-06-01' });
+    const commissionsOnlyIn2023 = { type: 'banking', date: '2023-06-01' };
+    commission(10, commissionsOnlyIn2023);
 
     const result = unwrap(reports.trends({ ...RANGE, current_period: { from: '2025-01-01', to: '2025-02-15' } }));
     const byKey = new Map(result.rows.map((row) => [row.key, row]));
 
-    expect(byKey.get('taxes')?.growth_percent).toBe(70); // 100 -> 170 (2023 -> 2024)
+    const growth = (from: number, to: number) => ((to - from) / from) * 100;
+    expect(byKey.get('taxes')?.growth_percent).toBe(growth(100, 120 + 50));
     expect(byKey.get('taxes')?.points[2]).toEqual({ year: 2025, amount: 110, partial: true });
-    expect(byKey.get('tax:tax')?.growth_percent).toBe(20); // 100 -> 120
+    expect(byKey.get('tax:tax')?.growth_percent).toBe(growth(100, 120));
     expect(byKey.get('tax:social')?.growth_percent).toBeNull();
-    expect(byKey.get('commissions')?.growth_percent).toBe(-100);
+    expect(byKey.get('commissions')?.growth_percent, 'the latest whole year 2024 is 0').toBe(growth(10, 0));
     expect(byKey.get('hidden_fees')?.growth_percent).toBeNull();
   });
 });

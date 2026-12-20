@@ -6,11 +6,9 @@ export type ToggleButtonProps = {
   pressed: boolean;
   onPressedChange: (pressed: boolean) => void;
   children: ReactNode;
-  /** Shown before the text, for example a line sample. */
   icon?: ReactNode;
 };
 
-/** A button that stays pressed or not, such as a legend button of a chart ([user-interface.md 6.1](../../../docs/user-interface.md#expense-history-line-chart)). */
 export function ToggleButton({ pressed, onPressedChange, children, icon }: ToggleButtonProps) {
   return (
     <Toggle.Root

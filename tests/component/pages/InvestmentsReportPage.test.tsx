@@ -707,107 +707,149 @@ describe('InvestmentsReportPage', () => {
     expect(lossScreen.getByText('Unrealized Loss', { exact: true }).elements()).toHaveLength(0);
   });
 
-  it('switches allocation groups and view, clicks a slice to expand breakdown row, shows drill-down and links, and exports PNG and CSV', async () => {
-    const { spies, saveCsv, savePng } = setupApi();
-    const onOpenData = vi.fn();
-    const screen = await render(<InvestmentsReportPage scope={scope2025} onOpenData={onOpenData} />);
+  describe('Portfolio Allocation and Holdings Breakdown', () => {
+    async function renderOverview() {
+      const { spies, saveCsv, savePng } = setupApi();
+      const onOpenData = vi.fn();
+      const screen = await render(<InvestmentsReportPage scope={scope2025} onOpenData={onOpenData} />);
+      await expect.element(screen.getByText('Portfolio Allocation')).toBeVisible();
+      return { screen, spies, saveCsv, savePng, onOpenData };
+    }
 
-    await expect.element(screen.getByText('Portfolio Allocation')).toBeVisible();
-    await expect.element(screen.getByRole('cell', { name: 'Equities' })).toBeVisible();
-    await expect.element(screen.getByRole('columnheader', { name: 'Quantity' })).not.toBeInTheDocument();
+    async function groupHoldingsByStock(screen: Awaited<ReturnType<typeof renderOverview>>['screen']) {
+      await screen.getByRole('radio', { name: 'Stock' }).nth(1).click();
+    }
 
-    // Switch allocation to Ranked Bars and click Equities -> expands Equities row in Holdings Breakdown
-    await screen.getByRole('radio', { name: 'Ranked Bars' }).click();
-    await screen
-      .getByRole('button', { name: /Equities/ })
-      .first()
-      .click();
+    it('starts by asset class, without a Quantity column', async () => {
+      const { screen } = await renderOverview();
 
-    await expect.element(screen.getByText('Invested in 2025')).toBeVisible();
-    await expect.element(screen.getByText('Withholding Taxes')).toBeVisible();
-    // Asset class has no View in Data link
-    await expect.element(screen.getByRole('button', { name: 'View in Data → Investments' })).not.toBeInTheDocument();
-    await screen.getByRole('button', { name: 'Close' }).click();
-    await expect.element(screen.getByText('Invested in 2025')).not.toBeInTheDocument();
+      await expect.element(screen.getByRole('cell', { name: 'Equities' })).toBeVisible();
+      await expect.element(screen.getByRole('columnheader', { name: 'Quantity' })).not.toBeInTheDocument();
+    });
 
-    // Switch Holdings Breakdown to Stock -> calls holdings(stock), shows Quantity, expands VWCE with brokers + price + link
-    await screen.getByRole('radio', { name: 'Stock' }).nth(1).click();
-    await expect.poll(() => spies.holdings.mock.calls.some((c) => c[0].group_by === 'stock')).toBe(true);
-    await expect.element(screen.getByRole('columnheader', { name: 'Quantity' })).toBeVisible();
+    it('expands the Equities row of Holdings Breakdown on a click on its Ranked Bar, with no View in Data link for an asset class, and closes it', async () => {
+      const { screen } = await renderOverview();
 
-    await screen.getByRole('cell', { name: 'VWCE' }).click();
-    await expect.element(screen.getByText('Held Across Brokers')).toBeVisible();
-    await expect.element(screen.getByText(/Close 200\.00 EUR/)).toBeVisible();
-    await expect.element(screen.getByText('Interactive Brokers')).toBeVisible();
+      await screen.getByRole('radio', { name: 'Ranked Bars' }).click();
+      await screen
+        .getByRole('button', { name: /Equities/ })
+        .first()
+        .click();
 
-    await screen.getByRole('button', { name: 'View in Data → Investments' }).click();
-    expect(onOpenData).toHaveBeenCalledWith(
-      { page: 'data/investments', filters: { stock: ['VWCE'] } },
-      expect.any(Object),
-    );
+      await expect.element(screen.getByText('Invested in 2025')).toBeVisible();
+      await expect.element(screen.getByText('Withholding Taxes')).toBeVisible();
+      await expect.element(screen.getByRole('button', { name: 'View in Data → Investments' })).not.toBeInTheDocument();
+      await screen.getByRole('button', { name: 'Close' }).click();
+      await expect.element(screen.getByText('Invested in 2025')).not.toBeInTheDocument();
+    });
 
-    // Export CSV of Stock holdings
-    await screen.getByRole('button', { name: 'Export CSV' }).click();
-    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
-    expect(saveCsv.mock.calls[0][0]).toBe('investments-holdings-stock-2025.csv');
+    it('by Stock, asks holdings by stock, shows Quantity, and expands VWCE into its brokers and close price with a link to Data Investments', async () => {
+      const { screen, spies, onOpenData } = await renderOverview();
 
-    // Export PNG of Allocation
-    await screen.getByRole('button', { name: 'Export PNG' }).click();
-    await expect.poll(() => savePng.mock.calls.length).toBe(1);
-    expect(toPng).toHaveBeenCalled();
-    expect(savePng.mock.calls[0][0]).toBe('investments-allocation-asset_class-2025-EUR.png');
+      await groupHoldingsByStock(screen);
+      await expect.poll(() => spies.holdings.mock.calls.some((c) => c[0].group_by === 'stock')).toBe(true);
+      await expect.element(screen.getByRole('columnheader', { name: 'Quantity' })).toBeVisible();
 
-    // Switch Holdings Breakdown to Broker -> shows broker note and broker link
-    await screen.getByRole('radio', { name: 'Broker' }).nth(1).click();
-    await expect.element(screen.getByText(/average cost is kept per broker/)).toBeVisible();
-    await screen.getByRole('cell', { name: 'Interactive Brokers' }).click();
-    await screen.getByRole('button', { name: 'View in Data → Investments' }).click();
-    expect(onOpenData).toHaveBeenLastCalledWith(
-      { page: 'data/investments', filters: { broker_id: ['10'] } },
-      expect.any(Object),
-    );
+      await screen.getByRole('cell', { name: 'VWCE' }).click();
+      await expect.element(screen.getByText('Held Across Brokers')).toBeVisible();
+      await expect.element(screen.getByText(/Close 200\.00 EUR/)).toBeVisible();
+      await expect.element(screen.getByText('Interactive Brokers')).toBeVisible();
+
+      await screen.getByRole('button', { name: 'View in Data → Investments' }).click();
+      expect(onOpenData).toHaveBeenCalledWith(
+        { page: 'data/investments', filters: { stock: ['VWCE'] } },
+        expect.any(Object),
+      );
+    });
+
+    it('exports the holdings by stock as CSV', async () => {
+      const { screen, saveCsv } = await renderOverview();
+
+      await groupHoldingsByStock(screen);
+      await expect.element(screen.getByRole('columnheader', { name: 'Quantity' })).toBeVisible();
+      await screen.getByRole('button', { name: 'Export CSV' }).click();
+      await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+      expect(saveCsv.mock.calls[0][0]).toBe('investments-holdings-stock-2025.csv');
+    });
+
+    it('exports the PNG of the allocation by asset class', async () => {
+      const { screen, savePng } = await renderOverview();
+
+      await screen.getByRole('button', { name: 'Export PNG' }).click();
+      await expect.poll(() => savePng.mock.calls.length).toBe(1);
+      expect(toPng).toHaveBeenCalled();
+      expect(savePng.mock.calls[0][0]).toBe('investments-allocation-asset_class-2025-EUR.png');
+    });
+
+    it('by Broker, notes that the average cost is kept per broker, and links a broker to Data Investments', async () => {
+      const { screen, onOpenData } = await renderOverview();
+
+      await screen.getByRole('radio', { name: 'Broker' }).nth(1).click();
+      await expect.element(screen.getByText(/average cost is kept per broker/)).toBeVisible();
+      await screen.getByRole('cell', { name: 'Interactive Brokers' }).click();
+      await screen.getByRole('button', { name: 'View in Data → Investments' }).click();
+      expect(onOpenData).toHaveBeenLastCalledWith(
+        { page: 'data/investments', filters: { broker_id: ['10'] } },
+        expect.any(Object),
+      );
+    });
   });
 
-  it('renders Insights tab: timeline modes, original currency mix, and Commissions & Dividends spotlights with links', async () => {
-    setupApi();
-    const onOpenData = vi.fn();
-    const screen = await render(<InvestmentsReportPage scope={scope2025} onOpenData={onOpenData} />);
+  describe('Insights tab', () => {
+    async function renderInsights() {
+      setupApi();
+      const onOpenData = vi.fn();
+      const screen = await render(<InvestmentsReportPage scope={scope2025} onOpenData={onOpenData} />);
+      await screen.getByRole('tab', { name: 'Insights' }).click();
+      return { screen, onOpenData };
+    }
 
-    await screen.getByRole('tab', { name: 'Insights' }).click();
+    it('switches Monthly Investment Timeline between its modes', async () => {
+      const { screen } = await renderInsights();
 
-    await expect.element(screen.getByText('Monthly Investment Timeline')).toBeVisible();
-    await expect.element(screen.getByText('Cost Basis')).toBeVisible();
-    await expect.element(screen.getByText('Unrealized Gain')).toBeVisible();
+      await expect.element(screen.getByText('Monthly Investment Timeline')).toBeVisible();
+      await expect.element(screen.getByText('Cost Basis')).toBeVisible();
+      await expect.element(screen.getByText('Unrealized Gain')).toBeVisible();
 
-    await screen.getByRole('radio', { name: 'Activity' }).click();
-    await expect.element(screen.getByText('Buy')).toBeVisible();
-    await expect.element(screen.getByText('Sell')).toBeVisible();
+      await screen.getByRole('radio', { name: 'Activity' }).click();
+      await expect.element(screen.getByText('Buy')).toBeVisible();
+      await expect.element(screen.getByText('Sell')).toBeVisible();
 
-    await screen.getByRole('radio', { name: 'Dividends' }).click();
-    await expect.element(screen.getByText('Taxes & Commissions')).toBeVisible();
+      await screen.getByRole('radio', { name: 'Dividends' }).click();
+      await expect.element(screen.getByText('Taxes & Commissions')).toBeVisible();
+    });
 
-    // Original Currency Mix
-    await expect.element(screen.getByText('Portfolio by Original Currency')).toBeVisible();
-    await expect.element(screen.getByText('USD')).toBeVisible();
-    await expect.element(screen.getByText('No currency')).toBeVisible();
+    it('renders Portfolio by Original Currency with a No currency slice', async () => {
+      const { screen } = await renderInsights();
 
-    // Commissions Spotlight
-    await expect.element(screen.getByText('2 institutions in 2025')).toBeVisible();
-    await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
-    expect(onOpenData).toHaveBeenCalledWith(
-      { page: 'data/commissions', filters: { investment: 'yes' } },
-      expect.any(Object),
-    );
+      await expect.element(screen.getByText('Portfolio by Original Currency')).toBeVisible();
+      await expect.element(screen.getByText('USD')).toBeVisible();
+      await expect.element(screen.getByText('No currency')).toBeVisible();
+    });
 
-    // Dividends Spotlight
-    await expect.element(screen.getByText('2 dividend-paying stocks in 2025')).toBeVisible();
-    await screen.getByRole('button', { name: /VOO/ }).click();
-    expect(onOpenData).toHaveBeenLastCalledWith(
-      { page: 'data/dividends', filters: { stock: ['VOO'] } },
-      expect.any(Object),
-    );
-    await screen.getByRole('button', { name: 'View in Data → Dividends' }).click();
-    expect(onOpenData).toHaveBeenLastCalledWith({ page: 'data/dividends', filters: {} }, expect.any(Object));
+    it('renders the Commissions Spotlight with a link to investment commissions', async () => {
+      const { screen, onOpenData } = await renderInsights();
+
+      await expect.element(screen.getByText('2 institutions in 2025')).toBeVisible();
+      await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
+      expect(onOpenData).toHaveBeenCalledWith(
+        { page: 'data/commissions', filters: { investment: 'yes' } },
+        expect.any(Object),
+      );
+    });
+
+    it('renders the Dividends Spotlight with links to the dividends of a stock and to all dividends', async () => {
+      const { screen, onOpenData } = await renderInsights();
+
+      await expect.element(screen.getByText('2 dividend-paying stocks in 2025')).toBeVisible();
+      await screen.getByRole('button', { name: /VOO/ }).click();
+      expect(onOpenData).toHaveBeenLastCalledWith(
+        { page: 'data/dividends', filters: { stock: ['VOO'] } },
+        expect.any(Object),
+      );
+      await screen.getByRole('button', { name: 'View in Data → Dividends' }).click();
+      expect(onOpenData).toHaveBeenLastCalledWith({ page: 'data/dividends', filters: {} }, expect.any(Object));
+    });
   });
 
   it('renders History tab with Portfolio Growth toggle and Trends sparklines', async () => {
@@ -832,32 +874,43 @@ describe('InvestmentsReportPage', () => {
     await expect.element(screen.getByText('Trends')).toBeVisible();
     await expect.element(screen.getByText('Dividends')).toBeVisible();
     await expect.element(screen.getByText('Commissions')).toBeVisible();
-    // Cards in Trends are not clickable buttons
     expect(screen.container.querySelectorAll('button').length).toBeGreaterThan(0);
   });
 
-  it('renders All-Time tab with Closed badge, notes, group switching, and CSV export', async () => {
-    const { spies, saveCsv } = setupApi();
-    const screen = await render(<InvestmentsReportPage scope={scope2025} />);
+  describe('All-Time tab', () => {
+    async function renderAllTime() {
+      const { spies, saveCsv } = setupApi();
+      const screen = await render(<InvestmentsReportPage scope={scope2025} />);
+      await screen.getByRole('tab', { name: 'All-Time' }).click();
+      return { screen, spies, saveCsv };
+    }
 
-    await screen.getByRole('tab', { name: 'All-Time' }).click();
+    it('renders the all-time return, dividends, and breakdown with a Closed badge and the commissions note', async () => {
+      const { screen } = await renderAllTime();
 
-    await expect.element(screen.getByText('All-Time Portfolio Return')).toBeVisible();
-    await expect
-      .element(screen.getByRole('region', { name: 'All-Time Portfolio Return' }).getByText('Invested', { exact: true }))
-      .toBeVisible();
-    await expect.element(screen.getByText('All-Time Dividends')).toBeVisible();
-    await expect.element(screen.getByText('All-Time Return Breakdown')).toBeVisible();
-    await expect.element(screen.getByText('Closed')).toBeVisible();
-    await expect.element(screen.getByText(/service commissions/)).toBeVisible();
+      await expect.element(screen.getByText('All-Time Portfolio Return')).toBeVisible();
+      await expect
+        .element(
+          screen.getByRole('region', { name: 'All-Time Portfolio Return' }).getByText('Invested', { exact: true }),
+        )
+        .toBeVisible();
+      await expect.element(screen.getByText('All-Time Dividends')).toBeVisible();
+      await expect.element(screen.getByText('All-Time Return Breakdown')).toBeVisible();
+      await expect.element(screen.getByText('Closed')).toBeVisible();
+      await expect.element(screen.getByText(/service commissions/)).toBeVisible();
+    });
 
-    // Switch to Broker
-    await screen.getByRole('radio', { name: 'Broker' }).click();
-    await expect.poll(() => spies.allTime.mock.calls.some((c) => c[0].group_by === 'broker')).toBe(true);
-    await expect.element(screen.getByText(/average cost is kept per broker/)).toBeVisible();
+    it('by Broker, asks the all-time breakdown by broker, notes the per-broker average cost, and exports its CSV', async () => {
+      const { screen, spies, saveCsv } = await renderAllTime();
 
-    await screen.getByRole('button', { name: 'Export CSV' }).click();
-    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
-    expect(saveCsv.mock.calls[0][0]).toBe('investments-all-time-broker-2025-10-31.csv');
+      await expect.element(screen.getByText('All-Time Return Breakdown')).toBeVisible();
+      await screen.getByRole('radio', { name: 'Broker' }).click();
+      await expect.poll(() => spies.allTime.mock.calls.some((c) => c[0].group_by === 'broker')).toBe(true);
+      await expect.element(screen.getByText(/average cost is kept per broker/)).toBeVisible();
+
+      await screen.getByRole('button', { name: 'Export CSV' }).click();
+      await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+      expect(saveCsv.mock.calls[0][0]).toBe('investments-all-time-broker-2025-10-31.csv');
+    });
   });
 });

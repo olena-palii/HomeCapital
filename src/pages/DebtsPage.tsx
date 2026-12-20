@@ -31,13 +31,10 @@ import {
 import type { DebtDirection, DebtStatus } from './shared/debt-views';
 import { numberInput } from './shared/operations';
 
-/** The filters of the page. */
 type DebtFilter = { direction: DebtDirection[]; status: DebtStatus[]; no_opening: boolean };
 
-/** What the list is asked for besides the sort and the page. */
 type DebtQuery = { direction: DebtDirection[]; status: DebtStatus[]; no_opening?: true };
 
-/** The values of the Add / Edit form: the amounts as typed. */
 type DebtValues = {
   name: string;
   direction: DebtDirection;
@@ -48,23 +45,18 @@ type DebtValues = {
   deadline: string;
 };
 
-/** The lists the fields choose from. */
 type DebtChoices = { currencies: { code: string; name: string }[] };
 
-/** The choices of the field Direction: each with its icon in its status color. */
 const directionChoices = (['lent', 'borrowed'] as const).map((direction) => ({
   value: direction,
   label: directionViews[direction].label,
   content: <DirectionLabel direction={direction} />,
 }));
 
-/** An amount in the currency of a debt. */
 const amountOf = (value: number, currency: string) => `${formatAmount(value)} ${currency}`;
 
-/** An amount of a transaction with its sign: `+300.00 EUR`, `-500.00 EUR`. */
 const signedOf = (value: number, currency: string) => `${formatDifference(value)} ${currency}`;
 
-/** The columns of the table (user-interface.md 5.24, Debts). */
 const columns: Column<DebtRow>[] = [
   {
     id: 'name',
@@ -86,7 +78,6 @@ const columns: Column<DebtRow>[] = [
     header: 'Amount',
     kind: 'amount',
     sortable: true,
-    // The amount of a debt added by hand has the warning: no transaction tells it.
     render: (row) => <DebtAmount amount={row.amount} opened={row.opening_transaction_id !== null} />,
     detail: (row) => <DebtAmount amount={row.amount} opened={row.opening_transaction_id !== null} />,
   },
@@ -99,7 +90,6 @@ const columns: Column<DebtRow>[] = [
     sortable: true,
     value: (row) => row.progress,
     render: (row) => <DebtProgress progress={row.progress} />,
-    // The bar is for the table; the details say the percent.
     detail: (row) => formatPercent(row.progress),
   },
   { id: 'start', header: 'Start', kind: 'date', sortable: true },
@@ -117,7 +107,6 @@ const columns: Column<DebtRow>[] = [
     header: 'Closed On',
     kind: 'date',
     sortable: true,
-    // What a closed debt cost, earned, or forgave.
     detailAfter: [
       {
         label: (row) => differenceName(row),
@@ -127,11 +116,9 @@ const columns: Column<DebtRow>[] = [
   },
 ];
 
-/** The values a debt with an opening takes from its transaction: Edit shows them disabled. */
 const FOLLOWS_OPENING = ['amount', 'currency', 'start'] as const;
 
-/** What `create` and `update` take: the amounts as numbers, To repay the Amount and Deadline none when left empty. */
-const sent = (values: DebtValues) => ({
+const toInput = (values: DebtValues) => ({
   name: values.name,
   direction: values.direction,
   currency: values.currency,
@@ -143,7 +130,6 @@ const sent = (values: DebtValues) => ({
 
 const config: DataPageConfig<DebtRow, DebtFilter, DebtValues, ListPage<DebtRow>, DebtQuery, DebtChoices> = {
   title: 'Debts',
-  // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.debts.list(request as never),
   query: ({ direction, status, no_opening }) => ({ direction, status, ...(no_opening && { no_opening: true }) }),
   columns,
@@ -262,13 +248,11 @@ const config: DataPageConfig<DebtRow, DebtFilter, DebtValues, ListPage<DebtRow>,
       row: 'amount',
       label: 'To Repay',
       defaultValue: '',
-      // Left empty, it is saved as the Amount.
       render: (control) => <AmountInput label="To Repay" placeholder="0.00" {...control} />,
     },
     {
       id: 'start',
       row: 'dates',
-      // The two dates stand one after the other at their own width.
       track: 'max-content',
       label: 'Start',
       defaultValue: '',
@@ -294,14 +278,13 @@ const config: DataPageConfig<DebtRow, DebtFilter, DebtValues, ListPage<DebtRow>,
   }),
   locked: (row) => (row.opening_transaction_id === null ? [] : FOLLOWS_OPENING),
   lockedNotice: 'Amount, Currency, and Start follow the opening transaction.',
-  create: (values) => window.api.debts.create(sent(values)),
-  update: (id, values) => window.api.debts.update(id, sent(values)),
+  create: (values) => window.api.debts.create(toInput(values)),
+  update: (id, values) => window.api.debts.update(id, toInput(values)),
   batchDelete: (selection) => window.api.debts.batchDelete(selection as never),
   fileName: 'debts',
   export: (selection, columns) => window.api.debts.export(selection as never, columns),
 };
 
-/** Close Debt or Reopen Debt of the details panel: asks first, then writes. */
 function CloseDialog({ row, onClose }: { row: DebtRow; onClose: (saved: boolean) => void }) {
   const reopen = row.status === 'closed';
   const title = reopen ? 'Reopen Debt' : 'Close Debt';
@@ -339,10 +322,8 @@ function CloseDialog({ row, onClose }: { row: DebtRow; onClose: (saved: boolean)
   );
 }
 
-/** The sections Opening and Repayments of Debt Details, each line opening its transaction. */
 function DebtRecords({ row, version }: { row: DebtRow; version: unknown }) {
   const links = usePageLinks();
-  // The debt the records were loaded for: until those of the next one load, the sections show the debt before as it was.
   const { data: loaded } = usePanelLoad(
     row.id,
     async () => ({ debt: row, lines: await window.api.debts.records(row.id) }),
@@ -376,10 +357,6 @@ function DebtRecords({ row, version }: { row: DebtRow; version: unknown }) {
   );
 }
 
-/**
- * A section of the records of a debt: the date and the description of each, its amount with the sign of its
- * transaction, and in another currency what it counts.
- */
 function RecordLines({
   title,
   empty,
@@ -391,7 +368,6 @@ function RecordLines({
   title: string;
   empty: string;
   lines: DebtRecordLine[];
-  /** The sign of the transactions of the section: money out of a lent debt opens it, money in repays it. */
   sign: 1 | -1;
   currency: string;
   onOpen: (line: DebtRecordLine) => void;
@@ -424,7 +400,6 @@ function RecordLines({
   );
 }
 
-/** Accounts → Debts (user-interface.md 5.24). */
 export function DebtsPage() {
   return <DataPage config={config} />;
 }

@@ -6,19 +6,12 @@ export type ComparisonCardProps = {
   title: string;
   yearA?: number;
   yearB?: number;
-  /** Value of Year A (numeric currency amount, or preformatted text such as runway). */
   valueA: number | string;
-  /** Value of Year B (numeric currency amount, or preformatted text such as runway). */
   valueB: number | string;
-  /** Difference `yearB - yearA`, or `null` when no difference can be computed. */
   diff: number | null;
-  /** Percentage change, or `null` when the base is not above zero or not applicable. */
   percent?: number | null;
-  /** Currency symbol for numeric amounts; omit when `valueA`/`valueB` are preformatted strings. */
   currencySymbol?: string;
-  /** Preformatted difference shown in place of the amount of `diff` (for example a runway change); `diff` still gives the color. */
   diffText?: string;
-  /** Which direction of change is favorable: `'up'` (default) or `'down'`. */
   favorable?: 'up' | 'down';
 };
 
@@ -41,7 +34,6 @@ function formatSignedPercent(percent: number): string {
   return `${percent > 0 ? '+' : '-'}${formatPercent(Math.abs(percent))}`;
 }
 
-/** Indicator card showing Year A and Year B values and the difference with comparison 4.8 styling. */
 export function ComparisonCard({
   title,
   valueA,

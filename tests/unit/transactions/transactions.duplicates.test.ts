@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { HEADER, importInto, picked, row, setup } from './helpers';
 
-/** Header with a status, a reference, a direction, and a time. */
 const FULL = [...HEADER, 'bank_status', 'bank_reference', 'bank_direction', 'time'];
 const full = (values: Partial<Record<string, string>> = {}) => [
   ...row(values),
@@ -232,11 +231,16 @@ describe('TransactionService.importStatement: duplicates and changed operations'
   it('two rows of one account, date of the file, and amount with different times of the file are two transactions', () => {
     const { services, mono, main } = setup();
     importInto(services, mono.id, main.id, [FULL, full({ date: '2026-01-10', time: '00:30' })]);
-    // The file wrote another time.
-    const other = importInto(services, mono.id, main.id, [FULL, full({ date: '2026-01-10', time: '01:30' })], {
-      time_zone: 'Europe/Prague',
-    });
-    expect([other.imported, other.duplicates]).toEqual([1, 0]);
+    const sameRowWithAnotherTime = importInto(
+      services,
+      mono.id,
+      main.id,
+      [FULL, full({ date: '2026-01-10', time: '01:30' })],
+      {
+        time_zone: 'Europe/Prague',
+      },
+    );
+    expect([sameRowWithAnotherTime.imported, sameRowWithAnotherTime.duplicates]).toEqual([1, 0]);
     expect(picked(services, ['time'])).toEqual([{ time: '00:30:00' }, { time: '01:30:00' }]);
   });
 });

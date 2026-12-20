@@ -9,7 +9,6 @@ import type { ApiStubs } from '../fake-api';
 
 type ExpenseRow = Awaited<ReturnType<Api['expenses']['list']>>['items'][number];
 
-/** A stored expense of 2025, in EUR, converted into EUR. */
 const expense = (id: number, fields: Partial<ExpenseRow> = {}): ExpenseRow => ({
   id,
   date: '2025-03-10',
@@ -36,8 +35,7 @@ const expense = (id: number, fields: Partial<ExpenseRow> = {}): ExpenseRow => ({
   ...fields,
 });
 
-/** An `expenses.list` that answers with these rows, a summary in EUR, and records every request. */
-const listStub = (items: ExpenseRow[] = [expense(1)]) =>
+const recordingList = (items: ExpenseRow[] = [expense(1)]) =>
   vi.fn<Api['expenses']['list']>(() =>
     Promise.resolve({
       items,
@@ -51,7 +49,6 @@ const listStub = (items: ExpenseRow[] = [expense(1)]) =>
 
 type CategoryDto = Awaited<ReturnType<Api['categories']['list']>>['items'][number];
 
-/** A stored category of expenses. */
 const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): CategoryDto => ({
   id,
   name,
@@ -65,35 +62,27 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   ...fields,
 });
 
-/** The built-in category of expenses without one, always the last choice. */
-const unknown = category(0, 'Unknown', { origin: 'preloaded' });
+const builtInUnknownCategory = category(0, 'Unknown', { origin: 'preloaded' });
 
-/** A `categories.choices` that answers with these categories, then Unknown, as the backend does. */
-const categoriesStub = (items: CategoryDto[] = [category(1, 'Food'), category(2, 'Rent')]) =>
-  vi.fn<Api['categories']['choices']>(() => Promise.resolve([...items, unknown]));
+const categoriesThenUnknown = (items: CategoryDto[] = [category(1, 'Food'), category(2, 'Rent')]) =>
+  vi.fn<Api['categories']['choices']>(() => Promise.resolve([...items, builtInUnknownCategory]));
 
-/**
- * Sets `window.api` with an `expenses.list` of one expense, the categories Food, Rent, and Unknown, no original currencies,
- * and these stubs.
- */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
     expenses: {
-      list: listStub(),
+      list: recordingList(),
       originalCurrencies: () => Promise.resolve([]),
       options: () => Promise.resolve([]),
       ...stubs.expenses,
     },
-    categories: { choices: categoriesStub(), ...stubs.categories },
+    categories: { choices: categoriesThenUnknown(), ...stubs.categories },
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
   });
 
-/** Opens the filter panel. */
 const openFilters = (screen: Awaited<ReturnType<typeof render>>) =>
   screen.getByRole('button', { name: 'Filters' }).click();
 
-/** The page for 2025 in EUR. */
 const page = (props: Partial<ExpensesPageProps> = {}) => (
   <ExpensesPage
     scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
@@ -132,7 +121,7 @@ describe('Expenses page', () => {
 
 describe('Expenses page columns', () => {
   it('the Category column is at least 160px wide', async () => {
-    installApi({ expenses: { list: listStub([expense(1, { category: 'Tax' })]) } });
+    installApi({ expenses: { list: recordingList([expense(1, { category: 'Tax' })]) } });
 
     const screen = await render(page());
 
@@ -144,7 +133,7 @@ describe('Expenses page columns', () => {
 
 describe('Expenses page category badge', () => {
   it('the Category badge shows the icon of the category', async () => {
-    installApi({ expenses: { list: listStub([expense(1, { category: 'Food', category_icon: 'pizza' })]) } });
+    installApi({ expenses: { list: recordingList([expense(1, { category: 'Food', category_icon: 'pizza' })]) } });
 
     const screen = await render(page());
 
@@ -184,7 +173,7 @@ describe('Expenses page amount columns', () => {
 describe('Expenses page unconverted', () => {
   it('an unconverted expense shows empty Amount and Ccy cells, and its amount and currency with original amounts', async () => {
     const row = expense(1, { original_amount: 300, original_currency: 'UAH', amount: null, currency: 'EUR' });
-    installApi({ expenses: { list: listStub([row]) } });
+    installApi({ expenses: { list: recordingList([row]) } });
     const screen = await render(page());
     const table = screen.getByRole('table', { name: 'Expenses' });
     await expect.element(table.getByText('Lunch')).toBeVisible();
@@ -195,19 +184,19 @@ describe('Expenses page unconverted', () => {
         .getByRole('cell')
         .elements()
         .map((cell) => cell.textContent);
-    // The checkbox, then Date, Account, Amount, and Ccy.
-    expect(cells().slice(1, 5)).toEqual(['2025-03-10', 'Unknown', '', '']);
+    const dateAccountAmountCcyAfterCheckbox = () => cells().slice(1, 5);
+    expect(dateAccountAmountCcyAfterCheckbox()).toEqual(['2025-03-10', 'Unknown', '', '']);
 
     await screen.rerender(page({ scope: { year: 2025, currency: 'EUR', currencySymbol: '€', converted: false } }));
 
     await expect.element(table.getByText('300.00')).toBeVisible();
-    expect(cells().slice(1, 5)).toEqual(['2025-03-10', 'Unknown', '300.00', 'UAH']);
+    expect(dateAccountAmountCcyAfterCheckbox()).toEqual(['2025-03-10', 'Unknown', '300.00', 'UAH']);
   });
 });
 
 describe('Expenses page requests', () => {
   it('first asks for the selected year as date_from / date_to, no filters, Date descending, page 1 of 10', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
 
     const screen = await render(page());
@@ -235,7 +224,7 @@ describe('Expenses page requests', () => {
   });
 
   it('with All, the request has no date range', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
 
     const screen = await render(
@@ -248,7 +237,7 @@ describe('Expenses page requests', () => {
   });
 
   it('clicking Category sorts by category_id', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
     const screen = await render(page());
     const category = screen.getByRole('columnheader', { name: 'Category' });
@@ -262,7 +251,7 @@ describe('Expenses page requests', () => {
 
 describe('Expenses page filters', () => {
   it("the Months filter of a selected year sends that month's date range", async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
@@ -276,7 +265,7 @@ describe('Expenses page filters', () => {
   });
 
   it('the Months filter is hidden with All, and switching to All resets it', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
@@ -294,8 +283,8 @@ describe('Expenses page filters', () => {
   });
 
   it('the Categories filter lists the categories A→Z, then Unknown, and sends the chosen ids as numbers', async () => {
-    const list = listStub();
-    const categories = categoriesStub([category(3, 'Bank'), category(1, 'Food'), category(2, 'Rent')]);
+    const list = recordingList();
+    const categories = categoriesThenUnknown([category(3, 'Bank'), category(1, 'Food'), category(2, 'Rent')]);
     installApi({ expenses: { list }, categories: { choices: categories } });
     const screen = await render(page());
     await openFilters(screen);
@@ -312,7 +301,7 @@ describe('Expenses page filters', () => {
   });
 
   it('Mandatory and Regular filters send yes / no', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
     const screen = await render(page());
     await openFilters(screen);
@@ -324,7 +313,7 @@ describe('Expenses page filters', () => {
   });
 
   it('the Original Currency filter lists the original currencies of every expense and sends the chosen ones', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list, originalCurrencies: () => Promise.resolve(['EUR', 'UAH', 'PLN']) } });
     const screen = await render(page());
     await openFilters(screen);
@@ -343,7 +332,7 @@ describe('Expenses page filters', () => {
   });
 
   it('the Original Amount filter stands before Original Currency, sends amount_range, shows changed, and Reset empties it', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list, originalCurrencies: () => Promise.resolve(['EUR']) } });
     const screen = await render(page());
     await openFilters(screen);
@@ -376,7 +365,7 @@ describe('Expenses page filters', () => {
   });
 
   it('initialFilters sends the filtered query on first load, opens the filter panel, shows changed, and Reset restores defaults', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
 
     const screen = await render(page({ initialFilters: { category_id: ['1'], month: '3' } }));
@@ -423,15 +412,13 @@ describe('Expenses page filters', () => {
   });
 });
 
-/** Today's local date as `YYYY-MM-DD`. */
-const today = () => {
+const todayLocal = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
-/** The names of the currencies of the fake backend. */
-const names: Record<string, string> = {
+const currencyNames: Record<string, string> = {
   AUD: 'Australian Dollar',
   CZK: 'Czech Koruna',
   EUR: 'Euro',
@@ -440,14 +427,13 @@ const names: Record<string, string> = {
   USD: 'US Dollar',
 };
 
-/** Every currency of the backend, in its order, and the defaults EUR, USD, UAH. */
 const currencyApi = {
   list: () =>
     Promise.resolve({
       items: ['AUD', 'CZK', 'EUR', 'PLN', 'UAH', 'USD'].map((code, index) => ({
         id: index + 1,
         code,
-        name: names[code],
+        name: currencyNames[code],
         symbol: code,
         default: ['EUR', 'USD', 'UAH'].includes(code),
         priority: null,
@@ -464,7 +450,6 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD', 'UAH']),
 };
 
-/** Opens Add Expense. */
 async function openAdd(screen: Awaited<ReturnType<typeof render>>) {
   await screen.getByRole('button', { name: 'Add' }).click();
   return screen.getByRole('dialog', { name: 'Add Expense' });
@@ -477,7 +462,7 @@ describe('Expenses page Add / Edit', () => {
 
     const dialog = await openAdd(screen);
 
-    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(today());
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(todayLocal());
     await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('');
     await expect
       .element(dialog.getByRole('textbox', { name: 'Original Amount *' }))
@@ -512,9 +497,8 @@ describe('Expenses page Add / Edit', () => {
     expect(currency).toBe(amount);
     expect(regular).toBe(mandatory);
     expect(subscription).toBe(mandatory);
-    // Each row below the one before.
-    const rows = [date, amount, category, mandatory, description];
-    rows.slice(1).forEach((rowTop, index) => expect(rowTop).toBeGreaterThan(rows[index]));
+    const topsOfRowsInOrder = [date, amount, category, mandatory, description];
+    topsOfRowsInOrder.slice(1).forEach((rowTop, index) => expect(rowTop).toBeGreaterThan(topsOfRowsInOrder[index]));
   });
 
   it('the Original Currency field lists every currency with its name, the default ones first in default order, then A→Z', async () => {
@@ -570,7 +554,10 @@ describe('Expenses page Add / Edit', () => {
   });
 
   it('choosing a category copies its Mandatory and Regular into the checkboxes, which can still be changed', async () => {
-    const categories = categoriesStub([category(1, 'Food'), category(2, 'Rent', { mandatory: true, regular: true })]);
+    const categories = categoriesThenUnknown([
+      category(1, 'Food'),
+      category(2, 'Rent', { mandatory: true, regular: true }),
+    ]);
     installApi({ currencies: currencyApi, categories: { choices: categories } });
     const screen = await render(page());
     const dialog = await openAdd(screen);
@@ -605,7 +592,7 @@ describe('Expenses page Add / Edit', () => {
 
     await expect.element(dialog).not.toBeInTheDocument();
     expect(create).toHaveBeenCalledWith({
-      date: today(),
+      date: todayLocal(),
       original_amount: 12.5,
       original_currency: 'EUR',
       category_id: 2,
@@ -661,7 +648,7 @@ describe('Expenses page Add / Edit', () => {
       mandatory: true,
       description: null,
     });
-    installApi({ currencies: currencyApi, expenses: { list: listStub([row]) } });
+    installApi({ currencies: currencyApi, expenses: { list: recordingList([row]) } });
     const screen = await render(page());
 
     await screen.getByRole('button', { name: 'Edit' }).click();
@@ -677,8 +664,7 @@ describe('Expenses page Add / Edit', () => {
   });
 });
 
-/** Selects the first row and opens Bulk Update. */
-async function openBulk(screen: Awaited<ReturnType<typeof render>>) {
+async function selectFirstRowAndOpenBulk(screen: Awaited<ReturnType<typeof render>>) {
   await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
   await screen.getByRole('button', { name: 'Update' }).click();
   return screen.getByRole('dialog', { name: 'Bulk Update' });
@@ -690,7 +676,7 @@ describe('Expenses page Bulk Update', () => {
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
 
-    const dialog = await openBulk(screen);
+    const dialog = await selectFirstRowAndOpenBulk(screen);
 
     const offered = dialog
       .getByRole('checkbox')
@@ -708,7 +694,7 @@ describe('Expenses page Bulk Update', () => {
     ]);
   });
 
-  it('Date, Original Currency, and Category start with what the selected expenses share and empty when they differ; Mandatory and Regular keep their defaults when they differ', async () => {
+  it('Date, Original Currency, and Category start with what the selected expenses share and empty when they differ; Mandatory and Regular keep their defaults when they differ; the selection of every expense of the table is sent as the query of the table', async () => {
     const batchValues = vi
       .fn<Api['expenses']['batchValues']>()
       .mockResolvedValueOnce({
@@ -737,10 +723,9 @@ describe('Expenses page Bulk Update', () => {
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
 
-    /** Opens Bulk Update, ticks every field, and reads the starts. */
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
     const dialog = screen.getByRole('dialog', { name: 'Bulk Update' });
-    const starts = async () => {
+    const openBulkTickEveryFieldAndReadStarts = async () => {
       await screen.getByRole('button', { name: 'Update' }).click();
       for (const name of ['Date', 'Original Currency', 'Category', 'Mandatory', 'Regular'])
         await dialog.getByRole('checkbox', { name: `Update ${name}` }).click();
@@ -755,21 +740,29 @@ describe('Expenses page Bulk Update', () => {
       return read;
     };
 
-    expect(await starts()).toEqual(['2025-03-10', 'USD', 'Food', 'true', 'false']);
-    // The one expense of the table is every expense of the year: the selection is the query of the table.
+    expect(await openBulkTickEveryFieldAndReadStarts()).toEqual(['2025-03-10', 'USD', 'Food', 'true', 'false']);
     expect(batchValues.mock.lastCall?.[0]).toMatchObject({ date_from: '2025-01-01', date_to: '2025-12-31' });
-    expect(await starts()).toEqual(['', 'Select currency...', 'Select category...', 'false', 'false']);
+    expect(await openBulkTickEveryFieldAndReadStarts()).toEqual([
+      '',
+      'Select currency...',
+      'Select category...',
+      'false',
+      'false',
+    ]);
   });
 
   it('Bulk Update of Category leaves Mandatory and Regular as they are', async () => {
     const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
       Promise.resolve({ ok: true as const, data: { updated: 1 } }),
     );
-    const categories = categoriesStub([category(1, 'Food'), category(2, 'Rent', { mandatory: true, regular: true })]);
+    const categories = categoriesThenUnknown([
+      category(1, 'Food'),
+      category(2, 'Rent', { mandatory: true, regular: true }),
+    ]);
     installApi({ currencies: currencyApi, categories: { choices: categories }, expenses: { batchUpdate } });
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
-    const dialog = await openBulk(screen);
+    const dialog = await selectFirstRowAndOpenBulk(screen);
     await dialog.getByRole('checkbox', { name: 'Update Mandatory' }).click();
     await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
 
@@ -790,7 +783,7 @@ describe('Expenses page Bulk Update', () => {
     installApi({ currencies: currencyApi, expenses: { batchUpdate } });
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
-    const dialog = await openBulk(screen);
+    const dialog = await selectFirstRowAndOpenBulk(screen);
 
     await dialog.getByRole('checkbox', { name: 'Update Category' }).click();
     await dialog.getByRole('combobox', { name: 'Category *' }).click();
@@ -805,7 +798,7 @@ describe('Expenses page Bulk Update', () => {
 describe('Expenses page categories named after another table', () => {
   it('saves an expense of the category Taxes without asking to move it', async () => {
     const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: expense(5) }));
-    const choices = categoriesStub([category(1, 'Food'), category(3, 'Taxes')]);
+    const choices = categoriesThenUnknown([category(1, 'Food'), category(3, 'Taxes')]);
     installApi({ currencies: currencyApi, categories: { choices }, expenses: { create } });
     const screen = await render(page());
     const dialog = await openAdd(screen);
@@ -837,7 +830,7 @@ describe('Expenses page export', () => {
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
 
-    await expect.poll(() => saveCsv.mock.lastCall?.[0]).toBe(`expenses-2025-${today()}.csv`);
+    await expect.poll(() => saveCsv.mock.lastCall?.[0]).toBe(`expenses-2025-${todayLocal()}.csv`);
     expect(exportRows.mock.lastCall?.[1]).toEqual([
       'date',
       'institution',
@@ -862,8 +855,9 @@ describe('Expenses page export', () => {
     installApi({ expenses: { export: exportRows }, files: { saveCsv } });
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
-    // After Date and the four columns of the account.
-    const amountHeaders = () => saveCsv.mock.lastCall?.[1][0].slice(4, 6);
+    const amountColumnAfterDateAndAccount = 4;
+    const amountAndCurrency = [amountColumnAfterDateAndAccount, amountColumnAfterDateAndAccount + 2] as const;
+    const amountHeaders = () => saveCsv.mock.lastCall?.[1][0].slice(...amountAndCurrency);
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
     await expect.poll(amountHeaders).toEqual(['Converted Amount', 'Converted Currency']);
@@ -871,7 +865,7 @@ describe('Expenses page export', () => {
     await screen.getByRole('button', { name: 'Export CSV' }).click();
 
     await expect.poll(amountHeaders).toEqual(['Original Amount', 'Original Currency']);
-    expect(exportRows.mock.lastCall?.[1].slice(4, 6)).toEqual(['original_amount', 'original_currency']);
+    expect(exportRows.mock.lastCall?.[1].slice(...amountAndCurrency)).toEqual(['original_amount', 'original_currency']);
   });
 });
 
@@ -905,7 +899,7 @@ describe('Expenses page details', () => {
       original_amount: 500,
       original_currency: 'UAH',
     });
-    installApi({ expenses: { list: listStub([stored]) } });
+    installApi({ expenses: { list: recordingList([stored]) } });
     const screen = await render(page());
 
     await screen.getByRole('table', { name: 'Expenses' }).getByText('Food').click();
@@ -969,9 +963,8 @@ describe('Expenses page original of a refund', () => {
             : { original: id === 2 ? original : null, items: [], percent: null },
       }),
     );
-  /** Opens the details of the row with this description. */
   const openDetails = async (stubs: ApiStubs, description: string) => {
-    installApi({ ...stubs, expenses: { list: listStub([bought, linked, free]), ...stubs.expenses } });
+    installApi({ ...stubs, expenses: { list: recordingList([bought, linked, free]), ...stubs.expenses } });
     const screen = await render(page());
     await browser.viewport(1280, 800);
     await screen.getByRole('row').filter({ hasText: description }).getByText('2025-03-10').click();
@@ -995,7 +988,7 @@ describe('Expenses page original of a refund', () => {
     await browser.viewport(414, 896);
   });
 
-  it('a refund without an expense shows Unlinked and No linked transaction; Link opens the chooser with a search and links the chosen expense', async () => {
+  it('a refund without an expense shows Unlinked and No linked transaction; Link opens the chooser with a search and links the chosen expense, whose card shows its description', async () => {
     const candidates = vi.fn<Refunds['candidates']>(() =>
       Promise.resolve({ ok: true as const, data: [{ ...original, remainder: 150 }] }),
     );
@@ -1012,7 +1005,6 @@ describe('Expenses page original of a refund', () => {
     await expect.element(chooser.getByRole('textbox', { name: 'Search' })).toBeVisible();
     expect(chooser.getByRole('radiogroup').elements()).toHaveLength(0);
     expect(candidates.mock.calls[0].slice(0, 2)).toEqual(['expenses', 3]);
-    // A candidate shows its description under its values.
     await expect.element(chooser.getByRole('list', { name: 'Matching records' }).getByText('Jacket')).toBeVisible();
     await chooser.getByRole('list', { name: 'Matching records' }).getByRole('button', { name: 'Link' }).click();
 
@@ -1022,7 +1014,7 @@ describe('Expenses page original of a refund', () => {
 
   it('an expense with refunds shows Total Refunded and Net Amount under its amount; one without refunds has neither', async () => {
     const withRefunds = { ...bought, refunded: 50 };
-    installApi({ refunds: { of: ofStub() }, expenses: { list: listStub([withRefunds, free]) } });
+    installApi({ refunds: { of: ofStub() }, expenses: { list: recordingList([withRefunds, free]) } });
     const screen = await render(page());
     await browser.viewport(1280, 800);
     const panel = screen.getByRole('complementary', { name: 'Expense Details' });
@@ -1057,7 +1049,7 @@ describe('Expenses page original of a refund', () => {
   });
 
   it('Edit of a linked refund shows the mirrored fields disabled with the hint; a refund without an expense has them enabled', async () => {
-    installApi({ expenses: { list: listStub([linked, free]) } });
+    installApi({ expenses: { list: recordingList([linked, free]) } });
     const screen = await render(page());
     await expect.element(screen.getByText('Back')).toBeVisible();
 
@@ -1077,7 +1069,7 @@ describe('Expenses page original of a refund', () => {
   });
 
   it('unticking Refund in Edit of a linked refund frees the mirrored fields: saved, it is no refund and follows nothing', async () => {
-    installApi({ expenses: { list: listStub([linked]) } });
+    installApi({ expenses: { list: recordingList([linked]) } });
     const screen = await render(page());
     await expect.element(screen.getByText('Back')).toBeVisible();
     await screen.getByRole('button', { name: 'Edit' }).click();
@@ -1098,7 +1090,7 @@ describe('Expenses page original of a refund', () => {
     const batchUpdate = vi.fn<Api['expenses']['batchUpdate']>(() =>
       Promise.resolve({ ok: true as const, data: { updated: 3, following: 2 } }),
     );
-    installApi({ expenses: { list: listStub([bought, linked, free]), batchUpdate } });
+    installApi({ expenses: { list: recordingList([bought, linked, free]), batchUpdate } });
     const screen = await render(page());
     await expect.element(screen.getByText('Jacket')).toBeVisible();
     await screen.getByRole('checkbox', { name: 'Select row' }).first().click();
@@ -1114,7 +1106,7 @@ describe('Expenses page original of a refund', () => {
   });
 
   it('the Link Status filter sends the refunds with an expense, or without one', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
     const screen = await render(page());
     await openFilters(screen);
@@ -1131,7 +1123,6 @@ describe('Expenses page original of a refund', () => {
 
 type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 
-/** An account as `accounts.choices` answers it: by default the active card Black of Monobank, ending in 1234. */
 const account = (id: number, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
@@ -1149,8 +1140,7 @@ const account = (id: number, fields: Partial<AccountChoice> = {}): AccountChoice
   ...fields,
 });
 
-/** The accounts as the backend orders them: the active ones, then the closed one. */
-const accountChoices = () =>
+const activeThenClosedAccounts = () =>
   Promise.resolve([
     account(11),
     account(12, {
@@ -1165,7 +1155,6 @@ const accountChoices = () =>
     account(13, { name: 'Old', label: 'Monobank - Old', account_number: null, status: 'closed' }),
   ]);
 
-/** An expense on the card Black of Monobank, as `expenses.list` answers it. */
 const onBlack = (id: number, fields: Partial<ExpenseRow> = {}) =>
   expense(id, {
     account_id: 11,
@@ -1202,7 +1191,7 @@ describe('Expenses page account', () => {
   });
 
   it('Account is the first field: Add opens it empty, Edit of an expense without an account shows Unknown; the list has Unknown, the active accounts, the closed ones, and no crypto account', async () => {
-    installApi({ currencies: currencyApi, accounts: { choices: accountChoices } });
+    installApi({ currencies: currencyApi, accounts: { choices: activeThenClosedAccounts } });
     const screen = await render(page());
     const dialog = await openAdd(screen);
     const field = dialog.getByRole('combobox', { name: 'Account *' });
@@ -1227,8 +1216,8 @@ describe('Expenses page account', () => {
   });
 
   it('the Account column shows the account, or Unknown, and sorts by the account; the details list it', async () => {
-    const list = listStub([onBlack(1, { description: 'Carded' }), expense(2, { description: 'Loose' })]);
-    installApi({ expenses: { list }, accounts: { choices: accountChoices } });
+    const list = recordingList([onBlack(1, { description: 'Carded' }), expense(2, { description: 'Loose' })]);
+    installApi({ expenses: { list }, accounts: { choices: activeThenClosedAccounts } });
     const screen = await render(page());
     await browser.viewport(1280, 800);
     const table = screen.getByRole('table', { name: 'Expenses' });
@@ -1250,10 +1239,10 @@ describe('Expenses page account', () => {
   });
 
   it('the pages of records and Balances have no Account Type filter', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({
       expenses: { list, options: () => Promise.resolve(['11', '12']) },
-      accounts: { choices: accountChoices },
+      accounts: { choices: activeThenClosedAccounts },
     });
     const screen = await render(page());
     await openFilters(screen);
@@ -1261,13 +1250,12 @@ describe('Expenses page account', () => {
 
     await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
     await expect.element(screen.getByRole('option', { name: 'Unknown' })).toBeVisible();
-    // Unknown, then the accounts of the expenses: not the unused Old.
-    const offered = screen
+    const unknownThenAccountsOfExpenses = screen
       .getByRole('option')
       .elements()
       .map((item) => item.getAttribute('aria-label') ?? item.textContent)
       .slice(1);
-    expect(offered).toEqual(['Unknown', 'Monobank - Black 26••••1234', 'Revolut - Euro EUR']);
+    expect(unknownThenAccountsOfExpenses).toEqual(['Unknown', 'Monobank - Black 26••••1234', 'Revolut - Euro EUR']);
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await screen.getByRole('option', { name: 'Revolut - Euro EUR' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null, 12] });
@@ -1286,7 +1274,7 @@ describe('Expenses page account', () => {
       .fn<Api['expenses']['batchUpdate']>()
       .mockResolvedValueOnce({ ok: true as const, data: { updated: 1, otherCurrency: 2 } })
       .mockResolvedValue({ ok: true as const, data: { updated: 1 } });
-    installApi({ expenses: { batchUpdate }, accounts: { choices: accountChoices } });
+    installApi({ expenses: { batchUpdate }, accounts: { choices: activeThenClosedAccounts } });
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
     const update = async (name: string) => {
@@ -1325,7 +1313,7 @@ describe('Expenses page and the transactions of expenses', () => {
         bank_original_currency: 'EUR',
       }),
     );
-    installApi({ expenses: { list: listStub([expense(1, { transaction_id: 5 })]) }, transactionLinks: { of } });
+    installApi({ expenses: { list: recordingList([expense(1, { transaction_id: 5 })]) }, transactionLinks: { of } });
     const screen = await render(page());
 
     await screen.getByRole('table', { name: 'Expenses' }).getByText('Lunch').click();
@@ -1358,7 +1346,10 @@ describe('Expenses page and the transactions of expenses', () => {
     );
     installApi({
       expenses: {
-        list: listStub([expense(1, { transaction_id: 5 }), expense(2, { description: 'Dinner', transaction_id: 6 })]),
+        list: recordingList([
+          expense(1, { transaction_id: 5 }),
+          expense(2, { description: 'Dinner', transaction_id: 6 }),
+        ]),
       },
       transactionLinks: { of },
     });
@@ -1378,7 +1369,7 @@ describe('Expenses page and the transactions of expenses', () => {
   it('Edit of a linked expense disables the three locked fields under the notice, and the amount is enabled', async () => {
     installApi({
       currencies: currencyApi,
-      expenses: { list: listStub([expense(1, { transaction_id: 5, account_id: 1 })]) },
+      expenses: { list: recordingList([expense(1, { transaction_id: 5, account_id: 1 })]) },
       transactionLinks: { of: () => Promise.resolve(null) },
     });
     const screen = await render(page());
@@ -1397,12 +1388,15 @@ describe('Expenses page and the transactions of expenses', () => {
   });
 
   it('the details of an expense made of a transaction have Split, which splits a part off it; one typed by hand and a linked refund have none', async () => {
-    // Wide enough that the details leave the descriptions of the rows in sight.
-    await browser.viewport(1920, 900);
+    const WIDE_ENOUGH_TO_SEE_DESCRIPTIONS_BESIDE_DETAILS = { width: 1920, height: 900 };
+    await browser.viewport(
+      WIDE_ENOUGH_TO_SEE_DESCRIPTIONS_BESIDE_DETAILS.width,
+      WIDE_ENOUGH_TO_SEE_DESCRIPTIONS_BESIDE_DETAILS.height,
+    );
     const split = vi.fn<Api['transactionLinks']['split']>(() =>
       Promise.resolve({ ok: true as const, data: { id: 9 } }),
     );
-    const list = listStub([
+    const list = recordingList([
       expense(1, { transaction_id: 5 }),
       expense(2, { description: 'Typed' }),
       expense(3, { transaction_id: 6, original_amount: -2, refund_of_id: 1, description: 'Back' }),
@@ -1448,7 +1442,7 @@ describe('Expenses page and the transactions of expenses', () => {
     installApi({ currencies: currencyApi, expenses: { batchUpdate } });
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();
-    const dialog = await openBulk(screen);
+    const dialog = await selectFirstRowAndOpenBulk(screen);
 
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
     await dialog.getByRole('button', { name: 'Update' }).click();
@@ -1457,7 +1451,7 @@ describe('Expenses page and the transactions of expenses', () => {
   });
 
   it('the filter Linked to a transaction is offered', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ expenses: { list } });
     const screen = await render(page());
     await expect.element(screen.getByText('Lunch')).toBeVisible();

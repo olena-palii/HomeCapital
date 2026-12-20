@@ -8,10 +8,6 @@ type CurrencyValueSelectProps = {
   onChange: (value: string) => void;
 };
 
-/**
- * A dropdown of every currency, searched by its code or name, for a currency set by hand in an import. It
- * loads the currencies itself.
- */
 export function CurrencyValueSelect({ label, value, onChange }: CurrencyValueSelectProps) {
   const [currencies, setCurrencies] = useState<{ code: string; name: string }[]>([]);
   useEffect(() => {

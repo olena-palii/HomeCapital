@@ -11,7 +11,6 @@ import type { ApiStubs } from '../fake-api';
 
 type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 
-/** A row of Balance Check: by default Monobank Black in UAH, checked on December 20 with a difference. */
 const row = (fields: Partial<BalanceCheckRow> = {}): BalanceCheckRow => ({
   account_id: 1,
   account_name: 'Black',
@@ -33,7 +32,6 @@ const row = (fields: Partial<BalanceCheckRow> = {}): BalanceCheckRow => ({
   ...fields,
 });
 
-/** A row without a written balance: the USD of Revolut Main. */
 const unwritten = () =>
   row({
     account_id: 2,
@@ -50,7 +48,6 @@ const unwritten = () =>
     coverage: null,
   });
 
-/** The details of the first row: covered stretches with a gap between them, and written balances. */
 const detailsOf = (fields: Partial<BalanceCheckDetails> = {}): BalanceCheckDetails => ({
   coverage: 'partly',
   stretches: [
@@ -109,7 +106,6 @@ const account = (
 const accountChoices = () =>
   Promise.resolve([account(1, [1, 'Monobank', 'bank'], 'Black'), account(2, [2, 'Revolut', 'bank'], 'Main')]);
 
-/** Sets `window.api` with two rows' accounts and these stubs. */
 const installApi = ({ balanceChecks, ...stubs }: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
@@ -123,7 +119,6 @@ const installApi = ({ balanceChecks, ...stubs }: ApiStubs = {}) =>
 
 const YEAR_2025 = { from: '2025-01-01', to: '2025-12-31' };
 
-/** The page for 2025, unless told otherwise. */
 const page = (props: Partial<BalancesPageProps> = {}) => (
   <BalancesPage
     scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: false }}
@@ -133,7 +128,6 @@ const page = (props: Partial<BalancesPageProps> = {}) => (
   />
 );
 
-/** The page with all years selected. */
 const allYears = () =>
   page({ scope: { year: 'all', currency: 'EUR', currencySymbol: '€', converted: false }, period: undefined });
 
@@ -141,20 +135,17 @@ type Screen = Awaited<ReturnType<typeof render>>;
 
 const tableOf = (screen: Screen) => screen.getByRole('table', { name: 'Balance Check' });
 
-/** The texts of the headers of the table. */
 const headers = (screen: Screen) =>
   tableOf(screen)
     .getByRole('columnheader')
     .elements()
     .map((header) => header.textContent);
 
-/** The cells of a row of the table by its text. */
 const cells = (screen: Screen, hasText: string) =>
   [...tableOf(screen).getByRole('row').filter({ hasText }).element().querySelectorAll('td')].map(
     (cell) => cell.textContent,
   );
 
-/** Opens the details of the row with this text. */
 async function openDetails(screen: Screen, text = 'Monobank') {
   await tableOf(screen).getByText(text).click();
   const panel = screen.getByRole('complementary', { name: 'Balance Check Details' });
@@ -162,7 +153,6 @@ async function openDetails(screen: Screen, text = 'Monobank') {
   return panel;
 }
 
-/** The names and values of the values of the panel. */
 const valuesOf = (panel: ReturnType<Screen['getByRole']>) =>
   [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
 
@@ -173,14 +163,13 @@ const today = () => {
 };
 
 describe('Balance Check table', () => {
-  it('the table shows a row per account and currency with the columns of the check', async () => {
+  it('the table shows a row per account and currency with the columns of the check, the date columns only once ticked in Columns', async () => {
     installApi({
       balanceChecks: { list: listStub([row(), row({ currency: 'EUR', balance: 5, coverage: 'partly' })]) },
     });
     const screen = await render(page());
 
     await expect.element(tableOf(screen).getByText('Partly')).toBeVisible();
-    // The columns of dates are hidden until they are ticked in Columns.
     expect(headers(screen)).toEqual([
       'Institution',
       'Account',
@@ -366,7 +355,7 @@ describe('Balance Check table', () => {
     await expect.poll(() => headers(screen)).not.toContain('On that day');
   });
 
-  it('Export saves what export gives', async () => {
+  it('Export saves what export gives, without the date columns the table hides', async () => {
     const table = [
       [
         'Institution',
@@ -392,15 +381,14 @@ describe('Balance Check table', () => {
     await expect.element(tableOf(screen).getByText('Monobank')).toBeVisible();
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
-    // The columns of dates are hidden, so they are not saved.
-    const shown = table.map((cells) => cells.filter((_, index) => ![5, 7].includes(index)));
+    const hiddenDateColumns = [table[0].indexOf('Last transaction'), table[0].indexOf('Written on')];
+    const shown = table.map((cells) => cells.filter((_, index) => !hiddenDateColumns.includes(index)));
     await expect.poll(() => saveCsv.mock.lastCall).toEqual([`balance-check-2025-${today()}.csv`, shown]);
     expect(exported.mock.lastCall?.[0]).toMatchObject({ period: YEAR_2025 });
   });
 });
 
 describe('Balance Check filters', () => {
-  /** Opens the filter panel. */
   async function openFilters(screen: Screen) {
     await screen.getByRole('button', { name: 'Filters' }).click();
     return screen.getByRole('region', { name: 'Filters' });
@@ -581,7 +569,6 @@ describe('Balance Check Details', () => {
     await expect.element(panel.getByText('No days to check in this period.')).toBeVisible();
   });
 
-  /** The cards of Written Balances, each as its texts. */
   const cards = (panel: ReturnType<Screen['getByRole']>) =>
     panel
       .getByRole('region', { name: 'Written Balances' })
@@ -645,7 +632,6 @@ describe('Balance Check Details', () => {
     await expect.element(panel.getByText('No written balances')).toBeVisible();
   });
 
-  /** Opens Add Written Balance of the first row. */
   async function openAdd(screen: Screen) {
     const panel = await openDetails(screen);
     await panel.getByRole('button', { name: 'Add' }).click();

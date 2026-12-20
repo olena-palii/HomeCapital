@@ -28,10 +28,6 @@ export type ExpenseServices = {
   client: FakeRatesClient;
 };
 
-/**
- * Expense service plus the services it depends on, all on one in-memory DB.
- * Default currencies are the migration defaults; the fake rates client returns no rates unless told otherwise.
- */
 export function newExpenseServices(
   now: () => Date = () => NOW,
   client: FakeRatesClient = new FakeRatesClient(() => undefined),
@@ -40,14 +36,12 @@ export function newExpenseServices(
   return { ...services, reports: expenseReports, client };
 }
 
-/** Creates a category and returns its id. */
 export function categoryId(services: ExpenseServices, name = 'Food'): number {
   const res = services.categories.create({ name });
   if (!res.ok) throw new Error(res.issues.map((i) => i.message).join('; '));
   return res.data.id;
 }
 
-/** The stored expense of a create or update. */
 export function stored(result: Parameters<typeof unwrap<ExpenseDto>>[0]): ExpenseDto {
   return unwrap(result);
 }

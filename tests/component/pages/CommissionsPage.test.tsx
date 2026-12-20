@@ -8,7 +8,6 @@ import type { ApiStubs } from '../fake-api';
 
 type CommissionRow = Awaited<ReturnType<Api['commissions']['list']>>['items'][number];
 
-/** A stored commission of 2025, in EUR, converted into EUR. */
 const commission = (id: number, fields: Partial<CommissionRow> = {}): CommissionRow => ({
   id,
   date: '2025-03-10',
@@ -40,7 +39,6 @@ const commission = (id: number, fields: Partial<CommissionRow> = {}): Commission
   ...fields,
 });
 
-/** Cash and the banks and brokers of Banks & Brokers, as `institutions.choices` answers them. */
 const institutionChoices = vi.fn<Api['institutions']['choices']>(() =>
   Promise.resolve(
     [
@@ -53,7 +51,6 @@ const institutionChoices = vi.fn<Api['institutions']['choices']>(() =>
 
 type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 
-/** An account as `accounts.choices` answers it: by default an active multi-currency account. */
 const account = (id: number, fields: Partial<AccountChoice>): AccountChoice => ({
   id,
   institution_id: 1,
@@ -71,8 +68,7 @@ const account = (id: number, fields: Partial<AccountChoice>): AccountChoice => (
   ...fields,
 });
 
-/** The card Black of the bank Monobank and the account Main of the broker Interactive Brokers. */
-const accountChoices = () =>
+const monobankBlackAndIbkrMain = () =>
   Promise.resolve([
     account(11, { account_number: '26201234', label: 'Monobank - Black 26••••1234' }),
     account(12, {
@@ -84,8 +80,7 @@ const accountChoices = () =>
     }),
   ]);
 
-/** A `commissions.list` that answers with these rows and a summary in EUR, recording every request. */
-const listStub = (items: CommissionRow[] = [commission(1)]) =>
+const recordingList = (items: CommissionRow[] = [commission(1)]) =>
   vi.fn<Api['commissions']['list']>(() =>
     Promise.resolve({
       items,
@@ -97,17 +92,15 @@ const listStub = (items: CommissionRow[] = [commission(1)]) =>
     }),
   );
 
-/** The names of the currencies of the fake backend. */
-const names: Record<string, string> = { EUR: 'Euro', UAH: 'Ukrainian Hryvnia', USD: 'US Dollar' };
+const currencyNames: Record<string, string> = { EUR: 'Euro', UAH: 'Ukrainian Hryvnia', USD: 'US Dollar' };
 
-/** Every currency of the backend; the defaults are EUR, USD, UAH. */
-const currencyApi = {
+const threeDefaultCurrencies = {
   list: () =>
     Promise.resolve({
       items: ['EUR', 'UAH', 'USD'].map((code, index) => ({
         id: index + 1,
         code,
-        name: names[code],
+        name: currencyNames[code],
         symbol: code,
         default: true,
         priority: null,
@@ -123,28 +116,27 @@ const currencyApi = {
     }),
 };
 
-/** Sets `window.api` with a `commissions.list` of one commission, no original currencies, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
-    currencies: currencyApi,
+    currencies: threeDefaultCurrencies,
     ...stubs,
     institutions: { choices: institutionChoices, ...stubs.institutions },
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
     commissions: {
-      list: listStub(),
+      list: recordingList(),
       originalCurrencies: () => Promise.resolve([]),
       options: () => Promise.resolve([]),
       ...stubs.commissions,
     },
   });
 
-/** The page for 2025 in EUR. */
 const page = () => (
   <CommissionsPage scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }} onWrite={() => {}} />
 );
 
-/** Today's local date as `YYYY-MM-DD`. */
-const today = () => {
+const widenForDetailsPanel = () => browser.viewport(1280, 800);
+
+const todayLocal = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -152,7 +144,7 @@ const today = () => {
 
 describe('Commissions page', () => {
   it('shows "Total Commissions" and the columns Date, Account, Amount, Ccy, Type, Investment, Withheld, Institution, Description', async () => {
-    installApi({ commissions: { list: listStub([commission(1, { type: 'broker', investment: true })]) } });
+    installApi({ commissions: { list: recordingList([commission(1, { type: 'broker', investment: true })]) } });
 
     const screen = await render(page());
 
@@ -181,7 +173,7 @@ describe('Commissions page', () => {
     const types = ['atm', 'banking', 'broker', 'unknown'] as const;
     installApi({
       commissions: {
-        list: listStub(
+        list: recordingList(
           types.map((type, index) => commission(index + 1, { type, investment: type === 'broker', withheld: false })),
         ),
       },
@@ -191,22 +183,20 @@ describe('Commissions page', () => {
 
     const table = screen.getByRole('table', { name: 'Commissions' });
     await expect.element(table.getByText('Withdrawal').first()).toBeVisible();
-    // Unknown is also the account of every commission here: the badge of the type is the last of them.
-    const iconOf = (label: string) => {
+    const iconOfTypeBadgeAfterUnknownAccount = (label: string) => {
       const badge = table.getByText(label, { exact: true }).last().element().closest('[data-badge]')!;
       expect(badge.querySelector('[data-dot]')).toBeNull();
       return badge.querySelector('svg')?.innerHTML ?? null;
     };
-    const icons = ['ATM', 'Banking', 'Broker'].map(iconOf);
-    // Each type has an icon of its own.
-    expect(icons.every(Boolean)).toBe(true);
-    expect(new Set(icons).size).toBe(3);
-    expect(iconOf('Unknown')).toBeNull();
+    const icons = ['ATM', 'Banking', 'Broker'].map(iconOfTypeBadgeAfterUnknownAccount);
+    const eachTypeHasItsOwnIcon = icons.every(Boolean) && new Set(icons).size === 3;
+    expect(eachTypeHasItsOwnIcon).toBe(true);
+    expect(iconOfTypeBadgeAfterUnknownAccount('Unknown')).toBeNull();
     await expect.element(table.getByRole('cell').getByRole('img', { name: 'Yes' })).toBeVisible();
   });
 
   it('Withheld is a flag column, the details name it Withholding Commission, and its filter sends withheld', async () => {
-    const list = listStub([commission(1, { investment: true, withheld: false, description: 'Custody' })]);
+    const list = recordingList([commission(1, { investment: true, withheld: false, description: 'Custody' })]);
     installApi({ commissions: { list } });
     const screen = await render(page());
     const table = screen.getByRole('table', { name: 'Commissions' });
@@ -247,7 +237,7 @@ describe('Commissions page', () => {
       }),
       commission(3, { description: 'No one' }),
     ];
-    installApi({ commissions: { list: listStub(rows) } });
+    installApi({ commissions: { list: recordingList(rows) } });
     const screen = await render(page());
     const row = (text: string) => screen.getByRole('row').filter({ hasText: text });
     await expect.element(row('Trade').getByText('Interactive Brokers')).toBeVisible();
@@ -261,7 +251,7 @@ describe('Commissions page', () => {
   });
 
   it('the Types dropdown offers ATM, Banking, Broker, Unknown and sends the chosen types', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ commissions: { list } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
@@ -281,7 +271,7 @@ describe('Commissions page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ type: ['atm', 'banking'] });
   });
   it('the Institutions filter, before Types, lists the institutions of the commissions with their kind icons and sends the chosen ids', async () => {
-    const list = listStub();
+    const list = recordingList();
     const options = vi.fn<Api['commissions']['options']>(() => Promise.resolve(['2']));
     installApi({ commissions: { list, options } });
     const screen = await render(page());
@@ -306,10 +296,10 @@ describe('Commissions page', () => {
 });
 
 describe('Commissions page account filters', () => {
-  it('keeps its Institutions filter and adds Accounts, with Unknown and External among the accounts', async () => {
-    const list = listStub();
+  it('keeps one Institutions filter, which for a commission with an account is the one of the account, and adds Accounts, with Unknown and External among the accounts', async () => {
+    const list = recordingList();
     installApi({
-      accounts: { choices: accountChoices },
+      accounts: { choices: monobankBlackAndIbkrMain },
       commissions: {
         list,
         options: (column: string) => Promise.resolve(column === 'account_id' ? ['11', '12'] : ['1']),
@@ -318,18 +308,21 @@ describe('Commissions page account filters', () => {
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
 
-    // One Institutions filter: the institution of a commission with an account is the one of the account.
     expect(screen.getByRole('group', { name: 'Institutions' }).elements()).toHaveLength(1);
     expect(screen.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
     await screen.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
     await expect.element(screen.getByRole('option', { name: 'Unknown' })).toBeVisible();
-    // The accounts of the commissions, after Select all, Unknown, and External.
-    const offered = screen
+    const optionsAfterSelectAll = screen
       .getByRole('option')
       .elements()
       .map((item) => item.getAttribute('aria-label') ?? item.textContent)
       .slice(1);
-    expect(offered).toEqual(['Unknown', 'External', 'Monobank - Black 26••••1234', 'Interactive Brokers - Main']);
+    expect(optionsAfterSelectAll).toEqual([
+      'Unknown',
+      'External',
+      'Monobank - Black 26••••1234',
+      'Interactive Brokers - Main',
+    ]);
     await screen.getByRole('option', { name: 'Unknown' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [null], institution_id: [] });
   });
@@ -349,10 +342,10 @@ describe('Commissions page filters of the account', () => {
     expect(offered.filter((name) => name !== 'Select all')).toEqual(['Cash', 'Monobank']);
   });
 
-  it('choosing an institution keeps only the chosen accounts of it', async () => {
-    const list = listStub();
+  it('choosing an institution keeps only the chosen accounts of it, and Unknown', async () => {
+    const list = recordingList();
     installApi({
-      accounts: { choices: accountChoices },
+      accounts: { choices: monobankBlackAndIbkrMain },
       commissions: {
         list,
         options: (column: string) => Promise.resolve(column === 'account_id' ? ['11', '12'] : ['1', '2']),
@@ -369,7 +362,6 @@ describe('Commissions page filters of the account', () => {
     await screen.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
     await screen.getByRole('option', { name: 'Interactive Brokers' }).click();
 
-    // The card of Monobank is not offered any more; Unknown stays.
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [2], account_id: [null] });
   });
 });
@@ -384,7 +376,7 @@ describe('Commissions page Add / Bulk Update', () => {
     const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Unknown');
     await expect.element(dialog.getByRole('checkbox', { name: 'Investment' })).not.toBeChecked();
-    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(today());
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(todayLocal());
   });
 
   it('Add has Withholding Commission after Investment, checked, and Save sends it', async () => {
@@ -410,7 +402,7 @@ describe('Commissions page Add / Bulk Update', () => {
 
   it('picking External checks Withholding Commission and disables it; picking an account enables it and leaves it checked', async () => {
     const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    installApi({ accounts: { choices: accountChoices }, commissions: { create } });
+    installApi({ accounts: { choices: monobankBlackAndIbkrMain }, commissions: { create } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
@@ -455,7 +447,7 @@ describe('Commissions page Add / Bulk Update', () => {
       commission(2, { investment_id: 7, description: 'On investment' }),
       commission(3, { income_id: 9, description: 'On income' }),
     ];
-    installApi({ commissions: { list: listStub(rows) } });
+    installApi({ commissions: { list: recordingList(rows) } });
     const screen = await render(page());
     await expect.element(screen.getByText('On dividend')).toBeVisible();
 
@@ -478,7 +470,7 @@ describe('Commissions page Add / Bulk Update', () => {
   it('Edit of a linked commission: unchecking Withholding Commission, which unlinks it, enables Investment, and Save sends it unchecked', async () => {
     const row = commission(1, { type: 'banking', investment: true, dividend_id: 5, description: 'On dividend' });
     const update = vi.fn<Api['commissions']['update']>(() => Promise.resolve({ ok: true as const, data: row }));
-    installApi({ commissions: { list: listStub([row]), update } });
+    installApi({ commissions: { list: recordingList([row]), update } });
     const screen = await render(page());
     await expect.element(screen.getByText('On dividend')).toBeVisible();
     await screen.getByRole('button', { name: 'Edit' }).click();
@@ -494,7 +486,7 @@ describe('Commissions page Add / Bulk Update', () => {
     await expect.poll(() => update.mock.lastCall?.[1]).toMatchObject({ withheld: false, investment: false });
   });
 
-  it('Edit of a linked Broker commission: another type, or an account of no broker, keeps Investment checked, and Save sends it', async () => {
+  it('Edit of a linked Broker commission: another type, or an account of no broker, keeps Investment checked, and Save sends it; ticking Withholding Commission off and on in the same edit leaves the flag', async () => {
     const row = commission(1, {
       type: 'broker',
       investment: true,
@@ -504,7 +496,10 @@ describe('Commissions page Add / Bulk Update', () => {
       description: 'On investment',
     });
     const update = vi.fn<Api['commissions']['update']>(() => Promise.resolve({ ok: true as const, data: row }));
-    installApi({ accounts: { choices: accountChoices }, commissions: { list: listStub([row]), update } });
+    installApi({
+      accounts: { choices: monobankBlackAndIbkrMain },
+      commissions: { list: recordingList([row]), update },
+    });
     const screen = await render(page());
     await expect.element(screen.getByText('On investment')).toBeVisible();
 
@@ -522,7 +517,6 @@ describe('Commissions page Add / Bulk Update', () => {
       }
       await expect.element(investment).toBeChecked();
       await expect.element(investment).toBeDisabled();
-      // Unlinking it in the same edit leaves the flag it shows, which may then be changed.
       await dialog.getByRole('checkbox', { name: 'Withholding Commission' }).click();
       await expect.element(investment).toBeChecked();
       await dialog.getByRole('checkbox', { name: 'Withholding Commission' }).click();
@@ -535,19 +529,18 @@ describe('Commissions page Add / Bulk Update', () => {
 
   it('the form has no Institution field; Broker is offered for an account of a broker and for no account, and another account on a Broker commission sets Unknown', async () => {
     const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    installApi({ accounts: { choices: accountChoices }, commissions: { create } });
+    installApi({ accounts: { choices: monobankBlackAndIbkrMain }, commissions: { create } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Commission' });
     const type = dialog.getByRole('combobox', { name: 'Type' });
     const accountField = dialog.getByRole('combobox', { name: 'Account *' });
-    const types = async () => {
+    const offeredTypesClosingOnUnknown = async () => {
       await type.click();
       const offered = screen
         .getByRole('option')
         .elements()
         .map((option) => option.textContent);
-      // Closes the list on the type the commission has.
       await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
       return offered;
     };
@@ -557,19 +550,19 @@ describe('Commissions page Add / Bulk Update', () => {
     };
 
     expect(dialog.getByRole('combobox', { name: 'Institution' }).elements()).toHaveLength(0);
-    // No account yet: every type.
-    expect(await types()).toEqual(['ATM', 'Banking', 'Broker', 'Unknown']);
+    const everyType = ['ATM', 'Banking', 'Broker', 'Unknown'];
+    expect(await offeredTypesClosingOnUnknown()).toEqual(everyType);
     await pick('Monobank - Black 26••••1234');
-    expect(await types()).toEqual(['ATM', 'Banking', 'Unknown']);
+    expect(await offeredTypesClosingOnUnknown()).toEqual(['ATM', 'Banking', 'Unknown']);
     await pick('Unknown');
-    expect(await types()).toEqual(['ATM', 'Banking', 'Broker', 'Unknown']);
+    expect(await offeredTypesClosingOnUnknown()).toEqual(everyType);
     await pick('Interactive Brokers - Main');
     await type.click();
     await screen.getByRole('option', { name: 'Broker' }).click();
     const investment = dialog.getByRole('checkbox', { name: 'Investment' });
     await expect.element(investment).toBeChecked();
-    // A card of a bank takes no Broker commission: the type goes back to Unknown, and it is no investment.
-    await pick('Monobank - Black 26••••1234');
+    const cardOfBank = 'Monobank - Black 26••••1234';
+    await pick(cardOfBank);
     await expect.element(type).toHaveTextContent('Unknown');
     await expect.element(investment).not.toBeChecked();
 
@@ -693,14 +686,13 @@ describe('Commissions page details', () => {
       }),
       commission(2, { description: 'No one' }),
     ];
-    installApi({ commissions: { list: listStub(rows) } });
+    installApi({ commissions: { list: recordingList(rows) } });
     const screen = await render(page());
     const panel = screen.getByRole('complementary', { name: 'Commission Details' });
     const terms = () =>
       [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
 
-    // Wide enough for the panel to leave the table in reach.
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanel();
     await screen.getByRole('table', { name: 'Commissions' }).getByText('Trade', { exact: true }).click();
     await expect.element(panel).toBeVisible();
     expect(terms()).toEqual([
@@ -714,8 +706,8 @@ describe('Commissions page details', () => {
       ['Description', 'Trade'],
     ]);
     await expect.element(panel.getByRole('img', { name: 'Broker' })).toBeVisible();
-    // The description is under the panel: the date of the row is in reach.
-    await screen.getByRole('row').filter({ hasText: 'No one' }).getByText('2025-03-10').click();
+    const dateOfRowBesidePanel = screen.getByRole('row').filter({ hasText: 'No one' }).getByText('2025-03-10');
+    await dateOfRowBesidePanel.click();
     await expect.poll(() => terms()[6]).toEqual(['Institution', '\u2014']);
     await browser.viewport(414, 896);
   });
@@ -733,16 +725,15 @@ describe('Commissions page record of a commission', () => {
   };
   const linked = () => commission(1, { transfer_id: 7, record, description: 'Linked one' });
   const free = () => commission(2, { description: 'Free one' });
-  /** Opens the details of a row by its description. */
   const openDetails = async (description: string) => {
     const screen = await render(page());
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanel();
     await screen.getByRole('table', { name: 'Commissions' }).getByText(description, { exact: true }).click();
     return { screen, panel: screen.getByRole('complementary', { name: 'Commission Details' }) };
   };
 
   it('a commission that is not a withholding commission has no Linked or Unlinked and no For section', async () => {
-    installApi({ commissions: { list: listStub([commission(3, { withheld: false, description: 'Custody' })]) } });
+    installApi({ commissions: { list: recordingList([commission(3, { withheld: false, description: 'Custody' })]) } });
     const { panel } = await openDetails('Custody');
 
     await expect.element(panel.getByRole('button', { name: 'Edit' })).toBeVisible();
@@ -752,7 +743,7 @@ describe('Commissions page record of a commission', () => {
   });
 
   it('the For column is hidden until ticked; the details show Linked and the record as a card in Commission For', async () => {
-    installApi({ commissions: { list: listStub([linked()]) } });
+    installApi({ commissions: { list: recordingList([linked()]) } });
     const { screen, panel } = await openDetails('Linked one');
 
     expect(screen.getByRole('columnheader', { name: 'For' }).elements()).toHaveLength(0);
@@ -760,13 +751,13 @@ describe('Commissions page record of a commission', () => {
     await expect
       .element(panel.getByRole('region', { name: 'Commission For' }).getByRole('listitem'))
       .toHaveTextContent('TransferBlack -> Wise100.00 EUR2025-03-102,500.00 CZK2025-03-12');
-    // The record is in its section, not among the values.
-    expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('For');
+    const valueTerms = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
+    expect(valueTerms).not.toContain('For');
     await browser.viewport(414, 896);
   });
 
-  it('a commission without a record shows Unlinked and No linked transaction; Link opens the chooser and links the chosen record', async () => {
-    const list = listStub([free()]);
+  it('a commission without a record shows Unlinked and No linked transaction; Link opens the chooser on Transfers for an ATM commission, with the commission on top, links the chosen record, and loads the rows again', async () => {
+    const list = recordingList([free()]);
     const records = vi.fn<Api['fees']['records']>((_kind, _id, table) =>
       Promise.resolve({
         ok: true,
@@ -793,7 +784,6 @@ describe('Commissions page record of a commission', () => {
     const loads = list.mock.calls.length;
     await section.getByRole('button', { name: 'Link', exact: true }).click();
     const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
-    // An ATM commission is paid for a transfer: the chooser opens on Transfers, with the commission as a card on top.
     await expect.element(chooser.getByRole('radio', { name: 'Transfers' })).toBeChecked();
     await expect
       .element(chooser.getByRole('list', { name: 'This fee' }).getByRole('listitem'))
@@ -804,7 +794,6 @@ describe('Commissions page record of a commission', () => {
 
     await expect.poll(() => link.mock.calls).toEqual([['commissions', [2], 'incomes', 4]]);
     await expect.poll(() => chooser.query()).toBeNull();
-    // The rows load again, so the panel shows the record.
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
     await browser.viewport(414, 896);
   });
@@ -817,7 +806,7 @@ describe('Commissions page record of a commission', () => {
     ] as const) {
       const records = vi.fn<Api['fees']['records']>(() => Promise.resolve({ ok: true, data: [] }));
       installApi({
-        commissions: { list: listStub([commission(2, { type, description: 'Free one' })]) },
+        commissions: { list: recordingList([commission(2, { type, description: 'Free one' })]) },
         fees: { records },
       });
       const { screen, panel } = await openDetails('Free one');
@@ -844,7 +833,7 @@ describe('Commissions page record of a commission', () => {
             answer = (data) => resolve({ ok: true, data });
           }),
     );
-    installApi({ commissions: { list: listStub([free()]) }, fees: { records } });
+    installApi({ commissions: { list: recordingList([free()]) }, fees: { records } });
     const { screen, panel } = await openDetails('Free one');
     await panel
       .getByRole('region', { name: 'Commission For' })
@@ -856,7 +845,6 @@ describe('Commissions page record of a commission', () => {
 
     await chooser.getByRole('radio', { name: 'Incomes' }).click();
     await expect.poll(() => records.mock.lastCall?.[2]).toBe('incomes');
-    // The transfers stay until the incomes arrive, and are not linked meanwhile.
     await expect.element(cards.getByText('Black -> Wise')).toBeVisible();
     await expect.element(cards.getByRole('button', { name: 'Link' })).toBeDisabled();
 
@@ -867,7 +855,7 @@ describe('Commissions page record of a commission', () => {
 
   it('the button of the card asks first, and Unlink unlinks the commission; Cancel keeps the record', async () => {
     const unlink = vi.fn<Api['fees']['unlink']>(() => Promise.resolve({ ok: true, data: 1 }));
-    installApi({ commissions: { list: listStub([linked()]) }, fees: { unlink } });
+    installApi({ commissions: { list: recordingList([linked()]) }, fees: { unlink } });
     const { screen, panel } = await openDetails('Linked one');
     const section = panel.getByRole('region', { name: 'Commission For' });
 
@@ -892,7 +880,7 @@ describe('Commissions page record of a commission', () => {
     const unlink = vi.fn<Api['fees']['unlink']>(() =>
       Promise.resolve({ ok: false, issues: [{ message: 'Not found id=1' }] }),
     );
-    installApi({ commissions: { list: listStub([linked()]) }, fees: { unlink } });
+    installApi({ commissions: { list: recordingList([linked()]) }, fees: { unlink } });
     const { screen, panel } = await openDetails('Linked one');
     const section = panel.getByRole('region', { name: 'Commission For' });
 
@@ -909,7 +897,7 @@ describe('Commissions page record of a commission', () => {
   });
 
   it('Add and Edit have no For', async () => {
-    installApi({ commissions: { list: listStub([linked()]) } });
+    installApi({ commissions: { list: recordingList([linked()]) } });
     const { screen, panel } = await openDetails('Linked one');
 
     await panel.getByRole('button', { name: 'Edit' }).click();
@@ -921,7 +909,7 @@ describe('Commissions page record of a commission', () => {
   });
 
   it('the Link Status filter sends the commissions with a record, or without one', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ commissions: { list } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
@@ -943,7 +931,9 @@ describe('Commissions page record of a commission', () => {
     };
     installApi({
       commissions: {
-        list: listStub([commission(1, { crypto_investment_id: 9, record: onCrypto, description: 'Exchange fee' })]),
+        list: recordingList([
+          commission(1, { crypto_investment_id: 9, record: onCrypto, description: 'Exchange fee' }),
+        ]),
       },
     });
     const { panel } = await openDetails('Exchange fee');
@@ -955,7 +945,7 @@ describe('Commissions page record of a commission', () => {
 
   it('the chooser offers Crypto Investments after Investments', async () => {
     const records = vi.fn<Api['fees']['records']>(() => Promise.resolve({ ok: true, data: [] }));
-    installApi({ commissions: { list: listStub([free()]) }, fees: { records } });
+    installApi({ commissions: { list: recordingList([free()]) }, fees: { records } });
     const { screen, panel } = await openDetails('Free one');
     await panel
       .getByRole('region', { name: 'Commission For' })
@@ -1000,7 +990,10 @@ describe('Commissions page refund', () => {
       refund_of_id: 1,
       description: 'Back',
     });
-    installApi({ accounts: { choices: accountChoices }, commissions: { list: listStub([refund]), update } });
+    installApi({
+      accounts: { choices: monobankBlackAndIbkrMain },
+      commissions: { list: recordingList([refund]), update },
+    });
     const screen = await render(page());
     await expect.element(screen.getByText('Back')).toBeVisible();
     await screen.getByRole('button', { name: 'Edit' }).click();
@@ -1024,8 +1017,8 @@ describe('Commissions page refund', () => {
 describe('Commissions page External', () => {
   it('External is in the Account list, the column, and the filter; with External every type is offered, Broker among them', async () => {
     const create = vi.fn<Api['commissions']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    const list = listStub([commission(1, { external: true, description: 'Intermediary bank' })]);
-    installApi({ accounts: { choices: accountChoices }, commissions: { create, list } });
+    const list = recordingList([commission(1, { external: true, description: 'Intermediary bank' })]);
+    installApi({ accounts: { choices: monobankBlackAndIbkrMain }, commissions: { create, list } });
     const screen = await render(page());
     await browser.viewport(1280, 800);
     const row = screen.getByRole('table', { name: 'Commissions' }).getByRole('row');

@@ -237,10 +237,8 @@ import type { LucideIcon } from 'lucide-react';
 import type { CategoryDto } from '@services';
 import type { IconChoice, IconGroup } from '../../components/base';
 
-/** The value of a category icon, as the backend stores it. */
 export type CategoryIcon = CategoryDto['icon'];
 
-/** The icon, the name, and the other words a search finds it by, of every category icon. */
 const icons: Record<CategoryIcon, [LucideIcon, string, string[]?]> = {
   wallet: [Wallet, 'Wallet', ['cash']],
   'wallet-cards': [WalletCards, 'Cards'],
@@ -477,13 +475,11 @@ const icons: Record<CategoryIcon, [LucideIcon, string, string[]?]> = {
   'circle-help': [CircleHelp, 'Question'],
 };
 
-/** A category icon as the Icon field offers it. */
 function choice(value: CategoryIcon): IconChoice<CategoryIcon> {
   const [icon, label, keywords] = icons[value];
   return { value, icon, label, keywords };
 }
 
-/** The groups of the category icons, in the order the Icon field shows them; an icon may stand in several. */
 export const categoryIconGroups: IconGroup<CategoryIcon>[] = [
   {
     name: 'Finance',
@@ -863,11 +859,6 @@ export const categoryIconGroups: IconGroup<CategoryIcon>[] = [
   },
 ];
 
-/**
- * The icon of a category with its name.
- * @param value - the icon as the backend gives it; none for a category without one, such as Unknown in a list.
- * @returns the icon and its name, or none.
- */
 export function categoryIcon(value: string | null | undefined): IconChoice<CategoryIcon> | undefined {
   return value && value in icons ? choice(value as CategoryIcon) : undefined;
 }

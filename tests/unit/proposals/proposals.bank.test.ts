@@ -143,11 +143,11 @@ describe('ProposalService: reviews of the bank', () => {
     expect(refund).toMatchObject({ linked: 'refund', target: { id: txOf('P1') } });
     unwrap(services.proposals.approve(txOf('R1'), refund.key));
     unwrap(services.refunds.link('expenses', byHand('R2').id, expenseOf('P2').id));
-    // A rule of the priority of Refund of operation gives both another option too.
+    const priorityOfRefundOfOperation = 70;
     ruleFor('Refund', {
       results: [{ action: 'create', table: 'expenses', category_id: transport.id }],
       level: 'suggestion',
-      priority: 70,
+      priority: priorityOfRefundOfOperation,
     });
 
     bank(

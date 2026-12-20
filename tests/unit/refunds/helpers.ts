@@ -3,10 +3,6 @@ import { feesSetup } from '../fees/helpers';
 
 export { unwrap };
 
-/**
- * The services of the fee tests, a category Food, and what adds a record of each of the five tables that take
- * refunds: 100 EUR on 2026-03-10, with the given values on top.
- */
 export function refundsSetup() {
   const base = feesSetup();
   const { services } = base;
@@ -21,7 +17,6 @@ export function refundsSetup() {
         ...input,
       }),
     );
-  /** What adds a record of each table. */
   const add = {
     expenses: expense,
     incomes: base.income,

@@ -8,12 +8,17 @@ export type KpiStripProps = {
   children: ReactNode;
 };
 
-/** Responsive 4-column grid container for report overview KPI cards, with the same least row height in every report. */
+const rowAsHighAsCardOfTwoBars = 'auto-rows-[minmax(8.125rem,auto)]';
+
 export function KpiStrip({ children }: KpiStripProps) {
   return (
     <div className="@container">
-      {/* A row is as high as the card of two bars, so a strip without one is as high as the strips with it. */}
-      <div className="grid auto-rows-[minmax(8.125rem,auto)] grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[58rem]:grid-cols-4">
+      <div
+        className={classes(
+          'grid grid-cols-1 gap-3 @min-[30rem]:grid-cols-2 @min-[58rem]:grid-cols-4',
+          rowAsHighAsCardOfTwoBars,
+        )}
+      >
         {children}
       </div>
     </div>
@@ -29,11 +34,9 @@ export type KpiTotalCardProps = {
   isPartial?: boolean;
   previousYear?: number;
   yoyPercent: number | null;
-  /** Which direction of change is favorable: `'down'` for expenses (default), `'up'` for incomes. */
   favorable?: 'up' | 'down';
 };
 
-/** KPI card displaying a total amount, record count, and YoY delta colored by favorable direction. */
 export function KpiTotalCard({
   title,
   amount,
@@ -68,7 +71,6 @@ export type KpiAverageCardProps = {
   footer?: ReactNode;
 };
 
-/** KPI card displaying the whole-month average with its divisor badge and an optional footer note. */
 export function KpiAverageCard({
   title = 'Monthly Average',
   amount,
@@ -97,10 +99,6 @@ export type KpiSplitBar = {
   ariaLabel: string;
   leftLabel: string;
   leftAmount: number;
-  /**
-   * The share of the left part of the pair; `null` when it is below zero and has none. Above 100 the label shows it as
-   * given and the bar is full.
-   */
   leftPercent: number | null;
   leftColor: string;
   rightLabel: string;
@@ -114,14 +112,9 @@ export type KpiSplitCardProps = {
   bars: KpiSplitBar[];
   currencySymbol: string;
   footer?: ReactNode;
-  /** Number of grid columns the card spans on wider containers; defaults to 1. */
   span?: 1 | 2;
 };
 
-/**
- * The shares of a pair by the share of its first part: a part below zero has none, and the other is the whole, or
- * nothing when it is of nothing.
- */
 function pairShares(left: number | null, rightAmount: number) {
   if (rightAmount < 0) return { left: left === null ? null : Math.max(0, Math.min(100, left)), right: null };
   if (left === null) return { left: null, right: rightAmount > 0 ? 100 : 0 };
@@ -129,7 +122,6 @@ function pairShares(left: number | null, rightAmount: number) {
   return { left: clamped, right: Math.max(0, 100 - clamped) };
 }
 
-/** KPI card displaying one or more two-part split bars and an optional footer. */
 export function KpiSplitCard({ title, badge, bars, currencySymbol, footer, span = 1 }: KpiSplitCardProps) {
   return (
     <KpiCard
@@ -179,9 +171,7 @@ function StructureBar({
   ariaLabel: string;
   leftLabel: string;
   leftAmount: number;
-  /** The width of the left part of the bar, 0 to 100. */
   leftPercent: number | null;
-  /** The share the label shows: as given, also above 100. */
   leftLabelPercent: number | null;
   leftColor: string;
   rightLabel: string;
@@ -253,15 +243,11 @@ export type KpiMetricCardProps = {
   yoyPercent?: number | null;
   previousYear?: number;
   isPartial?: boolean;
-  /** Which direction of change is favorable: `'up'` (default) or `'down'`. */
   favorable?: 'up' | 'down';
-  /** Optional right-side note on the footer line beside the YoY delta. */
   footerRight?: ReactNode;
-  /** Optional left-side note on the footer line, in the place of the YoY delta when there is none. */
   footerLeft?: ReactNode;
 };
 
-/** KPI card displaying a primary amount, optional header badge, YoY delta, and optional footer note. */
 export function KpiMetricCard({
   title,
   amount,
@@ -331,7 +317,6 @@ export type KpiBurdenCardProps = {
   yoyPercent: number | null;
 };
 
-/** KPI card displaying a cost burden total, its share of all incomes, and cost-oriented YoY delta. */
 export function KpiBurdenCard({
   title,
   amount,
@@ -364,7 +349,6 @@ export type KpiTaxesDueCardProps = {
   currencySymbol: string;
 };
 
-/** KPI card displaying unpaid taxes for a tax year (`Settled` when nothing is due) and paid-of-expected summary. */
 export function KpiTaxesDueCard({ taxYear, due, paid, expected, currencySymbol }: KpiTaxesDueCardProps) {
   const isSettled = due <= 0;
   return (

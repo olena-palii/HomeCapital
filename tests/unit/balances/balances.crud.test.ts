@@ -54,11 +54,12 @@ describe('BalanceService account', () => {
     const inMulti = addBalance(services, { account_id: multi.id, original_currency: 'USD' });
     addBalance(services, { account_id: multi.id });
 
-    // An edit names the currency to set under the account as well.
     const set = { field: 'account_id', message: 'UAH Original Currency must be set' };
-    const both = { ok: false, issues: [set, ...wrong.issues] };
-    expect(services.balances.update(inUah.id, { original_currency: 'EUR' })).toEqual(both);
-    expect(services.balances.update(inMulti.id, { account_id: uah.id })).toEqual(both);
+    const currencyToSetUnderTheAccountAsWell = { ok: false, issues: [set, ...wrong.issues] };
+    expect(services.balances.update(inUah.id, { original_currency: 'EUR' })).toEqual(
+      currencyToSetUnderTheAccountAsWell,
+    );
+    expect(services.balances.update(inMulti.id, { account_id: uah.id })).toEqual(currencyToSetUnderTheAccountAsWell);
     expect(
       unwrap(services.balances.update(inMulti.id, { account_id: uah.id, original_currency: 'UAH' })),
     ).toMatchObject({ account_id: uah.id, original_currency: 'UAH' });
@@ -75,15 +76,18 @@ describe('BalanceService account', () => {
     const set = { field: 'account_id', message: 'UAH Original Currency must be set' };
     const wrong = { field: 'original_currency', message: 'UAH Account is selected' };
 
-    // Without the currency, even when every balance is in it already.
-    expect(services.balances.batchUpdate([inUah.id], { account_id: uah.id })).toEqual({ ok: false, issues: [set] });
+    const withoutTheCurrencyThoughEveryBalanceIsInIt = { account_id: uah.id };
+    expect(services.balances.batchUpdate([inUah.id], withoutTheCurrencyThoughEveryBalanceIsInIt)).toEqual({
+      ok: false,
+      issues: [set],
+    });
     expect(services.balances.batchUpdate([inMulti.id], { account_id: uah.id })).toEqual({ ok: false, issues: [set] });
     expect(services.balances.batchUpdate([inMulti.id], { account_id: uah.id, original_currency: 'EUR' })).toEqual({
       ok: false,
       issues: [set, wrong],
     });
-    // The currency alone is checked against the account of every balance.
-    expect(services.balances.batchUpdate([inUah.id, inMulti.id], { original_currency: 'EUR' })).toEqual({
+    const currencyAloneCheckedAgainstEveryAccount = { original_currency: 'EUR' };
+    expect(services.balances.batchUpdate([inUah.id, inMulti.id], currencyAloneCheckedAgainstEveryAccount)).toEqual({
       ok: false,
       issues: [wrong],
     });
@@ -180,9 +184,8 @@ describe('BalanceService account', () => {
 });
 
 describe('BalanceService sorting by account', () => {
-  it('orders balances by institution name, then account name, then last four digits, with a currency chosen and without one', () => {
+  it('orders balances by institution name, then account name, then last four digits, not by the order added, with a currency chosen and without one', () => {
     const services = newBalanceServices();
-    // Added in an order that is not the order of the names.
     const revolut = addBank(services, 'Revolut');
     const alfa = addBank(services, 'alfa');
     const accounts = [

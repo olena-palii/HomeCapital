@@ -5,8 +5,7 @@ import { UNKNOWN_CATEGORY_ID } from '@services';
 
 const Y2024 = { from: '2024-01-01', to: '2024-12-31' };
 const Y2025 = { from: '2025-01-01', to: '2025-12-31' };
-/** The current year as the year list gives it: up to today. */
-const Y2026 = { from: '2026-01-01', to: '2026-10-14' };
+const Y2026_UP_TO_TODAY = { from: '2026-01-01', to: '2026-10-14' };
 
 function compare(services: ExpenseServices, first = Y2024, second = Y2025) {
   return unwrap(services.reports.comparison({ currency: 'UAH', first, second }));
@@ -133,7 +132,7 @@ describe('ExpenseReportService.comparison', () => {
   it("returns each side's requested range", () => {
     const services = newReportServices();
     spend(services, categoryId(services), '2024-06-10', 1);
-    const report = compare(services, { from: '2024-06-01', to: '2024-12-31' }, Y2026);
+    const report = compare(services, { from: '2024-06-01', to: '2024-12-31' }, Y2026_UP_TO_TODAY);
     expect(report.first).toEqual({
       from: '2024-06-01',
       to: '2024-12-31',

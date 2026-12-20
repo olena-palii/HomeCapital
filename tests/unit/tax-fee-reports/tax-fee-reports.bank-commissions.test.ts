@@ -75,12 +75,13 @@ describe('TaxFeeReportService.bankCommissions', () => {
     commission(10, { type: 'banking', account_id: black.id, date: '2025-01-15' });
     commission(6, { type: 'atm', account_id: black.id, date: '2025-02-10' });
     commission(40, { type: 'broker', account_id: brokerAccount.id, date: '2025-02-12' });
-    transfer(92, { sent_date: '2025-02-20', received_date: '2025-02-20' }); // hidden fee 8
-    // Partial March should be excluded from whole_months average
-    commission(100, { type: 'banking', account_id: black.id, date: '2025-03-05' });
+    const hiddenFee = 8;
+    transfer(100 - hiddenFee, { sent_date: '2025-02-20', received_date: '2025-02-20' });
+    const inPartialMarchOutOfTheAverage = 100;
+    commission(inPartialMarchOutOfTheAverage, { type: 'banking', account_id: black.id, date: '2025-03-05' });
     const report = unwrap(reports.bankCommissions({ currency: 'EUR', from: '2025-01-01', to: '2025-03-15' }));
     expect(report.whole_months).toEqual({ from: '2025-01-01', to: '2025-02-28', months: 2 });
-    expect(report.monthly_average).toBe(12); // (10 + 6 + 8) / 2
-    expect(report.total).toBe(124); // 10 + 6 + 8 + 100
+    expect(report.monthly_average).toBe((10 + 6 + hiddenFee) / 2);
+    expect(report.total).toBe(10 + 6 + hiddenFee + inPartialMarchOutOfTheAverage);
   });
 });

@@ -81,6 +81,15 @@ A folder of the tree that does not exist yet is created with its first file.
 - Form fields have no outer margins: a form is laid out with `FormStack` and `FormRow`, and pages do not set the spacing between fields.
 - A new component in `components/`, or a new state of one, is added to the gallery in the same commit, so `npm run gallery` always shows every control for a review of the look.
 - The gallery also shows a dialog or a card of `pages/` that is drawn from its props alone, such as the dialog and the cards of a transfer, the start balances of an account, and the form of a rule; it imports nothing else of `pages/`. Lint lets it import `pages/transfers`, `pages/accounts`, `pages/balances`, and `pages/rules` only: another folder of `pages/` with such a component is added to the gallery zone in `eslint.config.js`.
+- A page reads `window.api` inside each call, never when its module loads: the preload, and component tests, set it
+  later.
+- Pages send typed numbers unchanged: empty as `null`, other text as typed, so the backend's validation names the
+  field and never shows `NaN`.
+- A data page and its sections keep only the answer to their latest request, so a slow earlier answer never replaces
+  newer rows.
+- `PINNED` sticks only in a window at least 560px high, which has room for the pinned block and one card of the list.
+- `ReportShownContext` gives each mounted page its own callback, so the app keeps the page it left in sight until the
+  new one has shown its data.
 
 ## Tests
 

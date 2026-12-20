@@ -32,13 +32,10 @@ import { TransferDialog } from './transfers/TransferDialog';
 import { sideAmount, transferInput } from './transfers/transfers';
 import type { TransferType, TransferValues } from './transfers/transfers';
 
-/** The two sides of a transfer, as the columns of a file and of a row name them. */
 type Side = 'from' | 'to';
 const sideLabels: Record<Side, string> = { from: 'From', to: 'To' };
-/** What a side moved: its name in the labels, and the start of its fields. */
 const moved = { from: { label: 'Sent', key: 'sent' }, to: { label: 'Received', key: 'received' } } as const;
 
-/** What the Show filter keeps: every transfer, those with what was sent, or those with what was received. */
 type ShowFilter = 'all' | 'sent' | 'received';
 const showOptions: SelectOption<ShowFilter>[] = [
   { value: 'all', label: 'All' },
@@ -46,38 +43,28 @@ const showOptions: SelectOption<ShowFilter>[] = [
   { value: 'received', label: 'Received' },
 ];
 
-/** Which transfers the Link Status filter keeps: all, those with both sides, or those with one. */
 type SidesFilter = 'all' | 'both' | 'one';
 
-/** The filters of Transfers: account ids as the dropdown holds them. */
 type TransferFilter = {
   month: Month;
   show: ShowFilter;
   type: TransferType[];
   sides: SidesFilter;
-  /** The amounts to keep, of either side, as typed. */
   amount: AmountRangeText;
   currencies: string[];
-  /** Linked to a transaction: the transfers with a side made of a transaction, or the others. */
   transaction: 'all' | 'yes' | 'no';
-  /** The transfers of these transactions; set by a link of Transactions or Reconciliation, not by the panel. */
   transaction_id?: string[];
 } & AccountFilter;
 
-/** Filters and optional sort that can be pre-applied when opening Transfers (for example from a report drill-down). */
 export type TransferInitialFilter = Partial<TransferFilter> & {
   sort?: Sort;
 };
 
-/** The lists of Transfers. */
 type TransferChoices = {
-  /** Every currency with its name, the default ones first. */
   currencies: { code: string; name: string }[];
-  /** The currencies of the sides of every transfer, every year. */
   usedCurrencies: string[];
 } & AccountChoices;
 
-/** The labels of the types, in their order. */
 const typeLabels: Record<TransferType, string> = { transfer: 'Transfer', atm: 'ATM', fx: 'FX' };
 const typeIcons: Record<TransferType, LucideIcon> = { transfer: Repeat2, atm: BanknoteArrowDown, fx: ArrowLeftRight };
 const typeOptions = enumOptions(typeLabels).map((option) => ({ ...option, icon: typeIcons[option.value] }));
@@ -88,14 +75,11 @@ const sidesOptions: SelectOption<SidesFilter>[] = [
   { value: 'one', label: 'Unlinked' },
 ];
 
-/** A row of the table, as `transfers.list` answers it. */
 type TransferRow = Awaited<ReturnType<typeof window.api.transfers.list>>['items'][number];
 type TransferPage = Awaited<ReturnType<typeof window.api.transfers.list>>;
-/** The filter of the backend, without the sort and the page. */
 type TransferQuery = Omit<TransferListOptions, 'page' | 'size' | 'sortBy' | 'sortOrder'>;
 type Config = DataPageConfig<TransferRow, TransferFilter, TransferValues, TransferPage, TransferQuery, TransferChoices>;
 
-/** The account of a side as the table shows it; nothing for a side that does not exist. */
 function accountOf(account: AccountChoice | null) {
   if (!account) return null;
   return (
@@ -110,7 +94,6 @@ function accountOf(account: AccountChoice | null) {
   );
 }
 
-/** The institution or the account of a side as the details panel writes it; nothing for a side that does not exist. */
 function accountPart(account: AccountChoice | null, show: 'institution' | 'account') {
   if (!account) return null;
   return (
@@ -127,15 +110,12 @@ function accountPart(account: AccountChoice | null, show: 'institution' | 'accou
   );
 }
 
-/** A number or a date of the details panel, in the font the tables write them in; nothing for no value. */
 function numeric(text: string | null) {
   return text === null ? null : <span className="font-numeric">{text}</span>;
 }
 
-/** The columns of one side, in table order: its date, its account, what it moved, and its description. */
 function sideColumns(side: Side): Column<TransferRow>[] {
   const { label, key } = moved[side];
-  // The panel lists each side as a group under its account; these columns add nothing to it.
   const inGroup = { detail: () => null };
   return [
     {
@@ -143,7 +123,6 @@ function sideColumns(side: Side): Column<TransferRow>[] {
       header: `${label} Date`,
       kind: 'date',
       sortable: true,
-      // Sent Date orders the transfers by their date: one that was only received stands by its received date.
       ...(side === 'from' && { sortBy: 'date' }),
       ...inGroup,
     },
@@ -156,14 +135,11 @@ function sideColumns(side: Side): Column<TransferRow>[] {
         const choice = row[side];
         return choice ? accountText(choice) : null;
       },
-      // Everything that names the account, so an exported file tells the accounts apart.
       exportColumns: Object.entries(accountParts).map(([part, name]) => ({
         id: `${side}_${part}`,
         header: `${sideLabels[side]} ${name}`,
       })),
       render: (row) => accountOf(row[side]),
-      // The panel lists a side as a group: its institution and account, then what it moved. A side that does not
-      // exist has no rows; a line stands between the two sides.
       detailRows: [
         ...(side === 'to'
           ? [{ divider: (row: TransferRow) => row.outgoing_id !== null && row.incoming_id !== null }]
@@ -178,7 +154,6 @@ function sideColumns(side: Side): Column<TransferRow>[] {
           label: `${label} Date`,
           value: (row) => numeric(row[`${key}_date`] === null ? null : formatDate(row[`${key}_date`] as string)),
         },
-        // A side always has the row of its description, empty or not, as a record of any page does.
         {
           label: `${label} Description`,
           value: (row) => (row[`${key}_amount`] === null ? null : (row[`${key}_description`] ?? '')),
@@ -189,7 +164,6 @@ function sideColumns(side: Side): Column<TransferRow>[] {
     {
       id: `${key}_converted`,
       header: `${label} Amount`,
-      // Named so in a file, so converted amounts of a file are never read as entered ones.
       exportHeader: `${label} Converted Amount`,
       kind: 'amount',
       sortable: true,
@@ -203,7 +177,6 @@ function sideColumns(side: Side): Column<TransferRow>[] {
       kind: 'text',
       sortable: true,
       sortBy: `${key}_currency`,
-      // The code of the display currency beside a converted amount; nothing beside an amount that is not there.
       value: (row) => (row[`${key}_converted`] == null ? null : row.currency),
       original: { id: `${key}_currency`, header: `${label} Currency` },
       exportColumns: [{ id: 'currency', header: 'Converted Currency' }],
@@ -219,21 +192,15 @@ function sideColumns(side: Side): Column<TransferRow>[] {
   ];
 }
 
-/** The ids of the columns of one side. */
 const columnIds = (side: Side) => sideColumns(side).map((column) => column.id);
 
-/**
- * The columns of the two sides, value by value: the two dates, the two accounts, the amount and the currency of
- * each side, the two descriptions, so what was sent stands next to what was received.
- */
 function pairedColumns(): Column<TransferRow>[] {
   const [from, to] = [sideColumns('from'), sideColumns('to')];
-  // Date, account, amount with its currency, description.
-  const groups = [[0], [1], [2, 3], [4]];
+  const [date, account, amountWithCurrency, description] = [[0], [1], [2, 3], [4]];
+  const groups = [date, account, amountWithCurrency, description];
   return groups.flatMap((places) => [from, to].flatMap((side) => places.map((place) => side[place])));
 }
 
-/** The columns of the table: the type, then the values of the two sides in pairs. */
 const columns: Column<TransferRow>[] = [
   {
     id: 'type',
@@ -247,7 +214,6 @@ const columns: Column<TransferRow>[] = [
   ...pairedColumns(),
 ];
 
-/** A field of the form that the dialog of the page draws itself: it names a value elsewhere. */
 function accountField(side: Side): FormFields<TransferValues, TransferChoices>[number] {
   const label = `${sideLabels[side]} Account`;
   return {
@@ -269,7 +235,6 @@ function accountField(side: Side): FormFields<TransferValues, TransferChoices>[n
   };
 }
 
-/** The fields of what a side moved, as Bulk Update names and draws them. */
 function movedFields(side: Side, today: string): FormFields<TransferValues, TransferChoices> {
   const { label, key } = moved[side];
   return [
@@ -315,7 +280,6 @@ function movedFields(side: Side, today: string): FormFields<TransferValues, Tran
   ];
 }
 
-/** The filters of the panel. */
 function filtersOf(
   value: TransferFilter,
   onChange: (value: TransferFilter) => void,
@@ -369,7 +333,6 @@ function filtersOf(
       <FilterGroup title="Amount" changed={value.amount.from !== '' || value.amount.to !== ''}>
         <AmountRangeFilter title="Amount" value={value.amount} onChange={(amount) => onChange({ ...value, amount })} />
       </FilterGroup>
-      {/* Nothing to choose before the first transfer. */}
       {choices.usedCurrencies && choices.usedCurrencies.length > 0 && (
         <FilterGroup title="Currency" changed={value.currencies.length > 0}>
           <CurrencyFilter
@@ -383,12 +346,7 @@ function filtersOf(
   );
 }
 
-/**
- * The parts of the description that do not change while the page is open, so the rows do not load again when the
- * amounts toggle builds the columns anew.
- */
-const stable = {
-  // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
+const stableAcrossAmountsToggle = {
   list: (request) => window.api.transfers.list(request as never),
   query: (
     { month, show, type, institution_id, account_id, sides, amount, currencies, transaction, transaction_id },
@@ -404,7 +362,6 @@ const stable = {
     currencies,
     ...amountRangeQuery(amount),
     ...(sides !== 'all' && { sides }),
-    // Sent keeps the transfers that have what was sent, Received those that have what was received.
     ...(show === 'sent' && { has: 'outgoing' as const }),
     ...(show === 'received' && { has: 'incoming' as const }),
   }),
@@ -416,7 +373,6 @@ const stable = {
   },
 } satisfies Pick<Config, 'list' | 'query' | 'choices'>;
 
-/** The description of the page (user-interface.md 5.16); built when the page opens, so Today is that day. */
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
 export function transfersConfig(
   today: string,
@@ -438,7 +394,7 @@ export function transfersConfig(
   ];
   const fees = recordFees('transfers', 'transfer');
   return {
-    ...stable,
+    ...stableAcrossAmountsToggle,
     title: 'Transfers',
     columns,
     total: [
@@ -458,10 +414,8 @@ export function transfersConfig(
         currencies: [],
         transaction: 'all',
       },
-      // A month means nothing without a year: All shows every month.
       forYear: (filters, year) => (year === 'all' ? { ...filters, month: 'all' } : filters),
       render: filtersOf,
-      // The columns of the other side are empty in every transfer the filter keeps.
       hides: ({ show }) => (show === 'sent' ? columnIds('to') : show === 'received' ? columnIds('from') : []),
     },
     recordName: 'transfer',
@@ -494,10 +448,8 @@ export function transfersConfig(
         onClose={onClose}
       />
     ),
-    // A write answers with the stored record, without the columns of the list; the page reads only whether it worked.
     create: (values) => api().create(transferInput(values)) as ReturnType<NonNullable<Config['create']>>,
     update: (id, values) => api().update(id, transferInput(values)) as ReturnType<NonNullable<Config['update']>>,
-    // A side made of a transaction takes its account, date, and currency from it.
     locked: (row) => [
       ...(row.sent_transaction_id != null ? ['from_account_id', 'sent_date', 'sent_currency'] : []),
       ...(row.received_transaction_id != null ? ['to_account_id', 'received_date', 'received_currency'] : []),
@@ -510,22 +462,18 @@ export function transfersConfig(
     batchDelete: (selection) =>
       window.api.transfers.batchDelete(selection as never) as ReturnType<Config['batchDelete']>,
     details: {
-      // The type, then the group of each side under its account.
       order: ['type', 'from_account', 'to_account'],
-      // A transfer with both sides is linked; one with one side still waits for its other side.
       badge: (row) =>
         row.outgoing_id !== null && row.incoming_id !== null ? (
           <StatusBadge kind="success" variant="soft" icon={Link2} label="Linked" />
         ) : (
           <StatusBadge kind="warning" variant="soft" icon={Unlink2} label="Unlinked" />
         ),
-      // Link finds the other side of a transfer with one side; Split makes two transfers of one with both.
       action: {
         label: (row) => (row.outgoing_id !== null && row.incoming_id !== null ? 'Split' : 'Link'),
         icon: (row) => (row.outgoing_id !== null && row.incoming_id !== null ? Split : Link2),
         dialog: (row, onClose) => <TransferOtherSideDialog transfer={row} onClose={onClose} />,
       },
-      // The transaction of each side made of one, then the fees.
       extra: (row, page) => (
         <>
           {row.sent_transaction_id != null && (
@@ -545,17 +493,12 @@ export function transfersConfig(
 }
 
 export type TransfersPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
-  /** Optional filters applied when opening the page. */
   initialFilters?: TransferInitialFilter;
-  /** Shows a back arrow before the title, to the report that deep-linked here. */
   back?: PageBack;
 };
 
-/** Data → Transfers (user-interface.md 5.16). */
 export function TransfersPage({ scope, onWrite, initialFilters, back }: TransfersPageProps) {
   const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => transfersConfig(todayDate()), []);
