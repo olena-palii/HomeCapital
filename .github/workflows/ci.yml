@@ -188,7 +188,8 @@ jobs:
       - name: Tests
         run: ${{ matrix.run }}
 
-  # Each test starts its own app on a fresh data folder, so the shards and workers do not share anything
+  # Each test starts its own app on a fresh data folder, so the shards and workers share nothing. The tests are in one
+  # file, which Playwright splits only when they run fully parallel.
   e2e:
     name: E2E (${{ matrix.shard }}/2)
     needs: changes
@@ -218,7 +219,7 @@ jobs:
       - name: Rebuild better-sqlite3 for Electron
         run: npm run rebuild
       - name: E2E tests
-        run: xvfb-run --auto-servernum npm run test:e2e -- --shard=${{ matrix.shard }}/2 --workers=2
+        run: xvfb-run --auto-servernum npm run test:e2e -- --fully-parallel --shard=${{ matrix.shard }}/2 --workers=2
       - name: Upload Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
