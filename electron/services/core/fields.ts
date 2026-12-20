@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import pluralize from 'pluralize';
 import {
+  capitalize,
   errorFormat,
   errorDateBefore,
   errorFutureDate,
@@ -43,20 +44,14 @@ type RangeFilters<F extends Record<string, Field>> = {
 
 export type FilterDtoOf<F extends Record<string, Field>> = ValueFilters<F> & RangeFilters<F> & { search?: string };
 
-/**
- * Labels a listed row gains: one per `ForeignIdField`, under its key without `_id` (`category` for `category_id`), and
- * the color of a field `withColor` under that name and `_color` (`category_color`), and the icon of a field `withIcon`
- * under that name and `_icon` (`category_icon`).
- */
+type WithoutIdSuffix<K extends string> = K extends `${infer B}_id` ? B : K;
+
 export type LabelsOf<F extends Record<string, Field>> = {
-  [K in keyof F & string as F[K] extends { labelKey: string } ? (K extends `${infer B}_id` ? B : K) : never]:
-    string | null;
+  [K in keyof F & string as F[K] extends { labelKey: string } ? WithoutIdSuffix<K> : never]: string | null;
 } & {
-  [K in keyof F & string as F[K] extends { colorKey: string } ? `${K extends `${infer B}_id` ? B : K}_color` : never]:
-    string | null;
+  [K in keyof F & string as F[K] extends { colorKey: string } ? `${WithoutIdSuffix<K>}_color` : never]: string | null;
 } & {
-  [K in keyof F & string as F[K] extends { iconKey: string } ? `${K extends `${infer B}_id` ? B : K}_icon` : never]:
-    string | null;
+  [K in keyof F & string as F[K] extends { iconKey: string } ? `${WithoutIdSuffix<K>}_icon` : never]: string | null;
 };
 
 export type FieldsOf<TRow> = {
@@ -69,17 +64,11 @@ export type CreateInputOf<TFields extends Record<string, Field>> = {
   [K in keyof TFields]?: unknown;
 };
 
-/**
- * Base class for typed entity fields.
- * Wraps Zod schemas (mandatory + optional, import variants) and provides hooks for filter translation and CSV export formatting.
- */
 export abstract class Field {
   isOptional = false;
   isNullable = false;
   isUnique = false;
-  /** Value of a new row that leaves the field out; `undefined` when there is none. */
   defaultValue: unknown = undefined;
-  /** Whether an import file has a column of this field; a field that is not imported is never read from a file. */
   isImported = true;
 
   constructor(
@@ -89,142 +78,75 @@ export abstract class Field {
     protected readonly schemaImportOptional: z.ZodType = schemaOptional,
   ) {}
 
-  /**
-   * Marks the field as optional, switching `schema` and `schemaImport` to their optional variants.
-   * @returns the field instance for chaining.
-   */
   optional(): this {
     this.isOptional = true;
     return this;
   }
 
-  /**
-   * Marks the field as optional and its column as nullable: `''` or `null` in an update patch clears it.
-   * @returns the field instance for chaining.
-   */
   nullable(): this {
     this.isNullable = true;
     return this.optional();
   }
 
-  /**
-   * Makes the field optional with a value for new rows: create and import write `value` when the field is left
-   * out; update keeps the stored value.
-   * @param value - the value of a new row without one.
-   * @returns the field instance for chaining.
-   */
-  default(value: unknown): this {
-    this.defaultValue = value;
+  default(valueForNewRows: unknown): this {
+    this.defaultValue = valueForNewRows;
     return this.optional();
   }
 
-  /**
-   * Marks the field as unique: no two rows may have values with the same `matchKey`.
-   * @returns the field instance for chaining.
-   */
   unique(): this {
     this.isUnique = true;
     return this;
   }
 
-  /** Whether an import file may leave this field's column out or its cells blank. */
   get isImportOptional(): boolean {
     return this.isOptional;
   }
 
-  /** Zod schema used for create/update validation; resolves to the optional variant when `optional()` was called. */
   get schema(): z.ZodType {
     return this.isOptional ? this.schemaOptional : this.schemaMandatory;
   }
 
-  /**
-   * Zod schema used for CSV import validation; applies any preprocessing aliases or coercions defined by the subclass.
-   * @param formats - date and number formats of the imported file; used by fields that read dates or numbers.
-   */
   schemaImport(formats: Formats): z.ZodType {
     void formats;
     return this.isOptional ? this.schemaImportOptional : this.schemaImportMandatory;
   }
 
-  /**
-   * Header of this field's column in import and export files.
-   * @param key - the field's key.
-   * @returns the column name; default: the key.
-   */
   importName(key: string): string {
     return key;
   }
 
-  /**
-   * Value used to decide whether two values of this field are the same (duplicates, lookups). Default: the value.
-   * @param value - a value of this field.
-   * @returns the comparison key.
-   */
   matchKey(value: unknown): unknown {
     return value;
   }
 
-  /**
-   * Formats a stored value for CSV export.
-   * @param value - cell value as stored in the repository.
-   * @returns string representation.
-   */
   abstract exportFormat(value: unknown): string;
 
-  /**
-   * Translates a service filter value into the repository-level filter for this field.
-   * Example: converts 'yes' | 'no' | 'all' to `true` | `false` | `undefined`.
-   * Default implementation returns `undefined`, meaning the field does not participate in filtering.
-   * @param input - raw value from the filter DTO under this field's key.
-   * @returns repository filter value, or `undefined` to skip this field.
-   */
-  toRepoFilter(input: unknown): unknown {
-    void input;
+  toRepoFilter(inputUnderFieldKey: unknown): unknown {
+    void inputUnderFieldKey;
     return undefined;
   }
 
-  /**
-   * Translates a service filter value into the set of allowed values for this field.
-   * Default implementation returns `undefined`, meaning the field has no set filter.
-   * @param input - raw value from the filter DTO under this field's key.
-   * @returns allowed values, or `undefined` to skip this field.
-   */
-  toRepoOneOf(input: unknown): readonly unknown[] | undefined {
-    void input;
+  toRepoOneOf(inputUnderFieldKey: unknown): readonly unknown[] | undefined {
+    void inputUnderFieldKey;
     return undefined;
   }
 
-  /**
-   * Translates service filter values into an inclusive range for this field.
-   * Default implementation returns `undefined`, meaning the field has no range filter.
-   * @param filter - the whole filter DTO.
-   * @param name - this field's key.
-   * @returns `{ gte, lte }` bounds, or `undefined` to skip.
-   */
-  toRepoRange(filter: Record<string, unknown>, name: string): { gte?: unknown; lte?: unknown } | undefined {
-    void filter;
-    void name;
+  toRepoRange(wholeFilter: Record<string, unknown>, fieldKey: string): { gte?: unknown; lte?: unknown } | undefined {
+    void wholeFilter;
+    void fieldKey;
     return undefined;
   }
 }
 
 export class StringField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key: stored values to keep. */
   declare readonly filterInput: string[];
 
-  /**
-   * @param name - field name used in error messages.
-   * @param maxLength - longest allowed value; no limit when omitted.
-   * @param minLength - shortest allowed value of a mandatory field; at least 1.
-   */
   constructor(name: string, maxLength?: number, minLength?: number) {
     const base = maxLength === undefined ? z.string() : z.string().max(maxLength, errorMaxLength(name, maxLength));
-    // Mandatory
     let mandatoryBase = base;
     if (minLength && minLength > 1) mandatoryBase = base.min(minLength, errorMinLength(name, minLength));
     else mandatoryBase = base.min(1, errorRequired(name));
     const mandatory = z.preprocess(parseStringMandatory, mandatoryBase);
-    // Optional
     let optionalBase = base.optional();
     if (minLength) optionalBase = base.min(minLength, errorMinLength(name, minLength)).optional();
     const optional = z.preprocess(parseStringOptional, optionalBase);
@@ -239,7 +161,6 @@ export class StringField extends Field {
     return typeof value === 'string' ? value : '';
   }
 
-  /** Keeps rows whose value is one of the given stored values, trimmed; none is no filter. */
   toRepoOneOf(input: string[] | undefined): string[] | undefined {
     const values = input?.map((value) => value.trim()).filter(Boolean);
     return values && values.length > 0 ? values : undefined;
@@ -247,7 +168,6 @@ export class StringField extends Field {
 }
 
 export class BooleanField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: YesNoAll;
 
   constructor(name: string) {
@@ -287,27 +207,21 @@ export class ColorField extends Field {
 }
 
 export class EnumField<T extends string> extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: T[];
   readonly values: readonly T[];
   private asStored = false;
 
-  /**
-   * @param name - field name in error messages.
-   * @param values - the values the field takes.
-   * @param expected - what an error says is expected; the values joined by ` | ` by default, for a list too long to name.
-   */
-  constructor(name: string, values: readonly [T, ...T[]], expected = values.join(' | ')) {
+  constructor(name: string, values: readonly [T, ...T[]], expectedInErrors = values.join(' | ')) {
     const schema = z.enum(values, {
-      error: (i) => errorFormat(name, i.input, expected),
+      error: (i) => errorFormat(name, i.input, expectedInErrors),
     });
     const mandatory = z.preprocess(parseStringMandatory, schema);
     const optional = z.preprocess(parseStringOptional, schema.optional());
-    // Import reads a cell as the value with the same match key, e.g. `Expense` as `expenses`.
-    const byKey = new Map(values.map((v) => [textMatchKey(v), v]));
-    const toValue = (v: unknown) => (typeof v === 'string' ? (byKey.get(textMatchKey(v)) ?? v) : v);
-    const importMandatory = z.preprocess(toValue, mandatory);
-    const importOptional = z.preprocess(toValue, optional);
+    const valueByMatchKey = new Map(values.map((v) => [textMatchKey(v), v]));
+    const valueWithSameMatchKey = (v: unknown) =>
+      typeof v === 'string' ? (valueByMatchKey.get(textMatchKey(v)) ?? v) : v;
+    const importMandatory = z.preprocess(valueWithSameMatchKey, mandatory);
+    const importOptional = z.preprocess(valueWithSameMatchKey, optional);
     super(mandatory, optional, importMandatory, importOptional);
     this.values = values;
   }
@@ -316,13 +230,11 @@ export class EnumField<T extends string> extends Field {
     return textMatchKey(value);
   }
 
-  /** Makes export write a value as stored, such as `shopping-cart`, in place of a capital first letter. */
   verbatim(): this {
     this.asStored = true;
     return this;
   }
 
-  /** Writes the value with a capital first letter, such as `Card` for `card`; import reads any case. */
   exportFormat(value: unknown): string {
     if (typeof value !== 'string') return '';
     return this.asStored ? value : capitalize(value);
@@ -333,17 +245,9 @@ export class EnumField<T extends string> extends Field {
   }
 }
 
-/**
- * Number cell. Subclasses only set the lower bound; parsing, `matchKey`, and export format are shared.
- */
 export abstract class NumberField extends Field {
   private readonly bound: (schema: z.ZodNumber) => z.ZodNumber;
 
-  /**
-   * @param name - field name used in error messages.
-   * @param lowerBound - adds the lower bound check to a number schema.
-   * @param decimals - the most decimals a value may have; any number, compared to 2 decimals, when not set.
-   */
   constructor(
     private readonly name: string,
     lowerBound: (schema: z.ZodNumber) => z.ZodNumber,
@@ -355,18 +259,13 @@ export abstract class NumberField extends Field {
         : lowerBound(schema).multipleOf(10 ** -decimals, errorMaxDecimals(name, decimals));
     const schema = bound(
       z.number({
-        // An empty field of a form is sent as `null`.
-        error: (i) => (i.input == null ? errorRequired(name) : errorFormat(name, i.input, 'number')),
+        error: (i) => (isEmptyFormField(i.input) ? errorRequired(name) : errorFormat(name, i.input, 'number')),
       }),
     );
     super(schema, schema.optional());
     this.bound = bound;
   }
 
-  /**
-   * Reads cells written in `formats.numberFormat`.
-   * The error does not name a format, since the format may have been guessed.
-   */
   schemaImport({ numberFormat }: Formats): z.ZodType {
     const schema = this.bound(
       z.number({
@@ -377,9 +276,8 @@ export abstract class NumberField extends Field {
     return z.preprocess(parseNumber(numberFormat), this.isOptional ? schema.optional() : schema);
   }
 
-  /** Numbers equal to 2 decimals, or to the decimals of the field, are the same: `10.5`, `10.50`, `10.501`. */
   matchKey(value: unknown): unknown {
-    return typeof value === 'number' ? value.toFixed(this.decimals ?? 2) : value;
+    return typeof value === 'number' ? value.toFixed(this.decimals ?? DEFAULT_MATCH_DECIMALS) : value;
   }
 
   exportFormat(value: unknown): string {
@@ -387,69 +285,54 @@ export abstract class NumberField extends Field {
   }
 }
 
-/** Number greater than 0. */
 export class PositiveNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
     super(name, (schema) => schema.gt(0, errorPositive(name)), decimals);
   }
 }
 
-/** Any number: negative, zero, or positive. */
 export class SignedNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
     super(name, (schema) => schema, decimals);
   }
 }
 
-/** A whole number: negative, zero, or positive. */
 export class WholeNumberField extends NumberField {
   constructor(name: string) {
     super(name, (schema) => schema.int(errorWholeNumber(name)));
   }
 }
 
-/** Number 0 or greater. */
 export class NonNegativeNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
     super(name, (schema) => schema.gte(0, errorNonNegative(name)), decimals);
   }
 }
 
-/** The names of the date fields whose check against today is waived while `withoutFutureCheck` runs. */
-const waived = new Set<string>();
+const DEFAULT_MATCH_DECIMALS = 2;
 
-/**
- * Runs a write whose dates are not checked against today: the dates of a record made of a transaction are those of
- * the transaction.
- * @param names - the date fields that are not checked.
- * @param run - the write.
- * @returns what `run` returns.
- */
-export function withoutFutureCheck<T>(names: readonly string[], run: () => T): T {
-  const added = names.filter((name) => !waived.has(name));
-  for (const name of added) waived.add(name);
+function isEmptyFormField(input: unknown): boolean {
+  return input == null;
+}
+
+const dateFieldsWithFutureCheckWaived = new Set<string>();
+
+export function withoutFutureCheck<T>(dateFieldNames: readonly string[], run: () => T): T {
+  const added = dateFieldNames.filter((name) => !dateFieldsWithFutureCheckWaived.has(name));
+  for (const name of added) dateFieldsWithFutureCheckWaived.add(name);
   try {
     return run();
   } finally {
-    for (const name of added) waived.delete(name);
+    for (const name of added) dateFieldsWithFutureCheckWaived.delete(name);
   }
 }
 
-/**
- * Calendar date stored as `YYYY-MM-DD` text. Rejects other formats and impossible dates (e.g. `2026-02-30`).
- */
 export class DateField extends Field {
-  /** Type-only: adds `<key>_from` / `<key>_to` range filters to the filter DTO. */
   declare readonly rangeFilter: true;
 
   isNoFuture = false;
-  /** The earliest date accepted, as `YYYY-MM-DD`; any date when not set. */
   earliest: string | undefined;
 
-  /**
-   * @param name - field name used in error messages.
-   * @param now - clock for rules that compare with the current date, such as `noFuture`; the system clock by default.
-   */
   constructor(
     private readonly name: string,
     private readonly now: () => Date = () => new Date(),
@@ -465,21 +348,11 @@ export class DateField extends Field {
     super(mandatory, optional);
   }
 
-  /**
-   * Rejects dates after today's local calendar date, read from the clock on every check, unless the check is
-   * waived by `withoutFutureCheck` for this field.
-   * @returns the field instance for chaining.
-   */
   noFuture(): this {
     this.isNoFuture = true;
     return this;
   }
 
-  /**
-   * Rejects dates before `earliest`.
-   * @param earliest - the earliest date accepted, as `YYYY-MM-DD`.
-   * @returns the field instance for chaining.
-   */
   notBefore(earliest: string): this {
     this.earliest = earliest;
     return this;
@@ -489,10 +362,6 @@ export class DateField extends Field {
     return this.withRules(super.schema);
   }
 
-  /**
-   * Reads cells written in `formats.dateFormat` (or `YYYY-MM-DD`) and stores them as `YYYY-MM-DD`.
-   * The error does not name a format, since the format may have been guessed.
-   */
   schemaImport({ dateFormat }: Formats): z.ZodType {
     const schema = z
       .string()
@@ -508,11 +377,6 @@ export class DateField extends Field {
     return typeof value === 'string' ? value : '';
   }
 
-  /**
-   * Adds the date rules turned on by `notBefore` and `noFuture` to a schema.
-   * @param schema - schema that already checks the format.
-   * @returns the schema with the rules.
-   */
   private withRules(schema: z.ZodType): z.ZodType {
     let ruled = schema;
     const earliest = this.earliest;
@@ -521,9 +385,12 @@ export class DateField extends Field {
         error: errorDateBefore(earliest),
       });
     if (this.isNoFuture)
-      ruled = ruled.refine((v) => typeof v !== 'string' || waived.has(this.name) || v <= localDate(this.now()), {
-        error: (i) => errorFutureDate(i.input as string),
-      });
+      ruled = ruled.refine(
+        (v) => typeof v !== 'string' || dateFieldsWithFutureCheckWaived.has(this.name) || v <= localDate(this.now()),
+        {
+          error: (i) => errorFutureDate(i.input as string),
+        },
+      );
     return ruled;
   }
 
@@ -536,11 +403,6 @@ export class DateField extends Field {
   }
 }
 
-/**
- * Checks that a string is `YYYY-MM-DD` and names a real calendar day.
- * @param value - candidate date string.
- * @returns true when the date exists.
- */
 function isCalendarDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
@@ -549,20 +411,11 @@ function isCalendarDate(value: string): boolean {
   return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d;
 }
 
-/**
- * ISO 4217 currency code: three letters, stored uppercase, and one of the supported codes.
- * Filters by any of the given codes, case-insensitive.
- */
 export class CurrencyCodeField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: string[];
 
-  /**
-   * @param name - field name used in error messages.
-   * @param currencyCodes - supported currency codes; any other well-formed code is rejected.
-   */
-  constructor(name: string, currencyCodes: readonly string[]) {
-    const supported = new Set(currencyCodes);
+  constructor(name: string, supportedCodes: readonly string[]) {
+    const supported = new Set(supportedCodes);
     const schema = z
       .string()
       .min(1, { error: errorRequired(name), abort: true })
@@ -583,17 +436,11 @@ export class CurrencyCodeField extends Field {
   }
 }
 
-/** Code of a catalog row (country, broker): trimmed and upper-cased; a code not in the catalog is rejected. */
 export class CatalogCodeField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: string[];
 
-  /**
-   * @param name - field name used in error messages.
-   * @param codes - every code of the catalog.
-   */
-  constructor(name: string, codes: readonly string[]) {
-    const known = new Set(codes);
+  constructor(name: string, catalogCodes: readonly string[]) {
+    const known = new Set(catalogCodes);
     const schema = z
       .string()
       .min(1, { error: errorRequired(name), abort: true })
@@ -611,20 +458,16 @@ export class CatalogCodeField extends Field {
   }
 }
 
-/** Ticker of a stock: 1-6 letters or digits, optionally `.` or `-` and 1-4 more (AAPL, BRK.B, VOW3.DE, RDS-A). */
-const TICKER = /^[A-Z0-9]{1,6}([.-][A-Z0-9]{1,4})?$/;
+const TICKER_WITH_OPTIONAL_CLASS_OR_EXCHANGE = /^[A-Z0-9]{1,6}([.-][A-Z0-9]{1,4})?$/;
 
-/** Stock ticker: trimmed and upper-cased; sorts as stored. */
 export class TickerField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: string[];
 
-  /** @param name - field name used in error messages. */
   constructor(name: string) {
     const schema = z
       .string()
       .min(1, { error: errorRequired(name), abort: true })
-      .regex(TICKER, { error: (i) => errorFormat(name, i.input, 'AAPL') });
+      .regex(TICKER_WITH_OPTIONAL_CLASS_OR_EXCHANGE, { error: (i) => errorFormat(name, i.input, 'AAPL') });
     super(z.preprocess(parseCurrencyCodeMandatory, schema), z.preprocess(parseCurrencyCodeOptional, schema.optional()));
   }
 
@@ -638,10 +481,6 @@ export class TickerField extends Field {
   }
 }
 
-/**
- * The service a `ForeignIdField` points at, as the core service uses it: every `CrudService` is one.
- * `TRow` is the type of that service's rows.
- */
 export interface ForeignIdSource<TRow extends { id: number } = { id: number }> {
   get(id: number): TRow | null;
   labelsBy(key: string): Map<number, string>;
@@ -649,93 +488,56 @@ export interface ForeignIdSource<TRow extends { id: number } = { id: number }> {
   createImported(input: Record<string, unknown>): Result<TRow>;
 }
 
-/**
- * Id of a row of another service, named there by its `labelKey` field (e.g. a category by its `name`).
- * Create, update, and filters take ids. Import and export use the label instead; `list` adds it next to the id.
- * The field only records which service it points at; it never calls it. The owning service does every lookup.
- * `TRow` is the type of that service's rows, inferred from `source`.
- */
 export class ForeignIdField<
   TRow extends { id: number } = { id: number },
   TColorKey = undefined,
   TFilter = number,
   TIconKey = undefined,
 > extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key; `TFilter` adds `null` where rows may point at nothing. */
   declare readonly filterInput: TFilter[];
   isAutoCreate = false;
-  /** Id an import row gets when its cell is blank; `undefined` when the cell is required. */
   importDefaultId?: number;
-  /** Field of the pointed rows whose value `list` adds as the color of the label; `undefined` for none. */
   colorKey: TColorKey = undefined as TColorKey;
-  /** Field of the pointed rows whose value `list` adds as the icon of the label; `undefined` for none. */
   iconKey: TIconKey = undefined as TIconKey;
-  private readonly labelSchema: z.ZodString;
+  private readonly importLabelSchema: z.ZodString;
 
-  /**
-   * @param name - field name used in error messages.
-   * @param source - the service whose rows the id points at.
-   * @param labelKey - field of that service's rows that names a row.
-   */
   constructor(
     name: string,
     readonly source: ForeignIdSource<TRow>,
     readonly labelKey: keyof TRow & string,
   ) {
     const schema = z
-      .number({ error: (i) => (i.input == null ? errorRequired(name) : errorFormat(name, i.input, 'id')) })
+      .number({ error: (i) => (isEmptyFormField(i.input) ? errorRequired(name) : errorFormat(name, i.input, 'id')) })
       .int({ error: (i) => errorFormat(name, i.input, 'id') });
-    // Import reads the label; the service turns it into the id.
-    const labelSchema = z.string().min(1, errorRequired(name));
+    const importLabelSchema = z.string().min(1, errorRequired(name));
     super(
       schema,
       schema.optional(),
-      z.preprocess(parseStringMandatory, labelSchema),
-      z.preprocess(parseStringOptional, labelSchema.optional()),
+      z.preprocess(parseStringMandatory, importLabelSchema),
+      z.preprocess(parseStringOptional, importLabelSchema.optional()),
     );
-    this.labelSchema = labelSchema;
+    this.importLabelSchema = importLabelSchema;
   }
 
-  /**
-   * Lets import add a row for a label that matches no row.
-   * @returns the field instance for chaining.
-   */
   autoCreate(): this {
     this.isAutoCreate = true;
     return this;
   }
 
-  /**
-   * Import reads a blank cell, or a missing column, as `id`; create and update still require a value.
-   * @param id - id of the row such imported rows point at.
-   * @returns the field instance for chaining.
-   */
   importDefault(id: number): this {
     this.importDefaultId = id;
     return this;
   }
 
-  /**
-   * Lets `list` add the color of the pointed row next to its label (`category_color`); a row pointing at the
-   * `importDefault` row, such as the built-in Unknown, has none.
-   * @param key - field of the pointed rows that holds the color.
-   * @returns the field instance for chaining.
-   */
-  withColor(key: keyof TRow & string): ForeignIdField<TRow, string, TFilter, TIconKey> {
+  withColor(colorFieldOfPointedRows: keyof TRow & string): ForeignIdField<TRow, string, TFilter, TIconKey> {
     const field = this as unknown as ForeignIdField<TRow, string, TFilter, TIconKey>;
-    field.colorKey = key;
+    field.colorKey = colorFieldOfPointedRows;
     return field;
   }
 
-  /**
-   * Lets `list` add the icon of the pointed row next to its label (`category_icon`); a row pointing at the
-   * `importDefault` row, such as the built-in Unknown, has none.
-   * @param key - field of the pointed rows that holds the icon.
-   * @returns the field instance for chaining.
-   */
-  withIcon(key: keyof TRow & string): ForeignIdField<TRow, TColorKey, TFilter, string> {
+  withIcon(iconFieldOfPointedRows: keyof TRow & string): ForeignIdField<TRow, TColorKey, TFilter, string> {
     const field = this as unknown as ForeignIdField<TRow, TColorKey, TFilter, string>;
-    field.iconKey = key;
+    field.iconKey = iconFieldOfPointedRows;
     return field;
   }
 
@@ -746,10 +548,9 @@ export class ForeignIdField<
   schemaImport(formats: Formats): z.ZodType {
     const id = this.importDefaultId;
     if (id === undefined) return super.schemaImport(formats);
-    return z.preprocess(parseStringOptional, this.labelSchema.optional()).transform((label) => label ?? id);
+    return z.preprocess(parseStringOptional, this.importLabelSchema.optional()).transform((label) => label ?? id);
   }
 
-  /** The column is named without `_id`: `category` for `category_id`. */
   importName(key: string): string {
     return key.replace(/_id$/, '');
   }
@@ -763,38 +564,21 @@ export class ForeignIdField<
   }
 }
 
-/** @returns the text with its first letter in upper case. */
-export function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
-}
-
-/**
- * Comparison key of a text: trimmed, lower-cased, and in plural, so `Gift`, ` gifts` and `GIFTS` match.
- * Text in other languages is compared trimmed and lower-cased; pluralizing it never throws.
- * @param value - text, or anything else (compared as an empty text when not a string).
- * @returns the comparison key.
- */
 export function textMatchKey(value: unknown): string {
   const text = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return text ? pluralize(text) : '';
 }
 
-/**
- * The id of a record another record is linked to, or none: the record a fee was charged on, the original of a
- * refund. It is set through create and update only; a file never has it.
- */
 export class RecordIdField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: number[];
   override isImported = false;
 
-  /** @param name - field name used in error messages. */
   constructor(name: string) {
     const schema = z
       .number({ error: (i) => errorFormat(name, i.input, 'id') })
       .int({ error: (i) => errorFormat(name, i.input, 'id') });
-    const read = (value: unknown): unknown => value ?? undefined;
-    super(z.preprocess(read, schema), z.preprocess(read, schema.optional()));
+    const nullAsLeftOut = (value: unknown): unknown => value ?? undefined;
+    super(z.preprocess(nullAsLeftOut, schema), z.preprocess(nullAsLeftOut, schema.optional()));
   }
 
   exportFormat(value: unknown): string {

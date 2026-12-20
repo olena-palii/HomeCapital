@@ -5,6 +5,7 @@ import reactHooks from 'eslint-plugin-react-hooks';
 import reactRefresh from 'eslint-plugin-react-refresh';
 import globals from 'globals';
 import prettier from 'eslint-config-prettier';
+import { noComments } from './scripts/eslint-rules/no-comments.js';
 
 // Module boundaries of electron/README.md and src/README.md, as lint rules.
 // A zone is a set of files with what they may not import. A zone that extends another starts from the patterns of
@@ -360,6 +361,12 @@ const noWindowApi = {
 
 const boundaries = [...boundaryBlocks(zones), noWindowApi];
 
+const commentFreeAreas = {
+  files: ['electron/services/core/**/*.ts', 'electron/services/clients/**/*.ts'],
+  plugins: { code: { rules: { 'no-comments': noComments } } },
+  rules: { 'code/no-comments': 'error' },
+};
+
 export default tseslint.config(
   {
     ignores: [
@@ -407,5 +414,6 @@ export default tseslint.config(
     },
   },
   ...boundaries,
+  commentFreeAreas,
   prettier,
 );
