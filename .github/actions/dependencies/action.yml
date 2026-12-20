@@ -43,8 +43,10 @@ runs:
       run: npm ci
       env:
         ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-    # The install script of electron downloads the binary
+    # electron has no install script; its install-electron command downloads the binary
     - name: Electron binary
       if: ${{ inputs.electron == 'true' }}
       shell: bash
-      run: npm rebuild electron
+      run: |
+        npx --no-install install-electron
+        test -f node_modules/electron/dist/chrome-sandbox
