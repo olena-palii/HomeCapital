@@ -1,12 +1,11 @@
 export type Issue = { field?: string; message: string };
 export type Result<T> = { ok: true; data: T } | { ok: false; issues: Issue[] };
 
-function capitalize(s: string): string {
-  return s.charAt(0).toUpperCase() + s.slice(1);
+export function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
-/** "original_amount" as a person reads it: "Original amount"; "category_id": "Category". */
-function readable(name: string): string {
+function humanFieldName(name: string): string {
   return capitalize(name.replace(/_id$/, '').replace(/_/g, ' '));
 }
 
@@ -19,15 +18,15 @@ export function errorUnrecognized(name: string, value: unknown, kind: 'date' | '
 }
 
 export function errorRequired(name: string): string {
-  return `${readable(name)} is required`;
+  return `${humanFieldName(name)} is required`;
 }
 
 export function errorMaxLength(name: string, max: number): string {
-  return `${readable(name)} must be ${max} characters or less`;
+  return `${humanFieldName(name)} must be ${max} characters or less`;
 }
 
 export function errorMinLength(name: string, min: number): string {
-  return `${readable(name)} must be at least ${min} characters`;
+  return `${humanFieldName(name)} must be at least ${min} characters`;
 }
 
 export const errorDuplicate = 'Duplicate entry';
@@ -53,19 +52,19 @@ export function errorSameCurrency(code: string): string {
 }
 
 export function errorPositive(name: string): string {
-  return `${readable(name)} must be greater than 0`;
+  return `${humanFieldName(name)} must be greater than 0`;
 }
 
 export function errorNonNegative(name: string): string {
-  return `${readable(name)} must be 0 or greater`;
+  return `${humanFieldName(name)} must be 0 or greater`;
 }
 
 export function errorWholeNumber(name: string): string {
-  return `${readable(name)} must be a whole number`;
+  return `${humanFieldName(name)} must be a whole number`;
 }
 
 export function errorMaxDecimals(name: string, max: number): string {
-  return `${readable(name)} must have ${max} decimals or less`;
+  return `${humanFieldName(name)} must have ${max} decimals or less`;
 }
 
 export const errorLastDefault = 'At least one currency must stay default';

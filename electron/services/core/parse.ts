@@ -2,13 +2,11 @@ import { booleanYesTypes, booleanNoTypes } from './enums';
 import { DEFAULT_DATE_FORMAT, readDate, readNumber } from './formats';
 import type { NumberFormat } from './formats';
 
-/** A text value trimmed, and none as `''`; a value that is not text is returned as it is, so the schema reports it. */
 export function parseStringMandatory(v: unknown): unknown {
   if (v == null) return '';
   return typeof v === 'string' ? v.trim() : v;
 }
 
-/** A text value trimmed, and none or blank as `undefined`; a value that is not text is returned as it is. */
 export function parseStringOptional(v: unknown): unknown {
   if (typeof v !== 'string') return v ?? undefined;
   return v.trim() || undefined;
@@ -33,10 +31,6 @@ export function parseBool(v: string | undefined): boolean | string | undefined {
   return trimmed;
 }
 
-/**
- * Reads a number cell written in `format`. A value that does not fit is returned trimmed, so the schema reports it.
- * @param format - number format of the cell.
- */
 export function parseNumber(format: NumberFormat) {
   return (v: string | undefined): number | string | undefined => {
     const trimmed = v?.trim();
@@ -45,15 +39,14 @@ export function parseNumber(format: NumberFormat) {
   };
 }
 
-/**
- * Reads a date cell written in `format` as `YYYY-MM-DD`. A value that does not parse is returned trimmed, so the schema reports it.
- * @param format - dayjs format of the cell.
- */
-export function parseDate(format: string) {
+export function parseDate(dayjsFormat: string) {
   return (v: string | undefined): string | undefined => {
     const trimmed = v?.trim();
     if (!trimmed) return undefined;
-    // A year-first date is read whatever the format, with or without a time.
-    return readDate(trimmed, format) ?? readDate(trimmed, DEFAULT_DATE_FORMAT) ?? trimmed;
+    return readDate(trimmed, dayjsFormat) ?? readYearFirstDate(trimmed) ?? trimmed;
   };
+}
+
+function readYearFirstDate(trimmed: string): string | undefined {
+  return readDate(trimmed, DEFAULT_DATE_FORMAT);
 }

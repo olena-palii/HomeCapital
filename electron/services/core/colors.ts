@@ -1,20 +1,16 @@
-/** Saturation below which a color counts as grey and has no hue to keep away from. */
-const GREY_SATURATION = 0.25;
-/** Saturation and lightness of a picked color: clearly colored, readable on white and as a badge. */
+const GREY_BELOW_SATURATION = 0.25;
 const PICKED_SATURATION = 0.7;
 const PICKED_LIGHTNESS = 0.48;
-/** Hues tried, this many degrees apart, from a random start. */
-const HUE_STEP = 5;
-/** Share of the largest distance a hue may fall short of and still be picked, so picks differ from each other. */
-const NEAR_BEST = 0.8;
+const HUE_STEP_DEGREES = 5;
+const FAR_ENOUGH_SHARE_OF_LARGEST_DISTANCE = 0.8;
+const HEX_COLOR_ANY_CASE = /^#[0-9a-fA-F]{6}$/;
+const NO_OTHER_HUE_DISTANCE = 180;
 
-/**
- * Hue and saturation of a color.
- * @param hex - `#rrggbb`, any case.
- * @returns the hue in degrees and the saturation 0-1; `undefined` for text that is not such a color.
- */
-function hueOf(hex: string): { hue: number; saturation: number } | undefined {
-  if (!/^#[0-9a-fA-F]{6}$/.test(hex)) return undefined;
+type Degrees = number;
+type ZeroToOne = number;
+
+function hueOf(hex: string): { hue: Degrees; saturation: ZeroToOne } | undefined {
+  if (!HEX_COLOR_ANY_CASE.test(hex)) return undefined;
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const max = Math.max(r, g, b);
   const min = Math.min(r, g, b);
@@ -30,13 +26,7 @@ function hueOf(hex: string): { hue: number; saturation: number } | undefined {
   return { hue: (hue + 360) % 360, saturation };
 }
 
-/**
- * `#rrggbb` of a color given by hue, saturation, and lightness.
- * @param hue - degrees.
- * @param saturation - 0-1.
- * @param lightness - 0-1.
- */
-function hexOf(hue: number, saturation: number, lightness: number): string {
+function hexOf(hue: Degrees, saturation: ZeroToOne, lightness: ZeroToOne): string {
   const a = saturation * Math.min(lightness, 1 - lightness);
   const channel = (n: number) => {
     const k = (n + hue / 30) % 12;
@@ -48,27 +38,24 @@ function hexOf(hue: number, saturation: number, lightness: number): string {
   return `#${channel(0)}${channel(8)}${channel(4)}`;
 }
 
-/** Distance of two hues around the color wheel, 0-180. */
-const hueDistance = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+const hueDistanceAroundWheel = (a: Degrees, b: Degrees): Degrees => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
-/**
- * A new clearly colored, never grey, color whose hue is far from the hues of the given colors: one of the hues at
- * least `NEAR_BEST` of the largest distance away, picked at random, so two picks for the same colors differ.
- * @param existing - colors already used; grey ones and text that is not a color are left out.
- * @param random - 0-1, for where the hues tried start and which of the far hues is picked; `Math.random` by default.
- * @returns `#rrggbb` in lower case.
- */
-export function distinctColor(existing: readonly string[], random: () => number = Math.random): string {
-  const hues = existing.flatMap((color) => {
+export function distinctColor(existing: readonly string[], random: () => ZeroToOne = Math.random): string {
+  const huesToKeepAwayFrom = existing.flatMap((color) => {
     const found = hueOf(color);
-    return found && found.saturation >= GREY_SATURATION ? [found.hue] : [];
+    return found && found.saturation >= GREY_BELOW_SATURATION ? [found.hue] : [];
   });
-  const start = random() * HUE_STEP;
-  const tried: { hue: number; distance: number }[] = [];
-  for (let hue = start; hue < 360; hue += HUE_STEP)
-    tried.push({ hue, distance: hues.length === 0 ? 180 : Math.min(...hues.map((other) => hueDistance(hue, other))) });
+  const randomStart = random() * HUE_STEP_DEGREES;
+  const tried: { hue: Degrees; distance: Degrees }[] = [];
+  for (let hue = randomStart; hue < 360; hue += HUE_STEP_DEGREES) {
+    const distance =
+      huesToKeepAwayFrom.length === 0
+        ? NO_OTHER_HUE_DISTANCE
+        : Math.min(...huesToKeepAwayFrom.map((other) => hueDistanceAroundWheel(hue, other)));
+    tried.push({ hue, distance });
+  }
   const largest = Math.max(...tried.map((t) => t.distance));
-  const far = tried.filter((t) => t.distance >= largest * NEAR_BEST);
+  const far = tried.filter((t) => t.distance >= largest * FAR_ENOUGH_SHARE_OF_LARGEST_DISTANCE);
   const { hue } = far[Math.min(far.length - 1, Math.floor(random() * far.length))];
   return hexOf(hue, PICKED_SATURATION, PICKED_LIGHTNESS);
 }

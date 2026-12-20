@@ -211,3 +211,25 @@ electron/
 - The renderer reaches a service method only when it is listed in `methods` (`ipc/contract.ts`); each gets the channel `service:method`. Listed methods take and return plain data only: primitives, arrays, and objects without methods.
 - Every IPC handler rejects calls whose sender frame is not the app's own page; the window never navigates to another page or opens new windows.
 - User actions are logged once, in `registerHandlers`, never inside services (what is recorded: [Logging](../docs/logger.md#launch-log)).
+
+## Services core and clients
+
+Reasons the code of `services/core` and `services/clients` cannot show:
+
+- `ReadService` builds its `ForeignFields` on first use: a subclass sets `fields` as a class field, after the base
+  constructor has run.
+- `ConvertedService` reads the linked refunds whole, not by the ids of the written records: an id list as long as a
+  large import would pass the SQLite limit of variables in one query.
+- `followRefunds` reads the originals again as stored: a service that corrects its rows after a write (a tax that loses
+  its record) hands on rows from before the correction.
+- A rate download after a write is not awaited: a failure, also one answered after the database closed, is only
+  logged, and the rows convert again when the rates arrive.
+- `Converter.refresh` writes with `replace`, not `insert`: nothing is left to conflict, and `insert` would look up its
+  unique key first.
+- An import error of a number or date does not name a format, since the format may have been guessed.
+- `toUtc` tries only the offsets a day either side: offsets run from -12:00 to +14:00, and a zone changes its offset at
+  most once in that time.
+- `fetch` rejects only when no HTTP response arrived, so a rejection is `unreachable`.
+- Frankfurter: a cold full-range request can take close to a minute, and when `from` has no rate it also returns the
+  last rate before `from`; the client keeps only the latest such row per pair.
+- Yahoo answers an unknown ticker with HTTP 404 and `chart.result: null`, which the client maps to `StockNotFound`.
