@@ -45,45 +45,34 @@ describe('ExpenseReportService.topExpenses', () => {
     ]);
   });
 
-  it('filters by optional category_id and clamps limit to 1..50', () => {
+  it('filters by optional category_id and takes a limit of 1 to 50', () => {
     const services = newReportServices();
     const food = categoryId(services, 'Food');
     const rent = categoryId(services, 'Rent');
     spend(services, rent, '2026-03-01', 1000);
     for (let i = 1; i <= 55; i++) spend(services, food, '2026-03-02', i);
+    const top = (limit: number) =>
+      unwrap(
+        services.reports.topExpenses({
+          currency: 'UAH',
+          from: '2026-01-01',
+          to: '2026-12-31',
+          category_id: food,
+          limit,
+        }),
+      );
 
-    const filtered = unwrap(
-      services.reports.topExpenses({
-        currency: 'UAH',
-        from: '2026-01-01',
-        to: '2026-12-31',
-        category_id: food,
-        limit: 2,
-      }),
-    );
-    expect(filtered.map((r) => r.amount)).toEqual([55, 54]);
+    expect(top(2).map((r) => r.amount)).toEqual([55, 54]);
+    expect(top(1)).toHaveLength(1);
+    expect(top(50)).toHaveLength(50);
+  });
 
-    const minClamped = unwrap(
-      services.reports.topExpenses({
-        currency: 'UAH',
-        from: '2026-01-01',
-        to: '2026-12-31',
-        category_id: food,
-        limit: 0,
-      }),
-    );
-    expect(minClamped).toHaveLength(1);
-
-    const maxClamped = unwrap(
-      services.reports.topExpenses({
-        currency: 'UAH',
-        from: '2026-01-01',
-        to: '2026-12-31',
-        category_id: food,
-        limit: 100,
-      }),
-    );
-    expect(maxClamped).toHaveLength(50);
+  it.each([0, 51, 2.5])('rejects a limit of %s under its field', (limit) => {
+    const services = newReportServices();
+    expect(services.reports.topExpenses({ currency: 'UAH', from: '2026-01-01', to: '2026-12-31', limit })).toEqual({
+      ok: false,
+      issues: [{ field: 'limit', message: `Invalid limit: ${limit}. Expected format: a whole number from 1 to 50` }],
+    });
   });
 
   it('filters by optional subscription flag', () => {

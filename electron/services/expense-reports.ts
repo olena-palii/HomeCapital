@@ -12,6 +12,7 @@ import {
   percentage,
   periodReportIssues,
   positiveSum,
+  limitIssues,
   previousCalendarYear,
   reportPeriodMeta,
   shareOf,
@@ -344,7 +345,6 @@ const QUADRANT_DEFS = [
 const QUADRANT_TOP_CATEGORIES = 3;
 
 const TOP_EXPENSES_DEFAULT = 5;
-const TOP_EXPENSES_MAX = 50;
 
 const CONVERTED_RATE_MATCHES: readonly RateMatch[] = ['exact', 'nearest', 'cross'];
 
@@ -519,12 +519,9 @@ export class ExpenseReportService {
   }
 
   topExpenses(options: TopExpensesOptions): Result<TopExpenseRow[]> {
-    const issues = this.summaryIssues(options);
+    const issues = [...this.summaryIssues(options), ...limitIssues(options.limit)];
     if (issues.length > 0) return { ok: false, issues };
-    const rawLimit = options.limit ?? TOP_EXPENSES_DEFAULT;
-    const limit = Number.isFinite(rawLimit)
-      ? Math.min(TOP_EXPENSES_MAX, Math.max(1, Math.trunc(rawLimit)))
-      : TOP_EXPENSES_DEFAULT;
+    const limit = options.limit ?? TOP_EXPENSES_DEFAULT;
     const result = this.view.list({
       filter: {
         currency: options.currency,

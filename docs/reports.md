@@ -381,7 +381,8 @@ nearest date, by a cross rate, and not at all, with the share of those by the ra
 
 - [ ] Includes only expenses with a converted amount in the requested currency inside the inclusive period, optionally restricted to `category_id` and to `subscription` (yes or no).
 - [ ] Sorted by converted `amount` descending, then `date` descending, then `id` descending.
-- [ ] `limit` defaults to 5 and is clamped to 1..50.
+- [ ] `limit` is 5 by default; a limit that is not a whole number from 1 to 50 is rejected with
+      `Invalid limit: <value>. Expected format: a whole number from 1 to 50`.
 
 ---
 

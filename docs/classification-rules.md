@@ -176,8 +176,9 @@ transaction repays.
 - [ ] Debt repayment offers each open debt with an opening to a pending transaction of the sign that repays it, whose
       amount at the stored rate of its date in the currency of the debt is at most the rest plus the close percent. The
       rest at two decimals is an exact match, Sure, which auto approval may take; a part of the rest and a close match
-      above it are a Suggestion; several debts are a Choice. Its priority is the lowest, so any other option of a
-      transaction wins.
+      above it are a Suggestion; several debts are a Choice. Its priority is below the default 0, so a rule of 0 or above
+      wins over it, and it wins over a rule below its priority, such as a general rule by bank category at -10. The
+      user may change its priority.
 - [ ] A name, a result, or a level sent with a change fails: `A built-in rule keeps its name and its result`.
 - [ ] Days are whole numbers of 0 or more and a percent a whole number from 0 to 100; another value fails on its limit
       (`Close percent must be a whole number from 0 to 100`). Close days below exact days fail:

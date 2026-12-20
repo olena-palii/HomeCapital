@@ -109,7 +109,7 @@ Every balance is kept converted into each default currency, by the rate of its d
 - [ ] A row without a written balance has Written, Written on, On that day, and Difference empty.
 - [ ] The amounts are in the currency of the row: nothing is converted, and there is no total.
 - [ ] Rows are sorted by the institution, the account, then the currency, ignoring case. Every column sorts, with
-      empty values last.
+      empty values last. Coverage sorts by its degree: None, Partly, then Covered.
 - [ ] The rows can be filtered by institution, account, status of the account, [coverage](#coverage), and a difference
       other than 0.00; selecting none shows all rows.
 - [ ] Search is a partial, case-insensitive match on the name of the account, its account number, its IBAN, and the
