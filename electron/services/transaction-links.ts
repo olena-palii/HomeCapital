@@ -35,66 +35,48 @@ import type { TransferService } from './transfers';
 
 export type { LinkTable, TransactionStatus, TransferDirection };
 
-/** A row of the view `transaction_records`: a record made of a transaction and what it adds to it. */
 export type TransactionRecordRow = (typeof transactionRecordsView)['$inferSelect'];
 
-/** A record made of a transaction, as its details list it. */
 export type LinkedRecord = {
   table: LinkTable;
-  /** The id of the record; of the transfer for a side. */
   id: number;
   direction?: TransferDirection;
-  /** As its table stores it. */
   original_amount: number;
-  /** What it adds to the transaction, signed. */
   adds: number;
   description: string | null;
-  /** The category, the type, the stock, or the other account of a transfer. */
   label: string;
-  /** When it was made. */
   created_at: number;
-  /** The time of its last write; of a side, the later one of the side and its transfer. None before any. */
   updated_at: number | null;
-  /** Whether a part may be split off it: an expense, an income, or a tax that is not a linked refund. */
   splittable: boolean;
 };
 
-/** The records of a transaction, with its status and what is left of its amount. */
 export type TransactionRecords = {
   status: TransactionStatus;
   amount: number;
   currency: string;
-  /** What the records add up to, signed. */
   linked: number;
-  /** `amount - linked`. */
   remainder: number;
   records: LinkedRecord[];
 };
 
-/** The one record of a transaction, as a match of a rule names it. */
 export type RecordMatch = {
   table: LinkTable;
-  /** The values a result of a rule gives a record of its table, by the names of the result. */
   values: Partial<
     Record<
       'category_id' | 'income_category_id' | 'tax_type' | 'tax_base' | 'commission_type' | 'transfer_type',
       string | number | null
     >
   >;
-  /** The transactions it is linked to. */
   targets: number[];
 };
 
-/** A record made of a transaction that goes with another one: its refund, its fee, or the other side of its transfer. */
 export type DependentRecord = {
-  /** The `id` in `transaction_records` of the record it goes with. */
   of: number;
   table: LinkTable;
   record_id: number;
   transaction_id: number;
 };
 
-/** The transaction of a record, for its details and for opening it on Reconciliation. */
 export type RecordTransaction = {
   id: number;
   status: TransactionStatus;
@@ -104,7 +86,6 @@ export type RecordTransaction = {
   bank_original_currency: string | null;
 };
 
-/** The services of the tables whose records are made of a transaction. */
 export type LinkServices = {
   expenses: ExpenseService;
   incomes: IncomeService;
@@ -117,7 +98,6 @@ export type LinkServices = {
   debt_records: DebtRecordService;
 };
 
-/** What names the records of the nine tables. */
 export type LinkLabels = {
   categories: CategoryService;
   incomeCategories: IncomeCategoryService;
@@ -138,11 +118,9 @@ export const errorNotSplit = 'Record cannot be split';
 export const errorSplitPositive = 'Must be greater than 0';
 export const errorSplitLess = (amount: number) => `Must be less than ${amount.toFixed(2)}`;
 
-/** The tables whose records are split. */
 export const SPLIT_TABLES = ['expenses', 'incomes', 'taxes'] as const;
 export type SplitTable = (typeof SPLIT_TABLES)[number];
 
-/** The values of a record that a part split off it does not take: who it is and what it is linked to. */
 const NOT_SPLIT: readonly string[] = [
   'id',
   'transaction_id',
@@ -152,23 +130,16 @@ const NOT_SPLIT: readonly string[] = [
   ...FEE_COLUMNS,
 ];
 
-/** The tables a record of the target of each linked kind may be of, as the built-in rules say. */
 const LINKED_TARGETS: Record<Exclude<LinkedKind, 'transfer'>, readonly string[]> = {
   refund: ['expenses'],
   commission: FEE_RECORD_TABLES,
   tax: ['dividends', 'incomes'],
 };
 
-/** The tables of trades: a buy adds minus its amount to its transaction, a sale adds its amount. */
 type TradeTable = 'investments' | 'crypto_investments';
 
-/** The field of a trade that holds its broker or its exchange: the institution of the account of its transaction. */
 const TRADE_INSTITUTIONS: Record<TradeTable, string> = { investments: 'broker_id', crypto_investments: 'exchange_id' };
 
-/**
- * What a record of each table adds to its transaction, by the sign of its amount; a side of a transfer by its
- * direction, and a trade by its operation.
- */
 const SIGNS: Record<Exclude<LinkTable, 'transfers' | TradeTable | 'debt_records'>, 1 | -1> = {
   expenses: -1,
   incomes: 1,
@@ -177,7 +148,6 @@ const SIGNS: Record<Exclude<LinkTable, 'transfers' | TradeTable | 'debt_records'
   dividends: 1,
 };
 
-/** The columns of a transfer that hold the values of a side, by its direction. */
 const SIDES = {
   outgoing: {
     account_id: 'from_account_id',
@@ -195,24 +165,17 @@ const SIDES = {
   },
 } as const;
 
-/** The columns of a record that `remake` does not take from what it was: what the database and the link set. */
 const NOT_REMADE = ['id', 'created_at', 'updated_at', 'origin', 'transaction_id', 'refund_of_id', ...FEE_COLUMNS];
 
-/** An amount rounded to two decimals; never -0. */
-const round2 = (amount: number) => Math.round(amount * 100) / 100 || 0;
+const withoutNegativeZero = (value: number) => value || 0;
 
-/** The tables with an External record: taken before the money reached any account. */
+const round2 = (amount: number) => withoutNegativeZero(Math.round(amount * 100) / 100);
+
 const EXTERNAL_TABLES: readonly LinkTable[] = ['taxes', 'commissions'];
 
-/** Whether a change of a transaction is of a value its records have too. */
 const isMoved = ({ before, after }: TransactionChange) =>
   (['date', 'original_amount', 'original_currency', 'account_id'] as const).some((key) => before[key] !== after[key]);
 
-/**
- * The links of records to the transactions they were made of, across the six tables. The rules of a linked record
- * live in the service of each table; this is the one place that works across the tables, and the only one that
- * writes `transaction_id`, always through the service of the table.
- */
 export class TransactionLinkService {
   constructor(
     private readonly services: LinkServices,
@@ -223,11 +186,11 @@ export class TransactionLinkService {
     private readonly fees: FeeService,
     private readonly transact: Transact,
   ) {
-    transactions.onDeleting((ids) => this.following(ids, () => this.deleteRecordsOf(ids)));
+    transactions.onDeleting((ids) => this.runFollowingWrite(ids, () => this.deleteRecordsOf(ids)));
     transactions.onChanged((changes) => {
       const moved = changes.filter(isMoved);
       if (moved.length > 0)
-        this.following(
+        this.runFollowingWrite(
           moved.map(({ after }) => after.id),
           () => this.follow(moved),
         );
@@ -235,30 +198,18 @@ export class TransactionLinkService {
     transactions.setRecordsSource({ counts: (ids) => this.countsOf(ids), added: (ids) => this.recordsOf(ids) });
   }
 
-  /** Runs the write of the records that follow their transactions, changed or about to be deleted. */
-  private following: (transactionIds: number[], write: () => void) => void = (_ids, write) => write();
+  private runFollowingWrite: (transactionIds: number[], write: () => void) => void = (_ids, write) => write();
 
-  /**
-   * Sets what runs the write of records that follow their transactions, changed or about to be deleted:
-   * `ApprovalService`, which sets it, does not take it for an edit of the user.
-   * @param run - given the transactions and the write, which it must call.
-   */
   setFollowing(run: (transactionIds: number[], write: () => void) => void): void {
-    this.following = run;
+    this.runFollowingWrite = run;
   }
 
-  /** Called after a record was made of a transaction. */
   private readonly createdListeners: ((transactionId: number) => void)[] = [];
 
-  /**
-   * Adds a listener that is told of every transaction a record was made of.
-   * @param listener - called with the transaction.
-   */
   onCreated(listener: (transactionId: number) => void): void {
     this.createdListeners.push(listener);
   }
 
-  /** The records made of transactions, oldest first. Not listed in `methods`: `ApprovalService` reads them. */
   recordsOf(ids: number[]): TransactionRecordRow[] {
     if (ids.length === 0) return [];
     return this.linked.export({
@@ -270,20 +221,10 @@ export class TransactionLinkService {
     });
   }
 
-  /**
-   * How many records the transactions have, per table: a side of a transfer is counted in `transfer_sides`.
-   * @param ids - the transactions.
-   * @returns one entry per table that has any, A to Z.
-   */
   private countsOf(ids: number[]): Relation[] {
     return this.countsPerTable(this.recordsOf(ids));
   }
 
-  /**
-   * How many records there are per table: a side of a transfer is counted in `transfer_sides`.
-   * @param rows - rows of `transaction_records`.
-   * @returns one entry per table that has any, A to Z.
-   */
   countsPerTable(rows: TransactionRecordRow[]): Relation[] {
     const counts = new Map<string, number>();
     for (const row of rows) {
@@ -295,31 +236,19 @@ export class TransactionLinkService {
       .map(([table, count]) => ({ table, count, currencies: [] }));
   }
 
-  /**
-   * Deletes the records of transactions that are about to be deleted, each as its own table deletes a record. A
-   * side of a transfer with two sides is removed, and the transfer stays with its other side.
-   * @param ids - the transactions.
-   * @throws Error when a record cannot be deleted: the delete of the transactions is undone.
-   */
   private deleteRecordsOf(ids: number[]): void {
     this.deleteRecords(this.recordsOf(ids));
   }
 
-  /**
-   * The records made of transactions that go with records as they are linked now: the refunds and the fees of each,
-   * and the other side of a transfer. Not listed in `methods`.
-   * @param rows - rows of `transaction_records`.
-   */
   dependentsOf(rows: TransactionRecordRow[]): DependentRecord[] {
     const out: DependentRecord[] = [];
     for (const table of new Set(rows.map((row) => row.table))) {
       const own = rows.filter((row) => row.table === table);
-      // Two rows of one transfer are its two sides.
-      const keys = new Map<number, number[]>();
-      for (const row of own) keys.set(row.record_id, [...(keys.get(row.record_id) ?? []), row.id]);
-      const ids = [...keys.keys()];
+      const rowIdsByRecord = new Map<number, number[]>();
+      for (const row of own) rowIdsByRecord.set(row.record_id, [...(rowIdsByRecord.get(row.record_id) ?? []), row.id]);
+      const ids = [...rowIdsByRecord.keys()];
       const add = (record: number, dependent: Omit<DependentRecord, 'of'>) => {
-        for (const of of keys.get(record) ?? []) out.push({ of, ...dependent });
+        for (const of of rowIdsByRecord.get(record) ?? []) out.push({ of, ...dependent });
       };
       if ((REFUND_TABLES as readonly string[]).includes(table))
         for (const refund of this.refunds.refundsOf(table as RefundTable, ids))
@@ -333,19 +262,12 @@ export class TransactionLinkService {
         sort: [],
       });
       for (const side of sides)
-        for (const of of keys.get(side.record_id) ?? [])
+        for (const of of rowIdsByRecord.get(side.record_id) ?? [])
           if (of !== side.id) out.push({ of, table, record_id: side.record_id, transaction_id: side.transaction_id });
     }
     return out;
   }
 
-  /**
-   * Deletes records made of transactions, each as its own table deletes a record. A side of a transfer with two
-   * sides is removed, and the transfer stays with its other side. Not listed in `methods`: the caller runs it in a
-   * database transaction.
-   * @param rows - rows of `transaction_records`.
-   * @throws Error when a record cannot be deleted.
-   */
   deleteRecords(rows: TransactionRecordRow[]): void {
     for (const row of rows) {
       const result =
@@ -356,11 +278,6 @@ export class TransactionLinkService {
     }
   }
 
-  /**
-   * What a record is, as `remake` makes it again: the values its table makes it with, the side of a transfer by its
-   * type, its description, and its amount, and the record it is linked to. Not listed in `methods`.
-   * @param row - a row of `transaction_records`.
-   */
   snapshotOf(row: TransactionRecordRow): Omit<ReplacedRecord, 'items'> {
     if (row.table === 'transfers') {
       const transfer = this.services.transfers.get(row.record_id) as unknown as Record<string, unknown> | null;
@@ -386,14 +303,6 @@ export class TransactionLinkService {
     return { table: row.table, values, direction: null, link: refund ?? fee };
   }
 
-  /**
-   * Makes a record of a transaction again from what `snapshotOf` read of it, linked to its record when that exists.
-   * Not listed in `methods`: the caller runs it in a database transaction.
-   * @param transactionId - the transaction.
-   * @param record - what the record was.
-   * @returns the row of the new record in `transaction_records`.
-   * @throws Error when a table refuses the record.
-   */
   remake(transactionId: number, record: Omit<ReplacedRecord, 'items'>): TransactionRecordRow {
     const made = this.create(transactionId, record.table, record.values);
     if (!made.ok) throw new Error(made.issues.map((issue) => issue.message).join('; '));
@@ -411,18 +320,11 @@ export class TransactionLinkService {
     return row;
   }
 
-  /**
-   * Makes the records of changed transactions follow them: every record takes the new date, currency, and account,
-   * a trade the institution of the account as its broker or exchange; the only record of a transaction that added up
-   * to its amount takes the new amount, in the sign of its table. A trade keeps its operation, so it takes the new
-   * amount only when the sign of the amount stayed. Other records keep their amounts.
-   * @param changes - each transaction before and after, of those `isMoved` names.
-   * @throws Error when a record cannot take the values: the change of the transactions is undone.
-   */
   private follow(changes: TransactionChange[]): void {
     for (const { before, after } of changes) {
       const rows = this.recordsOf([after.id]);
       const whole = rows.length === 1 && round2(rows[0].adds) === round2(before.original_amount);
+      const wholeWithSignKept = whole && Math.sign(after.original_amount) === Math.sign(before.original_amount);
       for (const row of rows) {
         const result =
           row.table === 'debt_records'
@@ -430,22 +332,14 @@ export class TransactionLinkService {
                 date: after.date,
                 original_currency: after.original_currency,
                 account_id: after.account_id,
-                // A debt record keeps the sign of its transaction: an amount of the other sign is not one it takes.
-                ...(whole &&
-                  Math.sign(after.original_amount) === Math.sign(before.original_amount) && {
-                    original_amount: Math.abs(after.original_amount),
-                  }),
+                ...(wholeWithSignKept && { original_amount: Math.abs(after.original_amount) }),
               })
-            : isTrade(row.table)
+            : isTradeTable(row.table)
               ? this.services[row.table].follow(row.record_id, {
                   date: after.date,
                   original_currency: after.original_currency,
                   ...this.institutionOf(row.table, after.account_id),
-                  // A trade keeps its operation: an amount of the other sign is not one it can take.
-                  ...(whole &&
-                    Math.sign(after.original_amount) === Math.sign(before.original_amount) && {
-                      original_amount: Math.abs(after.original_amount),
-                    }),
+                  ...(wholeWithSignKept && { original_amount: Math.abs(after.original_amount) }),
                 })
               : row.table === 'transfers'
                 ? this.services.transfers.follow(
@@ -466,7 +360,6 @@ export class TransactionLinkService {
     }
   }
 
-  /** The values of a side that follows a changed transaction; the amount without its sign. */
   private sideValues(direction: TransferDirection, after: TransactionDto, whole: boolean): Record<string, unknown> {
     const side = SIDES[direction];
     return {
@@ -477,14 +370,6 @@ export class TransactionLinkService {
     };
   }
 
-  /**
-   * What the dialog of a new record of a table starts with: the date, the currency, and the account of the
-   * transaction, and the amount that is left, in the sign of the table. A transfer takes the outgoing side when what
-   * is left is below zero, the incoming side otherwise, with the amount without its sign.
-   * @param transactionId - the transaction.
-   * @param table - the table of the new record.
-   * @returns the values, or the not found issue.
-   */
   defaults(transactionId: number, table: LinkTable): Result<Record<string, unknown>> {
     const transaction = this.transactions.statusOf(transactionId);
     if (!transaction) return notFound(transactionId);
@@ -506,13 +391,12 @@ export class TransactionLinkService {
         },
       };
     }
-    // A debt that money out opens is Lent, one that money in opens Borrowed.
     if (table === 'debt_records')
       return {
         ok: true,
         data: { ...own, original_amount: Math.abs(remainder), direction: remainder < 0 ? 'lent' : 'borrowed' },
       };
-    if (isTrade(table))
+    if (isTradeTable(table))
       return {
         ok: true,
         data: {
@@ -535,34 +419,14 @@ export class TransactionLinkService {
     };
   }
 
-  /**
-   * Makes a record of a transaction through the service of its table. The date, the currency, and the account of
-   * the input are replaced by those of the transaction; the amount is the one of the input. A transfer is linked by
-   * the side `defaults` gives it.
-   * @param transactionId - the transaction.
-   * @param table - the table of the record.
-   * @param input - the values of the record.
-   * @returns the id of the record (of the transfer for a side), or why it was not made.
-   */
   create(transactionId: number, table: LinkTable, input: Record<string, unknown>): Result<{ id: number }> {
     const made = this.make(transactionId, table, input);
     if (made.ok) for (const listener of this.createdListeners) listener(transactionId);
     return made;
   }
 
-  /**
-   * Splits a part off an expense, an income, or a tax made of a transaction, in one database transaction: the part is
-   * a record of the same transaction and table, made of the values sent, linked to nothing, and its amount is taken
-   * off the record split, which keeps everything else. What the records add up to does not change, so the
-   * transaction keeps its status.
-   * @param table - the table of the record.
-   * @param id - the record split.
-   * @param values - the values of the part, with `original_amount` as its table stores it: above 0 and below the
-   * amount of the record split, in its sign.
-   * @returns the id of the part, or why it was not made: nothing is written then.
-   */
   split(table: SplitTable, id: number, values: Record<string, unknown>): Result<{ id: number }> {
-    if (!isSplit(table)) return failed(errorNotSplit);
+    if (!isSplitTable(table)) return failed(errorNotSplit);
     const record = this.services[table].get(id);
     if (!record) return notFound(id);
     if (record.transaction_id === null) return failed(errorNoTransaction);
@@ -572,15 +436,14 @@ export class TransactionLinkService {
     const made = inTransaction<{ id: number }>(this.transact, () => {
       const created = this.make(transactionId, table, input, { split: true });
       if (!created.ok) return created;
-      // The amount as the table took it.
-      const amount = this.services[table].get(created.data.id)?.original_amount ?? 0;
+      const amountAsStored = this.services[table].get(created.data.id)?.original_amount ?? 0;
       const whole = round2(Math.abs(record.original_amount));
-      const part = round2(amount * Math.sign(record.original_amount));
+      const part = round2(amountAsStored * Math.sign(record.original_amount));
       if (part <= 0) return amountFailed(errorSplitPositive);
       if (part >= whole) return amountFailed(errorSplitLess(whole));
       const rest = (this.services[table].update as (id: number, patch: Record<string, unknown>) => Result<unknown>)(
         id,
-        { original_amount: round2(record.original_amount - amount) },
+        { original_amount: round2(record.original_amount - amountAsStored) },
       );
       return rest.ok ? created : { ok: false, issues: rest.issues };
     });
@@ -588,7 +451,6 @@ export class TransactionLinkService {
     return made;
   }
 
-  /** `create`, before its listeners are told; a part split off a record of an approved transaction is made too. */
   private make(
     transactionId: number,
     table: LinkTable,
@@ -605,7 +467,7 @@ export class TransactionLinkService {
       original_currency: transaction.original_currency,
       account_id: transaction.account_id,
     };
-    if (isTrade(table)) {
+    if (isTradeTable(table)) {
       const values = {
         ...input,
         date: own.date,
@@ -647,17 +509,6 @@ export class TransactionLinkService {
     return result.ok ? { ok: true, data: { id: result.data.id } } : result;
   }
 
-  /**
-   * Makes the record of a transaction that a built-in rule links to another transaction, its target, in one database
-   * transaction: a side of a transfer of each, the two merged; a refund linked to the expense of the target; or a
-   * withholding commission or tax linked to the record of the target. A refusal of a table, of Merge, or of a link is
-   * answered as it is, and nothing stays written.
-   * @param transactionId - the transaction.
-   * @param kind - the built-in rule whose target it is.
-   * @param targetId - the other transaction.
-   * @param values - of a commission its type, of a tax its type and its base; the defaults of New record otherwise.
-   * @returns the status of the transaction after it.
-   */
   createLinked(
     transactionId: number,
     kind: LinkedKind,
@@ -674,10 +525,6 @@ export class TransactionLinkService {
     });
   }
 
-  /**
-   * Makes a side of a transfer of a transaction and of its target when it is pending, and merges the two; the type
-   * follows the rule of Merge. A target that is not pending without records, nor a transfer of one side, is not free.
-   */
   private linkTransfer(transactionId: number, targetId: number): Result<unknown> {
     const target = this.transactions.statusOf(targetId);
     if (!target) return notFound(targetId);
@@ -695,23 +542,17 @@ export class TransactionLinkService {
     return this.services.transfers.merge(own.data.id, other.data.id);
   }
 
-  /** Whether a transfer has one side: a side typed by hand counts as one made of a transaction does. */
   private oneSided(transferId: number): boolean {
     const transfer = this.services.transfers.get(transferId);
     return transfer !== null && (transfer.outgoing_id === null || transfer.incoming_id === null);
   }
 
-  /** Makes one side of a transfer of the whole of what is left of a transaction. */
   private sideOf(transactionId: number): Result<{ id: number }> {
     const defaults = this.defaults(transactionId, 'transfers');
     if (!defaults.ok) return defaults;
     return this.create(transactionId, 'transfers', { ...defaults.data, type: 'transfer' });
   }
 
-  /**
-   * Makes a refund, a commission, or a tax of a transaction linked to the one record of its target: an approved
-   * target that fits.
-   */
   private linkTo(
     transactionId: number,
     kind: Exclude<LinkedKind, 'transfer'>,
@@ -730,13 +571,12 @@ export class TransactionLinkService {
     if (kind === 'refund') {
       const expense = this.services.expenses.get(record.record_id);
       if (!expense || expense.original_amount <= 0) return failed(errorNotFit);
-      // What its refunds in its currency left of the purchase is not below the refund.
-      const refunded = this.services.expenses
+      const refundedInItsCurrency = this.services.expenses
         .list({ refund_of_id: [expense.id], size: Number.MAX_SAFE_INTEGER })
         .items.filter((row) => row.original_currency === expense.original_currency && row.original_amount < 0)
         .reduce((sum, row) => sum - row.original_amount, 0);
-      if (round2(expense.original_amount - refunded) < round2(Math.abs(transaction.original_amount)))
-        return failed(errorNotFit);
+      const leftOfPurchase = round2(expense.original_amount - refundedInItsCurrency);
+      if (leftOfPurchase < round2(Math.abs(transaction.original_amount))) return failed(errorNotFit);
       const defaults = this.defaults(transactionId, 'expenses');
       if (!defaults.ok) return defaults;
       const refund = this.create(transactionId, 'expenses', { ...defaults.data, category_id: expense.category_id });
@@ -751,11 +591,6 @@ export class TransactionLinkService {
     return this.fees.link(table, [fee.data.id], record.table as FeeRecordTable, record.record_id);
   }
 
-  /**
-   * The status of transactions and the one record of each approved one, in one read of each.
-   * @param ids - the transactions.
-   * @returns by the id of each transaction found: its status, and its record when it is approved by one record.
-   */
   oneRecords(ids: number[]): Map<number, { status: TransactionStatus; record: { table: string; id: number } | null }> {
     const byTransaction = new Map<number, TransactionRecordRow[]>();
     for (const row of this.recordsOf(ids)) {
@@ -772,13 +607,6 @@ export class TransactionLinkService {
     );
   }
 
-  /**
-   * The one record of each transaction as a match of a rule names it: its table, the values of a result of a rule it
-   * has, and the transactions it is linked to: of the expense a refund gives back, of the record a withholding fee was
-   * charged on, of the other side of a transfer. Not listed in `methods`: `ProposalService` reads it.
-   * @param ids - the transactions.
-   * @returns by the id of each transaction with exactly one record.
-   */
   recordMatches(ids: number[]): Map<number, RecordMatch> {
     const byTransaction = new Map<number, TransactionRecordRow[]>();
     for (const row of this.recordsOf(ids))
@@ -819,11 +647,6 @@ export class TransactionLinkService {
     return out;
   }
 
-  /**
-   * The records of a transaction, with its status, what they add up to, and what is left.
-   * @param transactionId - the transaction.
-   * @returns the records, oldest first and those of one second by table, or the not found issue.
-   */
   records(transactionId: number): Result<TransactionRecords> {
     const transaction = this.transactions.statusOf(transactionId);
     if (!transaction) return notFound(transactionId);
@@ -860,13 +683,6 @@ export class TransactionLinkService {
     };
   }
 
-  /**
-   * The transaction a record was made of.
-   * @param table - the table of the record.
-   * @param recordId - the record; the transfer for a side.
-   * @param direction - the side of a transfer; its outgoing side first, else its incoming one, when not given.
-   * @returns the transaction with its status; none for a record without one or an unknown record.
-   */
   of(table: LinkTable, recordId: number, direction?: TransferDirection): RecordTransaction | null {
     const rows = this.linked
       .find({ table, record_id: recordId })
@@ -884,45 +700,24 @@ export class TransactionLinkService {
     };
   }
 
-  /** Whether a part may be split off a record: an expense, an income, or a tax that is not a linked refund. */
   private splittable(row: TransactionRecordRow): boolean {
-    if (!isSplit(row.table)) return false;
+    if (!isSplitTable(row.table)) return false;
     return this.services[row.table].get(row.record_id)?.refund_of_id === null;
   }
 
-  /** The status the pages show of a transaction: pending while a review of it is open. */
   private shownStatusOf({ id, status }: { id: number; status: TransactionStatus }): TransactionStatus {
     return this.transactions.shownStatuses([id]).get(id)?.status ?? status;
   }
 
-  /**
-   * The values of a trade that follow its transaction besides the date and the currency: the institution of its
-   * account as the broker or the exchange, and a buy for money out, a sale for money in.
-   * @param table - the table of the trade.
-   * @param accountId - the account of the transaction.
-   * @param remainder - what is left of the transaction.
-   */
   private tradeValues(table: TradeTable, accountId: number, remainder: number): Record<string, unknown> {
     return { ...this.institutionOf(table, accountId), operation: remainder < 0 ? 'buy' : 'sell' };
   }
 
-  /**
-   * The broker or the exchange of a trade: the institution of the account of its transaction.
-   * @param table - the table of the trade.
-   * @param accountId - the account of the transaction.
-   */
   private institutionOf(table: TradeTable, accountId: number): Record<string, unknown> {
     const account = this.labels.accounts.get(accountId);
     return account ? { [TRADE_INSTITUTIONS[table]]: account.institution_id } : {};
   }
 
-  /**
-   * What a new trade or a new dividend of a transaction is of: the stock whose ticker is the asset of the transaction,
-   * or the crypto currency whose code it is; an asset none has, as the bank wrote it, so Save adds it.
-   * @param table - the table of the record.
-   * @param asset - the asset the bank named.
-   * @returns the ticker as `stock` or the code as `asset`; nothing without an asset.
-   */
   private assetOf(table: TradeTable | 'dividends', asset: string | null): Record<string, unknown> {
     const written = asset?.trim();
     if (!written) return {};
@@ -931,20 +726,12 @@ export class TransactionLinkService {
     return { stock: this.labels.stocks.findByTicker(written)?.ticker ?? written };
   }
 
-  /** The values of a record that follow its account: the broker of a dividend. */
   private ownValues(table: LinkTable, accountId: number): Record<string, unknown> {
     if (table !== 'dividends') return {};
     const account = this.labels.accounts.get(accountId);
     return account ? { broker_id: account.institution_id } : {};
   }
 
-  /**
-   * What names each record on its page: the category of an expense and an income, the type of a tax and a
-   * commission, the stock of a dividend and of an investment, the code of the crypto currency of a crypto investment,
-   * and the account of the other side of a transfer, or its type without one.
-   * @param rows - rows of `transaction_records`.
-   * @returns a label per row.
-   */
   private labelsOf(rows: TransactionRecordRow[]): string[] {
     const { categories, incomeCategories, stocks, accounts } = this.labels;
     const cache = new Map<string, Map<number, string>>();
@@ -995,17 +782,14 @@ export class TransactionLinkService {
   }
 }
 
-/** Whether the records of a table are split. */
-function isSplit(table: LinkTable): table is SplitTable {
+function isSplitTable(table: LinkTable): table is SplitTable {
   return (SPLIT_TABLES as readonly string[]).includes(table);
 }
 
-/** Whether a table holds trades. */
-function isTrade(table: LinkTable): table is TradeTable {
+function isTradeTable(table: LinkTable): table is TradeTable {
   return table === 'investments' || table === 'crypto_investments';
 }
 
-/** The side of a transfer that takes what is left of a transaction: below zero is money that left. */
 function sideOf(remainder: number): TransferDirection {
   return remainder < 0 ? 'outgoing' : 'incoming';
 }
