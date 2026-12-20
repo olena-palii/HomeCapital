@@ -6,13 +6,11 @@ import { gh, pullRequest, pullRequestOf, type PullRequest } from './github';
 import { syncMain } from './sync';
 import { readVersion } from './version';
 
-/** How often, and how many times, GitHub is asked whether it shows a pushed commit. */
-const LOOK_EVERY_MS = 2_000;
+const LOOK_FOR_THE_PUSHED_COMMIT_EVERY_MS = 2_000;
 const LOOKS_FOR_COMMIT = 30;
 
 const MAX_BRANCH_LENGTH = 35;
 
-/** A stop on the way pushes nothing and opens nothing. */
 export async function markReady(ctx: Context): Promise<void> {
   const branch = await releaseBranch(ctx);
   await requireClean(ctx);
@@ -29,8 +27,10 @@ export async function markReady(ctx: Context): Promise<void> {
   }
   const unchanged = pr ? `Pull request #${pr.number} stays a draft.` : 'No pull request was opened.';
 
-  // What the author has to write is asked for first, before main is brought in.
-  const missing = await releaseProblems(ctx, await fetchMain(ctx), { preliminary: true });
+  const missingThatTheAuthorWritesBeforeMainComesIn = await releaseProblems(ctx, await fetchMain(ctx), {
+    preliminary: true,
+  });
+  const missing = missingThatTheAuthorWritesBeforeMainComesIn;
   if (missing.length > 0) throw new Stop(`${missing.join('\n')}\n${unchanged}`);
 
   const { main, head } = await syncMain(ctx);
@@ -44,7 +44,7 @@ export async function markReady(ctx: Context): Promise<void> {
   }
   if (pr.headRefOid !== head) {
     await push(ctx, head, branch);
-    await waitForCommit(ctx, pr.number, head);
+    await waitUntilGitHubShowsItSoTheGateRunsOnIt(ctx, pr.number, head);
   }
   if ((await descriptionProblems(ctx, pr)).length > 0) await describe(ctx, pr);
   await gh(ctx, ['pr', 'ready', String(pr.number)]);
@@ -59,23 +59,15 @@ async function openPullRequest(ctx: Context, branch: string, head: string): Prom
   ctx.log(`Opened ${url}. The Quality gate has started.`);
 }
 
-/**
- * Pushes a commit to the branch on GitHub; never by force.
- * @param commit - the commit that was checked, so nothing made after it is sent.
- */
-export async function push(ctx: Context, commit: string, branch: string): Promise<void> {
-  await git(ctx, ['push', '--quiet', 'origin', `${commit}:refs/heads/${branch}`]);
+export async function push(ctx: Context, checkedCommitNothingAfterIt: string, branch: string): Promise<void> {
+  await git(ctx, ['push', '--quiet', 'origin', `${checkedCommitNothingAfterIt}:refs/heads/${branch}`]);
   ctx.log(`Pushed ${branch}.`);
 }
 
-/**
- * Waits until a pull request shows a pushed commit. GitHub takes a moment for it, and marked ready before that, the
- * Quality gate would run on the commit before.
- */
-async function waitForCommit(ctx: Context, number: number, commit: string): Promise<void> {
+async function waitUntilGitHubShowsItSoTheGateRunsOnIt(ctx: Context, number: number, commit: string): Promise<void> {
   for (let look = 1; look <= LOOKS_FOR_COMMIT; look += 1) {
     if ((await pullRequest(ctx, number)).headRefOid === commit) return;
-    await ctx.sleep(LOOK_EVERY_MS);
+    await ctx.sleep(LOOK_FOR_THE_PUSHED_COMMIT_EVERY_MS);
   }
   throw new Stop(
     `Pull request #${number} does not show the pushed commit ${commit.slice(0, 8)} yet, so it stays a draft. ` +
@@ -83,7 +75,6 @@ async function waitForCommit(ctx: Context, number: number, commit: string): Prom
   );
 }
 
-/** Gives a pull request the title and the description of the changelog. */
 async function describe(ctx: Context, pr: PullRequest): Promise<void> {
   const version = readVersion(await fileAt(ctx, 'HEAD', 'package.json'));
   const { name, notes } = releaseOf(await fileAt(ctx, 'HEAD', 'CHANGELOG.md'), version)!;

@@ -3,16 +3,13 @@ import { check, integer, text, unique } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
 import { rules } from './rules';
 
-/** A period of the built-in rule Vacations: a first and a last date, both counted. Periods may overlap. */
 export const rulePeriods = baseTable(
   'rule_periods',
   {
     rule_id: integer('rule_id')
       .notNull()
       .references(() => rules.id, { onDelete: 'cascade' }),
-    /** `YYYY-MM-DD`. */
     date_from: text('date_from').notNull(),
-    /** `YYYY-MM-DD`, not before `date_from`. */
     date_to: text('date_to').notNull(),
   },
   (t) => [

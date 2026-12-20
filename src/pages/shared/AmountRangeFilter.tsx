@@ -1,16 +1,11 @@
 import { AmountInput } from '../../components/base';
 import type { AmountRangeText } from './amount-range';
 
-/**
- * The control of an amount filter: two amount fields in one row, the lowest amount and the highest one; an empty
- * field does not limit.
- */
 export function AmountRangeFilter({
   title,
   value,
   onChange,
 }: {
-  /** The title of the filter group, which names the two fields. */
   title: string;
   value: AmountRangeText;
   onChange: (value: AmountRangeText) => void;

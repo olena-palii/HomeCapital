@@ -83,7 +83,6 @@ function Swatch({
   color,
 }: {
   label: string;
-  /** What the color is in code, under the label, when the label is not that already. */
   code?: string;
   className?: string;
   color?: string;
@@ -99,12 +98,10 @@ function Swatch({
   );
 }
 
-/** The name of a chart color in code: `chart-blue` of `var(--chart-blue)`. */
 function chartCode(color: string): string {
   return color.replace(/^var\(--(.+)\)$/, '$1');
 }
 
-/** Color roles from styles/index.css and chart colors from styles/chart-colors.ts. */
 export function ColorsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -145,7 +142,6 @@ export function ColorsPage() {
   );
 }
 
-/** Text styles from styles/index.css. */
 export function TypographyPage() {
   return (
     <Section title="Text styles" className="flex-col items-stretch gap-4">

@@ -25,8 +25,11 @@ describe('CryptoCurrencyService.list', () => {
     const { cryptoCurrencies } = setup();
     expect(codes(cryptoCurrencies.list({ sortBy: 'code', sortOrder: 'desc' }))).toEqual(['USDT', 'ETH', 'BTC']);
     expect(codes(cryptoCurrencies.list({ sortBy: 'name', sortOrder: 'desc' }))).toEqual(['USDT', 'ETH', 'BTC']);
-    // Without transfers every quantity is 0, so the default order breaks the tie.
-    expect(codes(cryptoCurrencies.list({ sortBy: 'quantity', sortOrder: 'desc' }))).toEqual(['BTC', 'ETH', 'USDT']);
+    const tiedAtZeroWithoutTransfersSoInTheDefaultOrder = cryptoCurrencies.list({
+      sortBy: 'quantity',
+      sortOrder: 'desc',
+    });
+    expect(codes(tiedAtZeroWithoutTransfersSoInTheDefaultOrder)).toEqual(['BTC', 'ETH', 'USDT']);
   });
 
   it('searches the code and the name, ignoring case', () => {

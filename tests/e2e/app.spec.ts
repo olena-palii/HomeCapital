@@ -4,7 +4,6 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import { test, expect } from './fixtures';
 
-/** Number of categories in the first-launch seed file. */
 const SEEDED_CATEGORIES =
   fs.readFileSync(path.join(process.cwd(), 'electron/db/seed/categories.csv'), 'utf8').trim().split('\n').length - 1;
 
@@ -16,7 +15,6 @@ test('window.api lists the seeded categories of a new database', async ({ window
 test('the menu of the app on macOS names Home Capital, not the name of the package', async ({ app, window: page }) => {
   test.skip(process.platform !== 'darwin', 'Only macOS has the menu of the app');
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
-  // Electron shows its own menu until the app has opened its database and set the menu.
   const appMenu = () =>
     app.evaluate(({ Menu }) => {
       const [first] = Menu.getApplicationMenu()?.items ?? [];
@@ -89,7 +87,6 @@ test('the window cannot be made smaller than 600 x 400', async ({ app, window: p
 test('an investment added on the Investments page is listed with its amount and its worked out price', async ({
   window: page,
 }) => {
-  // A new database has the broker IBKR, which Add opens with.
   await page.getByRole('region', { name: 'Investments' }).getByRole('button', { name: 'Investments' }).click();
   await page.getByRole('button', { name: 'Add' }).click();
   const dialog = page.getByRole('dialog', { name: 'Add Investment' });
@@ -129,7 +126,6 @@ test('a price added on the Stock Prices page is listed with its stock', async ({
 });
 
 test('a statement of a sample file is imported by its format through the wizard', async ({ window: page }) => {
-  // The account the statement is of, and the format of its files: money out and money in, two steps.
   await page.evaluate(async () => {
     const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
     if (!bank.ok) throw new Error('No bank');
@@ -164,7 +160,6 @@ test('a statement of a sample file is imported by its format through the wizard'
     });
     if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
   });
-  // The app opens on Transactions before the account exists: open it again from another page.
   await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
   await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
   await page.getByRole('button', { name: 'Import CSV' }).click();
@@ -181,7 +176,6 @@ test('a statement of a sample file is imported by its format through the wizard'
 
   await expect(wizard.getByText('Import Successful!')).toBeVisible();
   await wizard.getByRole('button', { name: 'Close', exact: true }).last().click();
-  // The page shows the year of the header: the transactions are of 2026.
   const table = page.getByRole('table', { name: 'Transactions' });
   await expect(table.getByText('Rent', { exact: true })).toBeVisible();
   await expect(table.getByText('Salary', { exact: true })).toBeVisible();
@@ -217,7 +211,6 @@ test('a statement of a sample file in Europe/Prague is imported through the wiza
     });
     if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
   });
-  // The app opens on Transactions before the account exists: open it again from another page.
   await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
   await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
   await page.getByRole('button', { name: 'Import CSV' }).click();
@@ -279,7 +272,6 @@ test('a bank statement whose second step writes to an exchange shows its transfe
     });
     if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
   });
-  // The app opens on Transactions before the accounts exist: open it again from another page.
   await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
   await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
   await page.getByRole('button', { name: 'Import CSV' }).click();
@@ -337,7 +329,6 @@ test('a transaction of an imported statement is made an expense on Reconciliatio
     );
     if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
   });
-  // The app opens on Transactions before the statement exists: Reconciliation loads it when opened.
   await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Reconciliation' }).click();
   await expect(page.getByRole('tab', { name: 'Pending (1)' })).toBeVisible();
   await page.getByRole('table', { name: 'Reconciliation' }).getByText('Groceries').click();
@@ -405,7 +396,6 @@ test('a broker file with a trade and its fee, and a rule with the result Investm
     );
     if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
   });
-  // The app opens on Transactions before the statement exists: Reconciliation loads it when opened.
   await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Reconciliation' }).click();
   await expect(page.getByRole('tab', { name: 'Pending (2)' })).toBeVisible();
   const pending = page.getByRole('table', { name: 'Reconciliation' });
@@ -461,7 +451,6 @@ test('Approve for a selection, then Undo of its approval, makes the transactions
     );
     if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
   });
-  // The app opens on Transactions before the statement exists: Reconciliation loads it when opened.
   await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Reconciliation' }).click();
   await expect(page.getByRole('tab', { name: 'Pending (2)' })).toBeVisible();
   const table = page.getByRole('table', { name: 'Reconciliation' });
@@ -519,7 +508,6 @@ test('an import with a rule with auto approval approves its transaction, and Und
     });
     if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
   });
-  // The app opens on Transactions before the account exists: open it again from another page.
   await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
   await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
   await page.getByRole('button', { name: 'Import CSV' }).click();
@@ -629,13 +617,11 @@ test.describe('a new install', () => {
 
 test('Open Demo, the demo bar, Open My Data, and Remove Demo work in the built app', async ({ app, window: page }) => {
   test.setTimeout(180_000);
-  /** Clicks an item of the File menu, as the user does. */
   const fileMenu = (label: string) =>
     app.evaluate(({ Menu }, item) => {
       const file = Menu.getApplicationMenu()?.items.find((each) => each.label === 'File');
       const found = file?.submenu?.items.find((each) => each.label === item);
       if (!found) throw new Error(`No menu item ${item}`);
-      // Electron types `click` as a bare Function; a menu item's click takes no arguments it needs here.
       (found.click as () => void)();
     }, label);
   const demoFile = path.join(await app.evaluate(({ app: electronApp }) => electronApp.getPath('userData')), 'demo.db');
@@ -644,8 +630,6 @@ test('Open Demo, the demo bar, Open My Data, and Remove Demo work in the built a
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
   await expect(bar).toHaveCount(0);
 
-  // The generation blocks the main process, through which Playwright reads the page, and the page loads again on the
-  // demo: the page itself records in its session that it showed the message.
   await page.evaluate(() => {
     new MutationObserver(() => {
       if (document.querySelector('[role="status"][aria-label="Generating the demo..."]'))

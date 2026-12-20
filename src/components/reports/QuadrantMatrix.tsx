@@ -11,7 +11,6 @@ export type QuadrantCardData = {
   mandatory: boolean;
   regular: boolean;
   total: number;
-  /** `null` for a quadrant whose total is below zero: it has no share. */
   share: number | null;
   monthlyAverage: number;
   subscription: number;
@@ -25,7 +24,6 @@ export type QuadrantMatrixProps = {
   onOpenQuadrant?: (mandatory: boolean, regular: boolean) => void;
 };
 
-/** 2x2 spending flexibility matrix (Mandatory x Regular) with proportional quadrant bars and subscriptions. */
 export function QuadrantMatrix({ quadrants, currencySymbol, onOpenQuadrant }: QuadrantMatrixProps) {
   return (
     <div className="@container">

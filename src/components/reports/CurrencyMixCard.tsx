@@ -6,7 +6,6 @@ import { ColorDot } from './ColorDot';
 export type CurrencyMixItem = {
   currency: string;
   amount: number;
-  /** `null` for a currency whose amount is below zero: it has no share. */
   percent: number | null;
   count: number;
 };
@@ -14,12 +13,10 @@ export type CurrencyMixItem = {
 export type CurrencyMixCardProps = {
   items: CurrencyMixItem[];
   currencySymbol: string;
-  /** Singular noun for the per-currency record count; defaults to `'expense'`. */
   noun?: string;
   onSelectCurrency?: (code: string) => void;
 };
 
-/** Breakdown of records by original transaction currency. */
 export function CurrencyMixCard({ items, currencySymbol, noun = 'expense', onSelectCurrency }: CurrencyMixCardProps) {
   return (
     <div className="flex min-w-fit flex-col gap-3 rounded-lg border border-border bg-surface-muted p-4">

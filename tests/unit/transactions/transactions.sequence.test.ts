@@ -3,19 +3,16 @@ import { unwrap } from '../helpers';
 import { HEADER, importInto, row, setup } from './helpers';
 import type { Services } from './helpers';
 
-/** Each transaction by its description with its sequence, oldest first. */
 const sequences = (services: Services) =>
   services.transactions
     .list({ sortBy: 'sequence', sortOrder: 'asc', size: 100 })
     .items.map((item) => [item.bank_description, item.sequence]);
 
-/** The same, read in the default currency: through the view of the list with the converted amounts. */
 const sequencesInEur = (services: Services) =>
   services.transactions
     .list({ currency: 'EUR', sortBy: 'sequence', sortOrder: 'asc', size: 100 })
     .items.map((item) => [item.bank_description, item.sequence]);
 
-/** Imports one row of Black for each description, all on `date` without a time, for the given period. */
 function importDescribed(
   base: ReturnType<typeof setup>,
   descriptions: string[],

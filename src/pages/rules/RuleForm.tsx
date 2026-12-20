@@ -26,7 +26,8 @@ import {
 } from './rule-form';
 import type { KeyedCondition, KeyedResult, RuleChoices, RuleFormValues } from './rule-form';
 
-/** The checkbox that lets a rule approve without asking, with a line of what it approves or, disabled, of who may. */
+const centeredOnLevelButtons = 'mt-5';
+
 export function AutoApprovalField({
   checked,
   disabled,
@@ -50,22 +51,15 @@ export type RuleFormProps = {
   values: RuleFormValues;
   onChange: (values: RuleFormValues) => void;
   choices: Partial<RuleChoices>;
-  /** The errors of the last save, by field, and the one of the whole rule. */
   fieldErrors: SaveErrors['fields'];
   message?: string | null;
   clearError: (field: string) => void;
 };
 
-/**
- * The form of a rule: Name, Priority, and Enabled, Level, a disabled Suggestion with several results, with Enable
- * auto approval beside it, off and disabled for anything but the level Sure, the cards of the conditions, with the
- * badge `New` on each value added to them, and the cards of the results.
- */
 export function RuleForm({ values, onChange, choices, fieldErrors, message, clearError }: RuleFormProps) {
   const { name, enabled, priority, conditions, results, autoApprove } = values;
   const set = (changed: Partial<RuleFormValues>) => onChange({ ...values, ...changed });
-  // A rule of several results is kept as a Suggestion.
-  const several = results.length > 1;
+  const severalResultsKeepSuggestion = results.length > 1;
   const shownLevel = shownLevelOf(values);
   const options = fieldOptions(choices, conditions);
   const resultChoices: ResultOptions = {
@@ -136,10 +130,9 @@ export function RuleForm({ values, onChange, choices, fieldErrors, message, clea
           type="single"
           value={shownLevel}
           onChange={changeLevel}
-          options={levelOptions.map((option) => ({ ...option, disabled: several }))}
+          options={levelOptions.map((option) => ({ ...option, disabled: severalResultsKeepSuggestion }))}
         />
-        {/* The checkbox with its line is centered on the buttons of Level, which are under its label. */}
-        <div className="mt-5">
+        <div className={centeredOnLevelButtons}>
           <AutoApprovalField
             checked={autoApprove}
             disabled={shownLevel !== 'sure'}

@@ -5,7 +5,6 @@ import { EmptyState, Tooltip } from '../base';
 import { ColorDot } from './ColorDot';
 
 export type TopRecordItem = {
-  /** Optional unique key when records come from multiple tables (defaults to `id`). */
   key?: string | number;
   id: number;
   date: string;
@@ -15,7 +14,6 @@ export type TopRecordItem = {
   originalAmount: number;
   originalCurrency: string;
   amount: number;
-  /** Optional mark shown beside the title (e.g. a subscription icon for an expense, or a ticker badge for a dividend). */
   mark?: ReactNode;
 };
 
@@ -26,7 +24,6 @@ export type TopRecordsCardProps = {
   emptyText?: string;
 };
 
-/** Ranked list of largest individual records in the period. */
 export function TopRecordsCard({ items, currency, currencySymbol, emptyText }: TopRecordsCardProps) {
   if (items.length === 0) {
     return <EmptyState text={emptyText ?? 'No records in this period'} />;

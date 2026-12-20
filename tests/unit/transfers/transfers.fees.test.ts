@@ -2,6 +2,18 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { feesSetup, received, sent } from '../fees/helpers';
 
+function linkerOf(services: ReturnType<typeof feesSetup>['services']) {
+  return (id: number, fees: { id: number }[], kind: 'commissions' | 'taxes' = 'commissions') =>
+    unwrap(
+      services.fees.link(
+        kind,
+        fees.map((fee) => fee.id),
+        'transfers',
+        id,
+      ),
+    );
+}
+
 describe('TransferService: the fees of merged and split transfers', () => {
   it('merge gives the kept transfer the fees of both, and its hidden fee appears', () => {
     const { services, black, white, commission, tax, feesOf } = feesSetup();
@@ -21,18 +33,9 @@ describe('TransferService: the fees of merged and split transfers', () => {
     expect(services.commissions.list({ linked: false }).total).toBe(0);
   });
 
-  it('split sends a fee with the side of its currency, else of its date, else with the sent side', () => {
+  it('split of two currencies sends a fee by its currency whatever its date, and a third currency by the date', () => {
     const { services, transfer, commission, tax, feesOf } = feesSetup();
-    const link = (id: number, fees: { id: number }[], kind: 'commissions' | 'taxes' = 'commissions') =>
-      unwrap(
-        services.fees.link(
-          kind,
-          fees.map((fee) => fee.id),
-          'transfers',
-          id,
-        ),
-      );
-    // Two currencies: by the currency, whatever the date; a third currency goes by the date.
+    const link = linkerOf(services);
     const exchanged = transfer({
       sent_date: '2026-03-05',
       received_date: '2026-03-10',
@@ -56,7 +59,11 @@ describe('TransferService: the fees of merged and split transfers', () => {
       ['commission', inReceived.id],
       ['tax', thirdOnReceived.id],
     ]);
-    // One currency: by the date.
+  });
+
+  it('split of one currency sends a fee by its date, and one between the dates with the sent side', () => {
+    const { services, transfer, commission, feesOf } = feesSetup();
+    const link = linkerOf(services);
     const delayed = transfer({ sent_date: '2026-03-05', received_date: '2026-03-10' });
     const onSent = commission({ date: '2026-03-05' });
     const onReceived = commission({ date: '2026-03-10' });
@@ -68,7 +75,11 @@ describe('TransferService: the fees of merged and split transfers', () => {
       ['commission', between.id],
     ]);
     expect(feesOf('transfers', second.to.id)).toEqual([['commission', onReceived.id]]);
-    // One currency on one date: all with the sent side.
+  });
+
+  it('split of one currency on one date sends all fees with the sent side', () => {
+    const { services, transfer, commission, feesOf } = feesSetup();
+    const link = linkerOf(services);
     const sameDay = transfer();
     const fees = [commission(), commission()];
     link(sameDay.id, fees);
@@ -79,13 +90,14 @@ describe('TransferService: the fees of merged and split transfers', () => {
 
   it('a refund linked to its fee goes where the fee goes when a transfer is split or merged, whatever its own date', () => {
     const { services, transfer, commission } = feesSetup();
-    const moved = transfer({ sent_date: '2026-03-05', received_date: '2026-03-10' });
-    // By their dates the commission stays with the sent side, and its refund alone would go with the received one.
-    const charged = commission({ date: '2026-03-05' });
+    const refundDateOfTheReceivedSide = '2026-03-10';
+    const moved = transfer({ sent_date: '2026-03-05', received_date: refundDateOfTheReceivedSide });
+    const chargedOnTheSentDate = commission({ date: '2026-03-05' });
+    const charged = chargedOnTheSentDate;
     unwrap(services.fees.link('commissions', [charged.id], 'transfers', moved.id));
     const back = unwrap(
       services.commissions.create({
-        date: '2026-03-10',
+        date: refundDateOfTheReceivedSide,
         original_amount: -1,
         original_currency: 'EUR',
         refund_of_id: charged.id,

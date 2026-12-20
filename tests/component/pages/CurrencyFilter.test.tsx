@@ -4,8 +4,13 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CurrencyFilter } from '../../../src/pages/shared/CurrencyFilter';
 
-/** CurrencyFilter with its own state, reporting every change to `onChange`. */
-function Harness({ currencies, onChange = vi.fn() }: { currencies: string[]; onChange?: (value: string[]) => void }) {
+function ControlledCurrencyFilter({
+  currencies,
+  onChange = vi.fn(),
+}: {
+  currencies: string[];
+  onChange?: (value: string[]) => void;
+}) {
   const [value, setValue] = useState<string[]>([]);
   return (
     <CurrencyFilter
@@ -22,7 +27,9 @@ function Harness({ currencies, onChange = vi.fn() }: { currencies: string[]; onC
 describe('CurrencyFilter', () => {
   it('up to 4 currencies are a toggle group, and pressing one chooses it', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness currencies={['EUR', 'USD', 'CZK', 'GBP']} onChange={onChange} />);
+    const screen = await render(
+      <ControlledCurrencyFilter currencies={['EUR', 'USD', 'CZK', 'GBP']} onChange={onChange} />,
+    );
 
     await expect.element(screen.getByRole('button', { name: 'GBP' })).toBeVisible();
     await expect.element(screen.getByText('Any currency')).not.toBeInTheDocument();
@@ -35,7 +42,9 @@ describe('CurrencyFilter', () => {
 
   it('5 currencies are a dropdown "Any currency" without Select all, and ticking one chooses it', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness currencies={['EUR', 'USD', 'CZK', 'GBP', 'PLN']} onChange={onChange} />);
+    const screen = await render(
+      <ControlledCurrencyFilter currencies={['EUR', 'USD', 'CZK', 'GBP', 'PLN']} onChange={onChange} />,
+    );
 
     const trigger = screen.getByRole('button', { name: 'Any currency' });
     await expect.element(trigger).toBeVisible();

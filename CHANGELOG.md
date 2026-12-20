@@ -5,11 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.8] - 2026-12-20 - Fast Write Without Rate
+## [1.0.9] - 2026-12-20 - Fast Write Without Rate
 
 ### Fixed
 
 - Saving a record without an exact rate no longer pauses on large databases.
+
+## [1.0.8] - 2026-12-20 - No Comments
+
+### Changed
+
+- The whole code has no comments, and lint fails on any new one.
 
 ## [1.0.7] - 2026-12-20 - Comments in Report Services
 

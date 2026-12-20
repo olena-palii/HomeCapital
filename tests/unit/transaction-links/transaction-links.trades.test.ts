@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { importInto } from '../transactions/helpers';
 import { linksSetup, unwrap } from './helpers';
 
-/** The columns of a statement of a broker or an exchange: with the asset and the quantity of a trade. */
 const TRADES_HEADER = [
   'date',
   'original_amount',
@@ -12,10 +11,6 @@ const TRADES_HEADER = [
   'bank_quantity',
 ];
 
-/**
- * The links setup with trades on the USD account Gold of IBKR, all on 2026-03-10: `-1000 Buy ACME` of 7.3 ACME,
- * `+301.50 Sell ACME` of -2 ACME, and `-1002 Buy with fee` of 7.3 ACME.
- */
 function tradesSetup() {
   const base = linksSetup();
   const { services, ibkr, gold } = base;
@@ -28,10 +23,6 @@ function tradesSetup() {
   return base;
 }
 
-/**
- * The trades setup with the exchange Kraken, its EUR account Spot, the coin BTC, and on Spot `-100 Buy BTC` of 0.001
- * BTC on 2026-03-10.
- */
 function cryptoSetup() {
   const base = tradesSetup();
   const { services } = base;

@@ -3,20 +3,10 @@ import { unwrap } from '../helpers';
 
 type Services = ReturnType<typeof createServices>;
 
-/** A row of an imported statement: a signed amount on a date of the bank, in EUR unless told otherwise. */
 export type Operation = { date: string; amount: number; currency?: string; values?: Record<string, string> };
 
-/** Makes every row of every imported statement its own operation, so none is taken for a duplicate. */
-let operations = 0;
+let lastUniqueBankTransactionId = 0;
 
-/**
- * Writes transactions of an account the way the app does: by importing a statement of it.
- * @param services - the services of `createServices`.
- * @param accountId - the account of the statement.
- * @param rows - the operations of the file.
- * @param options - of the import, such as the file name or the period.
- * @returns the id of the statement import.
- */
 export function importOperations(
   services: Services,
   accountId: number,
@@ -28,12 +18,12 @@ export function importOperations(
   const extra = [...new Set(rows.flatMap((row) => Object.keys(row.values ?? {})))];
   const header = ['date', 'original_amount', 'original_currency', 'bank_transaction_id', ...extra];
   const data = rows.map((row) => {
-    operations += 1;
+    lastUniqueBankTransactionId += 1;
     return [
       row.date,
       String(row.amount),
       row.currency ?? 'EUR',
-      `op-${operations}`,
+      `op-${lastUniqueBankTransactionId}`,
       ...extra.map((key) => row.values?.[key] ?? ''),
     ];
   });
@@ -53,7 +43,6 @@ export function importOperations(
   return result.statement_import_id as number;
 }
 
-/** Replaces the start balance of one currency of an account. */
 export function setStartBalance(
   services: Services,
   accountId: number,
@@ -64,18 +53,12 @@ export function setStartBalance(
   unwrap(services.accounts.update(accountId, { start_balances: [...others, { date, amount, currency }] }));
 }
 
-/**
- * A way to say what accounts hold: from a date on, an account holds an amount of a currency, until the next date
- * said for it. The first date is its start balance, every later one a transaction of the difference. Amounts said
- * twice for one date add up.
- * @param services - the services of `createServices`.
- */
 export function accountHolder(services: Services) {
-  const said = new Map<string, Map<string, number>>();
-  return (accountId: number, date: string, amount: number, currency = 'EUR') => {
+  const amountsSaidByDate = new Map<string, Map<string, number>>();
+  const holdsFromDateUntilTheNextDateSaid = (accountId: number, date: string, amount: number, currency = 'EUR') => {
     const key = `${accountId} ${currency}`;
-    const dates = said.get(key) ?? new Map<string, number>();
-    said.set(key, dates);
+    const dates = amountsSaidByDate.get(key) ?? new Map<string, number>();
+    amountsSaidByDate.set(key, dates);
     dates.set(date, (dates.get(date) ?? 0) + amount);
     const ids = services.transactions
       .list({ size: 1000, account_id: [accountId], original_currency: [currency] })
@@ -91,4 +74,5 @@ export function accountHolder(services: Services) {
     });
     if (rows.length > 0) importOperations(services, accountId, rows);
   };
+  return holdsFromDateUntilTheNextDateSaid;
 }

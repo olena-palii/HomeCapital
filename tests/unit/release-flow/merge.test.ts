@@ -7,7 +7,6 @@ afterAll(removeWorlds);
 const MINE = schema({ tables: `${table('mine')}\n\n\n` });
 const THEIRS = schema({ columns: 'extra: text(),' });
 
-/** A release whose pull request is ready. */
 async function ready(migration?: string, handEdits = '', version = migration ? '0.85.0' : '0.84.1'): Promise<World> {
   const world = await World.create();
   if (migration) await world.branch.migrate('mine', migration, handEdits);
@@ -19,7 +18,6 @@ async function ready(migration?: string, handEdits = '', version = migration ? '
 const merges = (world: World) => world.calls.filter((call) => call.startsWith('gh pr merge'));
 const pushes = (world: World) => world.calls.filter((call) => call.startsWith('git push'));
 
-/** Runs a step once, the first time its command comes. */
 const once = (step: () => Promise<unknown>) => {
   let done = false;
   return async () => {
@@ -47,8 +45,9 @@ describe('pr:merge', SLOW, () => {
     });
     expect(world.checks).toEqual([]);
     expect(pushes(world)).toEqual([]);
-    // One commit on main, with everything of the release in it.
-    expect(await world.remote.git('log', '--format=%s', 'main')).toBe('My Release (#7)\nBuilt-in Rules (#1)');
+    expect(await world.remote.git('log', '--format=%s', 'main'), 'one commit on main with all of the release').toBe(
+      'My Release (#7)\nBuilt-in Rules (#1)',
+    );
     expect(await world.onRemote('main', 'package.json')).toContain('0.84.1');
   });
 
@@ -105,13 +104,14 @@ describe('pr:merge', SLOW, () => {
     const world = await ready();
     await world.land('0.85.0', (other) => other.write('src/theirs.ts', 'theirs\n'));
     const head = await world.remoteHead();
-    // The gate starts only after the push, and takes a while.
     let looks = 0;
-    world.github.gate = (sha) => (sha === head ? 'SUCCESS' : (looks += 1) < 4 ? 'pending' : 'SUCCESS');
+    const looksTheGateRunsAfterThePush = 4;
+    world.github.gate = (sha) =>
+      sha === head ? 'SUCCESS' : (looks += 1) < looksTheGateRunsAfterThePush ? 'pending' : 'SUCCESS';
 
     await mergePullRequest(world.context());
 
-    expect(looks).toBeGreaterThanOrEqual(4);
+    expect(looks).toBeGreaterThanOrEqual(looksTheGateRunsAfterThePush);
     expect(world.checks).toEqual([]);
     const merged = world.github.merged!.sha;
     expect(merged).not.toBe(head);
@@ -166,9 +166,8 @@ describe('pr:merge', SLOW, () => {
     expect(await world.onRemote('main', 'CHANGELOG.md')).toContain('Release 0.84.1');
   });
 
-  test('scenario 6c: two pull requests that both add a section on top conflict in git, and only there', async () => {
+  test('scenario 6c: two pull requests that both add a section on top conflict in git by the place in the changelog alone, not by the version', async () => {
     const world = await ready();
-    // Not even the same version: only the place in the changelog.
     await world.other.git('pull', '-q', 'origin', 'main');
     world.other.addSection(section('0.85.0', 'Other'));
     await world.other.commit('Other (#8)');

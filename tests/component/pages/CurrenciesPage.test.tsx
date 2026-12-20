@@ -9,7 +9,6 @@ import { installFakeApi } from '../fake-api';
 import { shownTooltip } from '../tooltip';
 import { shown } from '../wait';
 
-/** A stored currency; a `priority` makes it default. */
 const currency = (id: number, code: string, priority: number | null = null): CurrencyDto => ({
   id,
   code,
@@ -24,7 +23,6 @@ const currency = (id: number, code: string, priority: number | null = null): Cur
 
 type ListOptions = Parameters<Api['currencies']['list']>[0];
 
-/** A `currencies.list` that answers with these rows, echoes the page asked for, and records every request. */
 const listStub = (items: CurrencyDto[], defaultCount = items.filter((c) => c.default).length) =>
   vi.fn((options?: ListOptions) =>
     Promise.resolve({
@@ -154,8 +152,9 @@ describe('Currencies page', () => {
   });
 
   it('disables Move up for the first default currency and Move down for the last one, by defaultCount', async () => {
-    // Only USD and CZK are shown, as after a search; CZK is the last of three defaults.
-    installFakeApi({ currencies: { list: listStub([currency(2, 'USD', 2), currency(4, 'CZK', 3)], 3) } });
+    const shownAfterSearch = [currency(2, 'USD', 2), currency(4, 'CZK', 3)];
+    const defaultCount = 3;
+    installFakeApi({ currencies: { list: listStub(shownAfterSearch, defaultCount) } });
 
     const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
 
@@ -295,7 +294,6 @@ describe('Currencies page changes', () => {
       ...table.getByRole('button', { name: /Move/ }).elements(),
     ];
     await expect.element(table.getByText('GBP', { exact: true })).toBeVisible();
-    // Disabled before any change: Move up of the first, Move down of the last default currency.
     const disabledAtRest = controls().filter((button) => (button as HTMLButtonElement).disabled).length;
     const counts: number[] = [];
     const observer = new MutationObserver(() =>
@@ -473,14 +471,12 @@ describe('Add to Default Currencies', () => {
 
 type SyncEntry = SyncStatus['currencies'][number];
 
-/** A sync status of these entries; nothing syncs unless an entry says so. */
 const syncOf = (...entries: (Pick<SyncEntry, 'code' | 'status'> & Partial<SyncEntry>)[]): SyncStatus => ({
   syncing: entries.some((entry) => entry.syncing),
   currencies: entries.map((entry) => ({ syncing: false, ...entry })),
 });
 
-/** The cells of the row of this code. */
-const cellsOf = (screen: Awaited<ReturnType<typeof render>>, code: string) =>
+const cellsOfRowWithCode = (screen: Awaited<ReturnType<typeof render>>, code: string) =>
   screen.getByRole('row').filter({ hasText: code }).getByRole('cell');
 
 describe('Currencies status', () => {
@@ -495,7 +491,7 @@ describe('Currencies status', () => {
     await expect.element(table.getByText('EUR', { exact: true })).toBeVisible();
     const headers = table.getByRole('columnheader').elements();
     expect(headers.slice(-1)[0]?.textContent).toBe('Status');
-    const cells = cellsOf(screen, 'EUR').elements();
+    const cells = cellsOfRowWithCode(screen, 'EUR').elements();
     expect(cells[headers.length - 1].textContent).toBe('Synced');
     const dot = cells[headers.length - 1].querySelector('span > span > span')!;
     expect(getComputedStyle(dot).backgroundColor).toBe(tokenColor('success'));
@@ -554,7 +550,7 @@ describe('Currencies status', () => {
   it('the Status cell is empty for status null, for a code not in the sync status, and while it is not known', async () => {
     installFakeApi({ currencies: { list: listStub([currency(1, 'EUR', 1), currency(3, 'GBP'), currency(4, 'JPY')]) } });
     const status = (screen: Awaited<ReturnType<typeof render>>, code: string) =>
-      cellsOf(screen, code).elements().slice(-1)[0]?.textContent;
+      cellsOfRowWithCode(screen, code).elements().slice(-1)[0]?.textContent;
 
     const screen = await render(
       <CurrenciesPage
@@ -604,7 +600,7 @@ describe('Currencies status', () => {
     );
 
     await expect.element(screen.getByText('Synced', { exact: true })).toBeVisible();
-    expect(cellsOf(screen, 'GBP').elements().slice(-1)[0]?.textContent).toBe('');
+    expect(cellsOfRowWithCode(screen, 'GBP').elements().slice(-1)[0]?.textContent).toBe('');
   });
 
   it('a sync that ends at once still shows "Syncing..." for at least 400 ms, then the status', async () => {
@@ -810,8 +806,7 @@ describe('Currency Details', () => {
   type Summary = Awaited<ReturnType<Api['rates']['summary']>>;
   const summaryStub = (answer: Summary = { count: 4321, first: '2021-01-01', last: '2026-03-14' }) =>
     vi.fn<Api['rates']['summary']>(() => Promise.resolve(answer));
-  /** The names and the values of the panel, a line each. */
-  const lines = (panel: Element) =>
+  const termValueLines = (panel: Element) =>
     [...panel.querySelectorAll('dt')].map((dt) => `${dt.textContent}: ${dt.nextElementSibling?.textContent}`);
 
   it('Currency Details open with the rates of the currency, and stay whole on it until the rates of the next currency load', async () => {
@@ -850,7 +845,7 @@ describe('Currency Details', () => {
 
     const panel = screen.getByRole('complementary', { name: 'Currency Details' });
     await expect.element(panel.getByText('4,321')).toBeVisible();
-    expect(lines(panel.element())).toEqual([
+    expect(termValueLines(panel.element())).toEqual([
       'Code: EUR',
       'Name: EUR name',
       'Symbol: E',
@@ -888,7 +883,7 @@ describe('Currency Details', () => {
     const panel = screen.getByRole('complementary', { name: 'Currency Details' });
     await expect.element(panel.getByText('First Rate')).toBeVisible();
     await vi.waitFor(() =>
-      expect(lines(panel.element())).toEqual([
+      expect(termValueLines(panel.element())).toEqual([
         'Code: GBP',
         'Name: GBP name',
         'Symbol: G',
@@ -966,8 +961,8 @@ describe('Currency Details', () => {
     const screen = await render(<CurrenciesPage sync={undefined} onDefaultsChanged={() => {}} />);
     await expect.element(screen.getByText('GBP', { exact: true })).toBeVisible();
 
-    await cellsOf(screen, 'EUR').getByRole('button', { name: 'Move down' }).click();
-    await cellsOf(screen, 'GBP').getByRole('switch').click();
+    await cellsOfRowWithCode(screen, 'EUR').getByRole('button', { name: 'Move down' }).click();
+    await cellsOfRowWithCode(screen, 'GBP').getByRole('switch').click();
 
     await expect.element(screen.getByRole('dialog', { name: 'Add to Default Currencies' })).toBeVisible();
     expect(moveDown).toHaveBeenCalledOnce();
@@ -983,7 +978,7 @@ describe('Currency Details', () => {
     );
     await screen.getByRole('table', { name: 'Currencies' }).getByText('EUR name').click();
     const panel = screen.getByRole('complementary', { name: 'Currency Details' });
-    await vi.waitFor(() => expect(lines(panel.element())).toContain('Rates: 0'));
+    await vi.waitFor(() => expect(termValueLines(panel.element())).toContain('Rates: 0'));
 
     await screen.rerender(
       <CurrenciesPage sync={syncOf({ code: 'EUR', status: 'synced' })} onDefaultsChanged={() => {}} />,

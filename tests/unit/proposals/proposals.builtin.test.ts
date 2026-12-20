@@ -3,7 +3,6 @@ import { addRate } from '../balances/helpers';
 import { builtInOf, builtInSetup, sideOf, unwrap, wallet } from './helpers';
 import type { BuiltInSetup as Setup } from './helpers';
 
-/** Makes an expense of Groceries of the whole amount of a transaction. */
 function expenseOf({ services, groceries }: Setup, id: number) {
   const defaults = unwrap(services.transactionLinks.defaults(id, 'expenses'));
   unwrap(services.transactionLinks.create(id, 'expenses', { ...defaults, category_id: groceries.id }));
@@ -591,7 +590,6 @@ describe('ProposalService: built-in rules, cash transfers', () => {
   });
 });
 
-/** Makes a record of a table of the whole amount of a transaction with these values. */
 function recordOf(
   { services }: Setup,
   id: number,
@@ -602,7 +600,6 @@ function recordOf(
   return unwrap(services.transactionLinks.create(id, table, { ...defaults, ...values }));
 }
 
-/** A purchase `-45.00 UAH SILPO 123` on 2 Mar and its refund `+45.00` on 10 Mar, on Card of Privat. */
 function purchaseAndRefund(setup: Setup, refund = 45) {
   setup.file(setup.privat, [
     {
@@ -622,7 +619,6 @@ function purchaseAndRefund(setup: Setup, refund = 45) {
   ]);
 }
 
-/** A rule of the user: by default `Silpo`, description is `SILPO 123`, Expense of Groceries, Sure. */
 function ruleOf(setup: Setup, values: Record<string, unknown> = {}) {
   return unwrap(
     setup.services.rules.create({
@@ -635,7 +631,6 @@ function ruleOf(setup: Setup, values: Record<string, unknown> = {}) {
   );
 }
 
-/** A trade `-1000.00 USD` on 7 Mar of Trading of XTB with its commission `2.00`, and its fee `-2.00 USD` that day, a file each. */
 function tradeAndFee(setup: Setup, values: Record<string, string | number> = {}) {
   setup.file(setup.xtb, [
     {
@@ -659,8 +654,7 @@ function tradeAndFee(setup: Setup, values: Record<string, string | number> = {})
   ]);
 }
 
-/** A dividend `+10.00 USD` of AAPL on 8 Mar on Trading of XTB, and its tax `-1.50 USD`, the tax `days` later. */
-function dividendAndTax(setup: Setup, days = 0) {
+function dividendAndTax(setup: Setup, taxDaysLater = 0) {
   setup.file(setup.xtb, [
     {
       bank_description: 'Dividend',
@@ -674,7 +668,7 @@ function dividendAndTax(setup: Setup, days = 0) {
       bank_description: 'Tax',
       original_amount: -1.5,
       original_currency: 'USD',
-      date: `2026-03-${String(8 + days).padStart(2, '0')}`,
+      date: `2026-03-${String(8 + taxDaysLater).padStart(2, '0')}`,
       bank_asset: 'AAPL',
       account_number: '33334444',
     },
@@ -979,7 +973,6 @@ describe('ProposalService: built-in rules, a target that counts', () => {
   });
 });
 
-/** `-500.00 EUR Transfer` of Black on 3 Mar, and the money in `amount` of Card of Privat `days` later. */
 function transferOf(setup: Setup, amount = 500, days = 1) {
   setup.file(setup.mono, [{ bank_description: 'Transfer', original_amount: -500 }]);
   setup.file(setup.privat, [
@@ -992,7 +985,6 @@ function transferOf(setup: Setup, amount = 500, days = 1) {
   ]);
 }
 
-/** A rule of the user of the transaction `Transfer`: by default Transfer, Suggestion, at priority 0. */
 function transferRule(setup: Setup, values: Record<string, unknown> = {}) {
   return ruleOf(setup, {
     name: 'Transfers out',

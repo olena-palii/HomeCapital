@@ -31,9 +31,7 @@ export type StackedBarPoint = {
   total: number;
   partial?: boolean;
   future?: boolean;
-  /** Optional dashed projection cap above the stacked bar (e.g. annualized YTD). */
   projectedTotal?: number | null;
-  /** Optional badge label above the bar (e.g. "+7%"). */
   topLabel?: string;
   topLabelTone?: 'danger' | 'success' | 'muted';
   tooltipRows?: ChartTooltipRow[];
@@ -43,15 +41,10 @@ export type StackedBarChartProps = {
   series: StackedBarSeries[];
   points: StackedBarPoint[];
   currencySymbol: string;
-  /** `'stacked'` (default) stacks series vertically; `'grouped'` places them side by side. */
   layout?: 'stacked' | 'grouped';
-  /** When true, Y axis shows 0-100% instead of currency amounts. */
   percentAxis?: boolean;
-  /** Optional dashed horizontal reference line (e.g. whole-month average). */
   referenceLine?: { value: number; label: string };
-  /** Key of the highlighted bar (e.g. selected year or peak month). */
   highlightedKey?: string;
-  /** Optional right-side summary note in the legend row (e.g. Peak month). */
   summaryNote?: ReactNode;
   onBarClick?: (point: StackedBarPoint) => void;
 };
@@ -64,7 +57,6 @@ type ChartDatum = Record<string, unknown> & {
   __point: StackedBarPoint;
 };
 
-/** Stacked bar chart with optional reference line, highlight, and partial-year projection cap. */
 export function StackedBarChart({
   series,
   points,
@@ -316,7 +308,6 @@ export function StackedBarChart({
   );
 }
 
-/** Axis labels: Caption, `text-muted`. */
 const axisTick = { fill: 'var(--color-text-muted)', fontSize: 12 };
 
 function TopBarLabel({

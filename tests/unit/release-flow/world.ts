@@ -8,37 +8,44 @@ import { execIn, Stop, type Context, type Exec, type Result } from '../../../scr
 
 const PROJECT = path.resolve(__dirname, '../../..');
 
-/** Git and drizzle-kit see only the temporary folders: no settings, hooks, or keys of the person who runs the tests. */
-export const ENV = {
+const NO_SETTINGS_HOOKS_OR_KEYS_OF_THE_TESTER = {
   GIT_CONFIG_GLOBAL: '/dev/null',
   GIT_CONFIG_NOSYSTEM: '1',
   GIT_TERMINAL_PROMPT: '0',
-  // No sample hooks: fewer files to copy for each test.
-  GIT_TEMPLATE_DIR: '',
+};
+
+const NO_SAMPLE_HOOKS_TO_COPY_FOR_EACH_TEST = { GIT_TEMPLATE_DIR: '' };
+
+export const ENV = {
+  ...NO_SETTINGS_HOOKS_OR_KEYS_OF_THE_TESTER,
+  ...NO_SAMPLE_HOOKS_TO_COPY_FOR_EACH_TEST,
   GIT_AUTHOR_NAME: 'Test',
   GIT_AUTHOR_EMAIL: 'test@example.com',
   GIT_COMMITTER_NAME: 'Test',
   GIT_COMMITTER_EMAIL: 'test@example.com',
 };
 
-/** The tests wait for git and drizzle-kit, so they run at the same time and get longer than a unit test. */
-export const SLOW = { concurrent: true, timeout: 60_000 };
+const LONGER_THAN_A_UNIT_TEST_AS_IT_WAITS_FOR_GIT_AND_DRIZZLE_KIT = 60_000;
 
-/**
- * Versions for two releases that both start from 0.84.0: of the branch, of main, and of the branch after a sync. Only
- * equal ones leave `package.json` without a conflict in git, so a test of a conflict elsewhere takes all of them.
- */
+export const SLOW = {
+  concurrent: true,
+  timeout: LONGER_THAN_A_UNIT_TEST_AS_IT_WAITS_FOR_GIT_AND_DRIZZLE_KIT,
+};
+
+type VersionsFrom0840 = readonly [ofTheBranch: string, ofMain: string, ofTheBranchAfterASync: string];
+
+const ONLY_EQUAL_ONES_LEAVE_PACKAGE_JSON_WITHOUT_A_GIT_CONFLICT: VersionsFrom0840 = ['0.85.0', '0.85.0', '0.86.0'];
+
 export const VERSIONS = [
-  ['0.85.0', '0.85.0', '0.86.0'],
+  ONLY_EQUAL_ONES_LEAVE_PACKAGE_JSON_WITHOUT_A_GIT_CONFLICT,
   ['0.84.1', '0.85.0', '0.85.1'],
   ['0.85.0', '0.84.1', '0.85.0'],
-] as const;
+] as const satisfies readonly VersionsFrom0840[];
 
 export const TODAY = '2026-12-13';
 
 const INTRO = '# Changelog\n\nAll notable changes.\n\n';
 
-/** A changelog section. */
 export const section = (version: string, name: string, notes = `### Added\n\n- ${name}.`): string =>
   `## [${version}] - 2026-12-11 - ${name}\n\n${notes}\n`;
 
@@ -50,11 +57,11 @@ const packageLock = (version: string) =>
 const SCHEMA = 'electron/db/schema/index.ts';
 export const MIGRATIONS = 'electron/db/migrations';
 
-/** The text of the view, with its columns and its filter on lines apart, so two changes of it merge in git. */
-export const view = (columns = 'id', filter = 'id is not null'): string =>
-  `select ${columns}\n\n\n  from notes\n\n\n  where ${filter}`;
+const LINES_APART_SO_TWO_CHANGES_MERGE_IN_GIT = '\n\n\n  ';
 
-/** The schema of main: a table, with columns and tables a release can add, and a view. */
+export const view = (columns = 'id', filter = 'id is not null'): string =>
+  `select ${columns}${LINES_APART_SO_TWO_CHANGES_MERGE_IN_GIT}from notes${LINES_APART_SO_TWO_CHANGES_MERGE_IN_GIT}where ${filter}`;
+
 export function schema(options: { columns?: string; tables?: string; view?: string } = {}): string {
   return `import { sql } from 'drizzle-orm';
 import { integer, sqliteTable, sqliteView, text } from 'drizzle-orm/sqlite-core';
@@ -74,21 +81,18 @@ ${options.tables ?? ''}
 export const table = (name: string): string =>
   `export const ${name} = sqliteTable('${name}', { id: integer().primaryKey() });`;
 
-/** Every temporary folder the tests of a file made. */
-const made: string[] = [];
+const foldersMadeByTheTestsOfAFile: string[] = [];
 
-/** Removes the folders of the tests of a file. */
 export function removeWorlds(): void {
-  for (const folder of made.splice(0)) fs.rmSync(folder, { recursive: true, force: true });
+  for (const folder of foldersMadeByTheTestsOfAFile.splice(0)) fs.rmSync(folder, { recursive: true, force: true });
 }
 
 export function temporaryFolder(): string {
   const folder = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'release-test-')));
-  made.push(folder);
+  foldersMadeByTheTestsOfAFile.push(folder);
   return folder;
 }
 
-/** A checkout of the test repository: files, commits, and migrations. */
 export class Checkout {
   constructor(
     readonly root: string,
@@ -129,7 +133,6 @@ export class Checkout {
     this.write('CHANGELOG.md', this.read('CHANGELOG.md').replace(INTRO, `${INTRO}${text}\n`));
   }
 
-  /** Writes a schema and makes its migration, as `npm run db:generate` does. */
   async migrate(name: string, text: string, handEdits = ''): Promise<string> {
     this.write(SCHEMA, text);
     const before = new Set(this.migrationFiles());
@@ -149,14 +152,12 @@ export class Checkout {
     return (JSON.parse(this.read(`${MIGRATIONS}/meta/_journal.json`)) as { entries: [] }).entries;
   }
 
-  /** The headings of the changelog, from the top. */
   releases(): string[] {
     return [...this.read('CHANGELOG.md').matchAll(/^## \[(.+?)\] - (.+)$/gm)].map(
       ([, version, rest]) => `${version} - ${rest}`,
     );
   }
 
-  /** The version of the app in each place it is written. */
   versions(): string[] {
     const lock = JSON.parse(this.read('package-lock.json')) as {
       version: string;
@@ -166,7 +167,6 @@ export class Checkout {
     return [version, lock.version, lock.packages[''].version];
   }
 
-  /** Every file of a folder, without git and the packages. */
   private filesOf(folder: string): string[] {
     return fs
       .readdirSync(path.join(this.root, folder), { withFileTypes: true })
@@ -177,7 +177,6 @@ export class Checkout {
       });
   }
 
-  /** Everything a command could change: the branch, its commit, the index, and each file with its content. */
   async state(): Promise<string> {
     const files = this.filesOf('.').map((file) => `${file}\n${this.read(file)}`);
     const branch = [await this.git('branch', '--show-current'), await this.git('rev-parse', 'HEAD')];
@@ -185,22 +184,18 @@ export class Checkout {
   }
 }
 
-/** The state of a pull request on the fake GitHub. */
 export type PullRequest = { number: number; title: string; body: string; isDraft: boolean; state: string };
 
-/** The result of the Quality gate on a commit; `none` when it did not start. */
-export type Gate = 'SUCCESS' | 'FAILURE' | 'pending' | 'none';
+type NotStarted = 'none';
 
-/**
- * GitHub with one pull request, over the local bare remote. It refuses to merge what GitHub refuses: a draft, a head
- * that is not the one asked for, and a branch that conflicts with main.
- */
+export type Gate = 'SUCCESS' | 'FAILURE' | 'pending' | NotStarted;
+
+type OldHeadGitHubStillReportsForSomeLooksAfterAPush = { sha: string; looks: number };
+
 export class GitHub {
   pr: PullRequest | null = null;
-  /** The Quality gate on a commit, asked for again each time the checks are read. */
   gate: (sha: string) => Gate = () => 'SUCCESS';
-  /** A commit the pull request still names, for this many looks, after the branch got another one. */
-  late: { sha: string; looks: number } | null = null;
+  late: OldHeadGitHubStillReportsForSomeLooksAfterAPush | null = null;
   merged: { subject: string; body: string; sha: string } | null = null;
 
   constructor(
@@ -221,22 +216,20 @@ export class GitHub {
     const gate = this.gate(headRefOid);
     const workflow = { __typename: 'CheckRun', workflowName: 'Quality gate', detailsUrl: 'https://gate.example/1' };
     const job = (name: string) => ({ ...workflow, name, startedAt: '2026-12-13T10:00:00Z' });
-    const statusCheckRollup: object[] = [
-      // A run that was skipped leaves its jobs on the commit.
-      {
-        ...workflow,
-        name: 'Quality gate',
-        status: 'COMPLETED',
-        conclusion: 'SKIPPED',
-        startedAt: '2026-12-13T09:00:00Z',
-      },
-    ];
+    const skippedRunLeavesItsJobsOnTheCommit = {
+      ...workflow,
+      name: 'Quality gate',
+      status: 'COMPLETED',
+      conclusion: 'SKIPPED',
+      startedAt: '2026-12-13T09:00:00Z',
+    };
+    const statusCheckRollup: object[] = [skippedRunLeavesItsJobsOnTheCommit];
     if (gate === 'pending') {
-      // The last job is not there yet while one before it runs.
-      statusCheckRollup.push(
+      const noLastJobYetWhileOneBeforeItRuns = [
         { ...job('Checks'), status: 'COMPLETED', conclusion: 'SUCCESS' },
         { ...job('E2E'), status: 'IN_PROGRESS', conclusion: '' },
-      );
+      ];
+      statusCheckRollup.push(...noLastJobYetWhileOneBeforeItRuns);
     } else if (gate !== 'none') {
       statusCheckRollup.push(
         { ...job('Checks'), status: 'COMPLETED', conclusion: gate },
@@ -247,7 +240,6 @@ export class GitHub {
     return { ...this.pr, headRefOid, statusCheckRollup };
   }
 
-  /** Answers `gh` as the real one does, for the calls the release commands make. */
   async run(args: string[], input = ''): Promise<Partial<Result>> {
     const flag = (name: string): string | undefined => {
       const at = args.indexOf(name);
@@ -300,14 +292,17 @@ export class GitHub {
   }
 }
 
-/** The files of git that hold the path of the folder a world is in. */
-const LINKS = ['checkout/.git/config', 'other/.git/config', 'worktree/.git', 'checkout/.git/worktrees/worktree/gitdir'];
+const GIT_FILES_WITH_THE_ABSOLUTE_PATH_OF_THE_WORLD = [
+  'checkout/.git/config',
+  'other/.git/config',
+  'worktree/.git',
+  'checkout/.git/worktrees/worktree/gitdir',
+];
 
 const linkPackages = (root: string) =>
   fs.symlinkSync(path.join(PROJECT, 'node_modules'), path.join(root, 'node_modules'));
 
-/** The world every test of a file gets a copy of. */
-let template: Promise<string> | null = null;
+let worldEveryTestOfAFileCopies: Promise<string> | null = null;
 
 async function makeTemplate(): Promise<string> {
   const folder = temporaryFolder();
@@ -336,42 +331,39 @@ async function makeTemplate(): Promise<string> {
   return folder;
 }
 
-/** What happens right before a command; a string it returns is the output of a failure of that command. */
-export type Step = () => Promise<string | void> | string | void;
+type FailureOutputOfTheCommand = string;
 
-/** A repository with main and a release branch in a worktree of its own, GitHub, and the local checks. */
+export type Step = () => Promise<FailureOutputOfTheCommand | void> | FailureOutputOfTheCommand | void;
+
+type PartOfTheCommandTheStepComesBefore = string;
+
 export class World {
   readonly calls: string[] = [];
   readonly output: string[] = [];
-  /** Steps by a part of the text of the command they come before. */
-  readonly before = new Map<string, Step>();
+  readonly before = new Map<PartOfTheCommandTheStepComesBefore, Step>();
 
   private constructor(
     readonly folder: string,
-    /** The worktree of the release branch. */
     readonly branch: Checkout,
-    /** The main checkout: a clone with `.git` as a folder. */
     readonly checkout: Checkout,
-    /** The checkout of another session, which lands releases on main. */
     readonly other: Checkout,
     readonly remote: Checkout,
     readonly github: GitHub,
   ) {}
 
-  /** main at 0.84.0 with one migration, and the branch `my-release` with nothing done yet. */
   static async create(): Promise<World> {
-    const from = await (template ??= makeTemplate());
+    const from = await (worldEveryTestOfAFileCopies ??= makeTemplate());
     const folder = temporaryFolder();
     const at = (name: string) => path.join(folder, name);
     fs.cpSync(from, folder, { recursive: true, verbatimSymlinks: true });
-    for (const file of LINKS) fs.writeFileSync(at(file), fs.readFileSync(at(file), 'utf-8').split(from).join(folder));
+    for (const file of GIT_FILES_WITH_THE_ABSOLUTE_PATH_OF_THE_WORLD)
+      fs.writeFileSync(at(file), fs.readFileSync(at(file), 'utf-8').split(from).join(folder));
     const [branch, checkout, other, remote] = ['worktree', 'checkout', 'other', 'remote.git'].map(
       (name) => new Checkout(at(name)),
     );
     return new World(folder, branch, checkout, other, remote, new GitHub(remote, 'my-release'));
   }
 
-  /** Writes the release of the branch: a change of the code, its version, and its section. */
   async release(version = '0.84.1', name = 'My Release'): Promise<void> {
     this.branch.write('src/mine.ts', 'mine\n');
     this.branch.setVersion(version);
@@ -379,13 +371,11 @@ export class World {
     await this.branch.commit(name);
   }
 
-  /** Pushes the branch and opens its pull request. */
   async openPr(pr: Partial<PullRequest> = {}): Promise<void> {
     await this.branch.git('push', '-q', 'origin', 'my-release');
     this.github.open(pr);
   }
 
-  /** Another session lands its release on main. */
   async land(version: string, change: (other: Checkout) => Promise<unknown> | void = () => {}): Promise<string> {
     await this.other.git('pull', '-q', 'origin', 'main');
     this.other.setVersion(version);
@@ -396,10 +386,6 @@ export class World {
     return sha;
   }
 
-  /**
-   * A clone of the release branch with the last commits only.
-   * @param depth - how many commits back it goes.
-   */
   async shallowClone(depth: number): Promise<Checkout> {
     const clone = new Checkout(path.join(this.folder, 'shallow'));
     const from = ['--branch', this.github.branch, `file://${this.remote.root}`, clone.root];
@@ -408,15 +394,22 @@ export class World {
     return clone;
   }
 
-  /**
-   * A checkout as the Quality gate has it: the last commit only, of the branch merged into main as it is now.
-   * GitHub makes that commit itself, and makes none, so runs no gate, when the two conflict.
-   */
   async gateCheckout(): Promise<Checkout> {
-    const tree = await this.remote.git('merge-tree', '--write-tree', 'main', this.github.branch);
+    const treeThatThrowsOnAConflictAsGitHubThenMakesNoMergeAndRunsNoGate = await this.remote.git(
+      'merge-tree',
+      '--write-tree',
+      'main',
+      this.github.branch,
+    );
     const parents = ['-p', 'main', '-p', this.github.branch];
-    const merge = await this.remote.git('commit-tree', tree, ...parents, '-m', 'Merge');
-    await this.remote.git('update-ref', 'refs/pull/7/merge', merge);
+    const mergeGitHubMakesItself = await this.remote.git(
+      'commit-tree',
+      treeThatThrowsOnAConflictAsGitHubThenMakesNoMergeAndRunsNoGate,
+      ...parents,
+      '-m',
+      'Merge',
+    );
+    await this.remote.git('update-ref', 'refs/pull/7/merge', mergeGitHubMakesItself);
     const gate = new Checkout(path.join(this.folder, 'gate'));
     fs.mkdirSync(gate.root);
     await gate.git('init', '-q');
@@ -427,12 +420,10 @@ export class World {
     return gate;
   }
 
-  /** The npm scripts that ran, in order: the release commands run none, the Quality gate checks the code. */
   get checks(): string[] {
     return this.calls.filter((call) => call.startsWith('npm '));
   }
 
-  /** Runs programs for a checkout: git, drizzle-kit, and lsof are real, `gh` and `npm` are not. */
   private execFor(root: string): Exec {
     const real = execIn(root, { ...ENV, HOME: path.join(this.folder, 'home') });
     return async (command, args, options) => {
@@ -442,14 +433,14 @@ export class World {
         const failure = call.includes(part) ? await step() : undefined;
         if (failure !== undefined) return { code: 1, stdout: '', stderr: failure, output: failure };
       }
-      if (command !== 'gh' && command !== 'npm') return real(command, args, options);
+      const isFakeCommand = command === 'gh' || command === 'npm';
+      if (!isFakeCommand) return real(command, args, options);
       const answer = command === 'gh' ? await this.github.run(args, options?.input) : {};
       const { stdout = '', stderr = '' } = answer;
       return { code: 0, stdout, stderr, output: stdout + stderr, ...answer };
     };
   }
 
-  /** What a command runs with in a checkout; by default, the worktree of the branch. */
   context(checkout: Checkout = this.branch): Context {
     return {
       root: checkout.root,
@@ -460,7 +451,6 @@ export class World {
     };
   }
 
-  /** The message a command stopped with; fails when it did not stop. */
   async stopOf(run: Promise<unknown>): Promise<string> {
     try {
       await run;
@@ -471,25 +461,17 @@ export class World {
     throw new Error('The command did not stop.');
   }
 
-  /** A file of a branch on the remote. */
   onRemote(ref: string, file: string): Promise<string> {
     return this.remote.git('show', `${ref}:${file}`);
   }
 
-  /** The commit of a branch on the remote. */
   remoteHead(ref = 'my-release'): Promise<string> {
     return this.remote.git('rev-parse', `refs/heads/${ref}`);
   }
 }
 
-/** The files of a database of the app. */
 export const DATABASE_FILES = ['data.db', 'data.db-wal', 'data.db-shm'];
 
-/**
- * Puts a database of the app in a folder, as an app that was killed leaves it: with the files of its last writes.
- * @param checkout - the checkout whose migrations it ran.
- * @param folder - where to put it.
- */
 export function database(checkout: Checkout, folder = path.join(checkout.root, '.dev-data')): void {
   const run = temporaryFolder();
   const sqlite = new Database(path.join(run, 'data.db'));
@@ -497,6 +479,9 @@ export function database(checkout: Checkout, folder = path.join(checkout.root, '
   migrate(drizzle(sqlite), { migrationsFolder: path.join(checkout.root, MIGRATIONS) });
   sqlite.prepare("INSERT INTO notes (name) VALUES ('imported')").run();
   fs.mkdirSync(folder, { recursive: true });
-  for (const file of DATABASE_FILES) fs.copyFileSync(path.join(run, file), path.join(folder, file));
+  const copyBeforeCloseAsAKilledAppLeavesTheWalWithItsLastWrites = () => {
+    for (const file of DATABASE_FILES) fs.copyFileSync(path.join(run, file), path.join(folder, file));
+  };
+  copyBeforeCloseAsAKilledAppLeavesTheWalWithItsLastWrites();
   sqlite.close();
 }

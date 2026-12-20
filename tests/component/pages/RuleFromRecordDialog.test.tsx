@@ -12,8 +12,7 @@ type SaveRule = Api['proposals']['saveRule'];
 
 const text = ['is', 'contains', 'is one of', 'contains one of', 'starts with', 'equals'] as FieldInfo['operators'];
 
-/** The fields of a condition as `rules.conditionFields` answers them, sorted by name. */
-const fields: FieldInfo[] = [
+const conditionFieldsByName: FieldInfo[] = [
   { value: 'account', label: 'Account', kind: 'choice', operators: ['is one of', 'is not one of'] },
   { value: 'amount', label: 'Amount', kind: 'number', operators: ['equals', 'less than', 'is one of'] },
   { value: 'bank_category', label: 'Bank Category', kind: 'text', operators: text },
@@ -23,8 +22,7 @@ const fields: FieldInfo[] = [
   { value: 'reference', label: 'Reference', kind: 'text', operators: text },
 ];
 
-/** The rows of step 1 of `UBER *TRIP PRAGUE`, -12.50 EUR of Revolut. */
-const drafts: Draft[] = [
+const stepOneRowsOfUberTrip: Draft[] = [
   { field: 'description', operator: 'contains', values: ['UBER *TRIP PRAGUE'], primary: true, checked: true },
   { field: 'counterparty', operator: 'contains', values: ['Uber BV'], primary: true, checked: false },
   { field: 'bank_category', operator: 'is one of', values: ['4121'], primary: true, checked: false },
@@ -34,7 +32,6 @@ const drafts: Draft[] = [
   { field: 'account', operator: 'is one of', values: ['5'], primary: false, checked: false },
 ];
 
-/** A stored rule of the user: by default `Taxi`, Description contains one of `Bolt`, `Liftago`, Expense of Transport. */
 const rule = (id: number, values: Partial<RuleRow> = {}): RuleRow => ({
   id,
   created_at: 0,
@@ -78,7 +75,6 @@ const rule = (id: number, values: Partial<RuleRow> = {}): RuleRow => ({
 
 const taxi = rule(3);
 
-/** Sets `window.api` with the lists of the dialog and these stubs. */
 function installApi({
   similar = vi.fn<Api['rules']['similar']>(() => Promise.resolve([])),
   saveRule = vi.fn<SaveRule>(() =>
@@ -88,8 +84,8 @@ function installApi({
   installFakeApi({
     proposals: { saveRule },
     rules: {
-      conditionFields: () => Promise.resolve(fields),
-      conditionDraft: () => Promise.resolve(drafts),
+      conditionFields: () => Promise.resolve(conditionFieldsByName),
+      conditionDraft: () => Promise.resolve(stepOneRowsOfUberTrip),
       similar,
     },
     institutions: {
@@ -110,8 +106,7 @@ function installApi({
   return { similar, saveRule };
 }
 
-/** Renders the dialog of `UBER *TRIP PRAGUE` made an expense of Transport. */
-async function open(props: Partial<RuleFromRecordDialogProps> = {}) {
+async function openForUberTripAsTransportExpense(props: Partial<RuleFromRecordDialogProps> = {}) {
   const onSaved = vi.fn();
   const onClose = vi.fn();
   const screen = await render(
@@ -139,7 +134,7 @@ describe('RuleFromRecordDialog', () => {
 
   it('step 1 shows the first rows, Show more the others, with the checks of conditionDraft, and Next disabled without a checked row', async () => {
     installApi();
-    const { dialog } = await open();
+    const { dialog } = await openForUberTripAsTransportExpense();
     const conditions = dialog.getByRole('group', { name: 'Conditions' });
     const names = () =>
       conditions
@@ -180,7 +175,7 @@ describe('RuleFromRecordDialog', () => {
       Promise.resolve(conditions.length === 1 ? [taxi] : []),
     );
     installApi({ similar });
-    const { dialog } = await open();
+    const { dialog } = await openForUberTripAsTransportExpense();
     const rules = dialog.getByRole('radiogroup', { name: 'Rule' });
 
     await expect.element(rules.getByRole('radio', { name: 'Taxi' })).toBeVisible();
@@ -209,7 +204,7 @@ describe('RuleFromRecordDialog', () => {
 
   it('Next with New rule shows the form with the name of the first checked value, the checked conditions, the result of the record or Ignore, level Sure, and no auto approval', async () => {
     installApi();
-    const { dialog } = await open();
+    const { dialog } = await openForUberTripAsTransportExpense();
     await dialog.getByRole('checkbox', { name: 'Institution' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
 
@@ -232,7 +227,7 @@ describe('RuleFromRecordDialog', () => {
 
   it('Next with New rule of an ignored transaction has the result Ignore', async () => {
     installApi();
-    const { dialog } = await open({ result: { action: 'ignore' } });
+    const { dialog } = await openForUberTripAsTransportExpense({ result: { action: 'ignore' } });
     await dialog.getByRole('button', { name: 'Next' }).click();
 
     const card = dialog.getByRole('group', { name: 'Result 1' });
@@ -247,7 +242,7 @@ describe('RuleFromRecordDialog', () => {
       ],
     });
     installApi({ similar: () => Promise.resolve([stored]) });
-    const { dialog } = await open();
+    const { dialog } = await openForUberTripAsTransportExpense();
     await dialog.getByRole('checkbox', { name: 'Institution' }).click();
     await dialog.getByRole('radio', { name: 'Taxi' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -257,11 +252,10 @@ describe('RuleFromRecordDialog', () => {
     await expect.element(dialog.getByRole('radio', { name: 'Suggestion' })).toBeChecked();
     const first = dialog.getByRole('group', { name: 'Condition 1' });
     await expect.element(first.getByRole('combobox', { name: 'Operator' })).toHaveTextContent('contains one of');
-    /** The text of the tag of a value: the value, and `New` when it was added. */
-    const tag = (value: string) =>
+    const tagTextWithNewMark = (value: string) =>
       first.getByRole('button', { name: `Remove ${value}` }).element().parentElement?.textContent;
-    expect(tag('Bolt')).toBe('Bolt');
-    expect(tag('UBER *TRIP PRAGUE')).toBe('UBER *TRIP PRAGUENew');
+    expect(tagTextWithNewMark('Bolt')).toBe('Bolt');
+    expect(tagTextWithNewMark('UBER *TRIP PRAGUE')).toBe('UBER *TRIP PRAGUENew');
     const second = dialog.getByRole('group', { name: 'Condition 2' });
     await expect.element(second.getByRole('button', { name: '2 selected' })).toBeVisible();
     await expect.element(second.getByRole('list', { name: 'Added values' })).toHaveTextContent('RevolutNew');
@@ -270,7 +264,7 @@ describe('RuleFromRecordDialog', () => {
 
   it('Back keeps step 1, and step 2 when step 1 did not change; a change of step 1 fills step 2 again', async () => {
     installApi();
-    const { dialog } = await open();
+    const { dialog } = await openForUberTripAsTransportExpense();
     await dialog.getByRole('button', { name: 'Show more' }).click();
     await dialog.getByRole('checkbox', { name: 'Reference' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -303,7 +297,7 @@ describe('RuleFromRecordDialog', () => {
         }),
       );
       installApi({ saveRule });
-      const { screen, dialog, onSaved } = await open();
+      const { screen, dialog, onSaved } = await openForUberTripAsTransportExpense();
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('checkbox', { name: 'Enable auto approval' }).click();
       await dialog.getByRole('button', { name: 'Save' }).click();
@@ -332,7 +326,7 @@ describe('RuleFromRecordDialog', () => {
         Promise.resolve({ ok: false, issues: [{ field: 'name', message: 'Rule "Taxi" already exists' }] }),
       );
       installApi({ similar: () => Promise.resolve([taxi]), saveRule });
-      const { dialog, onSaved } = await open();
+      const { dialog, onSaved } = await openForUberTripAsTransportExpense();
       await dialog.getByRole('radio', { name: 'Taxi' }).click();
       await dialog.getByRole('button', { name: 'Next' }).click();
       await dialog.getByRole('button', { name: 'Save' }).click();
@@ -353,7 +347,7 @@ describe('RuleFromRecordDialog', () => {
 
   it("Don't offer this again with Cancel or Save turns the setting off, and is not shown when opened from the details", async () => {
     installApi();
-    const offered = await open({ offered: true });
+    const offered = await openForUberTripAsTransportExpense({ offered: true });
     await offered.dialog.getByRole('checkbox', { name: "Don't offer this again" }).click();
     await offered.dialog.getByRole('button', { name: 'Cancel' }).click();
     expect(offered.onClose).toHaveBeenCalled();
@@ -361,7 +355,7 @@ describe('RuleFromRecordDialog', () => {
     await offered.screen.unmount();
 
     localStorage.removeItem('offer-rule-after-new-record');
-    const saved = await open({ offered: true });
+    const saved = await openForUberTripAsTransportExpense({ offered: true });
     await saved.dialog.getByRole('checkbox', { name: "Don't offer this again" }).click();
     await saved.dialog.getByRole('button', { name: 'Next' }).click();
     await saved.dialog.getByRole('button', { name: 'Save' }).click();
@@ -370,7 +364,7 @@ describe('RuleFromRecordDialog', () => {
     await saved.screen.unmount();
 
     localStorage.removeItem('offer-rule-after-new-record');
-    const details = await open();
+    const details = await openForUberTripAsTransportExpense();
     await expect
       .element(details.dialog.getByRole('checkbox', { name: "Don't offer this again" }))
       .not.toBeInTheDocument();

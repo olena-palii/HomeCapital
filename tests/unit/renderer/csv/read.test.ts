@@ -1,18 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { readCsv } from '../../../../src/csv';
 
-/** Text as UTF-8 bytes. */
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
-/** Text of ASCII and Cyrillic letters (А-я) as Windows-1251 bytes. */
-const cp1251 = (text: string) =>
+const cp1251OfAsciiAndCyrillic = (text: string) =>
   Uint8Array.from(text, (char) => {
     const code = char.charCodeAt(0);
     return code >= 0x410 && code <= 0x44f ? code - 0x410 + 0xc0 : code;
   });
 
-/** Text of ASCII and Latin-1 letters as Windows-1252 bytes: those code points are the bytes. */
-const cp1252 = (text: string) => Uint8Array.from(text, (char) => char.charCodeAt(0));
+const cp1252OfAsciiAndLatin1WhoseCodePointsAreTheBytes = (text: string) =>
+  Uint8Array.from(text, (char) => char.charCodeAt(0));
 
 describe('readCsv encoding', () => {
   it('reads a file with a UTF-8 byte order mark as UTF-8, without the mark in the first header', () => {
@@ -33,47 +31,52 @@ describe('readCsv encoding', () => {
   });
 
   it('detects Cyrillic text in Windows-1251', () => {
-    const { rows, settings } = readCsv(cp1251('Name\nПродукти\nОренда\n'));
+    const { rows, settings } = readCsv(cp1251OfAsciiAndCyrillic('Name\nПродукти\nОренда\n'));
 
     expect(settings.encoding).toBe('windows-1251');
     expect(rows).toEqual([['Name'], ['Продукти'], ['Оренда']]);
   });
 
   it('detects Western text with accented letters in Windows-1252', () => {
-    const { rows, settings } = readCsv(cp1252('Name\nCafé\nGröße\nCrème brûlée\n'));
+    const { rows, settings } = readCsv(
+      cp1252OfAsciiAndLatin1WhoseCodePointsAreTheBytes('Name\nCafé\nGröße\nCrème brûlée\n'),
+    );
 
     expect(settings.encoding).toBe('windows-1252');
     expect(rows).toEqual([['Name'], ['Café'], ['Größe'], ['Crème brûlée']]);
   });
 
   it('gives a tie between the Windows encodings to 1251, then 1252, then 1250', () => {
-    // 0x96 is a dash in all three: no word to tell them apart.
-    expect(readCsv(Uint8Array.from([0x4e, 0x61, 0x6d, 0x65, 0x0a, 0x96])).settings.encoding).toBe('windows-1251');
-    // Words with letters at the same bytes in 1252 and 1250, with no sign of either: "Tür", "café".
-    expect(readCsv(cp1252('N\nT\u00fcr\ncaf\u00e9\n')).settings.encoding).toBe('windows-1252');
+    const dashInAllThree = 0x96;
+    expect(readCsv(Uint8Array.from([0x4e, 0x61, 0x6d, 0x65, 0x0a, dashInAllThree])).settings.encoding).toBe(
+      'windows-1251',
+    );
+    const lettersAtTheSameBytesIn1252And1250 = 'N\nT\u00fcr\ncaf\u00e9\n';
+    expect(
+      readCsv(cp1252OfAsciiAndLatin1WhoseCodePointsAreTheBytes(lettersAtTheSameBytesIn1252And1250)).settings.encoding,
+    ).toBe('windows-1252');
   });
 
-  it('detects Central European text in Windows-1250, which reads as plausible words in 1252 too', () => {
-    // "příliš" reads as "pøíliš" in 1252: "øí" stands as no Western word has it, and š is a letter of both.
+  it('detects Central European text in Windows-1250, which reads as plausible words in 1252 too: "příliš" is "pøíliš" there, and no Western word has "øí"', () => {
     const czech = Uint8Array.from([0x4e, 0x0a, 0x70, 0xf8, 0xed, 0x6c, 0x69, 0x9a]);
     expect(readCsv(czech)).toMatchObject({ rows: [['N'], ['příliš']], settings: { encoding: 'windows-1250' } });
-    // The header of a Czech bank statement: "Směr úhrady;Částka;Příchozí;Měna účtu".
-    const statement = Uint8Array.from([
+    const headerOfCzechBankStatement = Uint8Array.from([
       ...[0x53, 0x6d, 0xec, 0x72, 0x20, 0xfa, 0x68, 0x72, 0x61, 0x64, 0x79, 0x3b],
       ...[0xc8, 0xe1, 0x73, 0x74, 0x6b, 0x61, 0x3b],
       ...[0x50, 0xf8, 0xed, 0x63, 0x68, 0x6f, 0x7a, 0xed, 0x3b],
       ...[0x4d, 0xec, 0x6e, 0x61, 0x20, 0xfa, 0xe8, 0x74, 0x75, 0x0a],
     ]);
-    expect(readCsv(statement)).toMatchObject({
+    expect(readCsv(headerOfCzechBankStatement)).toMatchObject({
       rows: [['Směr úhrady', 'Částka', 'Příchozí', 'Měna účtu']],
       settings: { encoding: 'windows-1250' },
     });
   });
 
-  it('keeps Western text in Windows-1252 when a few of its words look Central European', () => {
-    // One name with Š among many words with Western accents: "créé" has two accents side by side, the same in both.
+  it('keeps Western text in Windows-1252 when one name with Š stands among many words with two accents side by side', () => {
     const words = Array.from({ length: 30 }, () => 'Cr\u00e8me br\u00fbl\u00e9e cr\u00e9\u00e9').join('\n');
-    expect(readCsv(cp1252(`Name\n${words}\n\u0160koda\n`)).settings.encoding).toBe('windows-1252');
+    expect(
+      readCsv(cp1252OfAsciiAndLatin1WhoseCodePointsAreTheBytes(`Name\n${words}\n\u0160koda\n`)).settings.encoding,
+    ).toBe('windows-1252');
   });
 });
 
@@ -95,14 +98,12 @@ describe('readCsv separator', () => {
   });
 
   it('prefers the separator that splits the rows like the header to one that splits only some of them', () => {
-    // Commas inside the names split the rows unevenly; the semicolon splits every row in two.
     const { settings } = readCsv(utf8('Name;Note\nFood, drinks;a\nRent;b, c, d\nTaxes;e\n'));
 
     expect(settings.separator).toBe(';');
   });
 
-  it('gives a tie to the comma, then the semicolon, tab, and pipe, and a file of one column the comma', () => {
-    // Each of these splits every row in two.
+  it('gives a tie of separators that each split every row in two to the comma, then the semicolon, tab, and pipe, and a file of one column the comma', () => {
     expect(readCsv(utf8('a,b;c\n1,2;3\n')).settings.separator).toBe(',');
     expect(readCsv(utf8('a;b\tc|d\n1;2\t3|4\n')).settings.separator).toBe(';');
     expect(readCsv(utf8('a\tb|c\n1\t2|3\n')).settings.separator).toBe('\t');
@@ -112,7 +113,7 @@ describe('readCsv separator', () => {
 
 describe('readCsv settings', () => {
   it('reads with the passed settings as they are, detecting only the ones left out', () => {
-    const bytes = cp1251('Name;Type\nОренда;expenses\n');
+    const bytes = cp1251OfAsciiAndCyrillic('Name;Type\nОренда;expenses\n');
 
     expect(readCsv(bytes, { separator: ',', encoding: 'windows-1252' })).toEqual({
       rows: [['Name;Type'], ['Îðåíäà;expenses']],
@@ -155,8 +156,7 @@ describe('readCsv byte order mark', () => {
   );
 });
 
-/** A statement with three summary rows above its table. */
-const statement = [
+const statementWithThreeSummaryRows = [
   'Account statement',
   'Owner,Olena',
   'Period,2026-01-01 to 2026-01-31',
@@ -167,7 +167,7 @@ const statement = [
 
 describe('readCsv header row', () => {
   it('reads a file with summary rows above the table from its header row, and gives the top rows of the file', () => {
-    const { rows, settings, lead } = readCsv(utf8(statement));
+    const { rows, settings, lead } = readCsv(utf8(statementWithThreeSummaryRows));
 
     expect(settings.headerRow).toBe(4);
     expect(rows).toEqual([
@@ -175,11 +175,11 @@ describe('readCsv header row', () => {
       ['2026-01-01', '-125.50', 'Card'],
       ['2026-01-02', '300', 'Transfer'],
     ]);
-    expect(lead).toEqual(statement.split('\n').map((line) => line.split(',')));
+    expect(lead).toEqual(statementWithThreeSummaryRows.split('\n').map((line) => line.split(',')));
   });
 
   it('reads from a passed header row as it is, without detection; one beyond the file reads no rows', () => {
-    const second = readCsv(utf8(statement), { headerRow: 2 });
+    const second = readCsv(utf8(statementWithThreeSummaryRows), { headerRow: 2 });
     expect(second.settings.headerRow).toBe(2);
     expect(second.rows.slice(0, 2)).toEqual([
       ['Owner', 'Olena'],
@@ -187,7 +187,7 @@ describe('readCsv header row', () => {
     ]);
     expect(second.lead).toHaveLength(6);
 
-    expect(readCsv(utf8(statement), { headerRow: 9 }).rows).toEqual([]);
+    expect(readCsv(utf8(statementWithThreeSummaryRows), { headerRow: 9 }).rows).toEqual([]);
   });
 
   it('the header row is the first of the top 50 rows with as many cells as most rows of the file; row 1 when none has', () => {
@@ -196,8 +196,11 @@ describe('readCsv header row', () => {
 
     expect(readCsv(utf8([...summary(49), 'Date,Amount,Kind', ...table(60)].join('\n'))).settings.headerRow).toBe(50);
     expect(readCsv(utf8([...summary(50), 'Date,Amount,Kind', ...table(60)].join('\n'))).settings.headerRow).toBe(1);
-    // A summary as wide as the table cannot be told from it: the first such row heads the table.
-    expect(readCsv(utf8(['A,B,C', 'Date,Amount,Kind', ...table(3)].join('\n'))).settings.headerRow).toBe(1);
+    const summaryAsWideAsTheTable = 'A,B,C';
+    expect(
+      readCsv(utf8([summaryAsWideAsTheTable, 'Date,Amount,Kind', ...table(3)].join('\n'))).settings.headerRow,
+      'the first row as wide as the table heads it',
+    ).toBe(1);
   });
 
   it('of two numbers of cells as common, the larger one is the table', () => {

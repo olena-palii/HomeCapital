@@ -41,12 +41,13 @@ import type { RateService } from './rates';
 export type TransferSideDto = InferSelectModel<typeof transferSides>;
 type TransferSideInsert = InferInsertModel<typeof transferSides>;
 
+const ID_DECIMALS = 0;
+
 const sideFields = (currencyCodes: readonly string[], accounts: AccountService, now: () => Date) =>
   ({
     ...convertibleFields(currencyCodes, now),
-    // What was sent or received is never nothing.
     original_amount: new PositiveNumberField('original_amount'),
-    transfer_id: new PositiveNumberField('transfer_id', 0),
+    transfer_id: new PositiveNumberField('transfer_id', ID_DECIMALS),
     direction: new EnumField('direction', transferDirections),
     account_id: accountIdField('account_id', accounts),
     description: descriptionField(),
@@ -55,13 +56,8 @@ const sideFields = (currencyCodes: readonly string[], accounts: AccountService, 
 
 type SideFields = ReturnType<typeof sideFields>;
 
-/** Page size that lists every row of a small table. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
-/**
- * The sides of transfers as records of a converted table: each side is kept converted into every default currency
- * by its own date, amount, and currency. Written by `TransferStore` only.
- */
 export class TransferSideService extends ConvertedService<TransferSideDto, TransferSideInsert, SideFields> {
   protected fields: SideFields;
   protected duplicateKey = [] as const;
@@ -79,66 +75,47 @@ export class TransferSideService extends ConvertedService<TransferSideDto, Trans
   ) {
     super(repository, readRepository, convertedRepository, rates, currencies, now);
     this.fields = sideFields(
-      currencies.list({ size: ALL }).items.map((c) => c.code),
+      currencies.list({ size: ALL_ROWS }).items.map((c) => c.code),
       accounts,
       this.now,
     );
   }
 
-  /**
-   * Every pair of an account and a currency a side has, whatever its transfer.
-   * @returns the pairs, each once.
-   */
   accountCurrencies(): { account: number; currency: string }[] {
     return this.repository
       .distinct(['account_id', 'original_currency'])
       .map((side) => ({ account: side.account_id, currency: side.original_currency }));
   }
 
-  /** The sides written while a run of many writes goes on; none outside one. */
-  private written: TransferSideDto[] | null = null;
+  private writtenInBatch: TransferSideDto[] | null = null;
 
-  /**
-   * In a run of many writes the written sides are kept, and converted once when the run ends; a write that leaves
-   * the converted amounts as they are keeps nothing.
-   */
   protected override afterWrite(rows: TransferSideDto[]): void {
     if (this.keepsConverted) return;
-    if (this.written) this.written.push(...rows);
+    if (this.writtenInBatch) this.writtenInBatch.push(...rows);
     else super.afterWrite(rows);
   }
 
-  /** A change of the account, the description, or the transfer of a side leaves its converted amounts as they are. */
   override update(id: number, patch: Partial<CreateInputOf<SideFields>>): Result<TransferSideDto> {
     return this.writing(patch, () => super.update(id, patch));
   }
 
-  /**
-   * Runs many writes of sides and converts the written sides once after them, so their rates are read together
-   * rather than side by side. A run that throws converts nothing.
-   * @param run - the writes.
-   * @returns what the writes return.
-   */
   batch<T>(run: () => T): T {
-    if (this.written) return run();
-    this.written = [];
+    if (this.writtenInBatch) return run();
+    this.writtenInBatch = [];
     try {
       const result = run();
-      // A side written more than once is converted as it was written last.
-      const last = [...new Map(this.written.map((side) => [side.id, side])).values()];
-      this.written = null;
-      if (last.length > 0) super.afterWrite(last);
+      const lastWriteOfEachSide = [...new Map(this.writtenInBatch.map((side) => [side.id, side])).values()];
+      this.writtenInBatch = null;
+      if (lastWriteOfEachSide.length > 0) super.afterWrite(lastWriteOfEachSide);
       return result;
     } finally {
-      this.written = null;
+      this.writtenInBatch = null;
     }
   }
 }
 
-/** A transfer with its two sides side by side; the columns of a side that does not exist are null. */
 export type TransferRow = (typeof transfersFlatView)['$inferSelect'];
 
-/** The columns of a transfer that are its own, and those of each of its sides. */
 export const SIDE_COLUMNS = {
   outgoing: {
     id: 'outgoing_id',
@@ -160,7 +137,6 @@ export const SIDE_COLUMNS = {
   },
 } as const satisfies Record<TransferDirection, Record<string, keyof TransferRow>>;
 
-/** The values of a side a caller writes, by the column of the side they go into. */
 const SIDE_VALUES = [
   'account_id',
   'date',
@@ -169,10 +145,8 @@ const SIDE_VALUES = [
   'description',
   'transaction_id',
 ] as const;
-/** The values of a side the side is of: a side without them is not stored, whatever its transaction. */
-const OWN_VALUES = SIDE_VALUES.filter((key) => key !== 'transaction_id');
+const VALUES_THAT_KEEP_A_SIDE = SIDE_VALUES.filter((key) => key !== 'transaction_id');
 
-/** What is written for a transfer: its type, its origin, and the values of each side. */
 export type TransferInsert = {
   type?: TransferType;
   origin?: Origin;
@@ -193,11 +167,6 @@ export type TransferInsert = {
 type TransferTableRow = InferSelectModel<typeof transfers>;
 type TransferTableInsert = InferInsertModel<typeof transfers>;
 
-/**
- * Transfers as one flat record each, stored as a row of `transfers` and a row of `transfer_sides` per side. Reads
- * go to the view that joins them; a write goes to both tables in one transaction. A side whose values are all none
- * is not stored.
- */
 export class TransferStore implements Repository<TransferRow, TransferInsert> {
   readonly name = 'transfers';
   readonly columns: readonly (keyof TransferRow)[];
@@ -255,7 +224,6 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
   }
 
   insert(rows: TransferInsert[]): InsertResult<TransferRow, TransferInsert> {
-    // The sides of all the rows are converted together: an import writes thousands of them.
     const ids = this.transact(() =>
       this.sides.batch(() =>
         rows.map((row) => {
@@ -265,19 +233,17 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
         }),
       ),
     );
-    return { inserted: this.byIds(ids), duplicates: [] };
+    return { inserted: this.byIdsInOrder(ids), duplicates: [] };
   }
 
   insertNew(rows: TransferInsert[]): TransferRow[] {
     return this.insert(rows).inserted;
   }
 
-  /** Transfers have no key a stored one is found by, so nothing is written over. */
   upsert(): UpsertResult<TransferRow, TransferInsert> {
     throw new Error('Transfers cannot be upserted: they have no unique key');
   }
 
-  /** As `upsert`. */
   replace(): void {
     throw new Error('Transfers cannot be replaced: they have no unique key');
   }
@@ -287,17 +253,19 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
     this.transact(() => {
       for (const row of stored) {
         const own = { type: patch.type, origin: patch.origin };
-        // The row of the transfer is written whatever changed, so it carries the time of the change.
-        this.table.update([row.id], own.type === undefined && own.origin === undefined ? { type: row.type } : own);
+        const sameTypeToStampUpdateTime = { type: row.type };
+        this.table.update(
+          [row.id],
+          own.type === undefined && own.origin === undefined ? sameTypeToStampUpdateTime : own,
+        );
         for (const direction of transferDirections) this.writeSide(row.id, direction, row, patch);
       }
     });
-    return { updated: this.byIds(stored.map((row) => row.id)), duplicated: false };
+    return { updated: this.byIdsInOrder(stored.map((row) => row.id)), duplicated: false };
   }
 
   delete(selection: Selection<TransferRow>): DeleteResult<TransferRow> {
     const stored = this.flat.export({ selection, sort: [] });
-    // The sides, and their converted amounts, go with their transfer.
     this.table.delete(stored.map((row) => row.id));
     return { deleted: stored, blocked: [] };
   }
@@ -306,33 +274,14 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
     return this.table.relations(id);
   }
 
-  /**
-   * Adds a transfer without sides.
-   * @param type - its type; `transfer` when not given.
-   * @param origin - its origin; manual when not given.
-   * @returns the id of the transfer.
-   */
   add(type?: TransferType, origin?: Origin): number {
     return this.table.insert([{ type, origin }]).inserted[0].id;
   }
 
-  /**
-   * Moves a side to another transfer.
-   * @param sideId - the id of the side.
-   * @param transferId - the transfer that gets it; it has no side of that direction.
-   */
   moveSide(sideId: number, transferId: number): void {
-    this.must(this.sides.update(sideId, { transfer_id: transferId }));
+    this.succeedOrRollBack(this.sides.update(sideId, { transfer_id: transferId }));
   }
 
-  /**
-   * Writes one side of a transfer: the stored values with the given ones over them. A side left with no value is
-   * removed; a side that did not exist is added.
-   * @param transferId - the transfer.
-   * @param direction - the side.
-   * @param stored - the transfer as stored; `null` for a new one.
-   * @param values - the values given, by the columns of the flat record; a column left out is not changed.
-   */
   private writeSide(
     transferId: number,
     direction: TransferDirection,
@@ -349,23 +298,23 @@ export class TransferStore implements Repository<TransferRow, TransferInsert> {
         values[columns[key]] !== undefined ? values[columns[key]] : stored?.[columns[key]],
       ]),
     );
-    if (OWN_VALUES.every((key) => merged[key] == null)) {
-      if (sideId !== null) this.must(this.sides.delete(sideId));
+    if (VALUES_THAT_KEEP_A_SIDE.every((key) => merged[key] == null)) {
+      if (sideId !== null) this.succeedOrRollBack(this.sides.delete(sideId));
     } else if (sideId === null) {
       const present = Object.entries(merged).filter(([, value]) => value != null);
-      this.must(this.sides.create({ ...Object.fromEntries(present), transfer_id: transferId, direction }));
+      this.succeedOrRollBack(this.sides.create({ ...Object.fromEntries(present), transfer_id: transferId, direction }));
     } else {
-      this.must(this.sides.update(sideId, Object.fromEntries(given.map((key) => [key, merged[key] ?? null]))));
+      this.succeedOrRollBack(
+        this.sides.update(sideId, Object.fromEntries(given.map((key) => [key, merged[key] ?? null]))),
+      );
     }
   }
 
-  /** A write of a side the transfer service already checked does not fail; one that does undoes the whole write. */
-  private must(result: { ok: boolean; issues?: { message: string }[] }): void {
+  private succeedOrRollBack(result: { ok: boolean; issues?: { message: string }[] }): void {
     if (!result.ok) throw new Error((result.issues ?? []).map((issue) => issue.message).join('; '));
   }
 
-  /** The transfers of the given ids, in the order of the ids. */
-  private byIds(ids: number[]): TransferRow[] {
+  private byIdsInOrder(ids: number[]): TransferRow[] {
     if (ids.length === 0) return [];
     const byId = new Map(this.flat.export({ selection: ids, sort: [] }).map((row) => [row.id, row]));
     return ids.flatMap((id) => byId.get(id) ?? []);

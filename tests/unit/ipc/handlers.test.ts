@@ -315,8 +315,7 @@ describe('registerHandlers', () => {
 describe('the channels of the scheduled backups', () => {
   const temp = tempFolder();
 
-  /** Handlers over a schedule of a database of the temp folder; the folder dialog answers `chosen`. */
-  function backupsIpc(chosen: string | null) {
+  function backupsIpc(folderDialogAnswer: string | null) {
     const paths = temp.at(temp.migrationsFolder('migrations', [INIT]));
     runMigrations(paths);
     const schedule = new BackupSchedule({
@@ -330,7 +329,7 @@ describe('the channels of the scheduled backups', () => {
       schedule,
       ipc: newIpc(
         true,
-        backupChannels(schedule, () => Promise.resolve(chosen)),
+        backupChannels(schedule, () => Promise.resolve(folderDialogAnswer)),
       ),
     };
   }

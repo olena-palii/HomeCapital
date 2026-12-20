@@ -1,15 +1,7 @@
-// What the pages of records share for the fees of their records.
-
 import type { FeeRecordTable } from '@services';
 import { countOf } from '../../format/formatters';
 import { RecordFees } from './RecordFees';
 
-/**
- * What a page of records adds for the fees of its records: the section of the details panel, and what Confirm
- * Deletion says of the fees that stay.
- * @param table - the table of the records.
- * @param noun - a record in the singular: "transfer".
- */
 export function recordFees(table: FeeRecordTable, noun: string) {
   return {
     detailsExtra: (row: { id: number }, page: { scope: { currency: string } | undefined; answer: unknown }) => (

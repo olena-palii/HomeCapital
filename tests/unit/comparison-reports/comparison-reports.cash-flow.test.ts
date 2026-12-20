@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { comparisonSetup, unwrap, YEARS } from './helpers';
 
-/** 2024 and 2025, each with an income, a tax, a commission, an expense, and a buy. */
 function twoYears() {
   const setup = comparisonSetup();
   const { income, tax, commission, expense, buy } = setup;

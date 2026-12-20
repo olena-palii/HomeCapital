@@ -4,7 +4,8 @@ import { linksSetup } from '../transaction-links/helpers';
 import { importInto } from '../transactions/helpers';
 import { newCryptoServices, addCryptoInvestment, addEurRate } from './helpers';
 
-/** Services with four crypto investments of 2026 and one of 2025. */
+const GBP_WITHOUT_A_RATE = 'GBP';
+
 function setup() {
   const services = newCryptoServices();
   addEurRate(services);
@@ -12,8 +13,12 @@ function setup() {
   const kraken = unwrap(services.institutions.create({ name: 'Kraken', kind: 'exchange' }));
   addCryptoInvestment(services, { quantity: 100, original_amount: 100, description: 'Top up' });
   addCryptoInvestment(services, { date: '2026-03-11', asset: 'BTC', quantity: 0.001, original_amount: 90 });
-  // No rate of GBP: not converted.
-  addCryptoInvestment(services, { date: '2026-03-12', quantity: 10, original_amount: 10, original_currency: 'GBP' });
+  addCryptoInvestment(services, {
+    date: '2026-03-12',
+    quantity: 10,
+    original_amount: 10,
+    original_currency: GBP_WITHOUT_A_RATE,
+  });
   addCryptoInvestment(services, {
     date: '2026-03-13',
     operation: 'sell',

@@ -6,10 +6,8 @@ import type { ConditionFieldOption } from '../../components/data';
 import { NO_VALUE_OPERATORS, conditionLine, resultOptions } from './rule-form';
 import type { RuleChoices } from './rule-form';
 
-/** A rule as `rules.similar` answers it. */
 export type RuleRow = Awaited<ReturnType<typeof window.api.rules.similar>>[number];
 
-/** A row of step 1 as the dialog holds it: its values as typed. */
 export type RuleFromRecordRow = {
   field: string;
   operator: string;
@@ -18,7 +16,6 @@ export type RuleFromRecordRow = {
   checked: boolean;
 };
 
-/** A result as the list of rules names it, as the service does: `Expense · Transport`, `Tax · military, unknown`. */
 function resultLabelOf(result: RuleResultInput, choices: Partial<RuleChoices>): string {
   if (result.action === 'ignore') return 'Ignore';
   const kind = resultOptions.find((option) => option.value === result.table)?.label ?? '';
@@ -33,7 +30,6 @@ function resultLabelOf(result: RuleResultInput, choices: Partial<RuleChoices>): 
   return named ? `${kind} · ${named}` : kind;
 }
 
-/** A choice of the rule of step 1: its name, and what describes it, its result and its conditions. */
 function RuleChoice({
   name,
   lines,
@@ -47,7 +43,6 @@ function RuleChoice({
 }) {
   const id = useId();
   return (
-    // The name of the choice is that of the rule; the rest describes it.
     <label className="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-surface-subtle">
       <input
         type="radio"
@@ -72,7 +67,6 @@ function RuleChoice({
   );
 }
 
-/** The input of the value of a row by its operator: a text box, a number box, a date, or a choice. */
 function ValueInput({
   row,
   field,
@@ -124,29 +118,19 @@ function ValueInput({
 
 export type RuleFromRecordConditionsProps = {
   rows: RuleFromRecordRow[];
-  /** The fields of a condition, with the choices of a choice field. */
   fields: ConditionFieldOption[];
-  /** Whether the rows not shown first are shown. */
   more: boolean;
   onMore: () => void;
   onChange: (index: number, changed: Partial<RuleFromRecordRow>) => void;
-  /** The rules the checked rows can be added to. */
   rules: RuleRow[];
-  /** The rule picked; none for a new rule. */
   picked: number | null;
   onPick: (id: number | null) => void;
   choices: Partial<RuleChoices>;
-  /** The result of the record, which a new rule has. */
   result: RuleResultInput;
-  /** Whether `Don't offer this again` is checked; not shown when not given. */
   stopOffer?: boolean;
   onStopOffer: (checked: boolean) => void;
 };
 
-/**
- * Step 1 of Make a rule: a row per field of the transaction with its check, operator, and value, those not shown first
- * under Show more; the rules the checked rows can be added to and New rule; and `Don't offer this again`.
- */
 export function RuleFromRecordConditions({
   rows,
   fields,

@@ -11,14 +11,12 @@ afterAll(removeWorlds);
 const MINE = schema({ tables: `${table('mine')}\n\n\n` });
 const THEIRS = schema({ columns: 'extra: text(),' });
 
-/** The files of a database with their content; null when the folder is not there. */
 const contentOf = (checkout: Checkout, folder: string) =>
   checkout.exists(folder)
     ? DATABASE_FILES.map((file) => fs.readFileSync(path.join(checkout.root, folder, file), 'base64'))
     : null;
 
-/** A release with a migration, on a main that got another one of the same number. */
-async function conflict(): Promise<World> {
+async function releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber(): Promise<World> {
   const world = await World.create();
   await world.branch.migrate('mine', MINE);
   await world.release('0.84.1');
@@ -26,8 +24,7 @@ async function conflict(): Promise<World> {
   return world;
 }
 
-/** The app of the worktree with its database open. */
-function openApp(world: World): Database.Database {
+function openAppOfTheWorktree(world: World): Database.Database {
   const app = new Database(path.join(world.branch.root, '.dev-data/data.db'));
   app.prepare('SELECT name FROM notes').all();
   return app;
@@ -35,7 +32,7 @@ function openApp(world: World): Database.Database {
 
 describe('the database of a worktree', SLOW, () => {
   test('scenario 18: one that ran our old migration is moved aside with everything in it', async () => {
-    const world = await conflict();
+    const world = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     database(world.branch);
     world.branch.write('.dev-data/snapshots/kept.db', 'kept');
     const before = contentOf(world.branch, '.dev-data');
@@ -52,7 +49,7 @@ describe('the database of a worktree', SLOW, () => {
   });
 
   test('scenario 18: one that was moved aside before is kept', async () => {
-    const world = await conflict();
+    const world = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     database(world.branch);
     world.branch.write('.dev-data/before-0002/data.db', 'older');
 
@@ -78,7 +75,7 @@ describe('the database of a worktree', SLOW, () => {
   });
 
   test('scenario 18: our migration was made again by hand on top of main', async () => {
-    const world = await conflict();
+    const world = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     database(world.branch);
     const { branch } = world;
     await branch.git('fetch', '-q', 'origin');
@@ -87,9 +84,12 @@ describe('the database of a worktree', SLOW, () => {
       await branch.git('rm', '-rqf', '--ignore-unmatch', file);
       await branch.git('checkout', '-q', 'origin/main', '--', file);
     }
-    // With the folder of main exactly, this merge would hide the commits of the branch from a short history.
     await branch.commit('Merge main by hand');
-    await branch.migrate('again', schema({ columns: 'extra: text(),', tables: table('mine') }));
+    const notTheFolderOfMainExactlySoAShortHistoryKeepsTheBranchCommits = schema({
+      columns: 'extra: text(),',
+      tables: table('mine'),
+    });
+    await branch.migrate('again', notTheFolderOfMainExactlySoAShortHistoryKeepsTheBranchCommits);
     await world.release('0.86.0');
 
     await syncMain(world.context());
@@ -113,7 +113,7 @@ describe('the database of a worktree', SLOW, () => {
   });
 
   test('scenario 19: one that ran the migration as it is now is left alone', async () => {
-    const world = await conflict();
+    const world = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     await syncMain(world.context());
     database(world.branch);
     const before = contentOf(world.branch, '.dev-data');
@@ -124,9 +124,9 @@ describe('the database of a worktree', SLOW, () => {
   });
 
   test('scenario 20: an open app is asked to be closed, and is checked again', async () => {
-    const world = await conflict();
+    const world = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     database(world.branch);
-    const app = openApp(world);
+    const app = openAppOfTheWorktree(world);
     const head = await world.branch.git('rev-parse', 'HEAD');
 
     expect(await world.stopOf(syncMain(world.context()))).toContain('Close it');
@@ -140,12 +140,12 @@ describe('the database of a worktree', SLOW, () => {
   });
 
   test('scenario 20: an app opened during the sync keeps its database, and the branch is as it was', async () => {
-    const world = await conflict();
+    const world = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     database(world.branch);
     const head = await world.branch.git('rev-parse', 'HEAD');
     const apps: Database.Database[] = [];
     world.before.set('git merge --ff-only', () => {
-      apps.push(openApp(world));
+      apps.push(openAppOfTheWorktree(world));
     });
 
     expect(await world.stopOf(syncMain(world.context()))).toContain('Close it');
@@ -157,7 +157,7 @@ describe('the database of a worktree', SLOW, () => {
   });
 
   test('scenario 17: a database that cannot be moved whole goes back, and the branch is as it was', async () => {
-    const world = await conflict();
+    const world = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     database(world.branch);
     const head = await world.branch.git('rev-parse', 'HEAD');
     const files = contentOf(world.branch, '.dev-data');

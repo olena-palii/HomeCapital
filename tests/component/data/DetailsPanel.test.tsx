@@ -7,7 +7,6 @@ import { DetailsPanel } from '../../../src/components/data';
 import type { DetailsPanelProps } from '../../../src/components/data';
 import { shownTooltip } from '../tooltip';
 
-/** A panel with defaults for every prop the test does not set. */
 function panel(props: Partial<DetailsPanelProps> = {}) {
   return (
     <DetailsPanel
@@ -22,6 +21,8 @@ function panel(props: Partial<DetailsPanelProps> = {}) {
     />
   );
 }
+
+const LEFT_BORDER_OF_THE_PANEL = 1;
 
 describe('DetailsPanel', () => {
   it('shows its title, a Close button, every detail as a label and a value, an Edit button, and a link per relation', async () => {
@@ -70,7 +71,6 @@ describe('DetailsPanel', () => {
               </span>
             ),
           },
-          // Below the long one, whose tooltip opens above it.
           { label: 'Name', value: 'Black' },
         ],
       }),
@@ -84,12 +84,13 @@ describe('DetailsPanel', () => {
     expect(getComputedStyle(cut).textOverflow).toBe('ellipsis');
     expect(cut.scrollWidth).toBeGreaterThan(cut.clientWidth);
     expect(value('Account').getBoundingClientRect().height).toBe(value('Name').getBoundingClientRect().height);
-    // The name of the value stays whole.
-    await expect.element(screen.getByText('Account', { exact: true })).toBeVisible();
+    const nameOfTheCutValueStaysWhole = screen.getByText('Account', { exact: true });
+    await expect.element(nameOfTheCutValueStaysWhole).toBeVisible();
 
     await userEvent.hover(cut);
     await expect.element(await shownTooltip(screen)).toHaveTextContent(`${long} USD`);
-    await userEvent.hover(screen.getByText('Black'));
+    const valueBelowTheLongOneWhoseTooltipOpensAboveIt = screen.getByText('Black');
+    await userEvent.hover(valueBelowTheLongOneWhoseTooltipOpensAboveIt);
     await expect.poll(() => screen.getByRole('tooltip').elements()).toHaveLength(0);
   });
 
@@ -112,25 +113,24 @@ describe('DetailsPanel', () => {
 
     const column = name('Original Currency');
     expect([name('Date').width, name('Description').width]).toEqual([column.width, column.width]);
-    // 16px between the names and the values; a short value is at the right edge.
-    expect(Math.round(value('Description').left - column.right)).toBe(16);
+    const gapBetweenNamesAndValues = 16;
+    expect(Math.round(value('Description').left - column.right)).toBe(gapBetweenNamesAndValues);
     expect(value('Date').left).toBe(value('Description').left);
-    expect(value('Date').right).toBe(value('Description').right);
+    const shortValueAtTheRightEdge = value('Date').right;
+    expect(shortValueAtTheRightEdge).toBe(value('Description').right);
   });
 
   describe('a long text', () => {
     const description =
       'Vanguard FTSE All-World UCITS ETF, accumulating share class, bought through the savings plan of the broker every month.';
-    /** The values a reader gets, in order: the line right of a name a long text stands under is not among them. */
-    const values = (screen: Awaited<ReturnType<typeof render>>) =>
+    const valuesAReaderGetsWithoutTheLineRightOfTheNameOfALongText = (screen: Awaited<ReturnType<typeof render>>) =>
       screen
         .getByRole('definition')
         .elements()
         .map((dd) => dd.textContent);
     const name = (screen: Awaited<ReturnType<typeof render>>, label: string) =>
       screen.getByText(label, { exact: true }).element().getBoundingClientRect();
-    /** The value a reader gets for a name. */
-    const value = (screen: Awaited<ReturnType<typeof render>>, label: string) =>
+    const valueAReaderGets = (screen: Awaited<ReturnType<typeof render>>, label: string) =>
       [...screen.getByText(label, { exact: true }).element().parentElement!.querySelectorAll('dd')].find(
         (dd) => !dd.hasAttribute('aria-hidden'),
       )!;
@@ -147,9 +147,9 @@ describe('DetailsPanel', () => {
       await page.viewport(1280, 800);
       await expect.element(screen.getByText('Vanguard All-World')).toBeVisible();
 
-      expect(values(screen)).toEqual(['VWCE', 'Vanguard All-World']);
-      const shown = value(screen, 'Name').getBoundingClientRect();
-      const ticker = value(screen, 'Ticker').getBoundingClientRect();
+      expect(valuesAReaderGetsWithoutTheLineRightOfTheNameOfALongText(screen)).toEqual(['VWCE', 'Vanguard All-World']);
+      const shown = valueAReaderGets(screen, 'Name').getBoundingClientRect();
+      const ticker = valueAReaderGets(screen, 'Ticker').getBoundingClientRect();
       expect([shown.top, shown.right, shown.height]).toEqual([name(screen, 'Name').top, ticker.right, ticker.height]);
     });
 
@@ -164,21 +164,26 @@ describe('DetailsPanel', () => {
         }),
       );
       await page.viewport(1280, 800);
-      await expect.poll(() => values(screen)).toEqual(['VWCE', description, 'Equity']);
+      await expect
+        .poll(() => valuesAReaderGetsWithoutTheLineRightOfTheNameOfALongText(screen))
+        .toEqual(['VWCE', description, 'Equity']);
 
       const label = name(screen, 'Description');
-      const shown = value(screen, 'Description');
+      const shown = valueAReaderGets(screen, 'Description');
       const box = shown.getBoundingClientRect();
       expect([Math.round(box.top - label.bottom), box.left, box.right]).toEqual([
         4,
         label.left,
-        value(screen, 'Ticker').getBoundingClientRect().right,
+        valueAReaderGets(screen, 'Ticker').getBoundingClientRect().right,
       ]);
       expect(box.height).toBeGreaterThan(label.height * 2);
       expect(getComputedStyle(shown).textAlign).toBe('start');
-      // The line right of the name stays empty to the eye.
-      const right = screen.getByText('Description', { exact: true }).element().nextElementSibling as HTMLElement;
-      expect([right.getAttribute('aria-hidden'), getComputedStyle(right).visibility]).toEqual(['true', 'hidden']);
+      const lineRightOfTheNameEmptyToTheEye = screen.getByText('Description', { exact: true }).element()
+        .nextElementSibling as HTMLElement;
+      expect([
+        lineRightOfTheNameEmptyToTheEye.getAttribute('aria-hidden'),
+        getComputedStyle(lineRightOfTheNameEmptyToTheEye).visibility,
+      ]).toEqual(['true', 'hidden']);
 
       await userEvent.hover(shown);
       await new Promise((resolve) => setTimeout(resolve, 400));
@@ -191,7 +196,7 @@ describe('DetailsPanel', () => {
       await expect.poll(() => screen.getByRole('definition').elements()[0]?.previousElementSibling?.tagName).toBe('DD');
 
       const label = name(screen, 'Note');
-      const box = value(screen, 'Note').getBoundingClientRect();
+      const box = valueAReaderGets(screen, 'Note').getBoundingClientRect();
       expect([box.left, Math.round(box.height)]).toEqual([label.left, Math.round(label.height * 2)]);
     });
 
@@ -205,15 +210,17 @@ describe('DetailsPanel', () => {
         await expect
           .poll(() => screen.getByRole('definition').elements()[0]?.previousElementSibling?.tagName)
           .toBe('DT');
-        expect(values(screen)).toEqual([description]);
-        expect(value(screen, 'Description').getBoundingClientRect().top).toBe(name(screen, 'Description').top);
+        expect(valuesAReaderGetsWithoutTheLineRightOfTheNameOfALongText(screen)).toEqual([description]);
+        expect(valueAReaderGets(screen, 'Description').getBoundingClientRect().top).toBe(
+          name(screen, 'Description').top,
+        );
       } finally {
         document.documentElement.style.removeProperty('--details-width');
       }
     });
   });
 
-  it('lies over the right side from the header to the bottom, 400px wide in a wide window and down to 360px in a narrow one', async () => {
+  it('lies over the right side from the header to the bottom, 400px wide in a wide window, 32% of the window between, and down to 360px in a narrow one', async () => {
     const screen = await render(panel());
     await page.viewport(1280, 800);
     const style = () => getComputedStyle(screen.getByRole('complementary').element());
@@ -224,7 +231,6 @@ describe('DetailsPanel', () => {
       '0px',
       '400px',
     ]);
-    // 32% of the width of the window between the two.
     await page.viewport(1200, 800);
     expect(style().width).toBe('384px');
     await page.viewport(1000, 800);
@@ -243,7 +249,7 @@ describe('DetailsPanel', () => {
     expect(screen.getByText('No relations').elements()).toHaveLength(0);
   });
 
-  it('X and Esc close the panel; Edit and a relation link call their handlers', async () => {
+  it('X and Esc close the panel; Edit, the danger button Delete after it, and a relation link call their handlers', async () => {
     const onClose = vi.fn();
     const onEdit = vi.fn();
     const onOpen = vi.fn();
@@ -256,7 +262,6 @@ describe('DetailsPanel', () => {
     await screen.getByRole('button', { name: 'Delete' }).click();
     await screen.getByRole('button', { name: '2 balances' }).click();
     expect([onEdit, onDelete, onOpen, onClose].map((fn) => fn.mock.calls.length)).toEqual([1, 1, 1, 0]);
-    // Delete is a danger button, after Edit.
     expect(getComputedStyle(screen.getByRole('button', { name: 'Delete' }).element()).backgroundColor).toBe(
       tokenColor('danger'),
     );
@@ -297,8 +302,7 @@ describe('DetailsPanel', () => {
     ]);
     const related = screen.getByRole('region', { name: 'Related Records' }).element();
     expect([related.getBoundingClientRect().width, getComputedStyle(related).borderTopWidth]).toEqual([
-      // The whole panel but its 1px border on the left.
-      screen.getByRole('complementary').element().getBoundingClientRect().width - 1,
+      screen.getByRole('complementary').element().getBoundingClientRect().width - LEFT_BORDER_OF_THE_PANEL,
       '1px',
     ]);
   });

@@ -8,16 +8,12 @@ import { fastest } from './timing';
 
 const LIMIT_MS = 200;
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
-/** Every day of the data: about 10 years before the test clock's today, 2026-03-15. */
 const DATES = days('2016-03-15', '2026-03-14');
-/** The days a stock has a close: Monday to Friday. */
 const TRADING_DAYS = DATES.filter((date) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay()));
-/** The last day of every month of the data. */
 const MONTH_ENDS = DATES.filter((date, index) => DATES[index + 1]?.slice(0, 7) !== date.slice(0, 7));
 const INCOME_CATEGORIES = ['Salary', 'Rent', 'Bonus', 'Interest'];
 const EXPENSE_CATEGORIES = Array.from({ length: 20 }, (_, i) => `Category ${i + 1}`);
 const STOCKS = Array.from({ length: 50 }, (_, i) => `S${String(i + 1).padStart(2, '0')}`);
-/** 30 accounts: 10 at each of two banks, 5 money accounts at the broker, 5 of Cash. */
 const ACCOUNTS = [
   ...Array.from({ length: 10 }, (_, i) => ['Monobank', `Mono ${i + 1}`]),
   ...Array.from({ length: 10 }, (_, i) => ['PrivatBank', `Privat ${i + 1}`]),
@@ -30,17 +26,14 @@ const INVESTMENTS = 5_000;
 const YEAR = { currency: 'EUR', from: '2025-01-01', to: '2025-12-31' };
 const ALL_YEARS = { currency: 'EUR', from: 2016, to: 2026, current_period: { from: '2026-01-01', to: '2026-03-14' } };
 
-/** The day of the `n`-th of `count` records spread evenly over the data. */
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 
-/** Runs a report and fails when the fastest of three runs takes `limit` ms or longer. */
 function timed<T>(run: () => T, limit = LIMIT_MS): T {
   const { answer, elapsed } = fastest(run);
   expect(elapsed).toBeLessThan(limit);
   return answer;
 }
 
-/** One dataset of about 10 years shared by the tests, one report per test so each reports its own duration. */
 describe('Capital reports on 10 years of data', () => {
   const services = newBalanceServices();
   const reports = services.capitalReports;
@@ -72,7 +65,6 @@ describe('Capital reports on 10 years of data', () => {
       ['date', 'stock', 'close'],
       ...TRADING_DAYS.flatMap((date, d) => STOCKS.map((stock, s) => [date, stock, String(50 + s + (d % 100) / 10)])),
     ]);
-    // Three buys of 2 for each sale of 1 per stock: positions only grow.
     investments.import([
       ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ...Array.from({ length: INVESTMENTS }, (_, n) => [

@@ -11,31 +11,26 @@ afterEach(() => vi.useRealTimers());
 const IGNORE = { results: [{ action: 'ignore' }] };
 const AUTO = { auto_approve: true };
 
-/** What a listed row says of the approval of a transaction: its source, and whether its record was edited. */
 function shownOf(setup: ApprovalsSetup, description: string) {
   const [row] = setup.services.transactions.list({ id: [setup.tx(description)] }).items;
   return [row.approval_source, row.approval_edited];
 }
 
-/** The source of each transaction, by its listed row. */
 const sources = (setup: ApprovalsSetup, ...descriptions: string[]) =>
   descriptions.map((description) => shownOf(setup, description)[0]);
 
-/** The descriptions of the transactions the filters keep, A to Z. */
 const listed = (setup: ApprovalsSetup, filter: object) =>
   setup.services.transactions
     .list({ ...filter, size: 100 })
     .items.map((row) => row.bank_description)
     .sort();
 
-/** Moves the clock of the writes and that of the services on. */
-function later(setup: ApprovalsSetup, seconds = 60) {
+function moveTheWritesAndTheServicesClocksOn(setup: ApprovalsSetup, seconds = 60) {
   vi.setSystemTime(Date.now() + seconds * 1000);
   setup.clock.add(seconds);
 }
 
-/** Gives the expense of a transaction a description, as the user does. */
-const edit = (setup: ApprovalsSetup, description: string) =>
+const describeTheExpenseAsTheUserDoes = (setup: ApprovalsSetup, description: string) =>
   unwrap(setup.services.expenses.update(setup.records(description)[0].id, { description: 'Week' }));
 
 describe('ApprovalService: the source of an approval', () => {
@@ -115,7 +110,7 @@ describe('ApprovalService: the source of an approval', () => {
     setup.ruleFor('Check', { ...IGNORE, ...AUTO });
     setup.spend('Check');
     setup.services.transactions.restore([setup.tx('Check')]);
-    later(setup);
+    moveTheWritesAndTheServicesClocksOn(setup);
     unwrap(setup.services.transactions.ignore([setup.tx('Check')]));
 
     expect(sources(setup, 'Check')).toEqual(['manual']);
@@ -129,8 +124,8 @@ describe('ApprovalService: the source of an approval', () => {
     setup.ruleFor('SILPO');
     setup.approve('SILPO');
     byHand(setup, 'Shoes', 'expenses', { category_id: setup.groceries.id });
-    later(setup);
-    for (const description of ['Streaming 1', 'SILPO', 'Shoes']) edit(setup, description);
+    moveTheWritesAndTheServicesClocksOn(setup);
+    for (const description of ['Streaming 1', 'SILPO', 'Shoes']) describeTheExpenseAsTheUserDoes(setup, description);
 
     expect(['Streaming 1', 'Streaming 2', 'SILPO', 'Shoes'].map((each) => shownOf(setup, each))).toEqual([
       ['auto', true],
@@ -142,10 +137,6 @@ describe('ApprovalService: the source of an approval', () => {
 });
 
 describe('TransactionService: the filters of the approval', () => {
-  /**
-   * Approved or ignored on three local days, 15 to 17 June: an automatic approval and an automatic Ignore, Approve, and
-   * a record by hand; one is pending. The database dates a record itself, so its time is written here.
-   */
   function filterSetup() {
     const db = memoryDb();
     const setup = approvalsSetup(db);
@@ -157,16 +148,19 @@ describe('TransactionService: the filters of the approval', () => {
     const silpo = setup.ruleFor('SILPO');
     setup.approve('SILPO');
     byHand(setup, 'Shoes', 'expenses', { category_id: setup.groceries.id });
-    // The first and the last hour of a day are both of it.
-    for (const [description, time] of [
+    const onThe15thAndTheFirstAndLastHourOfTheNextDays = [
       ['Streaming', at(15)],
       ['SILPO', at(16, 0)],
       ['Shoes', at(17, 23)],
-    ] as const)
-      db.update(expenses)
+    ] as const;
+    const writeTheTimeTheDatabaseWouldStampItself = (description: string, time: number) =>
+      db
+        .update(expenses)
         .set({ created_at: time })
         .where(eq(expenses.transaction_id, setup.tx(description)))
         .run();
+    for (const [description, time] of onThe15thAndTheFirstAndLastHourOfTheNextDays)
+      writeTheTimeTheDatabaseWouldStampItself(description, time);
     return { ...setup, silpo };
   }
 

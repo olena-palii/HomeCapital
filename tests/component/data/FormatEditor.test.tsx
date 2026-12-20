@@ -7,7 +7,6 @@ import { Select } from '../../../src/components/base';
 import { FormatEditor } from '../../../src/components/data';
 import type { FormatEditorProps, WizardField } from '../../../src/components/data';
 
-/** The fields of a statement, with invented keys. */
 const fields: WizardField[] = [
   { key: 'bank', label: 'Institution', required: true, handOnly: true, institution: true },
   { key: 'acct', label: 'Account', required: false, handOnly: true, account: true },
@@ -23,7 +22,6 @@ const institutions = [
   { id: 8, name: 'Southbank' },
 ];
 
-/** A stored format of Northbank cards: purchases and fees. */
 const cardFormat: StatementFormat = {
   name: 'Northbank card',
   institution_id: 7,
@@ -46,20 +44,18 @@ const cardFormat: StatementFormat = {
   ],
 };
 
-/** Zones of the catalog as the app answers them: UTC first, then by country and city. */
-const timeZones: FormatEditorProps['timeZones'] = [
+const zonesAsTheAppAnswersUtcFirstThenByCountryAndCity: FormatEditorProps['timeZones'] = [
   { name: 'UTC', country: null, region: null, city: 'UTC', offsets: ['+00:00'] },
   { name: 'Europe/Prague', country: 'Czechia', region: 'Europe', city: 'Prague', offsets: ['+01:00', '+02:00'] },
   { name: 'Europe/Kyiv', country: 'Ukraine', region: 'Europe', city: 'Kyiv', offsets: ['+02:00', '+03:00'] },
 ];
 
-/** An editor of a new format unless one is given; the callbacks are spies unless given. */
 async function editor(props: Partial<FormatEditorProps> = {}) {
   const screen = await render(
     <FormatEditor
       fields={fields}
       institutions={institutions}
-      timeZones={timeZones}
+      timeZones={zonesAsTheAppAnswersUtcFirstThenByCountryAndCity}
       localTimeZone="Europe/Kyiv"
       onSave={vi.fn(() => Promise.resolve({ ok: true as const }))}
       onCancel={vi.fn()}
@@ -69,18 +65,15 @@ async function editor(props: Partial<FormatEditorProps> = {}) {
   return screen.getByRole('dialog');
 }
 
-/** The table of steps as text: the name of each step, the rows it takes, and how many of them other steps take. */
-const stepTable = (dialog: Locator) =>
+const nameRowsAndRowsTakenByOtherStepsOfEachStep = (dialog: Locator) =>
   [...dialog.element().querySelectorAll('table[aria-label="Steps"] tbody tr')].map((row) =>
     [...row.querySelectorAll('td:not([data-column="account"]):not([data-column="toggle"])')]
       .slice(0, 3)
       .map((cell) => cell.textContent),
   );
 
-/** The section of the rows no step takes. */
 const unmatched = (dialog: Locator) => dialog.getByRole('region', { name: 'Unmatched Rows Preview (first 5 rows)' });
 
-/** A button of the line of the table of steps with this name. */
 const lineButton = (dialog: Locator, line: string, button: string) =>
   dialog
     .getByRole('table', { name: 'Steps' })
@@ -88,21 +81,18 @@ const lineButton = (dialog: Locator, line: string, button: string) =>
     .filter({ hasText: line })
     .getByRole('button', { name: button });
 
-/** Picks an option of a dropdown of the editor; the list opens outside the dialog. */
 async function choose(dialog: Locator, dropdown: string, option: string) {
   await dialog.getByRole('combobox', { name: dropdown }).click();
   await page.getByRole('option', { name: option, exact: true }).click();
 }
 
-/** The names of the steps of the indicator, and which is current. */
 const indicator = (dialog: Locator) =>
   [...dialog.element().querySelectorAll('[aria-label="Import steps"] li')].map((step) => ({
     name: step.textContent?.replace(/^\d/, ''),
     current: step.getAttribute('aria-current') === 'step',
   }));
 
-/** A sample file of the card format with two rows above its table, read with dollars. */
-const cardSample = new File(
+const cardSampleInDollarsWithTwoRowsAboveItsTable = new File(
   [
     [
       'Statement of A. Sample',
@@ -118,20 +108,17 @@ const cardSample = new File(
   { type: 'text/csv' },
 );
 
-/** Goes on from Format to Steps. */
 async function toSteps(dialog: Locator) {
   await dialog.getByRole('button', { name: 'Next' }).click();
   await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
 }
 
-/** On Format of a new format: names it, picks its institution, and types its columns. */
 async function newFormat(dialog: Locator, columns = 'Booked,Value,Text') {
   await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank');
   await choose(dialog, 'Institution', 'Southbank');
   await dialog.getByRole('textbox', { name: 'Columns' }).fill(columns);
 }
 
-/** From Filter of a step: Preview of the step, then Done back to Steps. */
 async function finishStep(dialog: Locator) {
   await dialog.getByRole('button', { name: 'Next' }).click();
   await dialog.getByRole('button', { name: 'Done' }).click();
@@ -166,7 +153,7 @@ describe('FormatEditor', () => {
     const dialog = await editor();
     await newFormat(dialog);
     await toSteps(dialog);
-    expect(stepTable(dialog)).toEqual([['No steps yet']]);
+    expect(nameRowsAndRowsTakenByOtherStepsOfEachStep(dialog)).toEqual([['No steps yet']]);
     await expect.element(dialog.getByRole('status')).toHaveTextContent('Add at least one step');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await expect.element(dialog.getByRole('alert')).toHaveTextContent('Add at least one step');
@@ -197,7 +184,7 @@ describe('FormatEditor', () => {
       .element(dialog.getByRole('textbox', { name: 'Columns' }))
       .toHaveValue('Date, Kind, "Amount, (EUR)", Description');
     await toSteps(dialog);
-    expect(stepTable(dialog)).toEqual([
+    expect(nameRowsAndRowsTakenByOtherStepsOfEachStep(dialog)).toEqual([
       ['Operations', '—', '—'],
       ['Fees', '—', '—'],
     ]);
@@ -207,7 +194,7 @@ describe('FormatEditor', () => {
 
   it('a sample file is read on Format: its button, its settings, and a preview of its table in place of Columns', async () => {
     const dialog = await editor({ format: cardFormat });
-    await userEvent.upload(dialog.getByLabelText('File'), cardSample);
+    await userEvent.upload(dialog.getByLabelText('File'), cardSampleInDollarsWithTwoRowsAboveItsTable);
     await expect.element(dialog.getByRole('button', { name: 'File: sample.csv' })).toBeVisible();
     await expect
       .element(dialog.getByRole('combobox', { name: 'Header row' }))
@@ -227,7 +214,7 @@ describe('FormatEditor', () => {
 
   it('a sample file of a new format keeps the header row found in it', async () => {
     const dialog = await editor();
-    await userEvent.upload(dialog.getByLabelText('File'), cardSample);
+    await userEvent.upload(dialog.getByLabelText('File'), cardSampleInDollarsWithTwoRowsAboveItsTable);
     await expect
       .element(dialog.getByRole('combobox', { name: 'Header row' }))
       .toHaveTextContent('3: Date, Kind, Amount, (USD), Description');
@@ -235,10 +222,14 @@ describe('FormatEditor', () => {
 
   it('with a sample file Steps counts its rows, and Map and Filter of a step show them', async () => {
     const onDownload = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const dialog = await editor({ format: cardFormat, sample: cardSample, onDownload });
+    const dialog = await editor({
+      format: cardFormat,
+      sample: cardSampleInDollarsWithTwoRowsAboveItsTable,
+      onDownload,
+    });
     await expect.element(dialog.getByRole('button', { name: 'File: sample.csv' })).toBeVisible();
     await toSteps(dialog);
-    expect(stepTable(dialog)).toEqual([
+    expect(nameRowsAndRowsTakenByOtherStepsOfEachStep(dialog)).toEqual([
       ['Operations', '2', '—'],
       ['Fees', '1', '—'],
     ]);
@@ -329,12 +320,15 @@ describe('FormatEditor', () => {
 
     await lineButton(dialog, 'Operations', 'Delete').click();
     await expect.element(dialog.getByRole('cell', { name: 'Operations' })).not.toBeInTheDocument();
-    expect(stepTable(dialog).map(([name]) => name)).toEqual(['Bank fees', 'Transfers']);
+    expect(nameRowsAndRowsTakenByOtherStepsOfEachStep(dialog).map(([name]) => name)).toEqual([
+      'Bank fees',
+      'Transfers',
+    ]);
     expect(lineButton(dialog, 'Transfers', 'Edit').element().textContent).toBe('');
   });
 
   it('Preview shows every step and the rows no step takes, or says a preview needs a sample file', async () => {
-    let dialog = await editor({ format: cardFormat, sample: cardSample });
+    let dialog = await editor({ format: cardFormat, sample: cardSampleInDollarsWithTwoRowsAboveItsTable });
     await expect.element(dialog.getByRole('button', { name: 'File: sample.csv' })).toBeVisible();
     await toSteps(dialog);
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -610,15 +604,16 @@ describe('FormatEditor: row order', () => {
 });
 
 describe('FormatEditor: amount includes commission', () => {
-  /** The fields with the commission of the amount. */
   const withFee: WizardField[] = [...fields, { key: 'fee', label: 'Commission', required: false, commission: true }];
-  /** The card format with a column of the commission, which no step maps yet. */
-  const feeFormat: StatementFormat = { ...cardFormat, header: [...cardFormat.header, 'Fee'] };
+  const cardFormatWithAFeeColumnNoStepMapsYet: StatementFormat = {
+    ...cardFormat,
+    header: [...cardFormat.header, 'Fee'],
+  };
   const checkbox = (dialog: Locator) => dialog.getByRole('checkbox', { name: 'Amount includes commission' });
 
   it('Filter of a step offers it while the step maps the amount and the commission, keeps it, and saves it', async () => {
     const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const dialog = await editor({ format: feeFormat, fields: withFee, onSave });
+    const dialog = await editor({ format: cardFormatWithAFeeColumnNoStepMapsYet, fields: withFee, onSave });
     await toSteps(dialog);
     await lineButton(dialog, 'Operations', 'Edit').click();
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -658,7 +653,7 @@ describe('FormatEditor: amount includes commission', () => {
 
   it('is disabled under Absolute, Only negative, and Non-positive, and the step is saved without it then', async () => {
     const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const dialog = await editor({ format: feeFormat, fields: withFee, onSave });
+    const dialog = await editor({ format: cardFormatWithAFeeColumnNoStepMapsYet, fields: withFee, onSave });
     await toSteps(dialog);
     await lineButton(dialog, 'Operations', 'Edit').click();
     await choose(dialog, 'Column for Commission', 'Fee');
@@ -680,7 +675,7 @@ describe('FormatEditor: amount includes commission', () => {
 
   it('the details of a step in the steps list show Includes commission next to its sign', async () => {
     const included: StatementFormat = {
-      ...feeFormat,
+      ...cardFormatWithAFeeColumnNoStepMapsYet,
       steps: [
         {
           ...cardFormat.steps[0],
@@ -702,8 +697,7 @@ describe('FormatEditor: amount includes commission', () => {
     expect(await footer('Fees')).toBe('Sign:Invert');
   });
 
-  /** The fields with an account that is of another institution when it is Wallet. */
-  const withSides: WizardField[] = withFee.map((field) =>
+  const withAnAccountOfAnotherInstitutionWhenWallet: WizardField[] = withFee.map((field) =>
     field.account
       ? {
           ...field,
@@ -712,33 +706,32 @@ describe('FormatEditor: amount includes commission', () => {
       : field,
   );
   const payer = (dialog: Locator) => dialog.getByRole('group', { name: 'Commission paid by' });
-  /** A button of the choice of who paid the commission, which tells whether it is the one chosen. */
   const option = (dialog: Locator, name: string) => payer(dialog).getByRole('radio', { name });
-  /** The columns of a step that maps the commission. */
   const feeColumns = { ...cardFormat.steps[0].columns, Fee: 'fee' };
-  /** An editor of a format of one step that maps the commission, with Map of that step open. */
-  const stepOpen = async (step: Partial<StatementFormat['steps'][number]>) => {
+  const mapOpenOfTheOneStepThatMapsTheCommission = async (step: Partial<StatementFormat['steps'][number]>) => {
     const onSave = vi.fn(() => Promise.resolve({ ok: true as const }));
-    const format = { ...feeFormat, steps: [{ ...cardFormat.steps[0], columns: feeColumns, ...step }] };
-    const dialog = await editor({ format, fields: withSides, onSave });
+    const format = {
+      ...cardFormatWithAFeeColumnNoStepMapsYet,
+      steps: [{ ...cardFormat.steps[0], columns: feeColumns, ...step }],
+    };
+    const dialog = await editor({ format, fields: withAnAccountOfAnotherInstitutionWhenWallet, onSave });
     await toSteps(dialog);
     await lineButton(dialog, 'Operations', 'Edit').click();
     const next = () => dialog.getByRole('button', { name: 'Next' }).click();
     const back = () => dialog.getByRole('button', { name: 'Back' }).click();
     const setAccount = (name: string) => dialog.getByRole('textbox', { name: 'Value for Account' }).fill(name);
-    /** Finishes the step and saves the format: the step as saved. */
-    const saved = async () => {
+    const stepAsSavedAfterFinishingAndSaving = async () => {
       await finishStep(dialog);
       await next();
       await dialog.getByRole('button', { name: 'Save' }).click();
       const [given] = onSave.mock.lastCall as unknown as [StatementFormat];
       return given.steps[0];
     };
-    return { dialog, next, back, setAccount, saved };
+    return { dialog, next, back, setAccount, stepAsSavedAfterFinishingAndSaving };
   };
 
   it('Commission paid by shows while the checkbox is ticked, with an example of each choice, and starts with This account', async () => {
-    const { dialog, next, saved } = await stepOpen({});
+    const { dialog, next, stepAsSavedAfterFinishingAndSaving } = await mapOpenOfTheOneStepThatMapsTheCommission({});
     await next();
     await expect.element(checkbox(dialog)).toBeVisible();
     await expect.element(payer(dialog)).not.toBeInTheDocument();
@@ -752,24 +745,27 @@ describe('FormatEditor: amount includes commission', () => {
         dialog.getByText('The other side: 1010 with a commission of 10 is imported as 1000, without the commission.'),
       )
       .toBeVisible();
-    const step = await saved();
+    const step = await stepAsSavedAfterFinishingAndSaving();
     expect(step.amount_includes_commission).toBe(true);
     expect(step).not.toHaveProperty('commission_paid_by');
   });
 
   it('it starts with The other side on an account of another institution, set before the checkbox is ticked', async () => {
-    const { dialog, next, saved } = await stepOpen({ fixed: { acct: 'Wallet' } });
+    const { dialog, next, stepAsSavedAfterFinishingAndSaving } = await mapOpenOfTheOneStepThatMapsTheCommission({
+      fixed: { acct: 'Wallet' },
+    });
     await next();
     await checkbox(dialog).click();
     await expect.element(option(dialog, 'The other side')).toBeChecked();
-    expect((await saved()).commission_paid_by).toBe('other-side');
+    expect((await stepAsSavedAfterFinishingAndSaving()).commission_paid_by).toBe('other-side');
   });
 
   it('it follows the account of a ticked step until it is chosen by hand, also in a step saved before', async () => {
-    const { dialog, next, back, setAccount, saved } = await stepOpen({
-      fixed: { acct: 'Black' },
-      amount_includes_commission: true,
-    });
+    const { dialog, next, back, setAccount, stepAsSavedAfterFinishingAndSaving } =
+      await mapOpenOfTheOneStepThatMapsTheCommission({
+        fixed: { acct: 'Black' },
+        amount_includes_commission: true,
+      });
     await setAccount('Wallet');
     await next();
     await expect.element(option(dialog, 'The other side')).toBeChecked();
@@ -782,31 +778,38 @@ describe('FormatEditor: amount includes commission', () => {
     await checkbox(dialog).click();
     await checkbox(dialog).click();
     await expect.element(option(dialog, 'This account')).toBeChecked();
-    expect(await saved()).not.toHaveProperty('commission_paid_by');
+    expect(await stepAsSavedAfterFinishingAndSaving()).not.toHaveProperty('commission_paid_by');
 
-    // The choice made against the account is still there in the saved step.
-    await dialog.getByRole('button', { name: 'Back' }).click();
-    await lineButton(dialog, 'Operations', 'Edit').click();
-    await next();
+    const reopenTheSavedStepWhereTheChoiceAgainstTheAccountStays = async () => {
+      await dialog.getByRole('button', { name: 'Back' }).click();
+      await lineButton(dialog, 'Operations', 'Edit').click();
+      await next();
+    };
+    await reopenTheSavedStepWhereTheChoiceAgainstTheAccountStays();
     await expect.element(option(dialog, 'This account')).toBeChecked();
   });
 
   it('a step of another institution stored without the value stays This account', async () => {
-    const { dialog, next, saved } = await stepOpen({ fixed: { acct: 'Wallet' }, amount_includes_commission: true });
+    const { dialog, next, stepAsSavedAfterFinishingAndSaving } = await mapOpenOfTheOneStepThatMapsTheCommission({
+      fixed: { acct: 'Wallet' },
+      amount_includes_commission: true,
+    });
     await next();
     await expect.element(option(dialog, 'This account')).toBeChecked();
-    expect(await saved()).not.toHaveProperty('commission_paid_by');
+    expect(await stepAsSavedAfterFinishingAndSaving()).not.toHaveProperty('commission_paid_by');
   });
 
   it('The other side can be chosen on an own account, and takes a sign rule that removes the minus', async () => {
-    const { dialog, next, saved } = await stepOpen({ amount_includes_commission: true });
+    const { dialog, next, stepAsSavedAfterFinishingAndSaving } = await mapOpenOfTheOneStepThatMapsTheCommission({
+      amount_includes_commission: true,
+    });
     await next();
     await choose(dialog, 'Amount', 'Absolute');
     await expect.element(checkbox(dialog)).toBeDisabled();
     await option(dialog, 'The other side').click();
     await expect.element(checkbox(dialog)).toBeEnabled();
     await expect.element(dialog.getByText('Not available while Amount removes the minus.')).not.toBeInTheDocument();
-    expect(await saved()).toMatchObject({
+    expect(await stepAsSavedAfterFinishingAndSaving()).toMatchObject({
       sign: 'absolute',
       amount_includes_commission: true,
       commission_paid_by: 'other-side',
@@ -815,7 +818,7 @@ describe('FormatEditor: amount includes commission', () => {
 
   it('the details of a step whose commission the other side paid say so', async () => {
     const step = { amount_includes_commission: true, commission_paid_by: 'other-side' as const };
-    const { dialog, back } = await stepOpen(step);
+    const { dialog, back } = await mapOpenOfTheOneStepThatMapsTheCommission(step);
     await back();
     await dialog.getByRole('cell', { name: 'Operations', exact: true }).click();
     await expect.element(dialog.getByText('Includes commission paid by the other side')).toBeVisible();

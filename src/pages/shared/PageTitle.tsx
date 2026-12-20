@@ -3,21 +3,18 @@ import type { ReactNode } from 'react';
 import { ArrowLeft } from 'lucide-react';
 import { classes, focusRing } from '../../styles/classes';
 
-/** A way back to the page this one was opened from, for example a report that deep-linked here. */
 export type PageBack = {
-  /** The text of the button, for example "Back to Expenses Report". */
   label: string;
   onBack: () => void;
 };
 
 export type PageTitleProps = {
-  /** The page heading shown at the top left. */
   title: string;
-  /** Optional buttons on the right, such as Add, Import CSV, and Export CSV. */
   actions?: ReactNode;
-  /** Shows a back pill above the title row and responds to Alt+ArrowLeft / Cmd+[. */
   back?: PageBack;
 };
+
+const HEIGHT_OF_PAGE_HEADER_BUTTONS = 'min-h-9.5';
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
@@ -25,12 +22,6 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT';
 }
 
-/**
- * The title row of a page (user-interface.md 4.1): title on the left, optional action buttons on the right.
- * Keeps the height of the page header buttons (38px) even without actions, so the title and what follows
- * stay in the same place across pages. The title stays on one line; where the row is too narrow for both, the
- * buttons take the next line. When `back` is present, a breadcrumb pill sits above the title row.
- */
 export function PageTitle({ title, actions, back }: PageTitleProps) {
   const onBack = back?.onBack;
 
@@ -70,8 +61,12 @@ export function PageTitle({ title, actions, back }: PageTitleProps) {
           </button>
         </div>
       )}
-      {/* The title is never broken: in a narrow working area the actions go under it, still on the right. */}
-      <div className="flex min-h-9.5 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+      <div
+        className={classes(
+          HEIGHT_OF_PAGE_HEADER_BUTTONS,
+          'flex flex-wrap items-center justify-between gap-x-4 gap-y-2',
+        )}
+      >
         <h1 className="font-title whitespace-nowrap text-text">{title}</h1>
         {actions && <div className="ml-auto flex shrink-0 items-center gap-2">{actions}</div>}
       </div>

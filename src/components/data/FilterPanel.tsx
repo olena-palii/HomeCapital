@@ -4,17 +4,13 @@ import { CloseButton, TextButton } from '../base';
 
 export type FilterPanelProps = {
   id: string;
-  /** The filter groups. */
   children: ReactNode;
-  /** True while any filter differs from its default: Reset is shown. */
   changed: boolean;
   onReset: () => void;
   onClose: () => void;
-  /** True while rows are selected: the filters and Reset do not react; close still does. */
   disabled?: boolean;
 };
 
-/** The filter panel under the toolbar ([user-interface.md 4.1](../../../docs/user-interface.md#filter-panel)). */
 export function FilterPanel({ id, children, changed, onReset, onClose, disabled = false }: FilterPanelProps) {
   return (
     <div
@@ -23,7 +19,6 @@ export function FilterPanel({ id, children, changed, onReset, onClose, disabled 
       aria-label="Filters"
       className="flex flex-col gap-3 rounded-lg border border-border bg-surface-muted px-4 pt-3 pb-4"
     >
-      {/* As high as the title; the 28px close button stands out of it evenly, so the title sits near the top. */}
       <div className="flex h-5 items-center gap-2">
         <span className="font-label mr-auto text-text">Filters</span>
         {changed && (
@@ -31,10 +26,8 @@ export function FilterPanel({ id, children, changed, onReset, onClose, disabled 
             Reset
           </TextButton>
         )}
-        {/* The 28px button stands out of the 20px title row evenly. */}
         <CloseButton label="Close filters" size="sm" tooltip className="-my-1" onClick={onClose} />
       </div>
-      {/* A disabled fieldset disables every control of the groups, whatever the page put in them. */}
       <fieldset disabled={disabled} className="flex min-w-0 flex-wrap gap-x-8 gap-y-4">
         {children}
       </fieldset>
@@ -44,13 +37,10 @@ export function FilterPanel({ id, children, changed, onReset, onClose, disabled 
 
 export type FilterGroupProps = {
   title: string;
-  /** True while this filter differs from its default: shows an accent dot after its title. */
   changed?: boolean;
-  /** The control of the filter, such as a toggle button group or a dropdown. */
   children: ReactNode;
 };
 
-/** One filter of the panel: its title above its control, and a group named by the title. */
 export function FilterGroup({ title, changed = false, children }: FilterGroupProps) {
   const titleId = useId();
   return (

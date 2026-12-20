@@ -16,12 +16,9 @@ export const dividends = convertibleTable(
     stock_id: integer('stock_id')
       .notNull()
       .references(() => stocks.id),
-    /** The account the money left or reached; null for Unknown. An account that records point at is not deleted. */
     account_id: integer('account_id').references(() => accounts.id),
     description: text('description'),
-    /** The transaction the record was made of; none for a record typed by hand. */
     transaction_id: integer('transaction_id').references(() => transactions.id),
-    /** The record of this table a refund gives back; a deleted original leaves the refund, linked to nothing. */
     refund_of_id: integer('refund_of_id').references((): AnySQLiteColumn => dividends.id, { onDelete: 'set null' }),
   },
   (t) => [

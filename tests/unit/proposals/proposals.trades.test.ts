@@ -3,11 +3,6 @@ import { addAccount } from '../balances/helpers';
 import { builtInOf, builtInSetup, unwrap } from './helpers';
 import type { FileRow } from './helpers';
 
-/**
- * The setup of the built-in rules with the crypto exchange Kraken and its USD account Spot. `broker` imports rows of
- * Trading of XTB and `exchange` rows of Spot as one file, each row `-1000.00 USD` on 2026-03-07 by default; `rule`
- * stores a rule of the transactions whose description starts with a text, by default Investment, Sure.
- */
 function tradesSetup() {
   const base = builtInSetup();
   const { services, xtb, file } = base;
@@ -41,7 +36,6 @@ function tradesSetup() {
   return { ...base, kraken, spot, broker, exchange, rule };
 }
 
-/** The trade of `10 VWCE` a row of a broker file has. */
 const VWCE = { bank_asset: 'VWCE', bank_quantity: 10 };
 
 describe('ProposalService: a rule makes a trade', () => {
@@ -115,8 +109,8 @@ describe('ProposalService: a rule makes a trade', () => {
     expect(shown('Other cash')).toEqual([null, 'unmatched']);
     expect(proposalOf('Other trade')?.matches.map((match) => match.label)).toEqual(['Investment', 'Ignore']);
 
-    // A rule written after the import is worked out by the same rule.
-    unwrap(services.rules.update(services.rules.list({ search: 'Rule Cash' }).items[0].id, { level: 'suggestion' }));
+    const ruleChangedAfterTheImport = services.rules.list({ search: 'Rule Cash' }).items[0];
+    unwrap(services.rules.update(ruleChangedAfterTheImport.id, { level: 'suggestion' }));
     expect(shown('Cash in')).toEqual([null, 'unmatched']);
   });
 
@@ -177,7 +171,6 @@ describe('ProposalService: a rule makes a trade', () => {
   });
 });
 
-/** The steps of a file whose rows hold a trade and its fee: the fee is read without the asset and the quantity. */
 const TRADE_AND_FEE: Record<string, string>[] = [
   { fee: '', fee_text: '' },
   {
@@ -253,7 +246,6 @@ describe('ProposalService: the fee of a trade', () => {
 });
 
 describe('ProposalService: built-in rules leave trades out', () => {
-  /** A row of 1000 USD of Main of Monobank or of Card of Privat. */
   const bank = (account: string, description: string, amount: number): FileRow => ({
     bank_description: description,
     original_amount: amount,
@@ -331,12 +323,10 @@ describe('ProposalService: built-in rules leave trades out', () => {
     expect(shown('Sent')).toEqual(['Transfer to Monobank Main', 'sure']);
   });
 
-  /** The steps of a file with a trade and its fee, both with the asset; the trade without its quantity when not read. */
   const withAsset = (quantity = true): Record<string, string>[] => [
     { ...TRADE_AND_FEE[0], ...(quantity ? {} : { bank_quantity: '' }) },
     { ...TRADE_AND_FEE[1], bank_asset: 'bank_asset', bank_transaction_id: '', bank_commission_amount: '' },
   ];
-  /** A buy `-8.00` of VWCE and its fee `-0.05` of one row. */
   const buyWithFee = {
     ...VWCE,
     bank_description: 'Buy',
@@ -345,7 +335,6 @@ describe('ProposalService: built-in rules leave trades out', () => {
     fee: -0.05,
     fee_text: 'Fee',
   };
-  /** A dividend `+10.00` of VWCE and its tax `-1.50` of the day of the trade, a row each. */
   const dividendAndTax = [
     { bank_description: 'Dividend', original_amount: 10, bank_asset: 'VWCE' },
     { bank_description: 'Withheld', original_amount: -1.5, bank_asset: 'VWCE' },
@@ -392,9 +381,9 @@ describe('ProposalService: built-in rules leave trades out', () => {
     broker([tax]);
     expect(shown('Withheld')).toEqual([null, 'unmatched']);
 
-    // The buy without its quantity and the dividend are of one account, date, and asset, the buy first. The dividend
-    // has no fee, so the second step leaves its row out.
-    broker([buyWithFee, dividend], withAsset(false));
+    const buyFirstThenDividendOfOneAccountDateAndAsset = [buyWithFee, dividend];
+    const secondStepLeavesOutTheDividendWithoutFee = withAsset(false);
+    broker(buyFirstThenDividendOfOneAccountDateAndAsset, secondStepLeavesOutTheDividendWithoutFee);
     expect(shown('Withheld')).toEqual(['Tax of Dividend', 'sure']);
     expect(shown('Fee')).toEqual(['Tax of Dividend', 'sure']);
 

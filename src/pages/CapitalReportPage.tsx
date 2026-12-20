@@ -76,10 +76,8 @@ type RunwayView = 'cards' | 'table' | 'bars';
 
 export type CapitalReportPageProps = {
   scope: ReportScope;
-  /** Opens a page of Data with filters; `view` is where the user was, to come back to. */
   onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
-  /** Opens the Debts report, of the same year and currency. */
   onOpenDebts?: () => void;
 };
 
@@ -210,7 +208,6 @@ function partitionSlices(
   return { positive, negative };
 }
 
-/** Reports -> Capital Report. */
 export function CapitalReportPage({ scope, onOpenData, onOpenCurrencies, onOpenDebts }: CapitalReportPageProps) {
   const [tab, setTab] = useState<ReportTab>('overview');
   const [compGroup, setCompGroup] = useState<CompositionGroup>('by_type');
@@ -225,7 +222,6 @@ export function CapitalReportPage({ scope, onOpenData, onOpenCurrencies, onOpenD
 
   const { exporting, png, pngOf, csv, alert } = useReportExport();
 
-  /** The options of History and Trends: the period of the last year only when it ends before December 31. */
   const historyOptions = ({ range, latestPeriod, partialYear }: YearRequest) => ({
     currency: scope.currency,
     ...range,
@@ -505,7 +501,6 @@ export function CapitalReportPage({ scope, onOpenData, onOpenCurrencies, onOpenD
                         <span key={slice.key} className="flex items-center gap-2">
                           <span>
                             {slice.name} {withSymbol(formatAmount(slice.amount), summary.symbol)}{' '}
-                            {/* What the Borrowed debts owe is a part of its own: it takes off the capital. */}
                             {slice.key === 'debts' ? 'owed, taken off the net worth' : 'is not shown'}
                           </span>
                           {slice.key === 'debts' && onOpenDebts && (

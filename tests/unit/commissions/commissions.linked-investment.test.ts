@@ -70,8 +70,8 @@ describe('CommissionService investment of a commission linked to a dividend or a
     unwrap(services.fees.unlink('commissions', [one.id]));
     expect(services.commissions.get(one.id)).toMatchObject({ dividend_id: null, investment: true });
     expect(unwrap(services.commissions.update(one.id, { investment: false })).investment).toBe(false);
-    // A patch that stops it being withheld unlinks it, and the flag it sends is kept.
-    expect(unwrap(services.commissions.update(two.id, { withheld: false, investment: false }))).toMatchObject({
+    const unmarksWithheldAndSendsTheFlag = { withheld: false, investment: false };
+    expect(unwrap(services.commissions.update(two.id, unmarksWithheldAndSendsTheFlag))).toMatchObject({
       investment_id: null,
       investment: false,
     });

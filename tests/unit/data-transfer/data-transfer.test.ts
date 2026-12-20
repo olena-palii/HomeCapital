@@ -10,7 +10,6 @@ import { FakeRatesClient, NOW } from '../rates/helpers';
 import type { Services } from '@services';
 import { DATA, FILES, exported, filesOf, fill, newFolder, newDataTransferServices, readCsv } from './helpers';
 
-/** Imports a statement file of the account Black of Monobank with one row, and answers its statement import. */
 function importBlackStatement(services: Services, transactionId: string): number {
   const mono = services.institutions.choices().find((institution) => institution.name === 'Monobank');
   const black = services.accounts.choices().find((account) => account.name === 'Black');
@@ -147,8 +146,8 @@ describe('DataTransferService.exportAll', () => {
 
   it('answers an issue that names the file when a file cannot be written', async () => {
     const folder = newFolder();
-    // A folder of the same name cannot be written as a file.
-    mkdirSync(path.join(folder, 'accounts.csv'));
+    const folderInThePlaceOfTheFile = path.join(folder, 'accounts.csv');
+    mkdirSync(folderInThePlaceOfTheFile);
     const services = newDataTransferServices(folder);
 
     const result = await services.dataTransfer.exportAll();
@@ -313,8 +312,8 @@ describe('DataTransferService.exportAll: what the files hold', () => {
 
     unwrap(services.dataTransfer.removeAll());
     const again = unwrap(services.institutions.create({ name: 'Wise', kind: 'bank' }));
-    // An account that takes the id of the removed one would list the start balances left behind.
-    unwrap(services.accounts.create({ institution_id: again.id, name: 'Main' }));
+    const mayTakeTheIdOfTheRemovedAccount = { institution_id: again.id, name: 'Main' };
+    unwrap(services.accounts.create(mayTakeTheIdOfTheRemovedAccount));
     unwrap(await services.dataTransfer.exportAll());
     expect(
       readCsv(folder, 'accounts.csv')
@@ -325,7 +324,6 @@ describe('DataTransferService.exportAll: what the files hold', () => {
 });
 
 describe('DataTransferService: statement formats', () => {
-  /** Stores the format of this name for the card Black of Monobank. */
   function addFormat(services: Services, name: string, header = ['Date', 'Amount']) {
     const mono = services.institutions.choices().find((institution) => institution.name === 'Monobank');
     const black = services.accounts.choices().find((account) => account.name === 'Black');
@@ -513,7 +511,6 @@ describe('DataTransferService and the records made of transactions', () => {
 });
 
 describe('DataTransferService: rules', () => {
-  /** Stores the rule Food at Monobank: the institution Monobank and the account Black, an expense of Food. */
   function addRule(services: Services) {
     const id = (name: string, items: { id: number; name: string }[]) =>
       items.find((item) => item.name === name)?.id as number;

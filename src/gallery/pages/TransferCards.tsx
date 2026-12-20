@@ -3,7 +3,6 @@ import { Button } from '../../components/base';
 import { TransferCard } from '../../pages/transfers/TransferOtherSideDialog';
 import { Section } from '../chrome';
 
-/** An account of the examples. */
 const account = (name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id: 1,
   institution_id: 1,
@@ -27,7 +26,6 @@ const merge = (
   </Button>
 );
 
-/** The cards of Link Transfer: the transfer itself, then the transfers it can be merged with. */
 export function TransferCardsPage() {
   return (
     <Section title="Transfer cards" className="items-stretch">

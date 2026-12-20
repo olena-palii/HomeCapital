@@ -12,14 +12,12 @@ const STORED = STATEMENTS * PER_STATEMENT;
 const LINKED = scaled(200, 2_000);
 const DATES = days('2016-01-01', '2025-12-31');
 
-/** The dates statement `index` covers: one twentieth of `DATES`, in order. */
 function periodOf(index: number): { from: string; to: string } {
   const size = Math.floor(DATES.length / STATEMENTS);
   const dates = DATES.slice(index * size, index === STATEMENTS - 1 ? DATES.length : (index + 1) * size);
   return { from: dates[0], to: dates[dates.length - 1] };
 }
 
-/** `count` card payments spread over the period of statement `index`, oldest first, with ids `<prefix><n>`. */
 function statementRows(index: number, count: number, prefix: string): string[][] {
   const period = periodOf(index);
   const dates = DATES.filter((date) => date >= period.from && date <= period.to);
@@ -30,24 +28,17 @@ function statementRows(index: number, count: number, prefix: string): string[][]
   });
 }
 
-/** Milliseconds `run` takes, with what it answers. */
 function timed<T>(run: () => T): { answer: T; elapsed: number } {
   const start = performance.now();
   const answer = run();
   return { answer, elapsed: performance.now() - start };
 }
 
-/**
- * The order of transactions, on 200,000 transactions of one card in 20 statements of half a year each, 2,000 of them
- * approved by an expense (a tenth of them when light). Each read test is one request of a page that shows transactions or records made of them in
- * their order; each write test is a change that moves transactions in that order.
- */
 describe(`The order of ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const imports: number[] = [];
   let statementIds: number[] = [];
-  /** A transaction approved by an expense, whose details the page opens. */
   let detailsId = 0;
 
   it(`stores ${count(STORED)} transactions in ${STATEMENTS} statements`, () => {
@@ -122,7 +113,6 @@ describe(`The order of ${count(STORED)} transactions`, () => {
   });
 
   it('opens the details of one transaction', () => {
-    // As the page Reconciliation asks for a transaction that is not on its page.
     const { answer, elapsed } = timed(() =>
       services.transactions.list({ id: [detailsId], currency: 'EUR', summary: false }),
     );

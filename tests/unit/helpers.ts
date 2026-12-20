@@ -7,7 +7,6 @@ export function unwrap<T>(res: Result<T>): T {
   return res.data;
 }
 
-/** Awaits a call expected to fail and returns its `ClientError`; fails the test if it resolves or throws anything else. */
 export async function expectClientError(promise: Promise<unknown>): Promise<ClientError> {
   const err = await promise.catch((e: unknown) => e);
   expect(err).toBeInstanceOf(ClientError);

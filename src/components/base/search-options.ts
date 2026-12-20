@@ -1,10 +1,3 @@
-/**
- * The options a search of a dropdown list shows.
- * @param options - every option of the list.
- * @param search - what the user typed.
- * @returns the options whose label, description, or keywords contain the search, ignoring case, in their order; an option
- * whose label is the search comes first.
- */
 export function searchOptions<O extends { label: string; description?: string; keywords?: string }>(
   options: readonly O[],
   search: string,

@@ -37,14 +37,12 @@ type BaseDialogExample = 'form' | 'long' | 'wide alert' | AlertTone;
 
 const alertTones: AlertTone[] = ['danger', 'warning', 'success', 'neutral'];
 
-/** OK that closes an alert. */
 const ok = (close: () => void) => (
   <Button variant="primary" onClick={close}>
     OK
   </Button>
 );
 
-/** Buttons that open one example of each kind of base dialog and an alert of each tone. */
 export function DialogsPage() {
   const [open, setOpen] = useState<BaseDialogExample | null>(null);
   const close = () => setOpen(null);
@@ -174,7 +172,6 @@ export function DialogsPage() {
   );
 }
 
-/** Add Expense with its fields as the Expenses page lays them out; Save is busy for 2 seconds, then closes. */
 function FormExample({ onClose }: { onClose: () => void }) {
   const [date, setDate] = useState('2026-11-19');
   const [amount, setAmount] = useState('');
@@ -290,7 +287,6 @@ const categoryFields: FormFields<CategoryValues> = [
     defaultValue: 'expenses',
     render: (control) => <Select label="Type" options={typeOptions} {...control} />,
   },
-  // Two fields of one row.
   {
     id: 'mandatory',
     label: 'Mandatory',
@@ -319,7 +315,6 @@ const categoryDefaults: CategoryValues = {
   regular: false,
 };
 
-/** Resolves after a second, so the saving state stays in view. */
 const later = <T,>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 1000));
 
 const failed: SaveErrors = { fields: { name: 'Name is required' }, message: 'Duplicate entry' };
@@ -342,7 +337,6 @@ type RecordExample =
   | 'feeChooser'
   | 'recordChooser';
 
-/** The tables of the record chooser example. */
 const recordTabs = [
   { value: 'incomes', label: 'Incomes' },
   { value: 'transfers', label: 'Transfers' },
@@ -350,7 +344,6 @@ const recordTabs = [
   { value: 'dividends', label: 'Dividends' },
 ] as const;
 
-/** An account of the transfer examples. */
 const transferAccount = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
@@ -388,7 +381,6 @@ const transferTypes = [
   { value: 'fx', label: 'FX' },
 ] as const;
 
-/** A new transfer, and a stored one with only what was sent. */
 const newTransfer: TransferValues = {
   type: 'transfer',
   from_account_id: '',
@@ -416,7 +408,6 @@ const transferFailed: SaveErrors = {
   message: 'An ATM transfer cannot have two bank accounts',
 };
 
-/** Buttons that open each record dialog with Categories fields; saving takes a second, then shows errors or closes. */
 export function RecordDialogsPage() {
   const [open, setOpen] = useState<RecordExample | null>(null);
   const close = () => setOpen(null);
@@ -567,7 +558,6 @@ export function RecordDialogsPage() {
           onClose={close}
         />
       )}
-      {/* The Delete button of a row names the record it deletes. */}
       {open === 'confirmRow' && (
         <ConfirmDeleteDialog
           count={1}
@@ -576,7 +566,6 @@ export function RecordDialogsPage() {
           onClose={close}
         />
       )}
-      {/* The confirmation of deleting stored data and downloading it again. */}
       {open === 'resync' && (
         <ResyncDialog title="Resync Prices" onResync={() => later('No network connection')} onClose={close}>
           <p>
@@ -585,7 +574,6 @@ export function RecordDialogsPage() {
           </p>
         </ResyncDialog>
       )}
-      {/* Some of the selected records were kept as they were by a bulk update. */}
       {open === 'notUpdated' && (
         <AlertDialog tone="warning" icon={TriangleAlert} title="Cannot Update" onClose={close} actions={ok(close)}>
           <p>
@@ -594,7 +582,6 @@ export function RecordDialogsPage() {
           </p>
         </AlertDialog>
       )}
-      {/* Saving without an amount shows an issue of a field and an issue of the whole transfer. */}
       {(open === 'transfer' || open === 'transferSent') && (
         <TransferDialog
           mode={open === 'transfer' ? 'add' : 'edit'}

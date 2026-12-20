@@ -136,7 +136,6 @@ describe('RateService.getRate', () => {
 });
 
 describe('RateService.getRate fallback', () => {
-  /** Synced service whose source has no GBP rates, so GBP lookups end in the fallback. */
   async function noGbpSource() {
     const client = new FakeRatesClient((from, to) => (from === 'GBP' || to === 'GBP' ? undefined : 1));
     const service = newRateService(() => SYNC_NOW, client);
@@ -209,8 +208,7 @@ describe('RateService.getRate concurrency', () => {
   });
 
   it('100 concurrent getRate calls for the same missing rate make at most one request per distinct fetch', async () => {
-    // Frankfurter-shaped rate 1.25 for every requested quote and day.
-    const fetchMock = vi.fn((url: string) => {
+    const frankfurterRate125ForEveryQuoteAndDay = vi.fn((url: string) => {
       const q = new URL(url).searchParams;
       const rows = days(q.get('from')!, q.get('to')!).flatMap((date) =>
         q
@@ -220,13 +218,13 @@ describe('RateService.getRate concurrency', () => {
       );
       return Promise.resolve(new Response(JSON.stringify(rows), { status: 200 }));
     });
-    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('fetch', frankfurterRate125ForEveryQuoteAndDay);
     const service = newRateService(() => SYNC_NOW, new FrankfurterClient());
     const results = await Promise.all(Array.from({ length: 100 }, () => service.getRate('GBP', 'UAH', '2021-01-05')));
     expect(new Set(results.map((r) => JSON.stringify(r)))).toEqual(
       new Set([JSON.stringify({ ok: true, data: { rate: 1.25 } })]),
     );
-    const urls = fetchMock.mock.calls.map(([url]) => url);
+    const urls = frankfurterRate125ForEveryQuoteAndDay.mock.calls.map(([url]) => url);
     expect(urls).toHaveLength(13);
     expect(new Set(urls).size).toBe(urls.length);
   });

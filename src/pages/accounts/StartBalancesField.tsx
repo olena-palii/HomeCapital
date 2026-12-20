@@ -3,23 +3,19 @@ import { AmountInput, Button, DateField, IconButton, SearchSelect } from '../../
 import { isBlankLine } from './start-balances';
 import type { StartBalanceLine } from './start-balances';
 
+const inLineWithInputsUnderLabels = 'mt-6';
+
+type ErrorsBySentPlaceDotField = Partial<Record<string, string>>;
+
 export type StartBalancesFieldProps = {
   value: StartBalanceLine[];
   onChange: (lines: StartBalanceLine[]) => void;
-  /** The errors of the rows sent, by the place of a row among them and its field: `0.date`. */
-  errors?: Partial<Record<string, string>>;
+  errors?: ErrorsBySentPlaceDotField;
   disabled?: boolean;
-  /** The currency of the account, which every row then has; none for a multi-currency account. */
   accountCurrency: string | null;
-  /** Every currency a row of a multi-currency account may have. */
   currencies: { code: string; name: string }[];
 };
 
-/**
- * The block Start Balances of the account dialog (user-interface.md 5.12): a row per currency with the date the
- * amount holds from, `Add Start Balance` for one more, and a button on each row that removes it. An account with a
- * currency has one row, in that currency.
- */
 export function StartBalancesField({
   value,
   onChange,
@@ -28,9 +24,8 @@ export function StartBalancesField({
   accountCurrency,
   currencies,
 }: StartBalancesFieldProps) {
-  // An error names its row by its place among the rows sent, which leave out the blank ones.
-  const sent = value.filter((line) => !isBlankLine(line));
-  const errorOf = (line: StartBalanceLine, field: string) => errors[`${sent.indexOf(line)}.${field}`];
+  const sentLines = value.filter((line) => !isBlankLine(line));
+  const errorOf = (line: StartBalanceLine, field: string) => errors[`${sentLines.indexOf(line)}.${field}`];
   const change = (key: number, patch: Partial<StartBalanceLine>) =>
     onChange(value.map((line) => (line.key === key ? { ...line, ...patch } : line)));
   const add = () =>
@@ -49,7 +44,6 @@ export function StartBalancesField({
           key={line.key}
           role="group"
           aria-label={`Start balance ${index + 1}`}
-          // The date field has its own width, so its column takes it; the amount and the currency share the rest.
           className="grid grid-cols-[auto_minmax(0,1fr)_minmax(0,1fr)_auto] items-start gap-4"
         >
           <DateField
@@ -81,11 +75,10 @@ export function StartBalancesField({
             placeholder="Select..."
             searchPlaceholder="Search currency..."
           />
-          {/* Under the labels, in line with the inputs. */}
           <IconButton
             icon={Trash2}
             label={`Remove start balance ${index + 1}`}
-            className="mt-6"
+            className={inLineWithInputsUnderLabels}
             onClick={() => onChange(value.filter((other) => other.key !== line.key))}
             disabled={disabled}
           />

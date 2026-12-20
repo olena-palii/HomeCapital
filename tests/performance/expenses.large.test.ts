@@ -12,10 +12,8 @@ const CATEGORIES = Array.from({ length: 20 }, (_, i) => `Category ${i + 1}`);
 const ROWS = 55_000;
 const DAYS = 9_900;
 
-/** Every day the expenses cover: `DAYS` days from 1999, the earliest expense date, to before the test clock's today. */
 const DATES = days('1999-01-01', '2026-03-14').slice(-DAYS);
 
-/** `ROWS` purchases spread evenly over `DATES`, 5 or 6 a day. */
 function expenseRows(): string[][] {
   return Array.from({ length: ROWS }, (_, n) => {
     const date = DATES[Math.floor((n * DAYS) / ROWS)];
@@ -24,7 +22,6 @@ function expenseRows(): string[][] {
   });
 }
 
-/** EUR rates against the other default currencies for every day the expenses cover. */
 function loadRates(services: ExpenseServices): void {
   const rates = DATES.flatMap((date) => [
     [date, 'EUR', 'USD', '1.1'],
@@ -34,10 +31,6 @@ function loadRates(services: ExpenseServices): void {
   services.rates.import([['date', 'from_currency', 'to_currency', 'rate'], ...rates]);
 }
 
-/**
- * UAH total of the rows: EUR rows at 45, UAH rows as they are; USD and CZK rows have no rate to UAH, so they convert
- * through EUR (the inverse of the EUR rate, then 45).
- */
 function uahSummary(rows: string[][]) {
   const amount = (currency: string) =>
     rows.filter((row) => row[2] === currency).reduce((sum, row) => sum + Number(row[1]), 0);
@@ -45,7 +38,6 @@ function uahSummary(rows: string[][]) {
   return { totalAmount, unconverted: 0 };
 }
 
-/** One 55,000-row dataset shared in order: the import test fills it, the next tests read it, one request per test so each reports its own duration. */
 describe('ExpenseService on 55,000 rows', () => {
   const services = newExpenseServices();
   const rows = expenseRows();

@@ -2,7 +2,6 @@ import { text, unique } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
 import { currencies } from './currencies';
 
-/** Days the rates source answered a request for, per directed pair, as ranges that neither touch nor overlap. */
 export const rateSyncs = baseTable(
   'rate_syncs',
   {

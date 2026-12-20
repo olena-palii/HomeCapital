@@ -1,6 +1,3 @@
-// The dialogs of a debt record made of a transaction (user-interface.md 5.2, New record): Debt opens a new debt of the
-// transaction, Debt Repayment repays an open debt, and Edit changes the amount of a record.
-
 import type { DebtRow } from '@services';
 import { AmountInput, DateField, SearchSelect, TextInput } from '../../components/base';
 import type { FormFields } from '../../components/data';
@@ -11,17 +8,14 @@ import { numberInput } from '../shared/operations';
 import type { LinkConfig } from './LinkedRecordDialog';
 import type { DebtRecordKind } from './links';
 
-/** The choices of the field Direction: each with its icon in its status color. */
 const directionChoices = (['lent', 'borrowed'] as const).map((direction) => ({
   value: direction,
   label: directionViews[direction].label,
   content: <DirectionLabel direction={direction} />,
 }));
 
-/** The values of the dialog of a debt record, as the form holds them. */
 type Values = Record<string, unknown>;
 
-/** The lists the fields choose from: the open debts with an opening. */
 type Choices = { debts: DebtRow[] };
 
 const text = (value: unknown) => (typeof value === 'string' ? value : '');
@@ -35,17 +29,12 @@ const amountField: FormFields<Values, Choices>[number] = {
   ),
 };
 
-/**
- * The config of the dialog of a debt record.
- * @param kind - a new debt, a repayment of an open one, or Edit of a record of either.
- * @param save - writes the values: makes the record of the transaction, or changes the record of the id.
- * @param opens - the direction of a debt the transaction would open: it repays a debt of the other one.
- */
 export function debtRecordConfig(
   kind: DebtRecordKind | 'edit',
   save: (values: Values, id?: number) => Promise<Awaited<ReturnType<NonNullable<LinkConfig['create']>>>>,
-  opens?: DebtDirection,
+  directionTheTransactionWouldOpen?: DebtDirection,
 ): LinkConfig {
+  const repaidByOtherSign = (debt: DebtRow) => debt.direction !== directionTheTransactionWouldOpen;
   const fields: FormFields<Values, Choices> =
     kind === 'opening'
       ? [
@@ -60,7 +49,7 @@ export function debtRecordConfig(
           {
             id: 'direction',
             label: 'Direction',
-            defaultValue: opens ?? 'lent',
+            defaultValue: directionTheTransactionWouldOpen ?? 'lent',
             render: ({ value, onChange, error }) => (
               <SearchSelect
                 label="Direction"
@@ -96,7 +85,6 @@ export function debtRecordConfig(
               id: 'debt_id',
               label: 'Debt',
               defaultValue: '',
-              // A debt is repaid by money of the other sign than the one that opened it.
               render: ({ value, onChange, error }, { choices }) => (
                 <SearchSelect
                   label="Debt"
@@ -107,7 +95,7 @@ export function debtRecordConfig(
                   onChange={onChange}
                   error={error}
                   options={(choices.debts ?? [])
-                    .filter((debt) => debt.direction !== opens && debt.opening_transaction_id !== null)
+                    .filter((debt) => repaidByOtherSign(debt) && debt.opening_transaction_id !== null)
                     .map((debt) => ({ value: String(debt.id), label: debt.name }))}
                   placeholder="Select debt..."
                   searchPlaceholder="Search debt..."
@@ -132,13 +120,12 @@ export function debtRecordConfig(
       },
     }),
     lockedOnAdd: { fields: [], notice: 'Account, Date, and Currency follow the transaction.' },
-    create: (values: Values) => save(sent(kind, values)),
-    update: (id: number, values: Values) => save(sent(kind, values), id),
+    create: (values: Values) => save(toInput(kind, values)),
+    update: (id: number, values: Values) => save(toInput(kind, values), id),
   } as unknown as LinkConfig;
 }
 
-/** What the backend takes of the values of the dialog. */
-function sent(kind: DebtRecordKind | 'edit', values: Values): Values {
+function toInput(kind: DebtRecordKind | 'edit', values: Values): Values {
   const amount = numberInput(text(values.original_amount));
   if (kind === 'edit') return { original_amount: amount };
   if (kind === 'repayment') return { kind, debt_id: Number(values.debt_id), original_amount: amount };

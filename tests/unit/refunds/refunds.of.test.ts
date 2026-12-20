@@ -71,7 +71,7 @@ describe('RefundService.of', () => {
     expect(rows.get(mixed.id)).toMatchObject({ refunded: null });
     expect(rows.get(plain.id)).not.toHaveProperty('refunded');
     expect(rows.get(back.id)).not.toHaveProperty('refunded');
-    // Without a currency of the list too.
-    expect(services.expenses.list().items.find((row) => row.id === bought.id)).toMatchObject({ refunded: 150.5 });
+    const listWithoutCurrency = services.expenses.list();
+    expect(listWithoutCurrency.items.find((row) => row.id === bought.id)).toMatchObject({ refunded: 150.5 });
   });
 });

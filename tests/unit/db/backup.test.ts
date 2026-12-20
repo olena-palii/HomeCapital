@@ -10,10 +10,8 @@ import { ADD_COLUMN, INIT, insertItems, itemIds, tempFolder } from './files';
 
 const temp = tempFolder();
 
-/** A migration the version of the tests does not have. */
-const BAD_EXTRA = { tag: '0002_extra', sql: 'CREATE TABLE extra (id INTEGER)' };
+const MIGRATION_THIS_VERSION_LACKS = { tag: '0002_extra', sql: 'CREATE TABLE extra (id INTEGER)' };
 
-/** The database at the migrations of `steps`, with the items of `ids`. */
 function database(ids: number[], steps = [INIT, ADD_COLUMN]) {
   const paths = temp.at(temp.migrationsFolder(`v${steps.length}`, steps));
   runMigrations(paths);
@@ -33,8 +31,8 @@ describe('createBackup', () => {
 
   it('a backup that cannot be written leaves no partial file', () => {
     const { dbPath } = database([1, 2]);
-    // A folder that is not empty cannot be replaced by the backup file.
-    const file = path.join(temp.dir, 'taken');
+    const nonEmptyFolderTheFileCannotReplace = path.join(temp.dir, 'taken');
+    const file = nonEmptyFolderTheFileCannotReplace;
     fs.mkdirSync(file);
     fs.writeFileSync(path.join(file, 'kept.txt'), 'mine');
 
@@ -54,7 +52,6 @@ describe('createBackup', () => {
   });
 });
 
-/** A backup of a database at the migrations of `steps` with the items of `ids`, made in a folder of its own. */
 function backup(ids: number[], steps = [INIT, ADD_COLUMN]) {
   const other = path.join(temp.dir, 'other');
   fs.mkdirSync(other, { recursive: true });
@@ -146,8 +143,8 @@ describe('restoreBackup', () => {
   });
 
   it('a backup whose migration fails is refused with the error, the database stays, and no snapshot is made', () => {
-    // Fails on a database that has the item 7 already.
-    const steps = [INIT, ADD_COLUMN, { tag: '0002_item_seven', sql: 'INSERT INTO items (id) VALUES (7)' }];
+    const failsWhereItemSevenIs = { tag: '0002_item_seven', sql: 'INSERT INTO items (id) VALUES (7)' };
+    const steps = [INIT, ADD_COLUMN, failsWhereItemSevenIs];
     const paths = database([1, 2], steps);
     const before = fs.readFileSync(paths.dbPath);
 
@@ -165,10 +162,9 @@ describe('restoreBackup', () => {
   it('a swap that fails leaves the database in its place and no copy, and throws', () => {
     const paths = database([1, 2]);
     makeFolder(paths.snapshotsFolder);
-    // The database cannot be moved into a folder that takes no files.
-    const lock = () => fs.chmodSync(paths.snapshotsFolder, 0o500);
+    const folderTakesNoFilesSoTheDatabaseCannotMove = () => fs.chmodSync(paths.snapshotsFolder, 0o500);
     try {
-      expect(() => restoreBackup(backup([7]), paths, lock)).toThrow();
+      expect(() => restoreBackup(backup([7]), paths, folderTakesNoFilesSoTheDatabaseCannotMove)).toThrow();
     } finally {
       fs.chmodSync(paths.snapshotsFolder, 0o700);
     }
@@ -182,7 +178,7 @@ describe('restoreBackup', () => {
     const seen: number[][] = [];
     const beforeSwap = () => seen.push(itemIds(paths.dbPath));
 
-    restoreBackup(backup([8], [INIT, ADD_COLUMN, BAD_EXTRA]), paths, beforeSwap);
+    restoreBackup(backup([8], [INIT, ADD_COLUMN, MIGRATION_THIS_VERSION_LACKS]), paths, beforeSwap);
     expect(seen).toEqual([]);
     restoreBackup(backup([7]), paths, beforeSwap);
 
@@ -190,7 +186,6 @@ describe('restoreBackup', () => {
   });
 });
 
-/** Makes an empty folder. */
 function makeFolder(folder: string) {
   fs.mkdirSync(folder, { recursive: true });
 }

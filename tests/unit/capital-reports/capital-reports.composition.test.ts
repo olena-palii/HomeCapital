@@ -3,11 +3,7 @@ import { CASH_INSTITUTION_ID } from '@services';
 import { capitalSetup, unwrap, YEAR } from './helpers';
 import { importOperations } from '../account-balances/statements';
 
-/**
- * At the end of 2025: VT at IBKR worth 1,200 EUR and AAA at IBKR worth 225 EUR (250 USD); Black holds 500 EUR and
- * 100 USD (90 EUR), the IBKR account Main 300 EUR, the Wallet of Cash 50 EUR; 2,000 EUR of taxes are due.
- */
-function compositionData() {
+function compositionAtTheEndOf2025() {
   const setup = capitalSetup();
   const { black, main, wallet, balance, buy, close, stock, rate, taxRates, income } = setup;
   rate('2025-12-31', 'USD', 'EUR', 0.9);
@@ -27,7 +23,7 @@ function compositionData() {
 
 describe('CapitalReportService.summary composition', () => {
   it('by type has the investments, the banks, and the cash before taxes, with their shares', () => {
-    const { reports } = compositionData();
+    const { reports } = compositionAtTheEndOf2025();
     const { by_type } = unwrap(reports.summary(YEAR)).composition;
     expect(by_type.map(({ key, name, amount }) => [key, name, amount])).toEqual([
       ['investments', 'Investments', 1425],
@@ -39,7 +35,7 @@ describe('CapitalReportService.summary composition', () => {
   });
 
   it('by institution adds the portfolio of a broker to its money, with Cash as one, largest first', () => {
-    const { reports, ibkr, bank } = compositionData();
+    const { reports, ibkr, bank } = compositionAtTheEndOf2025();
     const { by_institution } = unwrap(reports.summary(YEAR)).composition;
     expect(by_institution.map(({ key, name, amount }) => [key, name, amount])).toEqual([
       [String(ibkr.id), 'Interactive Brokers', 1725],
@@ -50,7 +46,7 @@ describe('CapitalReportService.summary composition', () => {
   });
 
   it('by currency adds the stocks by their trading currency to the balances by their original currency', () => {
-    const { reports } = compositionData();
+    const { reports } = compositionAtTheEndOf2025();
     const { by_currency } = unwrap(reports.summary(YEAR)).composition;
     expect(by_currency.map(({ key, name, amount }) => [key, name, amount])).toEqual([
       ['EUR', 'EUR', 2050],
@@ -60,7 +56,7 @@ describe('CapitalReportService.summary composition', () => {
   });
 
   it('by type takes off the rest of the Borrowed debts open on the day as Debts, and nothing of closed or Lent ones', () => {
-    const setup = compositionData();
+    const setup = compositionAtTheEndOf2025();
     const { services, reports, bank, rate } = setup;
     const credit = unwrap(services.accounts.create({ institution_id: bank.id, name: 'Credit' }));
     importOperations(services, credit.id, [

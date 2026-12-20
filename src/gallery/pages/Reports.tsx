@@ -60,7 +60,6 @@ import { formatAmount, formatCompactAmount, withSymbol } from '../../format/form
 import { chartFallbackPalette, chartSeriesColors, feeTypeColors } from '../../styles/chart-colors';
 import { Example, Section } from '../chrome';
 
-/** Slices with shares of `total`, colored from the fallback palette in order. */
 function slicesOf(total: number, parts: [name: string, amount: number][], colorOffset = 0): DonutSlice[] {
   return parts.map(([name, amount], index) => ({
     key: name,
@@ -77,12 +76,10 @@ const sixCategories = slicesOf(sixTotal, [
   ['Groceries', 33227.0],
   ['Vacation', 18200.0],
   ['Education', 9860.73],
-  // One long name: cut in a legend and wrapped in a table.
   ['Home maintenance, repairs, and garden supplies for the summer house', 6100.5],
   ['Software', 3496.0],
 ]);
 
-// The backend sends the top 9 categories and "Other" for the rest of 14.
 const manyTotal = 1222776.45;
 const manyCategories: DonutSlice[] = [
   ...slicesOf(manyTotal, [
@@ -113,7 +110,6 @@ const manyOtherSlices: DonutSlice[] = slicesOf(
 
 const oneCategory = slicesOf(845.1, [['Groceries', 845.1]]);
 
-/** components/reports: the donut chart, in every state. */
 function DonutExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -136,7 +132,6 @@ function DonutExamples() {
   );
 }
 
-/** components/reports: the chart tooltip on its own. */
 function TooltipExamples() {
   return (
     <div className="flex w-full flex-wrap items-start gap-6">
@@ -231,7 +226,6 @@ const rankedItems: RankedBarItem[] = [
   },
 ];
 
-/** components/reports: ranked horizontal bars with optional Mandatory / Optional split. */
 function RankedBarsExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -346,7 +340,6 @@ const shareViewPoints: StackedBarPoint[] = multiYearPoints.map((point) => {
   };
 });
 
-/** components/reports: stacked bar charts for monthly timeline, multi-year history, and 100% share view. */
 function StackedBarExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -453,7 +446,6 @@ const sparklineItems: CategorySparklineItem[] = sparklineSpecs.map((spec, index)
   latestAmount: spec.amounts[spec.amounts.length - 1],
 }));
 
-/** components/reports: multi-year category sparkline grid with partial year and show-all toggle. */
 function SparklineGridExamples() {
   const mixedFavorable: CategorySparklineItem[] = [
     {
@@ -501,10 +493,8 @@ function SparklineGridExamples() {
   );
 }
 
-/** A row of an expense summary: the amounts of a category, split by mandatory and regular. */
 type SummarySample = { category: string; total: number; mandatory: number; regular: number };
 
-/** The columns of Expense Summary, with every amount's percentage of `of`. */
 function summaryColumns(of: number): ReportColumn<SummarySample>[] {
   const pair = (
     header: string,
@@ -524,7 +514,6 @@ function summaryColumns(of: number): ReportColumn<SummarySample>[] {
   ];
 }
 
-/** A summary of the slices, each with made-up mandatory and regular parts, and their Total row. */
 function summaryOf(slices: DonutSlice[]): { rows: SummarySample[]; total: SummarySample } {
   const rows = slices.map((slice, index) => ({
     category: slice.name,
@@ -608,7 +597,6 @@ const richColumns: ReportColumn<RichSummarySample>[] = [
   { key: 'regular', header: 'Regular', kind: 'amount', sortable: true, muteZero: true, value: (row) => row.regular },
 ];
 
-/** components/reports: the report table, as Expense Summary shows it. */
 function TableExamples() {
   const six = summaryOf(sixCategories);
   const [selectedKey, setSelectedKey] = useState<string | null>(richRows[0].key);
@@ -739,7 +727,6 @@ function TableExamples() {
   );
 }
 
-/** components/reports: report period context strip with optional unconverted warning. */
 function PeriodBarExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -765,7 +752,6 @@ function PeriodBarExamples() {
   );
 }
 
-/** components/reports: KPI strip in full-year, partial-year, and incomes configurations. */
 function KpiStripExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -1138,7 +1124,6 @@ const quadrantSamples: QuadrantCardData[] = [
   },
 ];
 
-/** components/reports: 2x2 spending flexibility matrix. */
 function QuadrantMatrixExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -1329,7 +1314,6 @@ const currencyMixItems: CurrencyMixItem[] = [
   { currency: 'CZK', amount: 4873.3, percent: 3.3, count: 21 },
 ];
 
-/** components/reports: multi-currency breakdown. */
 function CurrencyMixExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -1383,7 +1367,6 @@ const topRecordItems: TopRecordItem[] = [
   },
 ];
 
-/** components/reports: bank commissions spotlight card and empty state. */
 function BankCommissionsSpotlightExamples() {
   const institutions: BankCommissionInstitutionItem[] = [
     {
@@ -1458,7 +1441,6 @@ function BankCommissionsSpotlightExamples() {
   );
 }
 
-/** components/reports: ranked top records list and empty state. */
 function TopRecordsExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -1476,7 +1458,6 @@ type DonutData = { slices: DonutSlice[]; total: number };
 
 const donutData: DonutData = { slices: sixCategories, total: sixTotal };
 
-/** A report section with the donut of six categories in the given state, with Export PNG unless `noExport`. */
 function DonutSection({ data, noExport = false }: { data: ReportData<DonutData>; noExport?: boolean }) {
   return (
     <ReportSection<DonutData>
@@ -1492,7 +1473,6 @@ function DonutSection({ data, noExport = false }: { data: ReportData<DonutData>;
   );
 }
 
-/** components/reports: the report section, in every state; the states are given, not loaded. */
 function ReportSectionExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -1518,7 +1498,6 @@ function ReportSectionExamples() {
   );
 }
 
-/** A report page with the donut. */
 function ExpensesPage({ stale = false }: { stale?: boolean }) {
   return (
     <ReportPage title="Expenses Report" stale={stale} onRefresh={() => {}}>
@@ -1527,7 +1506,6 @@ function ExpensesPage({ stale = false }: { stale?: boolean }) {
   );
 }
 
-/** components/reports: the report page, with and without the Refresh pill. */
 function ReportPageExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -1535,7 +1513,6 @@ function ReportPageExamples() {
         <ExpensesPage />
       </Example>
       <Example title="Exchange rates updated, in a 400px area">
-        {/* Scrolls like the working area, so the pill can be seen staying at its bottom. */}
         <div className="h-100 overflow-y-auto rounded-lg border border-border pt-6 pr-4 pb-6 pl-6">
           <ExpensesPage stale />
         </div>
@@ -1544,7 +1521,6 @@ function ReportPageExamples() {
   );
 }
 
-/** components/reports: donut chart, line chart, and sparkline grid. */
 export function ReportChartsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -1574,7 +1550,6 @@ const waterfallSteps: WaterfallStep[] = [
   { key: 'net_savings', label: 'Net Savings', amount: 34820, kind: 'total', color: chartSeriesColors.netSavings },
 ];
 
-/** components/reports: waterfall chart. */
 function WaterfallExamples() {
   return (
     <div className="flex w-full flex-col gap-6">
@@ -1585,7 +1560,6 @@ function WaterfallExamples() {
   );
 }
 
-/** components/reports: ranked bars, stacked bars, waterfall, the arrows of two years, and share shift. */
 export function ReportBarsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -1694,7 +1668,6 @@ export function ReportBarsPage() {
   );
 }
 
-/** components/reports: the chart tooltip. */
 export function ReportTooltipPage() {
   return (
     <Section title="Chart tooltip">
@@ -1703,7 +1676,6 @@ export function ReportTooltipPage() {
   );
 }
 
-/** components/reports: the report table. */
 export function ReportTablePage() {
   return (
     <div className="flex flex-col gap-8">
@@ -1717,7 +1689,6 @@ export function ReportTablePage() {
   );
 }
 
-/** components/reports: holding drill-down panel with sub-positions table and activity tiles. */
 function HoldingDrilldownExamples() {
   return (
     <HoldingDrilldown
@@ -1757,7 +1728,6 @@ function HoldingDrilldownExamples() {
   );
 }
 
-/** components/reports: the drill-downs of a breakdown row. */
 function RowDrilldownExamples() {
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'].map(
     (label, index) => ({ label, amount: [420, 380, 0, 510, 460, 0, 720, 390, 410, 0, 450, 640][index] }),
@@ -1850,7 +1820,6 @@ function RowDrilldownExamples() {
   );
 }
 
-/** components/reports: all-time portfolio return summary strip and proportion bars. */
 function AllTimeReturnExamples() {
   return (
     <AllTimeReturnCard
@@ -2085,7 +2054,6 @@ function ComparisonTableExamples() {
   return <ReportTable columns={columns} rows={rows} total={total} currencySymbol="€" />;
 }
 
-/** components/reports: the blocks a report is made of: period bar, KPI strip, quadrant matrix, and cards. */
 export function ReportBlocksPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -2175,7 +2143,6 @@ export function ReportBlocksPage() {
   );
 }
 
-/** components/reports: the report section, in every state. */
 export function ReportSectionPage() {
   return (
     <Section title="Report section">
@@ -2184,7 +2151,6 @@ export function ReportSectionPage() {
   );
 }
 
-/** components/reports: the report page, with and without the Refresh pill. */
 export function ReportPagePage() {
   return (
     <Section title="Report page">

@@ -20,13 +20,8 @@ import { alsoDeletes } from './transactions/links';
 import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
 import { institutionOption, institutionsByName } from './accounts/institutions';
 
-/** A row of the table, as `statementImports.list` answers it. */
 type StatementRow = Awaited<ReturnType<typeof window.api.statementImports.list>>['items'][number];
 
-/**
- * The filters of the page (user-interface.md 5.20): the institutions of the panel, and the account, the transaction, and
- * the imports that only a link sets.
- */
 type StatementFilter = {
   institution_id: string[];
   account_id: string[];
@@ -36,7 +31,6 @@ type StatementFilter = {
 
 type StatementChoices = { institutions: InstitutionDto[] };
 
-/** A count of the table: a plain number. */
 const countColumn = (id: 'created' | 'updated' | 'changed', header: string): Column<StatementRow> => ({
   id,
   header,
@@ -46,7 +40,6 @@ const countColumn = (id: 'created' | 'updated' | 'changed', header: string): Col
   detail: (row) => <span className="font-numeric">{row[id]}</span>,
 });
 
-/** The account of an import: the one account of the file, or how many it has. */
 const accountsOf = (row: StatementRow) => row.account ?? countOf(row.accounts, 'account');
 
 const columns: Column<StatementRow>[] = [
@@ -75,10 +68,6 @@ const columns: Column<StatementRow>[] = [
   countColumn('changed', 'Changed'),
 ];
 
-/**
- * What Confirm Deletion says of the undo: the transactions deleted, and the values that go back or stay; a count of
- * values that is 0 is left out.
- */
 function undoNote({ created, undone, kept, records }: UndoCounts): string {
   const parts = [
     `${countOf(created, 'transaction')} they created will be deleted`,
@@ -87,12 +76,10 @@ function undoNote({ created, undone, kept, records }: UndoCounts): string {
   ];
   const note =
     parts.length === 1 ? `${parts[0]}.` : `${parts.slice(0, -1).join(', ')}, and ${parts[parts.length - 1]}.`;
-  // The records made of the transactions it deletes go with them.
   const also = alsoDeletes(records);
   return also ? `${note} ${also}` : note;
 }
 
-/** The description of the page (user-interface.md 5.20). */
 const statementsConfig = (): DataPageConfig<
   StatementRow,
   StatementFilter,
@@ -145,33 +132,23 @@ const statementsConfig = (): DataPageConfig<
   },
   deleteNote: async (selection) => undoNote(await window.api.statementImports.undoCounts(selection as never)),
   rowName: (row) => row.file_name,
-  // A statement comes only from the import of a file on Transactions, and is never edited but for its periods.
   fields: [],
-  // Nothing keeps an import: its errors are always empty, and no row of them is named.
   batchDelete: (selection) =>
     window.api.statementImports.batchDelete(selection as never) as Promise<Result<BatchDeleteResult<StatementRow>>>,
   export: (selection, exported) => window.api.statementImports.export(selection as never, exported as never),
 });
 
 export type StatementsPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
 };
 
-/** Statements → Statements (user-interface.md 5.20). */
 export function StatementsPage({ scope, onWrite }: StatementsPageProps) {
   const config = useMemo(() => statementsConfig(), []);
   return <DataPage config={config} scope={scope} onWrite={onWrite} />;
 }
 
-/**
- * The accounts of a statement import in its details panel, each with its period, its counts, and Edit period. They
- * load with the panel and after every answer of the list.
- */
 function StatementAccounts({ row, answer, onSaved }: { row: StatementRow; answer: unknown; onSaved: () => void }) {
-  // Those of the import before stay while these load; until then Edit period opens nothing.
   const { data: details, loaded } = usePanelLoad(row.id, () => window.api.statementImports.get(row.id), [answer]);
   const [editing, setEditing] = useState<StatementImportDetails['statements'][number]>();
   const statements = details?.statements;
@@ -203,7 +180,6 @@ function StatementAccounts({ row, answer, onSaved }: { row: StatementRow; answer
           statement={editing}
           onClose={(saved) => {
             setEditing(undefined);
-            // The period of the import follows its statements: the rows load again, and the accounts with them.
             if (saved) onSaved();
           }}
         />
@@ -212,7 +188,6 @@ function StatementAccounts({ row, answer, onSaved }: { row: StatementRow; answer
   );
 }
 
-/** Edit Period: the period of one statement of an import. */
 function PeriodDialog({
   statement,
   onClose,

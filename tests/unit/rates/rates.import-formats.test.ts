@@ -41,7 +41,6 @@ describe('RateService.import passed formats', () => {
   });
 });
 
-/** Imports a rates file whose date column holds `dates` and returns the date format it was read with. */
 function guessedDateFormat(dates: string[]): string {
   return newRateService().import([HEADER, ...dates.map((date) => [date, 'USD', 'UAH', '41.5'])]).dateFormat;
 }
@@ -239,8 +238,7 @@ describe('RateService.import guessed date format', () => {
     expect(newRateService(today).import(file).dateFormat).toBe('DD/MM/YYYY');
   });
 
-  it('import guesses the date format from the first and last 500 unique dates', () => {
-    // 1000 dates split around 2000 unreadable values: the whole file is readable for less than half, the sample fully
+  it('import guesses the date format from the first and last 500 unique dates, readable in the sample though not in most of the file', () => {
     const dates = days('2021-01-01', '2023-09-27').map((iso) => iso.split('-').reverse().join('.'));
     const junk = Array.from({ length: 2000 }, (_, i) => `n/a ${i}`);
     expect(dates).toHaveLength(1000);
@@ -248,7 +246,6 @@ describe('RateService.import guessed date format', () => {
   });
 });
 
-/** Imports a rates file whose rate column holds `rates`; returns the number format and the stored rates by date. */
 function guessedNumbers(rates: string[]) {
   const service = newRateService();
   const dates = days('2026-01-01', '2026-03-14');
@@ -391,7 +388,6 @@ describe('RateService.seed formats', () => {
   });
 });
 
-/** Imports three valid rates plus one row whose rate is `rate`; returns the error reason of that row. */
 function negativeRateError(rate: string) {
   const res = newRateService().import([
     HEADER,
@@ -436,7 +432,6 @@ describe('RateService.import negative numbers', () => {
 });
 
 describe('RateService.import dates with a time', () => {
-  /** Imports a rates file with these dates and returns the result and the stored dates, oldest first. */
   function imported(dates: string[], options: { dateFormat?: string } = {}) {
     const service = newRateService();
     const res = service.import([HEADER, ...dates.map((date) => [date, 'USD', 'UAH', '41.5'])], options);

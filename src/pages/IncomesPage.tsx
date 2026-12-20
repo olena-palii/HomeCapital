@@ -29,38 +29,30 @@ import { recordFees } from './fees/fees';
 import { yesNoAll } from './shared/options';
 import { categoryIcon } from './shared/category-icons';
 
-/** The own filters of Incomes; MultiSelect takes strings. */
 type IncomeFilter = RecordAccountFilter & {
   category_id: string[];
   passive: 'all' | 'yes' | 'no';
 };
 
-/** Filters and optional sort that can be pre-applied when opening Incomes (for example from a report drill-down). */
 export type IncomeInitialFilter = Partial<CommonFilter & IncomeFilter> & {
   sort?: Sort;
 };
 
-/** The own Add / Edit values: the category as a Select value. */
 type IncomeValues = RecordAccountValues & {
   category_id: string;
   passive: boolean;
 };
 
-/** The own lists of Incomes. */
 type IncomeChoices = RecordAccountChoices & {
-  /** Every income category A→Z, then Unknown. */
   categories: IncomeCategoryDto[];
 };
 
-/** The description of the page (user-interface.md 5.5). */
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
 export const incomesConfig = (api: () => typeof window.api.incomes = () => window.api.incomes) =>
   recordPage<typeof window.api.incomes, IncomeFilter, IncomeValues, IncomeChoices>({
-    // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api,
     title: 'Incomes',
     total: { label: 'Total Incomes' },
-    // Income that was taken back is a reversal.
     refund: {
       name: 'Reversal',
       plural: 'Reversals',
@@ -68,12 +60,10 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
       table: 'incomes',
       mirrored: ['category_id', 'passive'],
     },
-    // A part is split off a record made of a transaction.
     detailsAction: splitAction(
       'Split Income',
       (id): LinkConfig => incomesConfig(splitApi(window.api.incomes, 'incomes', id)) as unknown as LinkConfig,
     ),
-    // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="incomes" id={row.id} version={page.answer} />,
     recordName: 'income',
@@ -85,8 +75,6 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
       accountColumn(),
       amount,
       currency,
-      // The backend sorts incomes by category id, not by the category name (user-interface.md 5.5).
-      // A dot of the category color before its name; the backend gives Unknown none.
       {
         id: 'category',
         header: 'Category',
@@ -95,8 +83,6 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
         sortBy: 'category_id',
         color: (row) => row.category_color,
         icon: (row) => categoryIcon(row.category_icon)?.icon,
-        // The taxes expected from the income, when its category has a tax rate: the rate as entered is in the name
-        // of the row, and the value is that share of the original amount, in the original currency.
         detailAfter: [
           {
             label: (row) => `Expected Taxes (${formatNumber(row.tax_rate ?? 0, 3, 0)}%)`,
@@ -113,7 +99,6 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
       description,
     ],
     choices: {
-      // A→Z, then the built-in Unknown.
       categories: () => window.api.incomeCategories.choices(),
       ...accountChoices((column) => window.api.incomes.options(column)),
     },
@@ -149,7 +134,6 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
     },
     own: {
       valuesOf: (row) => ({ category_id: String(row.category_id), passive: row.passive, ...accountValuesOf(row) }),
-      // An empty category is `null`, so the backend answers that it is required.
       toInput: (values) => ({
         ...('category_id' in values && { category_id: values.category_id ? Number(values.category_id) : null }),
         ...accountInput(values),
@@ -163,7 +147,6 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
         id: 'category_id',
         label: 'Category',
         defaultValue: '',
-        // A chosen category copies its Passive; in Bulk Update only the category is set.
         render: ({ value, setValues, error, disabled }, { choices }) => (
           <Select
             label="Category"
@@ -202,17 +185,12 @@ export const incomesConfig = (api: () => typeof window.api.incomes = () => windo
   });
 
 export type IncomesPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
-  /** Optional filters applied when opening the page. */
   initialFilters?: IncomeInitialFilter;
-  /** Shows a back arrow before the title, to the report that deep-linked here. */
   back?: PageBack;
 };
 
-/** Data → Incomes (user-interface.md 5.5). */
 export function IncomesPage({ scope, onWrite, initialFilters, back }: IncomesPageProps) {
   const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => incomesConfig(), []);

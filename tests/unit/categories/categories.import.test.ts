@@ -258,10 +258,8 @@ describe('CategoryService.import — column handling', () => {
 
   it('pads short rows with empty strings for missing trailing cells', () => {
     const service = newService();
-    const result = service.import([
-      ['name', 'color'],
-      ['Food'], // color cell missing
-    ]);
+    const rowWithoutItsColorCell = ['Food'];
+    const result = service.import([['name', 'color'], rowWithoutItsColorCell]);
     expect(result.imported).toBe(1);
     const [row] = service.list({}).items;
     expect(row.name).toBe('Food');

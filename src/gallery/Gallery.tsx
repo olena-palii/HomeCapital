@@ -11,7 +11,6 @@ import { defaultGalleryPage, findGalleryPage, galleryGroups } from './registry';
 
 type PreviewWidth = 'full' | '720' | '480';
 
-/** Every theme in one list, the light ones first: choosing one shows it, whatever the system is. */
 const themeOptions: { value: LightTheme | DarkTheme; label: string; swatch: ThemeSwatch }[] = [
   ...lightThemes,
   ...darkThemes,
@@ -35,11 +34,9 @@ function pageFromHash(): string {
 }
 
 export type GalleryProps = {
-  /** Opens directly on this page id instead of reading `window.location.hash`. */
   initialPage?: string;
 };
 
-/** Every component in every state, opened with `npm run gallery` to review the look after a change. */
 export function Gallery({ initialPage }: GalleryProps = {}) {
   const [pageId, setPageId] = useState<string>(() =>
     initialPage ? (findGalleryPage(initialPage)?.id ?? defaultGalleryPage.id) : pageFromHash(),
@@ -83,7 +80,6 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             <span className="font-caption text-text-muted">Width</span>
             <ToggleGroup type="single" value={width} onChange={setWidth} options={widthOptions} />
           </div>
-          {/* Every component in every theme, and in every chart colors of the theme shown, without opening the settings. */}
           <Select
             aria-label="Theme"
             value={appearance[shownKind(appearance)]}
@@ -101,9 +97,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             }
             options={chartPaletteOptions(shownKind(appearance))}
           />
-          {/* The backups as the demo pauses them, for the page Backups of the settings. */}
           <Switch label="Demo open" checked={backups.paused ?? false} onChange={backups.onPausedChange} />
-          {/* The settings of the app's header (user-interface.md 3.2). */}
           <IconButton icon={Settings} label="Settings" onClick={() => setSettingsOpen(true)} />
         </div>
         {settingsOpen && (
@@ -152,7 +146,6 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             );
           })}
         </nav>
-        {/* Room for the scroll bar is kept, so pages do not shift horizontally between short and tall views. */}
         <main ref={mainRef} className="min-w-0 flex-1 overflow-y-auto bg-surface p-6 [scrollbar-gutter:stable]">
           <div className="flex flex-col gap-6">
             <h1 className="font-title text-text">{current.label}</h1>
@@ -166,7 +159,6 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   );
 }
 
-/** A schedule that is on, whose last attempt failed: the page Backups shows every row it has. */
 const galleryBackups: BackupsState = {
   enabled: true,
   folder: '/Users/me/Documents/Home Capital Backups',
@@ -180,11 +172,6 @@ const galleryBackups: BackupsState = {
   },
 };
 
-/**
- * The page Backups of the gallery's settings, kept in the page: a change shows at once, Choose... picks a folder of
- * its own, Back up now succeeds, and turning the schedule on without a folder is refused, as the app refuses it.
- * Demo open in the header pauses them, as the demo does.
- */
 function useGalleryBackups(): BackupsProps & { onPausedChange: (paused: boolean) => void } {
   const [state, setState] = useState(galleryBackups);
   const [paused, setPaused] = useState(false);

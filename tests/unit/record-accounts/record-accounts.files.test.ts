@@ -8,11 +8,10 @@ describe('the account of a record in files', () => {
   it('files of records read and write Institution, Account Name, and Account Number', () => {
     const { services, expense, account } = accountsSetup();
     const black = account({ name: 'Black', account_number: '26201234' });
-    // Of the same name: the number tells them apart, the IBAN when there is no account number.
-    const other = account({ name: 'Black', iban: 'UA44 1234 5600 0000 0012 3456 0005' });
+    const sameNameToldApartByIban = account({ name: 'Black', iban: 'UA44 1234 5600 0000 0012 3456 0005' });
     expense({ account_id: black.id, original_amount: 7 });
     expense({ original_amount: 9 });
-    expense({ account_id: other.id, original_amount: 11 });
+    expense({ account_id: sameNameToldApartByIban.id, original_amount: 11 });
     const file = unwrap(services.expenses.export({ sortBy: 'id', sortOrder: 'asc' }, COLUMNS));
     expect(file).toEqual([
       HEADER,
@@ -24,7 +23,7 @@ describe('the account of a record in files', () => {
     expect(services.expenses.import(file)).toMatchObject({ imported: 3, failed: 0 });
     expect(
       services.expenses.list({ sortBy: 'original_amount', sortOrder: 'asc' }).items.map((row) => row.account_id),
-    ).toEqual([black.id, null, other.id]);
+    ).toEqual([black.id, null, sameNameToldApartByIban.id]);
   });
 
   it('a row without any part of an account is stored with Unknown; an account not found, or several, fail the row', () => {
@@ -70,16 +69,20 @@ describe('the account of a record in files', () => {
       ['2026-03-10', '', '', '', '6', 'EUR'],
     ]);
     expect(stored).toMatchObject({ imported: 2, failed: 0 });
-    const result = services.expenses.import([
-      HEADER,
-      // Stored on Gold once: the row that names Gold is that record, and the row that names no account is one more.
+    const theGoldRecordAndOneMoreWithoutAnAccount = [
       ['2026-03-10', '', 'Gold', '', '5', 'EUR'],
       ['2026-03-10', '', '', '', '5', 'EUR'],
-      // Named on Silver: another record than the one on Gold and the one of Unknown.
+    ];
+    const newRecordsOnSilver = [
       ['2026-03-10', '', 'Silver', '', '5', 'EUR'],
       ['2026-03-10', '', 'Silver', '', '6', 'EUR'],
-      // Stored on Unknown: a row that names no account is that record.
-      ['2026-03-10', '', '', '', '6', 'EUR'],
+    ];
+    const theRecordOnUnknown = [['2026-03-10', '', '', '', '6', 'EUR']];
+    const result = services.expenses.import([
+      HEADER,
+      ...theGoldRecordAndOneMoreWithoutAnAccount,
+      ...newRecordsOnSilver,
+      ...theRecordOnUnknown,
     ]);
     expect(result).toMatchObject({ imported: 3, duplicates: 2, failed: 0 });
     expect(result.duplicateRows.slice(1).map((row) => [row[2], row[4]])).toEqual([

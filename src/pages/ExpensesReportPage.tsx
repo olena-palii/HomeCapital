@@ -83,7 +83,6 @@ type CategoryTopEntry = { status: 'ready'; items: TopExpenseRow[] } | { status: 
 
 export type ExpensesReportPageProps = {
   scope: ReportScope;
-  /** Opens a page of Data with filters; `view` is where the user was, to come back to. */
   onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
 };
@@ -143,19 +142,16 @@ const QUADRANT_META: Record<QuadrantKey, { title: string; subtitle: string; desc
   },
 };
 
-/** Converts a backend donut slice to the chart's slice shape; "Other" uses the fixed gray color. */
 function toDonutSlice(slice: ServiceDonutSlice): DonutSlice {
   return {
     key: String(slice.category_id ?? 'other'),
     name: slice.category,
     color: slice.color ?? chartSeriesColors.other,
     amount: slice.total,
-    // A slice is a category above zero, which has a share.
     share: slice.total_percent ?? 0,
   };
 }
 
-/** Converts a backend top expense row into the display card item shape. */
 function toTopRecordItem(row: TopExpenseRow): TopRecordItem {
   return {
     id: row.id,
@@ -179,26 +175,17 @@ function toTopRecordItem(row: TopExpenseRow): TopRecordItem {
   };
 }
 
-/**
- * The category chart's state of the summary: empty when no category has positive spending (e.g. net refunds), though
- * Expense Breakdown still lists them.
- */
 function categoryChartOf<T extends Pick<SummaryReport, 'slices'>>(summary: ReportData<T>): ReportData<T> {
   if (summary.status === 'ready' && summary.data.slices.length === 0) return { status: 'empty' };
-  // Reloading away from such a year shows no empty chart under the spinner.
-  if (summary.status === 'loading' && summary.previous?.slices.length === 0) return { status: 'loading' };
+  const reloadingAwayFromAYearWithNoSlices = summary.status === 'loading' && summary.previous?.slices.length === 0;
+  if (reloadingAwayFromAYearWithNoSlices) return { status: 'loading' };
   return summary;
 }
 
-/** Subscriptions Spotlight content: the summary's subscription totals with the largest subscription charges. */
 type SubscriptionsSpotlight = WithCurrency<
   Pick<SummaryReport, 'subscriptions' | 'is_partial'> & { items: TopExpenseRow[] }
 >;
 
-/**
- * Combines `summary` and `top` states into the Subscriptions Spotlight section state: empty when there are no
- * subscription expenses in the period.
- */
 function subscriptionsSpotlightOf(
   summary: ReportData<WithCurrency<SummaryReport>>,
   top: ReportData<WithCurrency<{ items: TopExpenseRow[] }>>,
@@ -211,12 +198,11 @@ function subscriptionsSpotlightOf(
   }
   const prevSummary = shownOf(summary);
   if (!prevSummary || prevSummary.subscriptions.total <= 0) return { status: 'loading' };
-  // The previous top charges belong to the previous totals only while both calls are still reloading.
-  const prevItems = summary.status === 'loading' && top.status === 'loading' ? (top.previous?.items ?? []) : [];
+  const bothStillReloading = summary.status === 'loading' && top.status === 'loading';
+  const prevItems = bothStillReloading ? (top.previous?.items ?? []) : [];
   return { status: 'loading', previous: { ...prevSummary, items: prevItems } };
 }
 
-/** Subtitle for Expenses by Category: active category count and top-2 concentration when at least 2 categories exist. */
 function categorySubtitle(summary: SummaryReport | undefined): string | undefined {
   if (!summary) return undefined;
   const active = summary.rows.filter((r) => r.total > 0).sort((a, b) => b.total - a.total);
@@ -227,7 +213,6 @@ function categorySubtitle(summary: SummaryReport | undefined): string | undefine
   return `${base} · Top 2 (${active[0].category}, ${active[1].category}) account for ${formatPercent(topTwoShare)}`;
 }
 
-/** Combines `summary` and `monthly` states into the unified Expense Breakdown section state. */
 function breakdownOf(
   summary: ReportData<WithCurrency<SummaryReport>>,
   monthly: ReportData<WithCurrency<MonthlySummaryReport>>,
@@ -263,7 +248,6 @@ function breakdownOf(
   return { status: 'loading' };
 }
 
-/** Ranked bar items for positive categories, largest first. */
 function rankedBarsOf(summary: SummaryReport): RankedBarItem[] {
   return summary.rows
     .filter((row) => row.total > 0 && row.category_id !== null)
@@ -279,7 +263,6 @@ function rankedBarsOf(summary: SummaryReport): RankedBarItem[] {
     }));
 }
 
-/** Series definition for the Monthly Spending Timeline chart. */
 function timelineSeries(mode: TimelineMode): StackedBarSeries[] {
   if (mode === 'mandatory') {
     return [
@@ -302,7 +285,6 @@ function timelineSeries(mode: TimelineMode): StackedBarSeries[] {
   return [{ key: 'total', name: 'Total', color: chartSeriesColors.total }];
 }
 
-/** Chart points for Monthly Spending Timeline. */
 function timelinePoints(timeline: WithCurrency<MonthlyTimelineReport>, mode: TimelineMode): StackedBarPoint[] {
   const series = timelineSeries(mode);
   return timeline.points.map((point) => {
@@ -340,7 +322,6 @@ function timelinePoints(timeline: WithCurrency<MonthlyTimelineReport>, mode: Tim
   });
 }
 
-/** Series definition for the Expense History stacked bar chart. */
 function historySeries(mode: HistoryMode): StackedBarSeries[] {
   if (mode === 'regular') {
     return [
@@ -354,7 +335,6 @@ function historySeries(mode: HistoryMode): StackedBarSeries[] {
   ];
 }
 
-/** Chart points for Expense History, including YoY labels and annualized projection caps on partial years. */
 function historyPoints(points: HistoryPoint[], symbol: string, mode: HistoryMode): StackedBarPoint[] {
   const series = historySeries(mode);
   return points.map((point) => {
@@ -388,7 +368,6 @@ function historyPoints(points: HistoryPoint[], symbol: string, mode: HistoryMode
   });
 }
 
-/** Builds ranked sparkline items from `categoryHistory`, comparing `selectedYear` against `selectedYear - 1`. */
 function sparklineItemsOf(
   ch: CategoryHistory,
   partialYears: ReadonlySet<number>,
@@ -450,7 +429,6 @@ function sparklineItemsOf(
   return categoryItems;
 }
 
-/** Reports → Expenses ([user-interface.md 6.1](../../docs/user-interface.md#61-reports-expenses)). */
 export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: ExpensesReportPageProps) {
   const { year, currency } = scope;
   const scopeKey = `${year}-${currency}`;
@@ -514,7 +492,6 @@ export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: Expe
     },
   });
 
-  /** Opens Data → Expenses with `filter`, remembering where the user was scrolled on the report. */
   const onOpenExpenses = onOpenData
     ? (filter: ExpenseInitialFilter) => {
         const container = rootRef.current ? findScrollContainer(rootRef.current) : null;
@@ -544,7 +521,6 @@ export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: Expe
 
   const columns = useMemo(() => expenseBreakdownColumns({ currency, mode: breakdownMode }), [currency, breakdownMode]);
 
-  // On-demand fetch of the top 5 expenses for the currently expanded category row, cached per scope + refresh.
   const expandedCategoryId = selectedCategoryKey !== null ? Number(selectedCategoryKey) : null;
   const expandedCacheKey =
     expandedCategoryId !== null ? `${year}-${currency}-${refreshGen}-${expandedCategoryId}` : null;

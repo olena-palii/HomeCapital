@@ -4,8 +4,7 @@ import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import { Button, Dialog, DialogBody, DialogFooter, Select } from '../../../src/components/base';
 
-/** A page with a button that opens the dialog; the dialog is rendered only while open. */
-function Page() {
+function PageRenderingDialogOnlyWhileOpen() {
   const [open, setOpen] = useState(false);
   return (
     <>
@@ -28,7 +27,6 @@ function Page() {
   );
 }
 
-/** Add Expense with a single-line and a multi-line field, Cancel, and Save as the submit button. */
 function FormDialog({
   onSave,
   onCancel = vi.fn(),
@@ -56,7 +54,6 @@ function FormDialog({
   );
 }
 
-/** Add Expense whose only field is the Currency dropdown. */
 function CurrencyDialog({ onSave = vi.fn(), onClose = vi.fn() }: { onSave?: () => void; onClose?: () => void }) {
   const [currency, setCurrency] = useState<string>('EUR');
   return (
@@ -149,8 +146,8 @@ describe('Dialog', () => {
     );
     await screen.getByLabelText('Description').fill('Groceries');
 
-    // The top left corner of the window is covered by the overlay, away from the centered dialog.
-    await userEvent.click(document.body, { position: { x: 4, y: 4 } });
+    const overlayInTopLeftCorner = { x: 4, y: 4 };
+    await userEvent.click(document.body, { position: overlayInTopLeftCorner });
 
     expect(onClose).not.toHaveBeenCalled();
     await expect.element(screen.getByLabelText('Description')).toHaveValue('Groceries');
@@ -235,7 +232,7 @@ describe('Dialog', () => {
   });
 
   it('after the dialog closes, the focus returns to the button that opened it', async () => {
-    const screen = await render(<Page />);
+    const screen = await render(<PageRenderingDialogOnlyWhileOpen />);
 
     await screen.getByRole('button', { name: 'Add' }).click();
     await screen.getByRole('button', { name: 'Cancel' }).click();
@@ -434,12 +431,14 @@ describe('Dialog', () => {
       </Dialog>,
     );
 
-    // The scroll bar is drawn along the element that scrolls: the nearest one around the content that overflows.
-    let scrolling = screen.getByText('Column 1').element().parentElement!;
-    while (scrolling.scrollHeight <= scrolling.clientHeight) scrolling = scrolling.parentElement!;
+    let nearestScrollingAroundContent = screen.getByText('Column 1').element().parentElement!;
+    while (nearestScrollingAroundContent.scrollHeight <= nearestScrollingAroundContent.clientHeight)
+      nearestScrollingAroundContent = nearestScrollingAroundContent.parentElement!;
     const next = screen.getByRole('button', { name: 'Next' }).element();
 
-    expect(scrolling.contains(next)).toBe(false);
-    expect(next.getBoundingClientRect().top).toBeGreaterThanOrEqual(scrolling.getBoundingClientRect().bottom);
+    expect(nearestScrollingAroundContent.contains(next)).toBe(false);
+    expect(next.getBoundingClientRect().top).toBeGreaterThanOrEqual(
+      nearestScrollingAroundContent.getBoundingClientRect().bottom,
+    );
   });
 });

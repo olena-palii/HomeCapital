@@ -22,16 +22,15 @@ type Expense = {
   amount: number | null;
   currency: string;
   category: string;
-  /** None for Unknown, which shows no dot. */
   category_color: string | null;
-  /** A value of a fixed list, told by its icon; Unknown has none. */
   payment: string;
   mandatory: boolean;
   regular: boolean;
   description: string;
 };
 
-/** The icons of the sample values of a fixed list. */
+const widthOfLongestFixedListValue = 'min-w-24';
+
 const paymentIcons: Record<string, LucideIcon> = { Card: CreditCard, Cash: Banknote };
 
 const expenseColumns: Column<Expense>[] = [
@@ -39,21 +38,19 @@ const expenseColumns: Column<Expense>[] = [
   { id: 'amount', header: 'Amount', kind: 'amount', sortable: true },
   { id: 'currency', header: 'Currency', shortHeader: 'Ccy', kind: 'text', sortable: true },
   { id: 'category', header: 'Category', kind: 'badge', sortable: true, color: (row) => row.category_color },
-  // A fixed list needs no room for the names a user gives: the column is as wide as its longest value.
   {
     id: 'payment',
     header: 'Payment',
     kind: 'badge',
     sortable: true,
     icon: (row) => paymentIcons[row.payment],
-    minWidth: 'min-w-24',
+    minWidth: widthOfLongestFixedListValue,
   },
   { id: 'mandatory', header: 'Mandatory', kind: 'flag', sortable: true },
   { id: 'regular', header: 'Regular', kind: 'flag', sortable: true },
   { id: 'description', header: 'Description', kind: 'longText', sortable: true },
 ];
 
-/** Sample categories with their colors; Unknown has none, so its badge shows no dot. */
 const categories: { name: string; color: string | null }[] = [
   { name: 'Food', color: '#16a34a' },
   { name: 'Transport', color: '#2563eb' },
@@ -63,7 +60,6 @@ const categories: { name: string; color: string | null }[] = [
 ];
 const descriptions = ['Weekly shop at the market and the supermarket', 'Bus pass', 'New lamp', ''];
 
-/** 23 sample expenses: every kind of cell, a long category name, a long description, and one unconverted amount. */
 const expenses: Expense[] = Array.from({ length: 23 }, (_, index) => ({
   id: index + 1,
   date: `2026-${String((index % 11) + 1).padStart(2, '0')}-${String((index % 27) + 1).padStart(2, '0')}`,
@@ -77,7 +73,6 @@ const expenses: Expense[] = Array.from({ length: 23 }, (_, index) => ({
   description: descriptions[index % descriptions.length],
 }));
 
-/** The rows sorted as the backend would: unconverted amounts last. */
 function sortRows(rows: Expense[], sort: Sort | undefined): Expense[] {
   if (!sort) return rows;
   const key = sort.column as keyof Expense;
@@ -102,10 +97,8 @@ const yesNo = [
 const currencyOptions = ['EUR', 'UAH', 'USD'].map((code) => ({ value: code, label: code }));
 const nothingSelected: Selection = { all: false, ids: [] };
 
-/** Whether a flag passes an All / Yes / No filter. */
 const passes = (filter: YesNo, flag: boolean) => filter === 'all' || (filter === 'yes') === flag;
 
-/** The expenses that match the search and the filters, as the backend would find them. */
 function findRows(search: string, filters: Filters): Expense[] {
   const text = search.toLowerCase();
   return expenses.filter(
@@ -119,10 +112,6 @@ function findRows(search: string, filters: Filters): Expense[] {
   );
 }
 
-/**
- * A data table with its toolbar that searches, filters, sorts, selects, and pages its sample expenses in memory, as a
- * data page will with the backend.
- */
 function WorkingTable() {
   const [search, setSearch] = useState('');
   const [filters, setFilters] = useState(noFilters);
@@ -136,7 +125,6 @@ function WorkingTable() {
   const rows = sortRows(found, sort).slice((page - 1) * pageSize, page * pageSize);
   const count = selection.all ? found.length - selection.except.length : selection.ids.length;
 
-  /** A new search or filter starts over: no selection, the first page. */
   const startOver = () => {
     setSelection(nothingSelected);
     setPage(1);
@@ -255,7 +243,6 @@ const rateColumns: Column<Rate>[] = [
   { id: 'rate', header: 'Rate', kind: 'rate' },
 ];
 
-/** Rates of very different sizes: a small one cut to six decimals, a large one with a thousands separator. */
 const sampleRates: Rate[] = [
   { id: 1, date: '2026-11-20', from: 'UAH', to: 'EUR', rate: 0.02044872 },
   { id: 2, date: '2026-11-20', from: 'EUR', to: 'UAH', rate: 48.9 },
@@ -265,7 +252,6 @@ const sampleRates: Rate[] = [
 const ignore = () => {};
 const nothing: Selection = { all: false, ids: [] };
 
-/** A table that does nothing on clicks, to show one state. */
 function StillTable<TRow extends { id: number }>(props: {
   label: string;
   columns: Column<TRow>[];
@@ -294,7 +280,6 @@ type Currency = {
   syncing?: boolean;
 };
 
-/** A column whose cells are switches, as the default toggle of the Currencies page. */
 const currencyColumns: Column<Currency>[] = [
   {
     id: 'default',
@@ -339,7 +324,6 @@ const sampleCurrencies: Currency[] = [
   { id: 5, code: 'JPY', name: 'Yen', default: false, status: null },
 ];
 
-/** A toolbar as on a page without filters and row selection, with its own control on the right. */
 function ReadOnlyToolbar() {
   const [search, setSearch] = useState('');
   const [hidden, setHidden] = useState<string[]>([]);
@@ -359,11 +343,9 @@ function ReadOnlyToolbar() {
   );
 }
 
-/** Total blocks with and without unconverted warnings. */
 export function TotalBlockPage() {
   return (
     <Section title="Total block">
-      {/* Without the warning on the first row, with it on the second. */}
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap gap-12">
           <TotalCard
@@ -419,7 +401,6 @@ export function TotalBlockPage() {
             className="min-w-80 self-start"
           />
         </div>
-        {/* A total that counts the buys, not every matching record. */}
         <div className="flex flex-wrap gap-12">
           <TotalCard
             title="Total Buy"
@@ -438,7 +419,6 @@ export function TotalBlockPage() {
   );
 }
 
-/** The data table, its toolbar, and the pagination row in every state. */
 export function DataTablePage() {
   return (
     <Section title="Data table">
@@ -447,7 +427,6 @@ export function DataTablePage() {
         <Example title="Toolbar without filters and selection">
           <ReadOnlyToolbar />
         </Example>
-        {/* 0, 1, and 5 rows take the same height. */}
         <Example title="No rows">
           <StillTable label="Expenses" columns={expenseColumns} rows={[]} />
         </Example>
@@ -460,7 +439,6 @@ export function DataTablePage() {
         <Example title="Five rows">
           <StillTable label="Five rows" columns={expenseColumns} rows={expenses.slice(0, 5)} />
         </Example>
-        {/* Always loading, so the spinner stays on after its delay. */}
         <Example title="Loading the first rows">
           <StillTable label="Loading first rows" columns={expenseColumns} rows={[]} loading />
         </Example>
@@ -487,14 +465,16 @@ export function DataTablePage() {
   );
 }
 
-/** The details panel of a record: with relations, without them, and with a section of its own. */
+const containingBlockOfFixedPanelAsTheWindow = 'transform-gpu';
+
 export function DetailsPanelPage() {
   return (
     <Section title="Details panel">
       <div className="flex w-full flex-col gap-6">
         <Example title="Details panel">
-          {/* The transform makes this box the place the fixed panel lies in, as the window is in the app. */}
-          <div className="relative h-120 transform-gpu overflow-hidden rounded-lg border border-border">
+          <div
+            className={`relative h-120 overflow-hidden rounded-lg border border-border ${containingBlockOfFixedPanelAsTheWindow}`}
+          >
             <DetailsPanel
               title="Account Details"
               details={[

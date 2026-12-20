@@ -13,32 +13,28 @@ import { useIsTextCut } from './useIsTextCut';
 import { fieldBorder } from './field-styles';
 import type { FieldProps } from './FieldFrame';
 
-/** An option of a `SearchSelect`. */
 export type SearchOption = {
   value: string;
   label: string;
-  /** Shown after the label in the list only, such as a currency's name; never in the trigger. */
   description?: string;
-  /** What the trigger shows for the chosen option when it is not the label: a code with its name, "CZ Czechia". */
   chosenLabel?: string;
-  /** Words the search also finds the option by, never shown: the country and the name of a time zone. */
   keywords?: string;
 } & OptionMark;
 
 export type SearchSelectProps = Omit<FieldProps, 'className'> & {
-  /** The chosen value; `undefined` shows the placeholder. */
   value: string | undefined;
   onChange: (value: string) => void;
   options: readonly SearchOption[];
   placeholder?: string;
-  /** Placeholder of the search field in the list. */
   searchPlaceholder?: string;
 };
 
-/**
- * Single-select dropdown with a search field, for a long list such as every currency
- * ([user-interface.md 2](../../../docs/user-interface.md#2-components)). The trigger looks like `Select`.
- */
+const descriptionWholeAfterOwnContent = (option: SearchOption) => option.content !== undefined;
+
+function nameOverOwnContentIcons(option: SearchOption): string | undefined {
+  return option.content === undefined ? undefined : [option.label, option.description].filter(Boolean).join(' ');
+}
+
 export function SearchSelect({
   label: fieldLabel,
   required,
@@ -53,14 +49,12 @@ export function SearchSelect({
 }: SearchSelectProps) {
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState('');
-  // The option Enter picks: the first match after each keystroke, moved by the arrows.
-  const [highlight, setHighlight] = useState(0);
+  const [highlightForEnter, setHighlight] = useState(0);
   const listId = useId();
   const shown = searchOptions(options, search);
   const chosen = options.find((option) => option.value === value);
   const label = chosen?.chosenLabel ?? chosen?.label ?? placeholder ?? '';
   const labelRef = useRef<HTMLSpanElement>(null);
-  // A label cut to the trigger's width is shown whole in a tooltip, like `Select`.
   const truncated = useIsTextCut(labelRef, label);
   const candidates = [
     ...(placeholder ? [placeholder] : []),
@@ -71,11 +65,9 @@ export function SearchSelect({
     setOpen(false);
   };
   const optionId = (index: number) => `${listId}-${index}`;
-  // The highlighted option stays in view while the arrows move it through a long list.
   useEffect(() => {
-    if (open) document.getElementById(optionId(highlight))?.scrollIntoView({ block: 'nearest' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, highlight]);
+    if (open) document.getElementById(`${listId}-${highlightForEnter}`)?.scrollIntoView({ block: 'nearest' });
+  }, [open, highlightForEnter, listId]);
   return (
     <FieldFrame label={fieldLabel} required={required} error={error}>
       {(control) => (
@@ -83,7 +75,6 @@ export function SearchSelect({
           open={open}
           onOpenChange={(next) => {
             setOpen(next);
-            // A list opens with every option.
             if (next) {
               setSearch('');
               setHighlight(0);
@@ -134,15 +125,15 @@ export function SearchSelect({
                   placeholder={searchPlaceholder}
                   value={search}
                   aria-controls={listId}
-                  aria-activedescendant={shown.length > 0 ? optionId(highlight) : undefined}
+                  aria-activedescendant={shown.length > 0 ? optionId(highlightForEnter) : undefined}
                   onChange={(event) => {
                     setSearch(event.target.value);
                     setHighlight(0);
                   }}
                   onKeyDown={(event) => {
-                    if (event.key === 'ArrowDown') setHighlight(Math.min(highlight + 1, shown.length - 1));
-                    else if (event.key === 'ArrowUp') setHighlight(Math.max(highlight - 1, 0));
-                    else if (event.key === 'Enter' && shown[highlight]) pick(shown[highlight]);
+                    if (event.key === 'ArrowDown') setHighlight(Math.min(highlightForEnter + 1, shown.length - 1));
+                    else if (event.key === 'ArrowUp') setHighlight(Math.max(highlightForEnter - 1, 0));
+                    else if (event.key === 'Enter' && shown[highlightForEnter]) pick(shown[highlightForEnter]);
                     else return;
                     event.preventDefault();
                   }}
@@ -157,13 +148,8 @@ export function SearchSelect({
                     id={optionId(index)}
                     role="option"
                     aria-selected={option.value === value}
-                    // Own content has icons with names of their own: the option is still named by its label.
-                    aria-label={
-                      option.content === undefined
-                        ? undefined
-                        : [option.label, option.description].filter(Boolean).join(' ')
-                    }
-                    data-highlighted={index === highlight ? '' : undefined}
+                    aria-label={nameOverOwnContentIcons(option)}
+                    data-highlighted={index === highlightForEnter ? '' : undefined}
                     onMouseMove={() => setHighlight(index)}
                     onClick={() => pick(option)}
                     className={classes(
@@ -184,8 +170,7 @@ export function SearchSelect({
                       <span
                         className={classes(
                           'font-caption font-normal text-text-muted',
-                          // After own content, which is cut on its own, the description stays whole.
-                          option.content === undefined ? 'truncate' : 'shrink-0',
+                          descriptionWholeAfterOwnContent(option) ? 'shrink-0' : 'truncate',
                         )}
                       >
                         {option.description}

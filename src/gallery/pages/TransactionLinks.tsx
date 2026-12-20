@@ -64,7 +64,6 @@ type PrototypeTransaction = {
   bank_original_amount: number | null;
   bank_original_currency: string | null;
   ignored: boolean;
-  /** Monotonic order of when this transaction last became approved or ignored; higher appears first. */
   statusChangedAt: number;
   records: LinkedRecordItem[];
 };
@@ -90,10 +89,8 @@ const tableSingular: Record<LinkTable, string> = {
   debt_records: 'Debt',
 };
 
-/** Round to two decimals for transaction status comparison. */
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
-/** Computes linked total, remainder, and derived status from a transaction's records and ignored flag. */
 function transactionSummary(tx: PrototypeTransaction): {
   status: TransactionStatus;
   linked: number;
@@ -106,7 +103,6 @@ function transactionSummary(tx: PrototypeTransaction): {
   return { status: 'pending', linked, remainder };
 }
 
-/** What a new record dialog starts with for the given transaction remainder and table. */
 function defaultAmountFor(
   table: LinkTable,
   remainder: number,
@@ -117,19 +113,17 @@ function defaultAmountFor(
       direction: remainder < 0 ? 'outgoing' : 'incoming',
     };
   }
-  // Expenses, taxes, and commissions add minus their amount; incomes and dividends add their amount.
-  const signed = table === 'expenses' || table === 'taxes' || table === 'commissions' ? -remainder : remainder;
+  const subtractsFromTransaction = table === 'expenses' || table === 'taxes' || table === 'commissions';
+  const signed = subtractsFromTransaction ? -remainder : remainder;
   return { amount: signed.toFixed(2) };
 }
 
-/** What a record adds to its transaction, signed. */
 function addsFor(table: LinkTable, originalAmount: number, direction?: 'outgoing' | 'incoming'): number {
   if (table === 'transfers') return direction === 'outgoing' ? -originalAmount : originalAmount;
   if (table === 'expenses' || table === 'taxes' || table === 'commissions') return -originalAmount;
   return originalAmount;
 }
 
-/** Invented transactions matching the examples in the Transaction Links design. */
 const initialTransactions: PrototypeTransaction[] = [
   {
     id: 1,
@@ -377,7 +371,6 @@ const labelFieldName: Record<LinkTable, string> = {
   debt_records: 'Debt',
 };
 
-/** New record dialog opened from a transaction, with Date, Currency, and Account locked. */
 function NewRecordFromTransactionDialog({
   transaction,
   table,
@@ -484,7 +477,6 @@ function NewRecordFromTransactionDialog({
   );
 }
 
-/** Edit dialog of a linked record: Account, Date, Amount, and Currency are locked; category/type and description stay editable. */
 function EditLinkedRecordDialog({
   transaction,
   record,
@@ -550,17 +542,11 @@ function EditLinkedRecordDialog({
   );
 }
 
-/** The tables whose records a part is split off. */
 const splitTables: LinkTable[] = ['expenses', 'incomes', 'taxes'];
 
-/** The records as Linked Records shows them: an expense, an income, or a tax may be split. */
 const withSplit = (records: LinkedRecordItem[]) =>
   records.map((record) => ({ ...record, splittable: splitTables.includes(record.table) }));
 
-/**
- * Split dialog of a linked record: Add of the same table with the values of the record and the amount empty. The part
- * is above 0 and below the amount of the record.
- */
 function SplitLinkedRecordDialog({
   transaction,
   record,
@@ -672,7 +658,6 @@ const reconciliationColumns: Column<PrototypeTransaction>[] = [
   { id: 'bank_status', header: 'Bank Status', kind: 'text', sortable: true, hidden: true },
 ];
 
-/** Interactive Reconciliation table prototype: Pending / Approved / Ignored status tabs and details panel. */
 function ReconciliationPrototype() {
   const [transactions, setTransactions] = useState<PrototypeTransaction[]>(initialTransactions);
   const [tab, setTab] = useState<TransactionStatus>('pending');
@@ -765,7 +750,6 @@ function ReconciliationPrototype() {
       prev.map((tx) => (ignoredSet.has(tx.id) ? { ...tx, ignored: true, statusChangedAt: stamp } : tx)),
     );
     setSelection(noSelection);
-    // If the open row just left this tab, automatically open the first remaining row (or close if none left).
     if (activeId !== undefined && ignoredSet.has(activeId)) {
       const nextFirst = sortedRows.find((row) => !ignoredSet.has(row.id));
       setActiveId(nextFirst?.id);
@@ -1191,7 +1175,6 @@ const noop = () => {};
 
 type DialogDemo = 'newExpense' | 'newTax' | 'newRefund' | 'editLinked' | 'splitLinked' | null;
 
-/** Full gallery prototype for Transaction Links (Stage 1). */
 export function TransactionLinksPage() {
   const [openDialog, setOpenDialog] = useState<DialogDemo>(null);
   const [dialogFeedback, setDialogFeedback] = useState<string | null>(null);

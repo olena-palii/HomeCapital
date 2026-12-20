@@ -80,15 +80,10 @@ import { formatAmount, formatDate } from '../../format/formatters';
 import { classes } from '../../styles/classes';
 import { Example, Section } from '../chrome';
 
-// ---------------------------------------------------------------------------
-// Rule domain types & field/operator metadata (invented prototype data only)
-// ---------------------------------------------------------------------------
-
 type FieldKind = 'text' | 'number' | 'choice' | 'date';
 type RuleLevel = 'sure' | 'suggestion';
 type RuleOrigin = 'all' | 'builtin' | 'custom';
 type EnabledFilter = 'all' | 'enabled' | 'disabled';
-/** The level of a rule as it is listed: Choice for a rule of several results. */
 type ListedLevel = RuleLevel | 'choice';
 type ProposalLevel = RuleLevel | 'choice' | 'conflict' | 'unmatched';
 type RuleResultKind =
@@ -133,7 +128,6 @@ const currencyChoices: readonly SelectOption<string>[] = [
 ];
 
 const ruleFields: readonly RuleFieldDef[] = [
-  // Text
   { value: 'description', label: 'Description', kind: 'text' },
   { value: 'counterparty', label: 'Counterparty', kind: 'text' },
   { value: 'counterparty_account', label: 'Counterparty Account', kind: 'text' },
@@ -150,7 +144,6 @@ const ruleFields: readonly RuleFieldDef[] = [
   { value: 'commission_description', label: 'Commission Description', kind: 'text' },
   { value: 'external_commission', label: 'External Commission', kind: 'text' },
   { value: 'asset', label: 'Asset', kind: 'text' },
-  // Number
   { value: 'amount', label: 'Amount', kind: 'number' },
   { value: 'bank_original_amount', label: 'Bank Original Amount', kind: 'number' },
   { value: 'exchange_rate', label: 'Exchange Rate', kind: 'number' },
@@ -159,14 +152,12 @@ const ruleFields: readonly RuleFieldDef[] = [
   { value: 'counterparty_amount', label: 'Counterparty Amount', kind: 'number' },
   { value: 'quantity', label: 'Quantity', kind: 'number' },
   { value: 'price', label: 'Price', kind: 'number' },
-  // Choice
   { value: 'institution', label: 'Institution', kind: 'choice', choices: institutionChoices },
   { value: 'account', label: 'Account', kind: 'choice', choices: accountChoices },
   { value: 'currency', label: 'Currency', kind: 'choice', choices: currencyChoices },
   { value: 'bank_original_currency', label: 'Bank Original Currency', kind: 'choice', choices: currencyChoices },
   { value: 'commission_currency', label: 'Commission Currency', kind: 'choice', choices: currencyChoices },
   { value: 'counterparty_currency', label: 'Counterparty Currency', kind: 'choice', choices: currencyChoices },
-  // Date
   { value: 'date', label: 'Date', kind: 'date' },
 ];
 
@@ -176,7 +167,6 @@ const fieldOptions = [...ruleFields]
   .sort((a, b) => a.label.localeCompare(b.label))
   .map((f) => ({ value: f.value, label: f.label }));
 
-/** The fields as the card of a condition offers them, sorted by name, each with the operators of its kind. */
 const conditionFields = (): ConditionFieldOption[] =>
   fieldOptions.map(({ value }) => {
     const field = fieldByValue.get(value) ?? ruleFields[0];
@@ -189,7 +179,6 @@ const conditionFields = (): ConditionFieldOption[] =>
     };
   });
 
-/** The text operators and the number operators, which a text field and a number field both take. */
 const textOperators: readonly SelectOption<string>[] = [
   { value: 'is', label: 'is' },
   { value: 'is not', label: 'is not' },
@@ -317,17 +306,11 @@ type PrototypeRule = {
   id: number;
   name: string;
   builtIn: boolean;
-  /** Whether the rule is active. */
   enabled: boolean;
-  /** Whether its Sure matches are approved at the end of an import. */
   autoApprove?: boolean;
-  /** Built-in rules only: configurable window / amount tolerance limits. */
   limits?: BuiltInLimits;
-  /** Built-in rules only: fixed result label (e.g. "Transfer to it"). */
   fixedResult?: string;
-  /** Vacations only: the category of its result, the categories it applies to, and its periods. */
   vacation?: VacationSettings;
-  /** Filter bucket for the Result filter. */
   resultBucket: string;
   conditions: RuleCondition[];
   resultKind?: RuleResultKind;
@@ -337,12 +320,9 @@ type PrototypeRule = {
   taxBase?: string;
   commissionType?: string;
   level: RuleLevel;
-  /** Of the rules that fit a transaction only those with the highest priority count; 0 when not set. */
   priority?: number;
-  /** A rule of several results: its results in their order; the fields above hold the first. */
   results?: ResultDraft[];
   pending: number;
-  /** Number of pending transactions where this rule conflicts with another rule. */
   conflicts?: number;
 };
 
@@ -406,17 +386,14 @@ function ruleDisplayName(rule: PrototypeRule): string {
   return rule.name;
 }
 
-/** The level of a rule as the list shows it: Choice for a rule of several results. */
 function ruleLevelOf(rule: PrototypeRule): ListedLevel {
   return rule.vacation || (rule.results && rule.results.length > 1) ? 'choice' : rule.level;
 }
 
-/** The kinds of the results of a rule, what the filter Result keeps it by. */
 function ruleBuckets(rule: PrototypeRule): string[] {
   return rule.results && rule.results.length > 1 ? rule.results.map((result) => result.kind) : [rule.resultBucket];
 }
 
-/** The results of a rule as the cards of the dialog edit them. */
 function ruleResultsOf(rule?: PrototypeRule): ResultDraft[] {
   if (rule?.results?.length) return rule.results.map((result) => ({ ...result }));
   return [
@@ -432,7 +409,6 @@ function ruleResultsOf(rule?: PrototypeRule): ResultDraft[] {
 }
 
 const initialRules: PrototypeRule[] = [
-  // Built-in rules (always listed first)
   {
     id: 1,
     name: 'Opposite side of transfer',
@@ -482,7 +458,6 @@ const initialRules: PrototypeRule[] = [
     level: 'suggestion',
     pending: 1,
   },
-  // User rules (matching the design examples)
   {
     id: 11,
     name: 'Zero-amount check',
@@ -617,7 +592,6 @@ const initialRules: PrototypeRule[] = [
   },
 ];
 
-/** The built-in rule Vacations: listed last in `initialRules`, so the places of the other rules stay. */
 const vacationsRule: PrototypeRule = {
   id: 5,
   name: 'Vacations',
@@ -654,10 +628,6 @@ const deletedAccountSampleRule: PrototypeRule = {
   pending: 0,
 };
 
-// ---------------------------------------------------------------------------
-// Pending transactions & proposals (invented prototype data)
-// ---------------------------------------------------------------------------
-
 type ProposalTarget = {
   kind: string;
   label: string;
@@ -671,33 +641,25 @@ type ProposalCandidate = {
   table?: LinkTable;
   resultLabel: string;
   level: RuleLevel | 'choice';
-  /** Matched condition lines shown inside the detail block for custom rules. */
   matchedConditions?: string[];
-  /** Attribution line below the detail block (e.g. "Rule: Silpo groceries" or "Built-in: Refund of operation"). */
   sourceLabel: string;
   builtIn?: boolean;
   target?: ProposalTarget;
-  /** Values used to prefill New record on Edit or create on Approve. */
   prefill?: {
     label: string;
     description?: string;
   };
-  /** An option of a review of an approved expense: Approve changes its category, so there is no Edit. */
   review?: boolean;
-  /** Simulated table refusal on Approve (e.g. missing stock ticker). */
   refusal?: string;
 };
 
 type TransactionProposal = {
-  /** One result, several results of one rule to choose from, or rules that do not agree. */
   kind: 'single' | 'choice' | 'several';
   bucket: string;
-  /** The kinds of every option of a choice: the filter Proposal keeps it by any of them. */
   buckets?: string[];
   label: string;
   level: ProposalLevel;
   candidates: ProposalCandidate[];
-  /** Of a review of the bank: the last import that changed the transaction. */
   change?: ProposalChange;
 };
 
@@ -901,7 +863,6 @@ const initialPendingTransactions: PrototypePendingTx[] = [
     records: [],
     proposal: null,
   },
-  // Built-in target proposals (future releases shown in prototype)
   {
     id: 7,
     date: '2026-03-08',
@@ -1143,10 +1104,6 @@ const tableNames: Record<LinkTable, string> = {
 
 const noop = () => undefined;
 
-// ---------------------------------------------------------------------------
-// Shared visual helpers
-// ---------------------------------------------------------------------------
-
 function BuiltInIcon({ disabled }: { disabled?: boolean }) {
   return (
     <Tooltip content={disabled ? 'Built-in rule (disabled)' : 'Built-in rule'}>
@@ -1183,14 +1140,6 @@ function formatBatchApproveToast(counts: { approved: number; ignored: number; le
   return parts.length > 0 ? parts.join(' ') : 'Nothing approved.';
 }
 
-// ---------------------------------------------------------------------------
-// Condition Row Editor (shared by User Rule dialog and Built-in Rule dialog)
-// ---------------------------------------------------------------------------
-
-// ---------------------------------------------------------------------------
-// User Rule Dialog (Add / Edit)
-// ---------------------------------------------------------------------------
-
 function validateConditions(conditions: RuleCondition[], required: boolean): string | undefined {
   if (required && conditions.length === 0) return 'A rule needs a condition.';
   for (let i = 0; i < conditions.length; i++) {
@@ -1213,7 +1162,6 @@ type RuleFormErrors = {
   results?: string;
 };
 
-/** The lists the cards of the results pick from. */
 const resultCardOptions: ResultOptions = {
   kinds: resultKindOptions,
   categories: expenseCategoryOptions,
@@ -1231,7 +1179,6 @@ const resultCardOptions: ResultOptions = {
   ],
 };
 
-/** Enable auto approval, as the dialog of a rule and that of a built-in rule show it. */
 function AutoApprovalField({
   checked,
   disabled,
@@ -1251,7 +1198,6 @@ function AutoApprovalField({
   );
 }
 
-/** A section of the dialog of a built-in rule: its name over a card with its fixed Level, what is beside it, and its limits. */
 function MatchSection({
   title,
   level,
@@ -1309,9 +1255,8 @@ function UserRuleDialog({
   );
   const [level, setLevel] = useState<RuleLevel>(initial?.level ?? 'suggestion');
   const [autoApprove, setAutoApprove] = useState(initial?.autoApprove ?? false);
-  // A rule of several results is kept as a Suggestion.
-  const several = results.length > 1;
-  const shownLevel = several ? 'suggestion' : level;
+  const severalResultsKeptAsSuggestion = results.length > 1;
+  const shownLevel = severalResultsKeptAsSuggestion ? 'suggestion' : level;
   const changeLevel = (next: RuleLevel) => {
     setLevel(next);
     if (next !== 'sure') setAutoApprove(false);
@@ -1400,9 +1345,8 @@ function UserRuleDialog({
               type="single"
               value={shownLevel}
               onChange={changeLevel}
-              options={levelOptions.map((option) => ({ ...option, disabled: several }))}
+              options={levelOptions.map((option) => ({ ...option, disabled: severalResultsKeptAsSuggestion }))}
             />
-            {/* The checkbox with its line is centered on the buttons of Level, which are under its label. */}
             <div className="mt-5">
               <AutoApprovalField checked={autoApprove} disabled={shownLevel !== 'sure'} onChange={setAutoApprove} />
             </div>
@@ -1497,10 +1441,6 @@ function UserRuleDialog({
     </Dialog>
   );
 }
-
-// ---------------------------------------------------------------------------
-// Built-in Rule Dialog (Enabled, limits, optional narrowing conditions, fixed result, level)
-// ---------------------------------------------------------------------------
 
 function BuiltInRuleDialog({
   rule,
@@ -1642,10 +1582,6 @@ function BuiltInRuleDialog({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Vacations Dialog (Enabled, result category, categories, dates, optional conditions)
-// ---------------------------------------------------------------------------
-
 const vacationCategoryOptions: readonly SelectOption<string>[] = [
   ...expenseCategoryOptions,
   { value: 'Vacation', label: 'Vacation' },
@@ -1780,7 +1716,6 @@ function VacationsDialog({
   );
 }
 
-/** A grocery expense approved before its vacation was added to Vacations, which asks about its category. */
 const reviewedTransaction: PrototypePendingTx = {
   ...initialPendingTransactions[0],
   id: 903,
@@ -1814,10 +1749,8 @@ const reviewedTransaction: PrototypePendingTx = {
   },
 };
 
-/** The change of the bank of the reviews of the bank: the import changed the description. */
 const bankChange: ProposalChange = { time: '2026-12-20 09:12', lines: ['Description: SILPO 123 KYIV => UBER TRIP'] };
 
-/** A grocery expense whose description the bank changed so that a rule of taxis now fits it. */
 const bankReviewedTransaction: PrototypePendingTx = {
   ...initialPendingTransactions[0],
   id: 904,
@@ -1853,7 +1786,6 @@ const bankReviewedTransaction: PrototypePendingTx = {
   },
 };
 
-/** A grocery expense of a vacation the bank changed so that a rule of own cards fits it: one Choice of both reviews. */
 const bankAndVacationTransaction: PrototypePendingTx = {
   ...bankReviewedTransaction,
   id: 905,
@@ -1898,7 +1830,6 @@ const bankAndVacationTransaction: PrototypePendingTx = {
   },
 };
 
-/** A transaction of two records whose amount the bank changed: the reason without a Choice. */
 const bankPartsTransaction: PrototypePendingTx = {
   ...initialPendingTransactions[0],
   id: 906,
@@ -1917,11 +1848,6 @@ const bankPartsTransaction: PrototypePendingTx = {
   },
 };
 
-// ---------------------------------------------------------------------------
-// Proposal section inside Transaction Details (dedicated section below actions)
-// ---------------------------------------------------------------------------
-
-/** The section Proposal of a transaction: the section of the app, `ProposalSection`, a match with a target too. */
 function ProposalView({
   proposal,
   standalone = false,
@@ -1970,10 +1896,6 @@ function ProposalView({
   );
   return standalone ? <div className="rounded-lg border border-border bg-surface-elevated">{section}</div> : section;
 }
-
-// ---------------------------------------------------------------------------
-// Prefilled New Record Dialog (opened by Proposal Edit or table refusal)
-// ---------------------------------------------------------------------------
 
 function PrefilledRecordDialog({
   transaction,
@@ -2058,10 +1980,6 @@ function PrefilledRecordDialog({
   );
 }
 
-// ---------------------------------------------------------------------------
-// Main Gallery Page
-// ---------------------------------------------------------------------------
-
 const ruleResultFilterOptions: readonly MultiSelectOption<string>[] = [
   { value: 'expenses', label: 'Expense' },
   { value: 'incomes', label: 'Income' },
@@ -2115,9 +2033,7 @@ const proposalLevelFilterOptions: readonly MultiSelectOption<ProposalLevel>[] = 
   { value: 'unmatched', label: 'Unmatched' },
 ];
 
-/** Gallery prototype for Classification Rules (Stage 1). */
 export function ClassificationRulesPage() {
-  // --- Section 1: Classification Rules state ---
   const [rules, setRules] = useState<PrototypeRule[]>(initialRules);
   const [ruleSearch, setRuleSearch] = useState('');
   const [ruleResultFilter, setRuleResultFilter] = useState<string[]>([]);
@@ -2136,7 +2052,6 @@ export function ClassificationRulesPage() {
     | null
   >(null);
 
-  // --- Section 3: Reconciliation state ---
   const [transactions, setTransactions] = useState<PrototypePendingTx[]>(initialPendingTransactions);
   const [reconTab, setReconTab] = useState<TransactionStatus>('pending');
   const [txSearch, setTxSearch] = useState('');
@@ -2152,8 +2067,6 @@ export function ClassificationRulesPage() {
     errorMessage?: string;
   } | null>(null);
 
-  // --- Shared Toast state ---
-  // A toast of a transaction that left its tab has Open, which shows the tab it went to.
   const [toast, setToast] = useState<{
     key: number;
     message: string;
@@ -2164,19 +2077,16 @@ export function ClassificationRulesPage() {
   const showToast = (message: string, tone: ToastTone, icon: LucideIcon, tab?: TransactionStatus) =>
     setToast({ key: Date.now(), message, tone, icon, tab });
 
-  // --- Save of a rule: one with auto approval and pending transactions asks over its dialog first ---
   const [saveQuestion, setSaveQuestion] = useState<{ approves: number; store: () => void } | null>(null);
   const saveRule = (rule: PrototypeRule, store: () => void) => {
     if (rule.enabled && rule.autoApprove && rule.pending > 0) return setSaveQuestion({ approves: rule.pending, store });
     store();
     setRuleDialog(null);
   };
-  // --- Save of Vacations with a period added: approved expenses of its dates go back on Pending, after a question ---
   const [reviewQuestion, setReviewQuestion] = useState<{ reviews: number; store: () => void } | null>(null);
   const updateRule = (updated: PrototypeRule) =>
     saveRule(updated, () => setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r))));
 
-  // --- Filtered & sorted rules (built-in always listed first) ---
   const visibleRules = useMemo(() => {
     const q = ruleSearch.trim().toLowerCase();
     const filtered = rules.filter((r) => {
@@ -2339,7 +2249,6 @@ export function ClassificationRulesPage() {
     [selectedRuleIds, rules],
   );
 
-  // --- Filtered & sorted transactions for Reconciliation ---
   const tabCounts = useMemo(
     () => ({
       pending: transactions.filter((t) => t.status === 'pending').length,
@@ -2543,7 +2452,6 @@ export function ClassificationRulesPage() {
     }
     setTxSelection(noSelection);
     const message = formatBatchApproveToast({ approved, ignored, left, failed });
-    // Nothing moved: a warning without Open; else Open shows Approved, or Ignored when transactions were only ignored.
     if (approved === 0 && ignored === 0) showToast(message, 'warning', CircleAlert);
     else
       showToast(
@@ -2573,9 +2481,6 @@ export function ClassificationRulesPage() {
 
   return (
     <div className="flex flex-col gap-12">
-      {/* ================================================================= */}
-      {/* Section 1: Classification Rules page (interactive)                */}
-      {/* ================================================================= */}
       <Section title="Classification Rules page (interactive)" className="flex-col items-stretch gap-4">
         <div className="flex flex-col gap-4 rounded-lg border border-border bg-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2705,9 +2610,6 @@ export function ClassificationRulesPage() {
         </div>
       </Section>
 
-      {/* ================================================================= */}
-      {/* Section 2: Rule dialogs quick preview                             */}
-      {/* ================================================================= */}
       <Section title="Rule dialogs (user & built-in)" className="flex-col items-start gap-4">
         <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={() => setRuleDialog({ kind: 'add' })}>
@@ -2793,9 +2695,6 @@ export function ClassificationRulesPage() {
         </Example>
       </Section>
 
-      {/* ================================================================= */}
-      {/* Section 3: Reconciliation: Pending tab (interactive)              */}
-      {/* ================================================================= */}
       <Section title="Reconciliation: Pending tab (interactive)" className="flex-col items-stretch gap-4">
         <div className="relative flex min-h-136 flex-col gap-4 overflow-hidden rounded-lg border border-border bg-surface p-5">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2997,9 +2896,6 @@ export function ClassificationRulesPage() {
         </div>
       </Section>
 
-      {/* ================================================================= */}
-      {/* Who approved a transaction, on Approved and Ignored               */}
-      {/* ================================================================= */}
       <Section title="Source of an approval">
         {(['auto', 'manual'] as const).flatMap((source) =>
           [false, true].map((edited) => (
@@ -3014,9 +2910,6 @@ export function ClassificationRulesPage() {
         )}
       </Section>
 
-      {/* ================================================================= */}
-      {/* Section 4: Proposal cards (all kinds, side-by-side)               */}
-      {/* ================================================================= */}
       <Section
         title="Proposal cards (all kinds)"
         className="grid grid-cols-1 items-start gap-4 md:grid-cols-2 xl:grid-cols-3"
@@ -3109,9 +3002,6 @@ export function ClassificationRulesPage() {
         ))}
       </Section>
 
-      {/* ================================================================= */}
-      {/* Section 5: Details panel: Proposal states                         */}
-      {/* ================================================================= */}
       <Section
         title="Transaction details: Proposal states"
         className="grid grid-cols-1 items-start gap-6 xl:grid-cols-2"
@@ -3213,9 +3103,6 @@ export function ClassificationRulesPage() {
         ))}
       </Section>
 
-      {/* ================================================================= */}
-      {/* Section 5: Batch Approve toast examples                           */}
-      {/* ================================================================= */}
       <Section title="Approve selection toast" className="flex-col items-start gap-3">
         <div className="flex flex-wrap gap-2">
           <Button
@@ -3244,9 +3131,6 @@ export function ClassificationRulesPage() {
         </div>
       </Section>
 
-      {/* ================================================================= */}
-      {/* Active Dialogs & Toast                                            */}
-      {/* ================================================================= */}
       {ruleDialog?.kind === 'add' && (
         <UserRuleDialog
           onSave={(created) => saveRule(created, () => setRules((prev) => [...prev, created]))}
@@ -3264,7 +3148,6 @@ export function ClassificationRulesPage() {
           onSave={(updated) => {
             const store = () => setRules((prev) => prev.map((r) => (r.id === updated.id ? updated : r)));
             const added = (updated.vacation?.periods.length ?? 0) > (ruleDialog.rule.vacation?.periods.length ?? 0);
-            // The prototype puts 12 approved expenses back on Pending for any period added.
             if (added && updated.enabled) return setReviewQuestion({ reviews: 12, store });
             store();
             setRuleDialog(null);

@@ -4,7 +4,6 @@ import { memoryDb } from '@db';
 import { unwrap } from '../helpers';
 import { FakeRatesClient } from './helpers';
 
-/** Today is 2026-03-15, so yesterday is 2026-03-14. */
 const now = () => new Date(2026, 2, 15, 12, 0, 0);
 
 function setup() {
@@ -16,8 +15,7 @@ function setup() {
   return { client, services, addExpense };
 }
 
-/** The ranges asked for the default pairs, as `from..to`. */
-const ranges = (client: FakeRatesClient) => new Set(client.calls.map((c) => `${c.from}..${c.to}`));
+const askedRanges = (client: FakeRatesClient) => new Set(client.calls.map((c) => `${c.from}..${c.to}`));
 
 describe('RateService: the period of the default pairs', () => {
   it('a sync with no record downloads nothing', async () => {
@@ -41,7 +39,7 @@ describe('RateService: the period of the default pairs', () => {
     const { client, services, addExpense } = setup();
     addExpense('2025-06-10');
     await services.rates.syncAll();
-    expect(ranges(client)).toEqual(new Set(['2025-01-01..2026-03-14']));
+    expect(askedRanges(client)).toEqual(new Set(['2025-01-01..2026-03-14']));
   });
 
   it('a record of an earlier year moves the start to 1 January of that year', async () => {

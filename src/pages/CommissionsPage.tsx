@@ -35,7 +35,6 @@ import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } f
 import { AccountFilterGroups } from './accounts/accountFilters';
 import { keptAccounts } from './accounts/offeredAccounts';
 
-/** The own filters of Commissions. */
 type CommissionFilter = RecordAccountFilter & {
   type: CommissionType[];
   investment: 'all' | 'yes' | 'no';
@@ -43,32 +42,25 @@ type CommissionFilter = RecordAccountFilter & {
   linked: LinkStatus;
 };
 
-/** Filters and optional sort that can be pre-applied when opening Commissions (for example from a report drill-down). */
 export type CommissionInitialFilter = Partial<CommonFilter & CommissionFilter> & {
   sort?: Sort;
 };
 
-/** The own Add / Edit values. The institution of a commission is the one of its account; the form has no field of it. */
 type CommissionValues = RecordAccountValues & {
   type: CommissionType;
   investment: boolean;
   withheld: boolean;
-  /** Whether the commission is linked to a dividend or to an investment; its link is set in the details, not here. */
   linked?: boolean;
 };
 
-/** The own lists of Commissions. */
 type CommissionChoices = RecordAccountChoices & {
-  /** Every institution: a commission with an account has the institution of it, of any kind. */
   institutions: InstitutionDto[];
-  /** The ids of the institutions of the commissions, every year. */
   usedInstitutions: string[];
 };
 
-/**
- * The icon of each type, shown before its name in the table and in dropdowns: Banking and Broker have the icons of
- * the kinds of institutions; Unknown has none.
- */
+const INSTITUTION_EXPORTED_IN_ITS_OWN_COLUMN = true;
+const EXPORTS_EXTERNAL = true;
+
 const typeIcons: Partial<Record<CommissionType, LucideIcon>> = {
   atm: BanknoteArrowDown,
   banking: kindIcons.bank,
@@ -77,22 +69,12 @@ const typeIcons: Partial<Record<CommissionType, LucideIcon>> = {
 
 const typeOptions = enumOptions(typeLabels).map((option) => ({ ...option, icon: typeIcons[option.value] }));
 
-/**
- * Whether a commission on this account may be a Broker commission: the account is one of a broker, or the commission
- * has no account, which takes every type.
- * @param accountId - the value of the Account field.
- * @param choices - the loaded accounts.
- */
 function takesBroker(accountId: string | undefined, choices: Partial<CommissionChoices>): boolean {
   if (!accountId || accountId === UNKNOWN_ACCOUNT) return true;
   const account = (choices.accounts ?? []).find((one) => String(one.id) === accountId);
   return !account || account.institution_kind === 'broker';
 }
 
-/**
- * The institutions the commissions point at: A→Z by name.
- * @param choices - the loaded institutions and used ids.
- */
 function usedInstitutions(choices: Partial<CommissionChoices>): InstitutionDto[] {
   const used = new Set(choices.usedInstitutions ?? []);
   return (choices.institutions ?? [])
@@ -100,16 +82,10 @@ function usedInstitutions(choices: Partial<CommissionChoices>): InstitutionDto[]
     .sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true, sensitivity: 'base' }));
 }
 
-/**
- * Whether a commission of the form stays linked to a dividend or to an investment when saved: one that stops being a
- * withholding commission is unlinked, unless it is External.
- * @param values - the values of the form.
- */
 function staysLinked(values: Partial<CommissionValues>): boolean {
   return values.linked === true && (values.withheld !== false || values.account_id === EXTERNAL_ACCOUNT);
 }
 
-/** The institution of a commission: the icon of its kind, then its name; empty when not set. */
 function InstitutionCell({ name, kind }: { name?: string; kind?: InstitutionDto['kind'] }) {
   if (!name) return null;
   return (
@@ -120,15 +96,12 @@ function InstitutionCell({ name, kind }: { name?: string; kind?: InstitutionDto[
   );
 }
 
-/** The description of the page (user-interface.md 5.10). */
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
 export const commissionsConfig = (api: () => typeof window.api.commissions = () => window.api.commissions) =>
   recordPage<typeof window.api.commissions, CommissionFilter, CommissionValues, CommissionChoices>({
-    // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api,
     title: 'Commissions',
     total: { label: 'Total Commissions' },
-    // A commission that came back is a refund.
     refund: {
       name: 'Refund',
       plural: 'Refunds',
@@ -136,15 +109,12 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
       table: 'commissions',
       mirrored: ['type', 'investment', 'withheld'],
     },
-    // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="commissions" id={row.id} version={page.answer} />,
     recordName: 'commission',
     validate: accountRequired,
     fileName: 'commissions',
-    // Only a withholding commission is linked to a record.
     ...feeFor('commissions', (row) => row.withheld),
-    // The institution is no field of the dialog: the details keep it after Investment, before the description.
     detailsOrder: [
       'account',
       'date',
@@ -159,11 +129,9 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
     ],
     columns: ({ date, amount, currency, description }) => [
       date,
-      // A file names the institution of a commission by a column of its own.
-      accountColumn(false, true),
+      accountColumn(!INSTITUTION_EXPORTED_IN_ITS_OWN_COLUMN, EXPORTS_EXTERNAL),
       amount,
       currency,
-      // A grey badge with the icon of the type before its name; Unknown has none.
       {
         id: 'type',
         header: 'Type',
@@ -174,7 +142,6 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
         minWidth: 'min-w-24',
       },
       { id: 'investment', header: 'Investment', kind: 'flag', sortable: true },
-      // Whether the commission was charged on a record; the details have room for its full name.
       { id: 'withheld', header: 'Withheld', detailLabel: 'Withholding Commission', kind: 'flag', sortable: true },
       {
         id: 'institution',
@@ -184,7 +151,6 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
         sortBy: 'institution_id',
         value: (row) => row.institution_name ?? null,
         render: (row) => <InstitutionCell name={row.institution_name} kind={row.institution_kind} />,
-        // No institution is the dash of an empty value in the details panel.
         detail: (row) =>
           row.institution_name ? <InstitutionCell name={row.institution_name} kind={row.institution_kind} /> : '',
       },
@@ -205,7 +171,6 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
         withheld: 'all',
         linked: 'all',
       },
-      // The institution of a commission is its own filter: with an account it is the institution of the account.
       query: ({ institution_id, account_id, linked, ...rest }) => ({
         ...rest,
         institution_id: institution_id.map(Number),
@@ -218,7 +183,6 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
             <SearchMultiSelect
               aria-label="Institutions"
               value={value.institution_id}
-              // The chosen accounts of other institutions are not offered any more: they are dropped.
               onChange={(institution_id) =>
                 onChange({
                   ...value,
@@ -286,21 +250,20 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
       toInput: (values) => ({
         ...('type' in values && { type: values.type }),
         ...accountInput(values, true),
-        // The link is set in the details panel: the dialog does not send it.
         linked: undefined,
       }),
     },
     fields: ({ date, amount, description }) => [
-      // A Broker commission takes an account of a broker only: on any other account it becomes Unknown. A linked
-      // refund keeps the type of its commission, and the save says that it takes no such account. An External
-      // commission is always a withholding commission.
       accountField({
         external: true,
         onPick: (account, { values, mode }, picked) => {
           if (picked === EXTERNAL_ACCOUNT) return { withheld: true };
           const { refund, refund_of_id: original } = values as { refund?: boolean; refund_of_id?: number | null };
-          const follows = mode === 'edit' && original != null && Boolean(refund);
-          return values.type === 'broker' && account && account.institution_kind !== 'broker' && !follows
+          const refundKeepsTheTypeOfItsCommission = mode === 'edit' && original != null && Boolean(refund);
+          return values.type === 'broker' &&
+            account &&
+            account.institution_kind !== 'broker' &&
+            !refundKeepsTheTypeOfItsCommission
             ? { type: 'unknown', ...(!staysLinked(values) && { investment: false }) }
             : {};
         },
@@ -311,15 +274,12 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
         id: 'type',
         label: 'Type',
         defaultValue: 'unknown',
-        // Broker is offered for an account of a broker and for no account. A Broker commission is always an
-        // investment; any other type starts as none, unless the commission stays linked to a dividend or an investment.
         render: ({ value, setValues, error, disabled, values }, { choices }) => (
           <Select
             label="Type"
             options={typeOptions.filter(
               (option) => option.value !== 'broker' || value === 'broker' || takesBroker(values.account_id, choices),
             )}
-            // Empty in Bulk Update while the selected commissions are of different types.
             value={value || undefined}
             placeholder="Select type..."
             onChange={(type) =>
@@ -338,29 +298,30 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
         id: 'investment',
         label: 'Investment',
         defaultValue: false,
-        // A Broker commission, and one that stays linked to a dividend or to an investment, is always an investment:
-        // checked whatever the value, which Bulk Update leaves as it was when the type changes.
         render: ({ value, onChange, disabled, values }) => {
-          const always = values.type === 'broker' || staysLinked(values);
+          const alwaysAnInvestment = values.type === 'broker' || staysLinked(values);
           return (
-            <Checkbox label="Investment" checked={value || always} onChange={onChange} disabled={disabled || always} />
+            <Checkbox
+              label="Investment"
+              checked={value || alwaysAnInvestment}
+              onChange={onChange}
+              disabled={disabled || alwaysAnInvestment}
+            />
           );
         },
       },
       {
         id: 'withheld',
         label: 'Withholding Commission',
-        // Most commissions are charged on a record; a fee for holding the account is not. Checked and disabled while
-        // the account is External: such a commission was withheld.
         defaultValue: true,
         render: ({ value, onChange, disabled, values }) => {
-          const external = values.account_id === EXTERNAL_ACCOUNT;
+          const externalIsAlwaysWithheld = values.account_id === EXTERNAL_ACCOUNT;
           return (
             <Checkbox
               label="Withholding Commission"
-              checked={value || external}
+              checked={value || externalIsAlwaysWithheld}
               onChange={onChange}
-              disabled={disabled || external}
+              disabled={disabled || externalIsAlwaysWithheld}
             />
           );
         },
@@ -379,17 +340,12 @@ export const commissionsConfig = (api: () => typeof window.api.commissions = () 
   });
 
 export type CommissionsPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
-  /** Optional filters applied when opening the page. */
   initialFilters?: CommissionInitialFilter;
-  /** Shows a back arrow before the title, to the report that deep-linked here. */
   back?: PageBack;
 };
 
-/** Data → Commissions (user-interface.md 5.10). */
 export function CommissionsPage({ scope, onWrite, initialFilters, back }: CommissionsPageProps) {
   const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => commissionsConfig(), []);

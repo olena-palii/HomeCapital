@@ -17,25 +17,19 @@ const encodingOptions: SelectOption<Encoding>[] = [
 ];
 
 export type FileSettingsProps = {
-  /** The rows read, header first. */
   rows: string[][];
-  /** The top rows of the file as they are: the rows that can head its table. */
   lead: string[][];
-  /** The separator, encoding, and header row the rows were read with. */
   settings: CsvSettings;
-  /** Reads the file again with these settings. */
   onChange: (settings: CsvSettings) => void;
 };
 
-/** How a CSV file is read: its separator, its encoding, and the row that heads its table. */
 export function FileSettings({ rows, lead, settings, onChange }: FileSettingsProps) {
-  // A row heads the table when a row follows it: the file ends with the rows read.
-  const fileRows = settings.headerRow - 1 + rows.length;
+  const lastFileRow = settings.headerRow - 1 + rows.length;
+  const hasRowAfter = (rowNumber: number) => rowNumber < lastFileRow;
   const headerRowOptions = lead
     .map((cells, index) => ({ value: String(index + 1), label: `${index + 1}: ${cells.join(', ')}` }))
-    .filter((_, index) => index + 1 < fileRows);
+    .filter((_, index) => hasRowAfter(index + 1));
   return (
-    // Side by side, a third of the row each; one under another in a dialog too narrow for that.
     <div className="@container">
       <div className="grid grid-cols-1 items-start gap-4 @md:grid-cols-3">
         <Select

@@ -25,8 +25,7 @@ const chart = (groups: PairedBarGroup[]) =>
     </div>,
   );
 
-/** The horizontal places of the parts of a row, in pixels from the left of its plot. */
-function placesOf(screen: Screen, key: string) {
+function pixelsFromPlotLeftOfRowParts(screen: Screen, key: string) {
   const row = screen.container.querySelector<HTMLElement>(`[data-group="${key}"]`)!;
   const plot = row.querySelector<HTMLElement>('[data-part="plot"]')!.getBoundingClientRect();
   const rect = (part: string) => row.querySelector<HTMLElement>(`[data-part="${part}"]`)?.getBoundingClientRect();
@@ -60,7 +59,7 @@ describe('PairedBarsChart', () => {
       ['Gross Income', 'rgb(37, 99, 235)'],
       ['Expenses', 'rgb(251, 146, 60)'],
     ]) {
-      const row = placesOf(screen, key).parts;
+      const row = pixelsFromPlotLeftOfRowParts(screen, key).parts;
       const dot = row.querySelector<HTMLElement>('[data-part="dot"]')!;
       expect(getComputedStyle(dot).borderTopColor).toBe(color);
       expect(getComputedStyle(dot).backgroundColor).not.toBe(color);
@@ -68,16 +67,18 @@ describe('PairedBarsChart', () => {
       expect(getComputedStyle(row.querySelector<HTMLElement>('[data-part="head"]')!).borderLeftColor).toBe(color);
     }
 
-    // The same rise is favorable for the income and unfavorable for the expenses, in the difference only.
-    const grossDiff = screen.getByText('+9k €');
-    await expect.element(grossDiff).toBeVisible();
-    expect(getComputedStyle(grossDiff.element()).color).toBe(tokenColor('success'));
+    const incomeRiseIsFavorable = screen.getByText('+9k €');
+    await expect.element(incomeRiseIsFavorable).toBeVisible();
+    expect(getComputedStyle(incomeRiseIsFavorable.element()).color).toBe(tokenColor('success'));
     await expect.element(screen.getByText('+10.0%')).toBeVisible();
-    expect(getComputedStyle(screen.getByText('+5k €').element()).color).toBe(tokenColor('danger'));
+    const expensesRiseIsUnfavorable = screen.getByText('+5k €');
+    expect(getComputedStyle(expensesRiseIsUnfavorable.element()).color).toBe(tokenColor('danger'));
 
-    // The value of Year B stands at the tip of the arrow.
-    await expect.element(screen.getByText('99k €', { exact: true })).toBeVisible();
-    await expect.element(screen.getByText('50k €', { exact: true })).toBeVisible();
+    const yearBValuesAtTheArrowTips = [
+      screen.getByText('99k €', { exact: true }),
+      screen.getByText('50k €', { exact: true }),
+    ];
+    for (const value of yearBValuesAtTheArrowTips) await expect.element(value).toBeVisible();
 
     await screen.getByText('Gross Income').hover();
     await expect.element(screen.getByText('2025: 90,000.00 €')).toBeVisible();
@@ -88,13 +89,13 @@ describe('PairedBarsChart', () => {
   it('points the arrow right for a rise and left for a fall, with its tip at the value of Year B', async () => {
     const screen = await chart([group('rise', 20000, 80000), group('fall', 100000, 50000)]);
 
-    const rise = placesOf(screen, 'rise');
+    const rise = pixelsFromPlotLeftOfRowParts(screen, 'rise');
     expect(rise.direction).toBe('up');
     expect(rise.dot).toBeCloseTo(rise.width * 0.2, 0);
     expect(rise.head!.right).toBeCloseTo(rise.width * 0.8, 0);
     expect(rise.head!.left).toBeGreaterThan(rise.dot);
 
-    const fall = placesOf(screen, 'fall');
+    const fall = pixelsFromPlotLeftOfRowParts(screen, 'fall');
     expect(fall.direction).toBe('down');
     expect(fall.dot).toBeCloseTo(fall.width, 0);
     expect(fall.head!.left).toBeCloseTo(fall.width * 0.5, 0);
@@ -104,7 +105,7 @@ describe('PairedBarsChart', () => {
   it('draws a dot alone for equal values', async () => {
     const screen = await chart([group('same', 40000, 40000.004), group('other', 0, 100000)]);
 
-    const same = placesOf(screen, 'same');
+    const same = pixelsFromPlotLeftOfRowParts(screen, 'same');
     expect(same.direction).toBe('none');
     expect(same.head).toBeUndefined();
     expect(same.parts.querySelector('[data-part="shaft"]')).toBeNull();
@@ -118,12 +119,12 @@ describe('PairedBarsChart', () => {
       group('scale', 0, 100000),
     ]);
 
-    const rise = placesOf(screen, 'small rise');
+    const rise = pixelsFromPlotLeftOfRowParts(screen, 'small rise');
     expect(rise.head!.right).toBeCloseTo(rise.width * 0.501, 0);
     expect(rise.head!.right - rise.dot).toBeCloseTo(24, 0);
     expect(rise.head!.right - rise.head!.left).toBeCloseTo(10, 0);
 
-    const fall = placesOf(screen, 'small fall');
+    const fall = pixelsFromPlotLeftOfRowParts(screen, 'small fall');
     expect(fall.head!.left).toBeCloseTo(fall.width * 0.499, 0);
     expect(fall.dot - fall.head!.left).toBeCloseTo(24, 0);
   });
@@ -131,13 +132,13 @@ describe('PairedBarsChart', () => {
   it('places a value below zero left of the zero line', async () => {
     const screen = await chart([group('Net Savings', -20000, 60000), group('Loss', 10000, -20000)]);
 
-    const savings = placesOf(screen, 'Net Savings');
+    const savings = pixelsFromPlotLeftOfRowParts(screen, 'Net Savings');
     expect(savings.zero).toBeCloseTo(savings.width * 0.25, 0);
     expect(savings.dot).toBeCloseTo(0, 0);
     expect(savings.dot).toBeLessThan(savings.zero!);
     expect(savings.head!.right).toBeCloseTo(savings.width, 0);
 
-    const loss = placesOf(screen, 'Loss');
+    const loss = pixelsFromPlotLeftOfRowParts(screen, 'Loss');
     expect(loss.direction).toBe('down');
     expect(loss.dot).toBeGreaterThan(loss.zero!);
     expect(loss.head!.left).toBeCloseTo(0, 0);
@@ -147,7 +148,7 @@ describe('PairedBarsChart', () => {
   it('starts the scale at zero without a zero line when no value is below zero', async () => {
     const screen = await chart([group('a', 50000, 75000), group('b', 80000, 100000)]);
 
-    const a = placesOf(screen, 'a');
+    const a = pixelsFromPlotLeftOfRowParts(screen, 'a');
     expect(a.zero).toBeUndefined();
     expect(a.dot).toBeCloseTo(a.width * 0.5, 0);
     expect(a.head!.right).toBeCloseTo(a.width * 0.75, 0);
@@ -178,7 +179,7 @@ describe('PairedBarsChart', () => {
   it('draws a group without a color in the color of the Other part of the charts', async () => {
     const screen = await chart([group('plain', 10000, 30000, { color: null })]);
 
-    const row = placesOf(screen, 'plain').parts;
+    const row = pixelsFromPlotLeftOfRowParts(screen, 'plain').parts;
     expect(getComputedStyle(row.querySelector<HTMLElement>('[data-part="shaft"]')!).backgroundColor).toBe(
       'rgb(139, 146, 156)',
     );

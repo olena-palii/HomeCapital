@@ -4,10 +4,6 @@ import { loadSeeds } from '@db/seed/seed';
 import { memoryDb, DrizzleRepository, categories, institutions } from '@db';
 import { FakeRatesClient, NOW, newRateService } from '../unit/rates/helpers';
 
-/**
- * Loads the real seed files (about 22k rates), so these tests take seconds and run with `npm run test:seed`.
- */
-
 const SEED_DIR = 'electron/db/seed';
 
 function newCategories() {
@@ -50,7 +46,6 @@ describe('seedNewDatabase with the real seed files', () => {
       color: '#6fd2cf',
       origin: 'preloaded',
     });
-    // Taxes and commissions have tables of their own.
     expect([byName['Taxes'], byName['Commissions']]).toEqual([undefined, undefined]);
     expect(byName['Transportation']).toMatchObject({ mandatory: true, regular: false, color: '#557dff' });
     expect(byName['Dining Out']).toMatchObject({ mandatory: false, regular: false, color: '#ffa81b' });
@@ -86,7 +81,6 @@ describe('seedNewDatabase with the real seed files', () => {
       SEED_DIR,
     );
     expect(results.rates).toMatchObject({ failed: 0 });
-    // Yesterday is 2025-12-31: the seed covers every default pair up to then.
     expect(rates.syncStatus().currencies.slice(0, 4)).toEqual(
       ['EUR', 'USD', 'UAH', 'CZK'].map((code) => ({ code, status: 'synced', syncing: false, noRates: false })),
     );

@@ -22,7 +22,6 @@ const fields: FormFields<Values> = [
 
 const initial: Values = { name: 'Food', note: 'weekly', done: true };
 
-/** A dialog with these fields; `onSave` and `onClose` are spies unless given. */
 function dialog(props: Partial<RecordDialogProps<Values>> = {}) {
   return (
     <RecordDialog<Values>
@@ -123,7 +122,7 @@ describe('RecordDialog', () => {
     expect(alert.element().getBoundingClientRect().bottom).toBeLessThanOrEqual(name.getBoundingClientRect().top);
   });
 
-  it('an error of a field the dialog does not show is in the message box, after the message', async () => {
+  it('an error of a field the dialog does not show is in the message box, after the message; that of a shown field is under the field only', async () => {
     const onSave = vi.fn(() =>
       Promise.resolve({ fields: { name: 'Name is required', owner: 'Owner must be a bank' }, message: 'Not saved' }),
     );
@@ -133,7 +132,6 @@ describe('RecordDialog', () => {
     await box.getByRole('button', { name: 'Save' }).click();
 
     const alert = box.getByRole('alert');
-    // The error of Name is under its field only.
     await expect.element(alert).toHaveTextContent('Not saved Owner must be a bank');
     await expect.element(box.getByRole('textbox', { name: 'Name' })).toHaveAccessibleDescription('Name is required');
   });
@@ -152,8 +150,7 @@ describe('RecordDialog', () => {
   });
 });
 
-/** Fields where a new name also sets the note: a field that changes others, as a category sets its flags. */
-const linked: FormFields<Values> = [
+const nameThatAlsoSetsTheNoteAsACategorySetsItsFlags: FormFields<Values> = [
   {
     id: 'name',
     label: 'Name',
@@ -168,7 +165,7 @@ const linked: FormFields<Values> = [
 describe('RecordDialog setValues', () => {
   it('setValues of a field changes the other fields of the patch at once', async () => {
     const onSave = vi.fn<RecordDialogProps<Values>['onSave']>(() => Promise.resolve(null));
-    const screen = await render(dialog({ fields: linked, onSave }));
+    const screen = await render(dialog({ fields: nameThatAlsoSetsTheNoteAsACategorySetsItsFlags, onSave }));
     const box = screen.getByRole('dialog', { name: 'Edit Record' });
 
     await box.getByRole('textbox', { name: 'Name' }).fill('Rent');
@@ -182,7 +179,7 @@ describe('RecordDialog setValues', () => {
     const onSave = vi.fn<RecordDialogProps<Values>['onSave']>(() =>
       Promise.resolve({ fields: { name: 'Name is taken', note: 'Note is too long' }, message: null }),
     );
-    const screen = await render(dialog({ fields: linked, onSave }));
+    const screen = await render(dialog({ fields: nameThatAlsoSetsTheNoteAsACategorySetsItsFlags, onSave }));
     const box = screen.getByRole('dialog', { name: 'Edit Record' });
     await box.getByRole('button', { name: 'Save' }).click();
     await expect.element(box.getByText('Note is too long')).toBeVisible();

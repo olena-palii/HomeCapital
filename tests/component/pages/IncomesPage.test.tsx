@@ -9,7 +9,6 @@ import type { ApiStubs } from '../fake-api';
 
 type IncomeRow = Awaited<ReturnType<Api['incomes']['list']>>['items'][number];
 
-/** A stored income of 2025, in EUR, converted into EUR. */
 const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
   id,
   date: '2025-03-10',
@@ -36,7 +35,6 @@ const income = (id: number, fields: Partial<IncomeRow> = {}): IncomeRow => ({
   ...fields,
 });
 
-/** An `incomes.list` that answers with these rows, a summary in EUR, and records every request. */
 const listStub = (items: IncomeRow[] = [income(1)]) =>
   vi.fn<Api['incomes']['list']>(() =>
     Promise.resolve({
@@ -51,7 +49,6 @@ const listStub = (items: IncomeRow[] = [income(1)]) =>
 
 type IncomeCategoryDto = Awaited<ReturnType<Api['incomeCategories']['list']>>['items'][number];
 
-/** A stored income category. */
 const category = (id: number, name: string, fields: Partial<IncomeCategoryDto> = {}): IncomeCategoryDto => ({
   id,
   name,
@@ -65,14 +62,11 @@ const category = (id: number, name: string, fields: Partial<IncomeCategoryDto> =
   ...fields,
 });
 
-/** The built-in income category without one, always the last choice. */
 const unknown = category(0, 'Unknown', { origin: 'preloaded' });
 
-/** An `incomeCategories.choices` that answers with these categories, then Unknown, as the backend does. */
 const categoriesStub = (items: IncomeCategoryDto[] = [category(1, 'Salary'), category(2, 'Gifts')]) =>
   vi.fn<Api['incomeCategories']['choices']>(() => Promise.resolve([...items, unknown]));
 
-/** Sets `window.api` with an `incomes.list` of one income, the categories Salary, Gifts, and Unknown, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
@@ -86,11 +80,9 @@ const installApi = (stubs: ApiStubs = {}) =>
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
   });
 
-/** Opens the filter panel. */
 const openFilters = (screen: Awaited<ReturnType<typeof render>>) =>
   screen.getByRole('button', { name: 'Filters' }).click();
 
-/** The page for 2025 in EUR. */
 const page = (props: Partial<IncomesPageProps> = {}) => (
   <IncomesPage
     scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
@@ -99,14 +91,12 @@ const page = (props: Partial<IncomesPageProps> = {}) => (
   />
 );
 
-/** Today's local date as `YYYY-MM-DD`. */
 const today = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
-/** Every currency of the backend, in its order, and the defaults EUR, USD, UAH. */
 const currencyApi = {
   list: () =>
     Promise.resolve({
@@ -180,7 +170,6 @@ describe('Incomes page filters', () => {
   });
 });
 
-/** Opens Add Income. */
 async function openAdd(screen: Awaited<ReturnType<typeof render>>) {
   await screen.getByRole('button', { name: 'Add' }).click();
   return screen.getByRole('dialog', { name: 'Add Income' });
@@ -343,7 +332,6 @@ describe('Incomes page fees', () => {
               type: 'social',
               description: null,
               follows: false,
-              // Withheld before the money reached any account.
               external: true,
             },
           ],

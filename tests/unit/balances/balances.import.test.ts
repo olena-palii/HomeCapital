@@ -4,7 +4,6 @@ import { unwrap } from '../helpers';
 import { addAccount, addBank, newBalanceServices } from './helpers';
 
 const HEADER = ['date', 'institution', 'account', 'account_number', 'original_amount', 'original_currency'];
-/** A row of 10 EUR on 2026-03-10 of the account these cells name. */
 const row = (institution: string, account: string, number = '', currency = 'EUR') => [
   '2026-03-10',
   institution,

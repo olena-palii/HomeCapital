@@ -14,7 +14,6 @@ describe('RateService after its database is closed', () => {
     const onRejection = (reason: unknown) => errors.push(reason);
     process.on('unhandledRejection', onRejection);
     try {
-      // The expense lacks the rates of PLN: the write starts their download in the background.
       unwrap(
         services.expenses.create({ date: '2026-03-10', original_amount: 1, original_currency: 'PLN', category_id }),
       );

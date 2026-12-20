@@ -9,15 +9,12 @@ const HEADER = ['date', 'time', 'original_amount', 'original_currency', 'bank_de
 const STORED = scaled(10_000, 50_000);
 const LINKED = scaled(2_000, 10_000);
 const IGNORED = scaled(1_000, 5_000);
-/** The purchases and refunds the undo test approves, and the transactions of the approval filters. */
 const PAIRS = scaled(200, 1_000);
 const STREAMING = scaled(400, 2_000);
 const SELECTED = scaled(2_000, 10_000);
 const DATES = days('2016-01-01', '2026-03-14');
-/** The days before them, of the purchases and the refunds the undo test approves. */
 const DAYS_BEFORE = days('2015-01-01', '2015-06-30');
 
-/** `STORED` card payments in EUR spread over `DATES`, each with its own id. */
 function operations(): string[][] {
   return Array.from({ length: STORED }, (_, n) => {
     const date = DATES[Math.floor((n * DATES.length) / STORED)];
@@ -26,17 +23,12 @@ function operations(): string[][] {
   });
 }
 
-/** Milliseconds `run` takes, with what it answers. */
 function timed<T>(run: () => T): { answer: T; elapsed: number } {
   const start = performance.now();
   const answer = run();
   return { answer, elapsed: performance.now() - start };
 }
 
-/**
- * 50,000 transactions of one card: 10,000 approved by an expense each, 5,000 ignored, the rest pending (a fifth of them
- * when light). Each test is one request of the page Reconciliation, so each reports its own duration.
- */
 describe(`Reconciliation on ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
   const food = unwrap(services.categories.create({ name: 'Food' }));
@@ -186,7 +178,6 @@ describe(`Reconciliation on ${count(STORED)} transactions`, () => {
     expect(undone.answer).toEqual({ ...counts.answer, status: 'pending' });
     expect(undone.answer).toMatchObject({ undone: 2 * PAIRS, linked: 0, kept: 0 });
     expect(counts.elapsed).toBeLessThan(1_000);
-    // Measured near 300 ms.
     expect(undone.elapsed).toBeLessThan(2_000);
   }, 180_000);
 
@@ -231,7 +222,6 @@ describe(`Reconciliation on ${count(STORED)} transactions`, () => {
       LINKED + 1,
       LINKED + STREAMING + 1,
     ]);
-    // Measured at 24, 100, and 85 ms.
     for (const { elapsed } of [auto, manual, dated]) expect(elapsed).toBeLessThan(1_000);
   }, 180_000);
 
@@ -249,7 +239,6 @@ describe(`Reconciliation on ${count(STORED)} transactions`, () => {
         level: 'suggestion',
       }),
     );
-    // The last days before the one approved above, with a day more than the selection needs.
     const last = DATES.length - 2;
     const filter = {
       status: ['pending' as const],
@@ -266,7 +255,6 @@ describe(`Reconciliation on ${count(STORED)} transactions`, () => {
 
     expect(byIds.answer.map(({ label }) => label)).toEqual(['Expense · Food', 'Expense · Household', 'Ignore']);
     expect(byFilters.answer).toEqual(byIds.answer);
-    // Measured near 50 ms by ids and 120 ms by the filters.
     expect(byIds.elapsed).toBeLessThan(200);
     expect(byFilters.elapsed).toBeLessThan(200);
   }, 180_000);

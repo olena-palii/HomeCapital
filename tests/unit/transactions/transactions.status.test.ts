@@ -7,7 +7,6 @@ import { MARCH, bankSetup, reviewsSetup } from '../approvals/helpers';
 
 type Setup = ReturnType<typeof linksSetup>;
 
-/** The listed transactions in EUR as `[description, status]`, in the order of the list. */
 const statuses = ({ services }: Setup, options: Parameters<Setup['services']['transactions']['list']>[0] = {}) =>
   services.transactions
     .list({ currency: 'EUR', size: 100, ...options })
@@ -115,13 +114,18 @@ describe('TransactionService status', () => {
     const db = memoryDb();
     const { services, food, tx, link } = linksSetup(db);
     const at = Math.floor(NOW.getTime() / 1000);
-    // SQLite stamps `created_at` by its own clock: the test writes it, so the order does not hang on the second.
-    const madeAt = (id: number, seconds: number) =>
+    const writeCreatedAtThatSqliteStampsByItsOwnClock = (id: number, seconds: number) =>
       db.update(expenses).set({ created_at: seconds }).where(eq(expenses.id, id)).run();
 
     unwrap(services.transactions.ignore([tx('Card check')]));
-    madeAt(link('Groceries', 'expenses', { original_amount: 45, category_id: food.id }).id, at + 20);
-    madeAt(link('Purchase', 'expenses', { original_amount: 105, category_id: food.id }).id, at + 10);
+    writeCreatedAtThatSqliteStampsByItsOwnClock(
+      link('Groceries', 'expenses', { original_amount: 45, category_id: food.id }).id,
+      at + 20,
+    );
+    writeCreatedAtThatSqliteStampsByItsOwnClock(
+      link('Purchase', 'expenses', { original_amount: 105, category_id: food.id }).id,
+      at + 10,
+    );
 
     const listed = services.transactions.list({
       currency: 'EUR',
@@ -136,8 +140,7 @@ describe('TransactionService status', () => {
     ]);
   });
 
-  // SQLite takes at most 32,766 values in one query; a list of ids longer than that is read in one value.
-  it('a list, an ignore, and the relations of 40,000 ids, more than one query takes as values, answer', () => {
+  it('a list, an ignore, and the relations of 40,000 ids, more than the 32,766 values SQLite takes in one query, answer', () => {
     const { services, tx, link } = linksSetup();
     const ids = [tx('Card check'), ...Array.from({ length: 40_000 }, (_, i) => 1_000_000 + i)];
     link('Groceries', 'expenses', {

@@ -59,7 +59,7 @@ describe('ExpenseService.batchValues', () => {
     description: null,
   };
 
-  it('answers what the selected expenses share and null where they differ, for the fields batch update may change', () => {
+  it('answers what the selected expenses share and null where they differ, for the fields batch update may change, so not the original amount', () => {
     const services = newExpenseServices();
     const food = categoryId(services, 'Food');
     const rent = categoryId(services, 'Rent');
@@ -68,7 +68,6 @@ describe('ExpenseService.batchValues', () => {
     unwrap(services.expenses.batchUpdate([a.id, b.id], { mandatory: true }));
     unwrap(services.expenses.update(a.id, { regular: true, description: 'Weekly' }));
 
-    // No original amount: it is not changed in bulk.
     expect(unwrap(services.expenses.batchValues([a.id, b.id]))).toEqual({
       ...NOTHING,
       date: '2026-03-10',

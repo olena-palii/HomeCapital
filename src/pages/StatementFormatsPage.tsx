@@ -20,16 +20,12 @@ import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { institutionOption, institutionsByName } from './accounts/institutions';
 import { StatementFormatEditor } from './TransactionsPage';
 
-/** A row of the table, as `statementFormats.list` answers it. */
 type FormatRow = Awaited<ReturnType<typeof window.api.statementFormats.list>>['items'][number];
 
-/** The filters of the page: the institutions. */
 type FormatFilter = { institution_id: string[] };
 
-/** The lists of the page: the institutions and the accounts the format editor offers. */
 type FormatChoices = { institutions: InstitutionDto[]; accounts: AccountChoice[]; cards: CardChoice[] };
 
-/** What Add and Edit hold: the format to edit, by its id, and the format as saved. */
 type FormatValues = { id?: number; format?: StatementFormat };
 
 const columns: Column<FormatRow>[] = [
@@ -53,20 +49,14 @@ const columns: Column<FormatRow>[] = [
   },
 ];
 
-/** Today as a file name gives it: `2026-12-07`. */
 function today(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** The messages of a failed save, one text for the editor. */
 const messageOf = (errors: SaveErrors) => [errors.message, ...Object.values(errors.fields)].filter(Boolean).join('\n');
 
-/**
- * A saved format as a row of the table, for the data page, which reads only whether the save worked.
- * @param result - the save; none when the dialog gave no format.
- */
 function rowOf(result: Result<StoredFormat> | undefined): Result<FormatRow> {
   if (!result) return { ok: false, issues: [{ message: 'No format to save' }] };
   if (!result.ok) return result;
@@ -95,11 +85,9 @@ function rowOf(result: Result<StoredFormat> | undefined): Result<FormatRow> {
   };
 }
 
-/** The issues of a failed call as one text. */
 const issuesOf = (result: Extract<Result<unknown>, { ok: false }>) =>
   result.issues.map((issue) => issue.message).join('\n');
 
-/** The format editor of Add and Edit; Edit loads the format whole first. */
 function FormatDialog({
   initial,
   page,
@@ -145,7 +133,6 @@ function FormatDialog({
   );
 }
 
-/** Rename of a format: its name only; a taken name shows its issue under the field. */
 function RenameDialog({ row, onClose }: { row: FormatRow; onClose: (saved: boolean) => void }) {
   const [name, setName] = useState(row.name);
   const [error, setError] = useState<string | undefined>();
@@ -175,7 +162,6 @@ function RenameDialog({ row, onClose }: { row: FormatRow; onClose: (saved: boole
   );
 }
 
-/** The description of the page (user-interface.md 5.21). */
 const formatsConfig = (
   reloadOn: (reload: () => void) => () => void,
 ): DataPageConfig<FormatRow, FormatFilter, FormatValues, ListPage<FormatRow>, object, FormatChoices> => ({
@@ -187,7 +173,6 @@ const formatsConfig = (
   defaultSort: { column: 'name', order: 'asc' },
   columns,
   reloadOn,
-  // An import of formats loads the list again also while the details of a format are open.
   reloadUnderDetails: true,
   choices: {
     institutions: () => window.api.institutions.choices(),
@@ -230,24 +215,20 @@ const formatsConfig = (
   batchDelete: (selection) => window.api.statementFormats.batchDelete(selection as never),
 });
 
-/** What the page asks or tells after Import or Export. */
 type Notice = { kind: 'replace'; text: string; names: string[] } | { kind: 'failed'; title: string; message: string };
 
-/** Statements → Statement Formats (user-interface.md 5.21). */
 export function StatementFormatsPage() {
-  // What loads the rows of the page again, registered by the data page; an import calls it.
-  const [reloads] = useState(() => new Set<() => void>());
+  const [dataPageReloads] = useState(() => new Set<() => void>());
   const [config] = useState(() =>
     formatsConfig((reload) => {
-      reloads.add(reload);
-      return () => reloads.delete(reload);
+      dataPageReloads.add(reload);
+      return () => dataPageReloads.delete(reload);
     }),
   );
   const file = useRef<HTMLInputElement>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
-  const reload = () => reloads.forEach((each) => each());
+  const reload = () => dataPageReloads.forEach((each) => each());
 
-  /** Stores the formats of a file; stored names ask first, and are replaced only on yes. */
   const importText = async (text: string, replace = false) => {
     const result = await (replace
       ? window.api.statementFormats.importFile(text, { replace })

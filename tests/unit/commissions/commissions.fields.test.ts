@@ -126,7 +126,6 @@ describe('CommissionService.batchUpdate', () => {
 });
 
 describe('CommissionService institution', () => {
-  /** Services with the bank Monobank and the broker IBKR "Interactive Brokers". */
   function setup() {
     const services = newCommissionServices();
     const bank = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
@@ -256,7 +255,6 @@ describe('CommissionService.batchUpdate of the institution', () => {
 describe('CommissionService institution in the list', () => {
   function setup() {
     const services = newCommissionServices();
-    // Stored in this order; by name Alfa sorts before Interactive Brokers and Monobank.
     const mono = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
     const alfa = unwrap(services.institutions.create({ name: 'alfa', kind: 'bank' }));
     const ibkr = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
@@ -342,7 +340,6 @@ describe('CommissionService Institutions filter', () => {
 });
 
 describe('CommissionService record', () => {
-  /** Services with an income and a transfer of one side to charge a commission on. */
   function setup() {
     const services = newCommissionServices();
     const category = unwrap(services.incomeCategories.create({ name: 'Salary' }));

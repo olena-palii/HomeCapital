@@ -12,11 +12,8 @@ export type RankedBarItem = {
   color: string;
   amount: number;
   share: number;
-  /** Optional split portion (e.g. mandatory amount) when `showSplit` is true. */
   splitAmount?: number;
-  /** Optional transaction count shown in the hover tooltip. */
   count?: number;
-  /** Whether clicking this row invokes `onSelect` when `onSelect` is set. Defaults to true. */
   selectable?: boolean;
 };
 
@@ -28,7 +25,6 @@ export type RankedBarsChartProps = {
   onSelect?: (key: string) => void;
 };
 
-/** Horizontal ranked bars with optional split segments, hover tooltip, and click selection. */
 export function RankedBarsChart({
   items,
   currencySymbol,
@@ -165,7 +161,6 @@ export function RankedBarsChart({
   );
 }
 
-/** A bar label, cut with "..." where it runs out of room, with the whole name in a tooltip. */
 function BarItemName({ name }: { name: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const cut = useIsTextCut(ref, name);

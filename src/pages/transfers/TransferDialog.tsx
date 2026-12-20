@@ -27,7 +27,6 @@ import { accountOption } from '../accounts/accountOption';
 import { SIDE_VALUES, typeOf } from './transfers';
 import type { Side, TransferType, TransferValues } from './transfers';
 
-/** Which sides of the transfer the dialog saves. */
 type SidesMode = 'both' | 'from' | 'to';
 
 const sidesOptions: SelectOption<SidesMode>[] = [
@@ -36,34 +35,23 @@ const sidesOptions: SelectOption<SidesMode>[] = [
   { value: 'to', label: 'Received only' },
 ];
 
-/** What a side has besides its account; in Syncing the recipient has these as the sender does. */
+const holdsTextBesideLabelWithoutRoom = 'relative';
+
 const SYNCED = ['amount', 'currency', 'date', 'description'] as const;
 type Synced = (typeof SYNCED)[number];
 
 export type TransferDialogProps = {
-  /** Whether the transfer is new or a stored one. */
   mode: 'add' | 'edit';
-  /** Default values for Add, the values of the transfer for Edit; a side without an amount does not exist. */
   initial: TransferValues;
-  /** Every account, in the order the fields list them; nothing while they load. */
   accounts: AccountChoice[];
-  /** Every currency with its name. */
   currencies: { code: string; name: string }[];
-  /** The types, in the order of their buttons. */
   typeOptions: readonly SelectOption<TransferType>[];
-  /** Resolves to `null` when saved; the caller then closes the dialog. */
   onSave: (values: TransferValues) => Promise<SaveErrors | null>;
   onClose: () => void;
-  /**
-   * The values of a side made of a transaction, which follow it and are not changed here, such as `sent_date`; the
-   * side is the only one a new transfer opens with, and the cards are not swapped.
-   */
   locked?: readonly string[];
-  /** What stands above the form, such as the notice of the values that follow a transaction. */
   notice?: ReactNode;
 };
 
-/** A card of one side: its name on the left of the heading, its direction on the right. */
 function SideCard({
   name,
   direction,
@@ -94,11 +82,6 @@ function SideCard({
   );
 }
 
-/**
- * Add / Edit of a transfer ([user-interface.md 5.16](../../docs/user-interface.md#516-transfers)): which sides
- * are known, the type, a card of what was sent and a card of what was received. What was received follows what was
- * sent until it is changed, and the type follows the accounts and the currencies.
- */
 export function TransferDialog({
   mode,
   initial,
@@ -112,11 +95,13 @@ export function TransferDialog({
 }: TransferDialogProps) {
   const has = (side: Side) => initial[SIDE_VALUES[side].amount] !== '';
   const isLocked = (key: string) => locked.includes(key);
-  // The side made of a transaction, whose account follows it.
-  const lockedSide = (['from', 'to'] as const).find((side) => isLocked(SIDE_VALUES[side].account));
+  const sideMadeOfTransaction = (['from', 'to'] as const).find((side) => isLocked(SIDE_VALUES[side].account));
+  const recipientMadeOfTransactionKeepsOwnValues = sideMadeOfTransaction === 'to';
+  const dropsSideMadeOfTransaction = (option: SidesMode) =>
+    sideMadeOfTransaction !== undefined && option !== 'both' && option !== sideMadeOfTransaction;
   const [sides, setSidesMode] = useState<SidesMode>(
-    mode === 'add' && lockedSide
-      ? lockedSide
+    mode === 'add' && sideMadeOfTransaction
+      ? sideMadeOfTransaction
       : mode === 'add' || (has('from') && has('to'))
         ? 'both'
         : has('from')
@@ -124,17 +109,12 @@ export function TransferDialog({
           : 'to',
   );
   const [values, setValues] = useState<TransferValues>(() =>
-    // A new transfer is received as it was sent.
     mode === 'add' ? { ...initial, ...received(initial) } : initial,
   );
-  // In Edit the type is the stored one until an account or a currency changes.
   const [typeAuto, setTypeAuto] = useState(mode === 'add');
-  // The recipient is Syncing, as the sender, or Editing, with values of its own. A stored transfer received
-  // otherwise than it was sent opens in Editing.
   const [editing, setEditing] = useState(
     () =>
-      // A recipient made of a transaction keeps its own values: it never takes those of the sender.
-      lockedSide === 'to' ||
+      recipientMadeOfTransactionKeepsOwnValues ||
       (mode === 'edit' &&
         has('from') &&
         has('to') &&
@@ -142,7 +122,6 @@ export function TransferDialog({
   );
   const [inverted, setInverted] = useState(false);
 
-  /** The values as saved: a side that is not chosen has none. */
   const saved = (): TransferValues => {
     const out = { ...values };
     for (const side of ['from', 'to'] as const)
@@ -151,7 +130,6 @@ export function TransferDialog({
   };
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave(saved()));
 
-  /** The buttons of a group, which take no click while the transfer is saved. */
   const whileSaving = <V extends string>(options: readonly SelectOption<V>[]) =>
     options.map((option) => ({ ...option, disabled: saving }));
 
@@ -159,16 +137,8 @@ export function TransferDialog({
   const both = sides === 'both';
   const sameDay = both && values.type === 'atm';
   const receivedError = SYNCED.map((key) => fieldErrors[SIDE_VALUES.to[key]]).find((error) => error !== undefined);
-  // The fields of the recipient also open for an issue of one of them.
-  const open = editing || receivedError !== undefined;
+  const recipientFieldsOpen = editing || receivedError !== undefined;
 
-  /**
-   * Applies a change. With both sides, a recipient in Syncing takes what the sender has; a To account in another
-   * currency than the sent one puts it in Editing, in the currency of that account. The type follows the accounts
-   * and the currencies when `infer` is set, and an ATM transfer is received the day it was sent.
-   * @param patch - the values that change.
-   * @param options - `sync` copies the sender to the recipient and leaves Editing; `edit` enters it.
-   */
   const apply = (
     patch: Partial<TransferValues>,
     options: { infer?: boolean; sync?: boolean; edit?: boolean; mode?: SidesMode } = {},
@@ -195,7 +165,6 @@ export function TransferDialog({
     for (const key of Object.keys(patch)) clearError(key);
   };
 
-  /** The values of a side as the other side has them, in the currency of its own account when that has one. */
   const asOther = (side: Side): Partial<TransferValues> => {
     const other = side === 'from' ? 'to' : 'from';
     const copied = SYNCED.map((key) => [SIDE_VALUES[side][key], values[SIDE_VALUES[other][key]]]);
@@ -206,7 +175,6 @@ export function TransferDialog({
   const setSides = (next: SidesMode) => {
     setSidesMode(next);
     const empty = (side: Side) => values[SIDE_VALUES[side].amount] === '';
-    // A side that appears empty is as the other one.
     if (next !== 'both') {
       if (empty(next) && !empty(next === 'from' ? 'to' : 'from')) setValues({ ...values, ...asOther(next) });
       return;
@@ -216,17 +184,14 @@ export function TransferDialog({
     apply({}, { infer: true, mode: next });
   };
 
-  /** The currency of an account that has one, as the currency of the card of its side. */
   const cardCurrency = (side: Side, id: string): Partial<TransferValues> => {
     const currency = accountOf(id)?.currency;
     return currency ? { [SIDE_VALUES[side].currency]: currency } : {};
   };
 
-  /** An account with a currency sets the currency of its card. */
   const setAccount = (side: Side, id: string) =>
     apply({ [SIDE_VALUES[side].account]: id, ...cardCurrency(side, id) }, { infer: true });
 
-  /** Swap exchanges the two cards: the accounts, the amounts, the currencies, and the descriptions. The dates stay. */
   const swap = () => {
     const swapped = (['account', 'amount', 'currency', 'description'] as const).flatMap((key) => [
       [SIDE_VALUES.from[key], values[SIDE_VALUES.to[key]]],
@@ -235,13 +200,6 @@ export function TransferDialog({
     apply(Object.fromEntries(swapped) as Partial<TransferValues>, { infer: true });
   };
 
-  /**
-   * A type chosen by hand stays until an account or a currency changes, and the currencies follow it. An FX is
-   * between two currencies: with both sides in one, the recipient gets the first other currency of the list. A
-   * Transfer is in one currency: the recipient gets the currency of the sender. A To account with a currency of its
-   * own that is not the new one is cleared, as it cannot receive it. An ATM is between an account of Cash and another
-   * one: a To account of the same kind as the From account is cleared.
-   */
   const setType = (type: TransferType) => {
     setTypeAuto(false);
     const to = accountOf(values.to_account_id);
@@ -249,27 +207,24 @@ export function TransferDialog({
     const other = currencies.find(({ code }) => code !== values.sent_currency)?.code;
     const exchanged = type === 'fx' && both && same && other;
     const single = type === 'transfer' && both && !same;
-    // An ATM transfer is between an account of Cash and another one: two of one kind cannot make it.
     const from = accountOf(values.from_account_id);
     const isCash = (account: AccountChoice | undefined) => account?.institution_kind === 'cash';
-    const sameKind = type === 'atm' && both && from && to && isCash(from) === isCash(to);
+    const twoOfOneKindCannotMakeAtm = type === 'atm' && both && from && to && isCash(from) === isCash(to);
     const patch: Partial<TransferValues> = {
       ...(exchanged && { received_currency: exchanged }),
       ...(exchanged && to?.currency && { to_account_id: '' }),
       ...(single && { received_currency: values.sent_currency }),
       ...(single && to?.currency && to.currency !== values.sent_currency && { to_account_id: '' }),
-      ...(sameKind && { to_account_id: '' }),
+      ...(twoOfOneKindCannotMakeAtm && { to_account_id: '' }),
       ...(type === 'atm' && both && { received_date: values.sent_date }),
     };
     setValues({ ...values, type, ...patch });
-    // A value the type changed loses its issue, as one changed by hand.
     for (const key of Object.keys(patch)) clearError(key);
     if (exchanged) setEditing(true);
   };
 
-  /** Edit gives the recipient values of its own; Sync makes it as the sender again. */
   const toggleEditing = () => {
-    if (!open) return setEditing(true);
+    if (!recipientFieldsOpen) return setEditing(true);
     for (const key of SYNCED) clearError(SIDE_VALUES.to[key]);
     apply({}, { infer: true, sync: true });
   };
@@ -277,13 +232,13 @@ export function TransferDialog({
   const currencyOptions = currencies.map(({ code, name }) => ({ value: code, label: code, description: name }));
   const accountOptions = accounts.map((account) => accountOption(account));
 
-  /** The fields of a side under its account: the amount, the currency, and the date in one row, then the description. */
   const sideFields = (side: Side) => {
     const keys = SIDE_VALUES[side];
     const name = side === 'from' ? 'Sent' : 'Received';
-    // A value of the recipient changed by hand is its own from then on.
+    const recipientChangedByHandOwnsIt = side === 'to';
+    const accountMovesOnlyItsCurrency = Boolean(accountOf(values[keys.account])?.currency);
     const set = (key: Synced) => (value: string) =>
-      apply({ [keys[key]]: value }, { infer: key === 'currency', edit: side === 'to' });
+      apply({ [keys[key]]: value }, { infer: key === 'currency', edit: recipientChangedByHandOwnsIt });
     return (
       <>
         <FormRow tracks={['minmax(4.5rem, 1fr)', '6rem', '9rem']}>
@@ -302,14 +257,12 @@ export function TransferDialog({
             value={values[keys.currency] || undefined}
             onChange={set('currency')}
             error={fieldErrors[keys.currency]}
-            // An account with a currency moves money in that currency only.
-            disabled={saving || isLocked(keys.currency) || Boolean(accountOf(values[keys.account])?.currency)}
+            disabled={saving || isLocked(keys.currency) || accountMovesOnlyItsCurrency}
             options={currencyOptions}
             placeholder="Select..."
             searchPlaceholder="Search currency..."
           />
-          {/* What stands at the right of the label of Date is part of the field and takes no room of its own. */}
-          <div className="relative">
+          <div className={holdsTextBesideLabelWithoutRoom}>
             <DateField
               label="Date"
               required
@@ -361,15 +314,11 @@ export function TransferDialog({
             label="Sides"
             value={sides}
             onChange={setSides}
-            // A side made of a transaction is always kept.
             options={whileSaving(sidesOptions).map((option) =>
-              lockedSide && option.value !== 'both' && option.value !== lockedSide
-                ? { ...option, disabled: true }
-                : option,
+              dropsSideMadeOfTransaction(option.value) ? { ...option, disabled: true } : option,
             )}
           />
-          {/* Auto-detected stands at the right of the label of Type and takes no room of its own. */}
-          <div className="relative">
+          <div className={holdsTextBesideLabelWithoutRoom}>
             <ToggleGroup
               type="single"
               stretch
@@ -406,7 +355,7 @@ export function TransferDialog({
                 size="fit"
                 icon={ArrowUpDown}
                 onClick={swap}
-                disabled={saving || lockedSide !== undefined}
+                disabled={saving || sideMadeOfTransaction !== undefined}
               >
                 Swap
               </Button>
@@ -419,14 +368,14 @@ export function TransferDialog({
               dot="bg-success"
               action={
                 both && (
-                  <TextButton onClick={toggleEditing} disabled={saving || lockedSide === 'to'}>
-                    {open ? 'Sync' : 'Edit'}
+                  <TextButton onClick={toggleEditing} disabled={saving || recipientMadeOfTransactionKeepsOwnValues}>
+                    {recipientFieldsOpen ? 'Sync' : 'Edit'}
                   </TextButton>
                 )
               }
             >
               {account('to')}
-              {open || !both ? (
+              {recipientFieldsOpen || !both ? (
                 sideFields('to')
               ) : (
                 <p className="font-body rounded-md border border-border bg-surface px-3 py-2 text-text">
@@ -449,12 +398,10 @@ export function TransferDialog({
   );
 }
 
-/** What the recipient has in Syncing: the amount, the currency, the date, and the description of the sender. */
 function received(values: TransferValues): Partial<TransferValues> {
   return Object.fromEntries(SYNCED.map((key) => [SIDE_VALUES.to[key], values[SIDE_VALUES.from[key]]]));
 }
 
-/** What the recipient gets, in one line, the amount in bold: "Received **500.00 EUR** on 2026-11-26". */
 function summary(values: TransferValues): ReactNode {
   const amount = Number(values.received_amount);
   const text = `${formatAmount(Number.isNaN(amount) ? 0 : amount)} ${values.received_currency}`.trim();
@@ -467,16 +414,10 @@ function summary(values: TransferValues): ReactNode {
   );
 }
 
-/**
- * What stands between the two cards: the rate of two currencies, which a click turns over; the received amount less
- * the sent one, with its sign, for two amounts of one currency; else, and while a card has no amount or no currency,
- * what kind of move it is.
- */
 function between(values: TransferValues, inverted: boolean, onInvert: () => void): ReactNode {
   const [sent, got] = [Number(values.sent_amount), Number(values.received_amount)];
   const amounts = sent > 0 && got > 0 && values.sent_currency !== '' && values.received_currency !== '';
   if (amounts && values.sent_currency !== values.received_currency) {
-    // One unit of what was sent; a click turns it over.
     const [from, to, rate] = inverted
       ? [values.received_currency, values.sent_currency, sent / got]
       : [values.sent_currency, values.received_currency, got / sent];

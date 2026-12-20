@@ -3,6 +3,22 @@ import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import { playwright } from '@vitest/browser-playwright';
 
+const AFTER_EVERY_OTHER_TEST = 1;
+const MORE_WORKERS_ARE_NOT_FASTER = 2;
+const PREBUNDLED_SO_FIRST_IMPORT_DOES_NOT_RELOAD_THE_PAGE = [
+  'react',
+  'react/jsx-dev-runtime',
+  'react-dom/client',
+  'lucide-react',
+  'radix-ui',
+  'dayjs',
+  'pluralize',
+  'papaparse',
+  'react-day-picker',
+  'recharts',
+  'vitest-browser-react',
+];
+
 export default defineConfig({
   resolve: { tsconfigPaths: true },
   test: {
@@ -20,8 +36,6 @@ export default defineConfig({
       },
       {
         extends: true,
-        // Unit tests that generate the demo, seconds each: a project of their own, so the Quality gate runs them in a job
-        // of their own instead of in one of the shards of unit.
         test: {
           name: 'demo',
           environment: 'node',
@@ -32,34 +46,19 @@ export default defineConfig({
       },
       {
         extends: true,
-        // They start many git and drizzle-kit processes, so they wait until every other test is done: beside them,
-        // tests that wait for a delay time out. More than two workers do not make them faster.
         test: {
           name: 'release-flow',
           environment: 'node',
           include: ['tests/unit/release-flow/**/*.test.ts'],
-          sequence: { groupOrder: 1 },
-          maxWorkers: 2,
+          sequence: { groupOrder: AFTER_EVERY_OTHER_TEST },
+          maxWorkers: MORE_WORKERS_ARE_NOT_FASTER,
         },
       },
       {
         extends: true,
         plugins: [react(), tailwindcss()],
-        // Prebundled up front: optimizing them on first import reloads the test page and loads React twice.
         optimizeDeps: {
-          include: [
-            'react',
-            'react/jsx-dev-runtime',
-            'react-dom/client',
-            'lucide-react',
-            'radix-ui',
-            'dayjs',
-            'pluralize',
-            'papaparse',
-            'react-day-picker',
-            'recharts',
-            'vitest-browser-react',
-          ],
+          include: PREBUNDLED_SO_FIRST_IMPORT_DOES_NOT_RELOAD_THE_PAGE,
         },
         test: {
           name: 'component',

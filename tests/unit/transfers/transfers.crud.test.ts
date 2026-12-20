@@ -90,7 +90,7 @@ describe('TransferService CRUD', () => {
     expect(row()).toMatchObject({ sent_converted: 100, received_converted: 1000 });
   });
 
-  it('delete and batch delete remove transfers with their sides', () => {
+  it('delete and batch delete remove transfers with their sides, so nothing points at the accounts any more', () => {
     const { services, black, white } = setup();
     const first = addTransfer(services, sent(black.id));
     const second = addTransfer(services, received(white.id));
@@ -99,7 +99,6 @@ describe('TransferService CRUD', () => {
     expect(unwrap(services.transfers.batchDelete([second.id, third.id])).deleted).toBe(2);
     expect(services.transfers.list().total).toBe(0);
     expect(services.transfers.originalCurrencies()).toEqual([]);
-    // Nothing points at the accounts any more.
     expect(unwrap(services.accounts.delete(black.id)).deleted).toBe(1);
   });
 
@@ -109,18 +108,17 @@ describe('TransferService CRUD', () => {
     const incoming = addTransfer(services, received(white.id));
     const both = addTransfer(services, { ...sent(black.id), ...received(white.id) });
     const ids = [out.id, incoming.id, both.id];
-    // An FX is between two currencies: the transfer with both sides in one is kept as it was.
-    expect(unwrap(services.transfers.batchUpdate(ids, { type: 'fx' }))).toEqual({ updated: 2, rejected: 1 });
+    const fxKeepsTheTransferInOneCurrency = { updated: 2, rejected: 1 };
+    expect(unwrap(services.transfers.batchUpdate(ids, { type: 'fx' }))).toEqual(fxKeepsTheTransferInOneCurrency);
     expect(services.transfers.get(both.id)?.type).toBe('transfer');
-    // The incoming transfer has no outgoing side; the transfer to White would get White on both sides.
-    expect(unwrap(services.transfers.batchUpdate(ids, { from_account_id: white.id }))).toEqual({
-      updated: 1,
-      rejected: 2,
-    });
+    const keepsTheIncomingOneAndTheOneToWhite = { updated: 1, rejected: 2 };
+    expect(unwrap(services.transfers.batchUpdate(ids, { from_account_id: white.id }))).toEqual(
+      keepsTheIncomingOneAndTheOneToWhite,
+    );
     expect(services.transfers.get(out.id)).toMatchObject({ from_account_id: white.id, type: 'fx' });
     expect(services.transfers.get(both.id)?.from_account_id).toBe(black.id);
-    // An ATM transfer of two bank accounts is kept as it was.
-    expect(unwrap(services.transfers.batchUpdate(ids, { type: 'atm' }))).toEqual({ updated: 2, rejected: 1 });
+    const atmKeepsTheTransferOfTwoBankAccounts = { updated: 2, rejected: 1 };
+    expect(unwrap(services.transfers.batchUpdate(ids, { type: 'atm' }))).toEqual(atmKeepsTheTransferOfTwoBankAccounts);
     expect(unwrap(services.transfers.batchUpdate([both.id], { type: 'atm', to_account_id: wallet.id }))).toEqual({
       updated: 1,
       rejected: 0,

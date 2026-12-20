@@ -4,18 +4,13 @@ import { AlertDialog, Button, MessageBox } from '../base';
 import { useSave } from './useSave';
 
 export type ConfirmDeleteDialogProps = {
-  /** Number of selected records. */
   count: number;
-  /** The record when one row is deleted by its own Delete button, as Cannot Delete names it. */
   name?: string;
-  /** What else the deletion does, after the question: the fees of the records stay. */
   note?: string | null;
-  /** Resolves to an error message, or `null` when done; the caller then closes the dialog. */
   onDelete: () => Promise<string | null>;
   onClose: () => void;
 };
 
-/** Confirm Deletion of [user-interface.md 4.4](../../../docs/user-interface.md#confirm-deletion). */
 export function ConfirmDeleteDialog({ count, name, note, onDelete, onClose }: ConfirmDeleteDialogProps) {
   const { saving, message, save } = useSave(async () => {
     const error = await onDelete();
@@ -54,16 +49,12 @@ export function ConfirmDeleteDialog({ count, name, note, onDelete, onClose }: Co
 }
 
 export type CannotDeleteDialogProps = {
-  /** Singular noun, for example "category". */
   recordName: string;
-  /** Names of the records that were kept, all of them. */
   names: string[];
-  /** The different reasons the backend gave, each a paragraph; line breaks are kept. */
   reasons: string[];
   onClose: () => void;
 };
 
-/** Cannot Delete of [user-interface.md 4.4](../../../docs/user-interface.md#cannot-delete). */
 export function CannotDeleteDialog({ recordName, names, reasons, onClose }: CannotDeleteDialogProps) {
   return (
     <AlertDialog
