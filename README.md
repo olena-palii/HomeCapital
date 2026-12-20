@@ -102,9 +102,11 @@ folders of the system.
   warm. A lint rule that reads types may still break in a file that did not change; the Quality gate finds it.
 - **Before a pull request is opened, and before a push to a branch that has one** (`.claude/hooks/check-before-pr.sh`):
   the release check and the description of the pull request.
-- **Quality gate** (GitHub Actions, `.github/workflows/ci.yml`): every check without caches, on every push to a pull
-  request: release check, lint, types, circular imports, unit, component, and seed tests, the build, and e2e. A pull
-  request is merged only when it passed on a branch that is up to date with main.
+- **Quality gate** (GitHub Actions, `.github/workflows/ci.yml`): every check, on every push to a pull request, in
+  parallel jobs: release check, lint, types, and circular imports; unit, component, and seed tests in shards; the build
+  and e2e in two shards. The jobs unpack `node_modules` and Chromium from the caches of `.github/workflows/cache.yml`,
+  which the first job starts when main has none for the dependencies of the pull request. A pull request is merged only
+  when it passed on a branch that is up to date with main.
 - `npm run check:full` runs every code check of the gate on this computer, on demand.
 
 The hooks run only on the commands of Claude Code, not on git commands typed by hand.

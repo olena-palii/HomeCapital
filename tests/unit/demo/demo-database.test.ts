@@ -1,6 +1,7 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { openDb, runMigrations } from '@db';
 import { createServices } from '@services';
@@ -16,6 +17,30 @@ import { SEED_DIR, TODAY, servicesOn } from './helpers';
 
 const temp = tempFolder();
 const MIGRATIONS = path.join(process.cwd(), 'electron/db/migrations');
+
+/**
+ * A demo generated once for the file, as Open Demo makes it. Generating takes seconds, so the tests that need a demo
+ * which is already there copy this one; the tests of generating still generate their own.
+ */
+let generated = '';
+
+beforeAll(() => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-demo-'));
+  new DemoDatabase({
+    folder,
+    migrationsFolder: MIGRATIONS,
+    seedDir: SEED_DIR,
+    settings: new SettingsFile(path.join(folder, 'settings.json'), 'demo'),
+    services: (db) => servicesOn(db),
+    today: () => TODAY,
+    switchTo: () => undefined,
+  }).open();
+  generated = path.join(folder, 'demo.db');
+}, 120_000);
+
+afterAll(() => {
+  if (generated) fs.rmSync(path.dirname(generated), { recursive: true, force: true });
+});
 
 /**
  * The folder of an app with its own database, which has one category of its own, and the demo of a start of the
@@ -50,7 +75,10 @@ function setup(servicesOf: (db: DrizzleDB) => Services = (opened) => servicesOn(
     opened.close();
     return content;
   };
-  return { own, demo: path.join(temp.dir, 'demo.db'), switched, start, hash, contentOf };
+  const demo = path.join(temp.dir, 'demo.db');
+  /** Puts the demo generated for the file in place, so Open Demo opens it instead of generating. */
+  const existing = () => fs.copyFileSync(generated, demo);
+  return { own, demo, switched, start, hash, contentOf, existing };
 }
 
 describe('DemoDatabase', () => {
@@ -70,11 +98,12 @@ describe('DemoDatabase', () => {
   }, 120_000);
 
   it('says whether Open Demo generates: without demo.db or with a broken one, and not with one that opens', () => {
-    const { demo, start } = setup();
+    const { demo, start, existing } = setup();
 
     expect(start().willGenerate()).toBe(true);
     fs.writeFileSync(demo, 'not a database');
     expect(start().willGenerate()).toBe(true);
+    existing();
     start().open();
     expect(start().willGenerate()).toBe(false);
   }, 120_000);
@@ -90,7 +119,8 @@ describe('DemoDatabase', () => {
   }, 120_000);
 
   it('Open My Data switches back and keeps demo.db, and the app starts on the database it was on', () => {
-    const { own, demo, switched, start } = setup();
+    const { own, demo, switched, start, existing } = setup();
+    existing();
     const app = start();
 
     expect(app.isOpen()).toBe(false);
@@ -106,7 +136,8 @@ describe('DemoDatabase', () => {
   }, 120_000);
 
   it('Remove Demo deletes demo.db and switches to the own database', () => {
-    const { own, demo, switched, start, contentOf } = setup();
+    const { own, demo, switched, start, contentOf, existing } = setup();
+    existing();
     const app = start();
     app.open();
 
@@ -150,7 +181,8 @@ describe('DemoDatabase', () => {
   }, 120_000);
 
   it('offers the welcome question only on the launch that created the own database, until it is answered', async () => {
-    const { start } = setup();
+    const { start, existing } = setup();
+    existing();
     const welcome = (demo: DemoDatabase) => demoChannels(demo).state().welcome;
 
     const existed = start();
@@ -171,7 +203,8 @@ describe('DemoDatabase', () => {
   }, 120_000);
 
   it('logs every switch, so the log tells which database the app is on whatever opened it', () => {
-    const { own, demo, start } = setup();
+    const { own, demo, start, existing } = setup();
+    existing();
     const info = vi.spyOn(log, 'info');
     const app = start();
 

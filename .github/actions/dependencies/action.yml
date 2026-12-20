@@ -1,50 +1,90 @@
 name: Dependencies
-description: Sets up Node and node_modules, from the cache that cache.yml fills on main when it has them.
+description: >-
+  Sets up Node, node_modules and, when asked, Chromium for Playwright and the Electron binary, unpacking the caches
+  cache.yml saves on main. Without a cache it installs.
 
 inputs:
+  browsers:
+    description: Whether Chromium for Playwright is needed, for the component tests.
+    default: 'false'
   electron:
     description: Whether the Electron binary is needed, to run the app.
+    default: 'false'
+  save:
+    description: >-
+      Only saves the caches the ref lacks, without unpacking the ones it has: cache.yml on main, and the first job of
+      a PR whose dependencies differ from those of main, so its other jobs unpack them.
     default: 'false'
 
 runs:
   using: composite
   steps:
+    # No npm download cache: its key is the hash of the lock file, which every PR changes with the version
     - name: Set up Node
       uses: actions/setup-node@v7
       with:
         node-version-file: .nvmrc
-        cache: npm
-    # Without the version of the app, which changes in every PR. cache.yml must compute the same key.
     - name: Dependencies key
       id: deps
       shell: bash
-      run: |
-        key=$(node -e '
-          const fs = require("fs");
-          const lock = JSON.parse(fs.readFileSync("package-lock.json"));
-          delete lock.version;
-          if (lock.packages?.[""]) delete lock.packages[""].version;
-          const hash = require("crypto").createHash("sha256");
-          hash.update(fs.readFileSync(".nvmrc")).update(JSON.stringify(lock));
-          console.log(hash.digest("hex"));')
-        echo "key=$key" >> "$GITHUB_OUTPUT"
-    # Only cache.yml saves it, on main, where every PR can read it
+      run: echo "key=$(node "$GITHUB_ACTION_PATH/key.mjs")" >> "$GITHUB_OUTPUT"
+    # A PR reads the caches of main and its own; a job that installs leaves them alone unless `save` is set
     - name: Restore node_modules
       id: modules
       uses: actions/cache/restore@v6
       with:
         path: node_modules
         key: modules-${{ runner.os }}-${{ steps.deps.outputs.key }}
-    # Like the cache, which has no Electron binary
+        lookup-only: ${{ inputs.save }}
+    - name: Restore Chromium for Playwright
+      id: browsers
+      if: ${{ inputs.browsers == 'true' }}
+      uses: actions/cache/restore@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: playwright-${{ runner.os }}-${{ steps.deps.outputs.key }}
+        lookup-only: ${{ inputs.save }}
+    # Without the Electron binary, like the cache. The Playwright CLI comes with node_modules, so saving a missing
+    # browser installs them too.
     - name: Install dependencies
-      if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+      if: >-
+        ${{ steps.modules.outputs.cache-hit != 'true'
+          || (inputs.save == 'true' && inputs.browsers == 'true' && steps.browsers.outputs.cache-hit != 'true') }}
       shell: bash
       run: npm ci
       env:
         ELECTRON_SKIP_BINARY_DOWNLOAD: 1
-    # electron has no install script that would download it
+    # Saved before anything runs, so nothing a check writes gets into the cache
+    - name: Save node_modules
+      if: ${{ inputs.save == 'true' && steps.modules.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v6
+      with:
+        path: node_modules
+        key: ${{ steps.modules.outputs.cache-primary-key }}
+    # The cache holds the browser only; the system packages it needs are installed by each job that runs it
+    - name: Chromium for Playwright
+      if: ${{ inputs.browsers == 'true' }}
+      shell: bash
+      env:
+        HIT: ${{ steps.browsers.outputs.cache-hit }}
+        SAVE: ${{ inputs.save }}
+      run: |
+        if [ "$SAVE" = true ]; then
+          if [ "$HIT" != true ]; then npx playwright install chromium; fi
+        elif [ "$HIT" = true ]; then
+          npx playwright install-deps chromium
+        else
+          npx playwright install --with-deps chromium
+        fi
+    - name: Save Chromium for Playwright
+      if: ${{ inputs.save == 'true' && inputs.browsers == 'true' && steps.browsers.outputs.cache-hit != 'true' }}
+      uses: actions/cache/save@v6
+      with:
+        path: ~/.cache/ms-playwright
+        key: ${{ steps.browsers.outputs.cache-primary-key }}
+    # Not cached: electron has no install script, and its download takes about 3 s
     - name: Electron binary
-      if: ${{ inputs.electron == 'true' }}
+      if: ${{ inputs.electron == 'true' && inputs.save != 'true' }}
       shell: bash
       run: |
         npx --no-install install-electron
