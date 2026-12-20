@@ -89,7 +89,7 @@ export interface ReadRepository<TRow, TColumn extends keyof TRow = keyof TRow> {
   min<K extends keyof TRow>(column: K): TRow[K] | null;
   max<K extends keyof TRow>(column: K): TRow[K] | null;
   years(column: keyof TRow): number[];
-  distinct<K extends keyof TRow>(columns: readonly K[]): Pick<TRow, K>[];
+  distinct<K extends keyof TRow>(columns: readonly K[], options?: FilterOptions<TRow>): Pick<TRow, K>[];
 }
 
 export interface Repository<TRow, TInsert, TColumn extends keyof TRow = keyof TRow> extends ReadRepository<

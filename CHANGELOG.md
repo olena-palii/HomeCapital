@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.9] - 2026-12-20 - Audit Hardening
+## [1.0.12] - 2026-12-21 - Audit Hardening
 
 ### Fixed
 
@@ -14,6 +14,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Removed
 
 - The placeholder for pages not built yet, and code nothing calls.
+
+## [1.0.11] - 2026-12-21 - Report and Balance Rules
+
+### Changed
+
+- Top expenses reject a limit outside 1 to 50, like the other top reports.
+
+### Fixed
+
+- Balance checks sort by coverage from None to Covered.
+
+## [1.0.10] - 2026-12-20 - Fast Write Without Rate
+
+### Fixed
+
+- Saving a record without an exact rate no longer pauses on large databases.
+
+## [1.0.9] - 2026-12-20 - Stock Price Date
+
+### Fixed
+
+- Add Stock Price starts with yesterday of the day it opens, also after midnight.
 
 ## [1.0.8] - 2026-12-20 - No Comments
 

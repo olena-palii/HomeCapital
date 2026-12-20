@@ -413,7 +413,7 @@ function withoutProposals(
     min: (column) => by([column]).min(column),
     max: (column) => by([column]).max(column),
     years: (column) => by([column]).years(column),
-    distinct: (columns) => by(columns).distinct(columns),
+    distinct: (columns, options) => by([...columns, ...columnsNamed(options)]).distinct(columns, options),
   };
 }
 

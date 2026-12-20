@@ -144,6 +144,21 @@ describe('Stock Prices page', () => {
     await expect.poll(() => create.mock.lastCall?.[0]).toEqual({ date, stock: 'vt', close: 116.3 });
   });
 
+  it('Add starts with the yesterday of the day it opens, after midnight too', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      vi.setSystemTime(new Date(2027, 2, 11, 0, 5));
+      installApi();
+      const screen = await render(page());
+      await screen.getByRole('button', { name: 'Add' }).click();
+      const dialog = screen.getByRole('dialog', { name: 'Add Stock Price' });
+
+      await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue('2027-03-10');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('the selection bar offers Delete and no Update', async () => {
     installApi();
     const screen = await render(page());
