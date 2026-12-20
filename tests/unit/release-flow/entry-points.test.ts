@@ -249,18 +249,39 @@ describe('the hook before a commit', SLOW, () => {
     expect(calls().slice(1).sort()).toEqual([...CACHED].sort());
   });
 
+  /** Puts a prettier in front of the fake `npx` that adds a line to each file it is given. */
+  const formatting = (world: World, env: Record<string, string>) => {
+    const script =
+      '#!/bin/bash\nwhile [ "$1" != -- ]; do shift; done; shift\nfor f in "$@"; do echo formatted >> "$f"; done\n';
+    fs.writeFileSync(path.join(world.folder, 'bin/npx'), script, { mode: 0o755 });
+    return env;
+  };
+
   test('a staged file is staged again after it is formatted, a path with a space too', async () => {
     const world = await World.create();
     world.branch.write('src/with space.ts', 'staged\n');
     await world.branch.git('add', 'src/with space.ts');
-    // What prettier would change, here by hand: the fake one changes nothing.
-    world.branch.write('src/with space.ts', 'formatted\n');
-    const { env } = fakePrograms(world);
+    const env = formatting(world, fakePrograms(world).env);
 
     expect((await hook(world, 'git commit -m Mine', env)).code).toBe(0);
 
     expect(await world.branch.git('diff', '--name-only')).toBe('');
-    expect(await world.branch.git('diff', '--cached', '--name-only')).toBe('src/with space.ts');
+    expect(await world.branch.git('show', ':src/with space.ts')).toBe('staged\nformatted');
+  });
+
+  test('a file staged in part is not formatted, and its unstaged part stays unstaged', async () => {
+    const world = await World.create();
+    world.branch.write('src/part.ts', 'staged\n');
+    await world.branch.git('add', 'src/part.ts');
+    world.branch.write('src/part.ts', 'staged\nnot staged\n');
+    const env = formatting(world, fakePrograms(world).env);
+
+    const { code, stdout } = await hook(world, 'git commit -m Mine', env);
+
+    expect(code).toBe(0);
+    expect(stdout).toContain('src/part.ts');
+    expect(await world.branch.git('show', ':src/part.ts')).toBe('staged');
+    expect(world.branch.read('src/part.ts')).toBe('staged\nnot staged\n');
   });
 
   test('a check that fails blocks the commit and is named', async () => {

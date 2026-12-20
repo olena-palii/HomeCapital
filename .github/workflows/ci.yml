@@ -124,9 +124,18 @@ jobs:
         uses: ./.github/actions/dependencies
         with:
           electron: true
-      # e2e runs the built app; the build also rebuilds better-sqlite3 for Electron
-      - name: Build
-        run: npm run build
+      # On Linux, Chromium aborts a start that is not run by Playwright unless its sandbox helper belongs to root and
+      # has the setuid bit, which npm cannot give it; the second start of e2e is such a start
+      - name: Chromium sandbox helper
+        run: |
+          sudo chown root:root node_modules/electron/dist/chrome-sandbox
+          sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
+      # e2e runs the compiled app from the project folder, so the installers of `npm run build` are not made here;
+      # release.yml makes them
+      - name: Compile the app
+        run: npx tsc && npx vite build
+      - name: Rebuild better-sqlite3 for Electron
+        run: npm run rebuild
       # Electron needs a display, which xvfb gives
       - name: E2E tests
         run: xvfb-run --auto-servernum npm run test:e2e

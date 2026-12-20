@@ -47,6 +47,7 @@ test('a second start on the same data folder quits at once, writes nothing, and 
   const electronBinary = createRequire(import.meta.url)('electron') as string;
 
   const second = spawnSync(electronBinary, [process.cwd(), `--user-data-dir=${userData}`, '--offline'], {
+    encoding: 'utf8',
     env: { ...process.env, E2E_HIDDEN: '1' },
     timeout: 20_000,
   });

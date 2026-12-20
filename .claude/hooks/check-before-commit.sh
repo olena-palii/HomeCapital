@@ -24,13 +24,16 @@ formatted() {
 }
 # Paths as they are, not quoted, when they have characters other than ASCII.
 git() { command git -c core.quotePath=false "$@"; }
-staged=$(git diff --cached --name-only --diff-filter=d | formatted)
+staged=$(git diff --cached --name-only --diff-filter=d | formatted | sort -u)
+# A file staged in part is left as it is: staged again after formatting, it would take its unstaged part along.
+partial=$(comm -12 <(echo "$staged") <(git diff --name-only --diff-filter=d | sort -u) | grep -v '^$')
 changed=$(
   {
     git diff --name-only --diff-filter=d HEAD 2> /dev/null || git diff --cached --name-only --diff-filter=d
     git ls-files --others --exclude-standard
-  } | formatted | sort -u
+  } | formatted | sort -u | comm -23 - <(echo "$partial")
 )
+restage=$(comm -23 <(echo "$staged") <(echo "$partial") | grep -v '^$')
 
 if [ -n "$changed" ]; then
   # One file a line, passed whole: a path may have spaces or quotes.
@@ -38,8 +41,8 @@ if [ -n "$changed" ]; then
     printf 'The commit was not made: prettier failed.\n%s\n' "$output" >&2
     exit 2
   fi
-  # A staged file is staged again with its formatting; a part of it that was not staged is staged with it.
-  if [ -n "$staged" ]; then tr '\n' '\0' <<< "$staged" | xargs -0 git add --; fi
+  # A staged file is staged again with its formatting.
+  if [ -n "$restage" ]; then tr '\n' '\0' <<< "$restage" | xargs -0 git add --; fi
 fi
 
 cache=node_modules/.cache
@@ -58,7 +61,14 @@ failed=()
 wait "$lint" || failed+=(lint)
 wait "$typecheck" || failed+=(typecheck)
 wait "$circular" || failed+=(check:circular)
-if [ ${#failed[@]} -eq 0 ]; then exit 0; fi
+if [ ${#failed[@]} -eq 0 ]; then
+  # A note for Claude: on exit 0, Claude sees only this JSON on stdout.
+  if [ -n "$partial" ]; then
+    note="Not formatted, as they are staged in part: $(tr '\n' ' ' <<< "$partial" | sed 's/ $//'). Run 'npm run format' after the commit if needed."
+    jq -n --arg note "$note" '{hookSpecificOutput: {hookEventName: "PreToolUse", additionalContext: $note}}'
+  fi
+  exit 0
+fi
 
 {
   echo "The commit was not made: ${failed[*]} failed. Fix it and commit again."
