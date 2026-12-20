@@ -26,9 +26,12 @@ const format: StatementFormat = {
   ],
 };
 
+/** The field keys of the amount and the currency, as the page passes them. */
+const readKeys = { amount: 'original_amount', currency: 'original_currency' };
+
 /** Reads a file by the format and imports it, as the wizard does. */
 function importFile(services: Services, institutionId: number, accountId: number, file: string[][]) {
-  const { steps } = applyFormat(file, format, { amount: 'original_amount', currency: 'original_currency' });
+  const { steps } = applyFormat(file, format, readKeys);
   return importSteps(services, institutionId, accountId, steps, { file_rows: file });
 }
 
@@ -68,10 +71,42 @@ describe('TransactionService.importStatement: the tables of a result', () => {
     const { services, mono, black } = setup();
     const twice = { ...format, steps: [format.steps[0], { ...format.steps[0], name: 'Again' }] };
     const file = [header, books, taxi];
-    const { steps } = applyFormat(file, twice, { amount: 'original_amount', currency: 'original_currency' });
+    const { steps } = applyFormat(file, twice, readKeys);
     const result = importSteps(services, mono.id, black.id, steps, { file_rows: file });
     expect(result.failed).toBe(2);
     expect(result.failedRows.map((cells) => cells.slice(0, -1))).toEqual([header, taxi]);
     expect(result.failedRows[1][header.length]).not.toContain(';');
+  });
+
+  it('a row two steps fail for different reasons is in the table once, with both reasons', () => {
+    const { services, mono, black } = setup();
+    const { Date: _date, ...withoutDate } = format.steps[0].columns;
+    void _date;
+    const undated = { ...format.steps[0], name: 'Undated', columns: withoutDate };
+    const file = [header, taxi];
+    const { steps } = applyFormat(file, { ...format, steps: [format.steps[0], undated] }, readKeys);
+    const result = importSteps(services, mono.id, black.id, steps, { file_rows: file });
+    const first = importSteps(services, mono.id, black.id, steps.slice(0, 1), { file_rows: file });
+    const second = importSteps(services, mono.id, black.id, steps.slice(1), { file_rows: file });
+    const reasons = [first.failedRows[1][header.length], second.failedRows[1][header.length]];
+    expect(reasons[0]).not.toBe(reasons[1]);
+    expect(result.failedRows).toEqual([
+      [...header, 'Error'],
+      [...taxi, reasons.join('; ')],
+    ]);
+  });
+
+  it('the failed rows of several steps are in file order, not in the order of the steps', () => {
+    const { services, mono, black } = setup();
+    const tea = ['2026-03-41', '-3.00', 'Tea', 'T0'];
+    const only = (name: string, description: string) => ({
+      ...format.steps[0],
+      name,
+      filters: [{ column: 'Description', condition: 'one-of' as const, values: [description] }],
+    });
+    const file = [header, tea, books, taxi];
+    const { steps } = applyFormat(file, { ...format, steps: [only('Taxi', 'Taxi'), only('Tea', 'Tea')] }, readKeys);
+    const result = importSteps(services, mono.id, black.id, steps, { file_rows: file });
+    expect(result.failedRows.map((cells) => cells.slice(0, -1))).toEqual([header, tea, taxi]);
   });
 });
