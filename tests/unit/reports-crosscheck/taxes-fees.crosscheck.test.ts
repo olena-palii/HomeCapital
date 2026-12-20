@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { newTaxFeeReportServices, unwrap, YEAR } from '../tax-fee-reports/helpers';
 
-/**
- * One set of taxes and fees: direct, withheld, and External taxes with and without a country, a return, commissions
- * of every type on accounts and External, a refund, transfers with hidden fees, one lowered by a linked External
- * commission, incomes and dividends with linked charges, and a tax, a commission, and a hidden fee without a rate.
- */
 function taxesFeesData() {
   const setup = newTaxFeeReportServices();
   const { category, income, dividend, tax, commission, transfer, black, brokerAccount } = setup;

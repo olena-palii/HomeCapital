@@ -7,7 +7,6 @@ import { InstitutionsPage } from '../../../src/pages/InstitutionsPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 
-/** A stored institution. */
 const institution = (
   id: number,
   name: string,
@@ -15,7 +14,6 @@ const institution = (
   code: string | null = null,
 ): InstitutionDto => ({ id, name, kind, code, created_at: 0, updated_at: 0, origin: 'manual' });
 
-/** An `institutions.list` that answers with these rows and records every request. */
 const listStub = (items: InstitutionDto[]) =>
   vi.fn<Api['institutions']['list']>(() =>
     Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
@@ -27,11 +25,12 @@ const rows = [
   institution(3, 'XTB', 'broker', 'XTB'),
 ];
 
-/** The fake API of the page: the given `institutions` methods, and IBKR as the only statement format. */
+const widenForDetailsPanel = () => page.viewport(1280, 800);
+
 const installApi = (methods: Partial<Api['institutions']>) => installFakeApi({ institutions: { ...methods } });
 
 describe('Banks & Brokers page', () => {
-  it('shows the title "Banks & Brokers" and the columns Kind (a badge with the icon and the name), Name, Code, without Cash', async () => {
+  it('shows the title "Banks & Brokers" and the columns Kind (a badge with the icon and the name, one icon for a bank and another for a broker), Name, Code, without Cash', async () => {
     const list = listStub(rows);
     installApi({ list });
 
@@ -48,7 +47,6 @@ describe('Banks & Brokers page', () => {
     const badges = [...table.element().querySelectorAll('[data-badge]')];
     expect(badges.map((badge) => badge.textContent)).toEqual(['Broker', 'Bank', 'Broker']);
     expect(badges.every((badge) => badge.querySelector('svg'))).toBe(true);
-    // A bank and a broker have icons of their own.
     expect(badges[0].querySelector('svg')!.innerHTML).toBe(badges[2].querySelector('svg')!.innerHTML);
     expect(badges[0].querySelector('svg')!.innerHTML).not.toBe(badges[1].querySelector('svg')!.innerHTML);
     expect(list.mock.calls[0]?.[0]).toMatchObject({ sortBy: 'name', sortOrder: 'asc' });
@@ -120,9 +118,8 @@ describe('Banks & Brokers page Add', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ kind: ['exchange'] });
   });
 
-  it('a click on a row opens Institution Details, which links to Accounts of the institution and to Dividends of the broker', async () => {
-    // Wide enough for the 400px panel to leave the table in reach, as the app window does.
-    await page.viewport(1280, 800);
+  it('a click on a row opens Institution Details with Kind as the badge of the table and the code of a broker as its Ticker Symbol, none for a bank, which links to Accounts of the institution and to Dividends of the broker', async () => {
+    await widenForDetailsPanel();
     const relations = vi.fn(() =>
       Promise.resolve([
         { table: 'accounts', count: 2, currencies: [] },
@@ -140,10 +137,8 @@ describe('Banks & Brokers page Add', () => {
     await screen.getByRole('table', { name: 'Banks & Brokers' }).getByText('Interactive Brokers').click();
     const panel = screen.getByRole('complementary', { name: 'Institution Details' });
     await expect.element(panel.getByRole('button', { name: '2 accounts' })).toBeVisible();
-    // Kind is the badge of the table: the icon and the name.
     const kind = panel.getByText('Kind', { exact: true }).element().nextElementSibling!;
     expect([kind.textContent, Boolean(kind.querySelector('[data-badge] svg'))]).toEqual(['Broker', true]);
-    // The code of a broker is its Ticker Symbol; a bank has no code to show.
     const terms = () =>
       [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
     expect(terms()).toEqual([
@@ -169,7 +164,7 @@ describe('Banks & Brokers page Add', () => {
   });
 
   it('Institution Details link to Investments of the broker', async () => {
-    await page.viewport(1280, 800);
+    await widenForDetailsPanel();
     const relations = vi.fn(() => Promise.resolve([{ table: 'investments', count: 7, currencies: ['USD'] }]));
     installApi({ list: listStub(rows), relations });
     const open = vi.fn();
@@ -187,7 +182,7 @@ describe('Banks & Brokers page Add', () => {
   });
 
   it('Institution Details link to Commissions of the institution', async () => {
-    await page.viewport(1280, 800);
+    await widenForDetailsPanel();
     const relations = vi.fn(() => Promise.resolve([{ table: 'commissions', count: 3, currencies: ['EUR', 'USD'] }]));
     installApi({ list: listStub(rows), relations });
     const open = vi.fn();

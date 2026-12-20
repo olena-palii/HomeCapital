@@ -7,7 +7,6 @@ import { ADD_COLUMN, BAD, INIT, insertItems, itemIds, tempFolder } from './files
 
 const temp = tempFolder();
 
-/** An `ask` that records its problems and answers from the list, in order; Quit once the list is used up. */
 function answers(...choices: LaunchChoice[]) {
   const problems: LaunchProblem[] = [];
   const ask = (problem: LaunchProblem) => {
@@ -114,10 +113,6 @@ describe('launchDatabase', () => {
   });
 });
 
-/**
- * A database a newer version migrated: v1 made it with the item 1, v2 kept it as a snapshot before its migration,
- * and the item 2 was added after.
- */
 function openedByNewerVersion() {
   const v1 = temp.at(temp.migrationsFolder('v1', [INIT]));
   runMigrations(v1);

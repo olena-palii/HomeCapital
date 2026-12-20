@@ -28,7 +28,6 @@ export type AllTimeReturnCardProps = {
   currencySymbol: string;
 };
 
-/** Summary strip and proportion bars for All-Time Portfolio Return. */
 export function AllTimeReturnCard({
   invested,
   costBasis,

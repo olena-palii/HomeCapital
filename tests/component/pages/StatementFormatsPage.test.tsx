@@ -13,10 +13,8 @@ type StoredFormat = NonNullable<Awaited<ReturnType<Api['statementFormats']['get'
 type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 type InstitutionChoice = Awaited<ReturnType<Api['institutions']['choices']>>[number];
 
-/** The last use of the card format: 2026-03-31 18:40 local. */
 const USED = new Date(2026, 2, 31, 18, 40).getTime() / 1000;
 
-/** The card format of Northbank as `statementFormats.get` answers it. */
 const cardFormat: StoredFormat = {
   id: 1,
   name: 'Northbank card',
@@ -82,7 +80,6 @@ const account: AccountChoice = {
   origin: 'manual',
 };
 
-/** Another account of Northbank. */
 const savings: AccountChoice = {
   ...account,
   id: 5,
@@ -91,7 +88,6 @@ const savings: AccountChoice = {
   account_number: null,
 };
 
-/** An account of a crypto exchange. */
 const exchange: AccountChoice = {
   ...account,
   id: 9,
@@ -103,7 +99,6 @@ const exchange: AccountChoice = {
   account_number: null,
 };
 
-/** The cards of Northbank: Black of Savings. */
 const cards = [
   {
     id: 7,
@@ -120,14 +115,11 @@ const cards = [
   },
 ];
 
-/** A `statementFormats.list` that answers these rows. */
 const listOf = (items: FormatRow[]) =>
   vi.fn<Api['statementFormats']['list']>(() =>
     Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
   );
 
-/** Sets `window.api` with the institutions, the accounts, and these stubs. */
-/** The zones of the catalog and the zone of the computer, as the format editor loads them. */
 const timeZones: ApiStubs['timeZones'] = {
   choices: () =>
     Promise.resolve([
@@ -146,26 +138,23 @@ const installApi = (stubs: ApiStubs['statementFormats'] = {}) =>
     timeZones,
   });
 
-/** The text of the cells of the table, row by row. */
 const cells = (table: Locator) =>
   [...table.element().querySelectorAll('tbody tr')]
     .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent ?? '').filter((text) => text !== ''))
     .filter((row) => row.length > 0);
 
-/** Picks an option of a dropdown; the list opens outside the dialog. */
-async function choose(dialog: Locator, dropdown: string, option: string) {
+async function chooseInListOutsideDialog(dialog: Locator, dropdown: string, option: string) {
   await dialog.getByRole('combobox', { name: dropdown }).click();
   await browser.getByRole('option', { name: option, exact: true }).click();
 }
 
-/** Opens the details panel of a row and clicks a button of it. */
 async function detailsButton(screen: Awaited<ReturnType<typeof render>>, row: string, button: string) {
   await screen.getByRole('table', { name: 'Statement Formats' }).getByText(row).click();
   await screen.getByRole('complementary').getByRole('button', { name: button }).click();
 }
 
 describe('Statement Formats page', () => {
-  it('the page lists name, institution, account, steps, time zone, and last used', async () => {
+  it('the page lists name, institution, account, steps, time zone, and last used, left empty for a format without an account of the file, never used', async () => {
     installApi();
     const screen = await render(<StatementFormatsPage />);
     const table = screen.getByRole('table', { name: 'Statement Formats' });
@@ -180,7 +169,6 @@ describe('Statement Formats page', () => {
     ]);
     expect(cells(table)).toEqual([
       ['Northbank card', 'Northbank', 'Current •• 1111', '2', 'UTC', formatDateTime(USED)],
-      // A format without an account of the file, never used: those cells are empty.
       ['Savings', 'Northbank', '1', 'UTC'],
     ]);
   });
@@ -228,13 +216,13 @@ describe('Statement Formats page', () => {
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Statement Format' });
     await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank');
-    await choose(dialog, 'Institution', 'Southbank');
+    await chooseInListOutsideDialog(dialog, 'Institution', 'Southbank');
     await dialog.getByRole('textbox', { name: 'Columns' }).fill('Booked,Value,Card');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Add step' }).click();
-    await choose(dialog, 'Column for Date', 'Booked');
-    await choose(dialog, 'Column for Amount', 'Value');
-    await choose(dialog, 'Column for Account Number', 'Card');
+    await chooseInListOutsideDialog(dialog, 'Column for Date', 'Booked');
+    await chooseInListOutsideDialog(dialog, 'Column for Amount', 'Value');
+    await chooseInListOutsideDialog(dialog, 'Column for Account Number', 'Card');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Done' }).click();
@@ -265,7 +253,7 @@ describe('Statement Formats page', () => {
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Statement Format' });
     await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank');
-    await choose(dialog, 'Institution', 'Southbank');
+    await chooseInListOutsideDialog(dialog, 'Institution', 'Southbank');
     await userEvent.upload(
       dialog.getByLabelText('File', { exact: true }),
       new File(['Booked,Value\n2026-03-01,-5\n'], 'south.csv', { type: 'text/csv' }),
@@ -295,11 +283,11 @@ describe('Statement Formats page', () => {
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Statement Format' });
     await dialog.getByRole('textbox', { name: 'Format name' }).fill('Southbank');
-    await choose(dialog, 'Institution', 'Southbank');
+    await chooseInListOutsideDialog(dialog, 'Institution', 'Southbank');
     await dialog.getByRole('textbox', { name: 'Columns' }).fill('Booked,Value');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Add step' }).click();
-    await choose(dialog, 'Column for Currency', 'Set a value');
+    await chooseInListOutsideDialog(dialog, 'Column for Currency', 'Set a value');
     await expect
       .element(dialog.getByRole('group', { name: 'Value for Currency' }).getByRole('combobox', { name: 'Currency' }))
       .toBeVisible();
@@ -340,7 +328,7 @@ describe('Statement Formats page', () => {
     ]);
   });
 
-  it('the editor of a format has Account and Card, opens with the card of the format, and saves both', async () => {
+  it('the editor of a format has Account and Card, opens with the card of the format, empty for a format without one, and saves both', async () => {
     const update = vi.fn<Api['statementFormats']['update']>((id, format) =>
       Promise.resolve({
         ok: true,
@@ -359,12 +347,11 @@ describe('Statement Formats page', () => {
     await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
     const card = dialog.getByRole('combobox', { name: 'Card' });
-    // A format without a card opens with Card empty.
     await expect.element(dialog.getByRole('combobox', { name: 'Account' })).toHaveTextContent('Current 26••••1111');
     await expect.element(card).toHaveTextContent('Select card...');
     await dialog.getByRole('combobox', { name: 'Account' }).click();
     await browser.getByRole('option', { name: 'From the rows' }).click();
-    await choose(dialog, 'Card', 'Black •• 0727');
+    await chooseInListOutsideDialog(dialog, 'Card', 'Black •• 0727');
     await expect.element(dialog.getByRole('combobox', { name: 'Account' })).toHaveTextContent('Savings');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
@@ -423,7 +410,7 @@ describe('Statement Formats page', () => {
     const table = screen.getByRole('table', { name: 'Statement Formats' });
     await table.getByRole('row').filter({ hasText: 'Northbank card' }).getByRole('button', { name: 'Edit' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Edit Statement Format' });
-    await choose(dialog, 'Institution', 'Northbank');
+    await chooseInListOutsideDialog(dialog, 'Institution', 'Northbank');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Next' }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();

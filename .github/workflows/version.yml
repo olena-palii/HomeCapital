@@ -18,8 +18,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # CI requires a version bump in every PR, so the tag is always new; an existing tag fails the run
-      - name: Tag version
+      - name: Tag version (an existing tag fails, since every PR bumps the version)
         run: |
           version=$(node -p "require('./package.json').version")
           git tag "v$version"

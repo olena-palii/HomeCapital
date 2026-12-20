@@ -58,18 +58,14 @@ import { comparisonYears } from './reports/years';
 type ComparisonTab = 'cash_flow' | 'capital' | 'expenses';
 
 export type YearComparisonPageProps = {
-  /** The two years of the header and the currency. */
   scope: ComparisonScope;
   onOpenCurrencies?: () => void;
 };
 
-/** What a tab gives the comparison bar of the page: the two periods and its own warnings. */
 type BarInfo = {
   first: DateRange;
   second: DateRange;
-  /** The records without a rate of each side; a tab without them gives none. */
   unconverted?: { first: UnconvertedSummary; second: UnconvertedSummary };
-  /** The lines of the portfolio warnings. */
   warnings?: string[];
 };
 
@@ -79,7 +75,6 @@ const TABS: Tab<ComparisonTab>[] = [
   { value: 'expenses', label: 'Expenses', icon: Receipt },
 ];
 
-/** The subtitle of the chart section of a tab in each of its modes, for the two years of the header. */
 type Subtitle = (yearA: number, yearB: number) => string;
 
 const CASH_FLOW_SUBTITLES: Record<CashFlowMode, Subtitle> = {
@@ -109,7 +104,6 @@ function formatPeriod(range: DateRange): string {
   return `${formatDate(range.from)} – ${formatDate(range.to)}`;
 }
 
-/** What the portfolio of a year could not work out, one line per kind, each naming the year. */
 function portfolioWarningLines(year: number, warnings: PortfolioWarnings): string[] {
   const lines: string[] = [];
   if (warnings.oversold.length > 0) {
@@ -128,7 +122,6 @@ function indicatorPercent(ind: ComparisonIndicator): number | null {
   return ind.first > 0 ? ind.diff_percent : null;
 }
 
-/** Year Comparison page with Cash Flow, Capital, and Expenses tabs. */
 export function YearComparisonPage({ scope, onOpenCurrencies }: YearComparisonPageProps) {
   const [tab, setTab] = useState<ComparisonTab>('cash_flow');
   const [refreshCount, setRefreshCount] = useState(0);
@@ -141,10 +134,8 @@ export function YearComparisonPage({ scope, onOpenCurrencies }: YearComparisonPa
     tabs: new Set(['cash_flow']),
   });
 
-  // True once a tab has answered its first call: the page then shows its sections and never hides them again.
   const [answered, setAnswered] = useState(false);
   const handleAnswered = useCallback(() => setAnswered(true), []);
-  // What each open tab last gave the bar.
   const [bars, setBars] = useState<Partial<Record<ComparisonTab, BarInfo>>>({});
   const handleBar = useCallback(
     (of: ComparisonTab, info: BarInfo) => setBars((current) => ({ ...current, [of]: info })),
@@ -153,11 +144,9 @@ export function YearComparisonPage({ scope, onOpenCurrencies }: YearComparisonPa
 
   if (opened.key !== scopeKey) {
     setOpened({ key: scopeKey, tabs: new Set([tab]) });
-    // The tab in sight keeps its bar while it reloads; the other tabs are asked again when opened.
     setBars((current) => (current[tab] ? { [tab]: current[tab] } : {}));
   }
 
-  // The periods are the same for every tab, so a tab that has not answered yet keeps those of another one.
   const ownBar = bars[tab];
   const periodsBar = ownBar ?? Object.values(bars)[0];
   const warningLines = ownBar?.warnings ?? [];
@@ -259,13 +248,10 @@ type TabProps = {
   scope: ComparisonScope;
   refreshCount: number;
   exporter: ReturnType<typeof useReportExport>;
-  /** Called once the first call of the tab has answered. */
   onAnswered: () => void;
-  /** Called with what the tab gives the comparison bar, each time its data changes. */
   onBar: (tab: ComparisonTab, info: BarInfo) => void;
 };
 
-/** Tells the page that the first call of a tab has answered, and what the tab gives the comparison bar. */
 function useTabReport(
   tab: ComparisonTab,
   firstLoad: boolean,
@@ -275,11 +261,10 @@ function useTabReport(
   useEffect(() => {
     if (!firstLoad) onAnswered();
   }, [firstLoad, onAnswered]);
-  // `info` is built anew on every render: its data is what changes.
-  const key = JSON.stringify(info);
+  const infoStableAcrossRenders = JSON.stringify(info);
   useEffect(() => {
-    if (key !== undefined) onBar(tab, JSON.parse(key) as BarInfo);
-  }, [tab, key, onBar]);
+    if (infoStableAcrossRenders !== undefined) onBar(tab, JSON.parse(infoStableAcrossRenders) as BarInfo);
+  }, [tab, infoStableAcrossRenders, onBar]);
 }
 
 function CashFlowTab({ active, scope, refreshCount, exporter, onAnswered, onBar }: TabProps) {
@@ -516,7 +501,6 @@ function CapitalTab({ active, scope, refreshCount, exporter, onAnswered, onBar }
         }
       : undefined;
 
-  // What the Borrowed debts owe takes off the capital as the taxes due do: a row of its own while a side owes.
   const debtsRow: CapitalTableRow | undefined =
     group === 'type' && shown && (shown.debts.first !== 0 || shown.debts.second !== 0)
       ? {

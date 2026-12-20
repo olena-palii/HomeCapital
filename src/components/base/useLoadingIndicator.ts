@@ -1,50 +1,41 @@
 import { useEffect, useState } from 'react';
 
-// user-interface.md 2, Loading indicator.
-/** How long a load runs before its indicator shows, by default. */
-const defaultShowAfter = 300;
-/** How long an indicator, once shown, stays at least. */
-const showFor = 400;
+const DEFAULT_SHOW_AFTER_MS = 300;
+const MIN_VISIBLE_MS = 400;
 
 export type LoadingIndicatorOptions = {
-  /** Milliseconds of loading before the indicator shows; 0 shows it in the same render. 300 by default. */
   showAfter?: number;
 };
 
-/**
- * Whether the indicator of something that loads or runs should show: not for a short load, and never only for a
- * moment, so it does not flash.
- * @param loading - true while it loads or runs.
- * @param options - see `LoadingIndicatorOptions`.
- * @returns true from `showAfter` ms after loading starts, until loading ends but at least 400 ms.
- */
-export function useLoadingIndicator(loading: boolean, { showAfter = defaultShowAfter }: LoadingIndicatorOptions = {}) {
+export function useLoadingIndicator(
+  loading: boolean,
+  { showAfter = DEFAULT_SHOW_AFTER_MS }: LoadingIndicatorOptions = {},
+) {
   const atOnce = showAfter === 0;
   const [shown, setShown] = useState(atOnce && loading);
-  // True for the first 400 ms the indicator shows.
-  const [held, setHeld] = useState(atOnce && loading);
+  const [withinMinVisible, setWithinMinVisible] = useState(atOnce && loading);
 
-  // Without a delay the indicator shows in the render where loading starts.
-  if (atOnce && loading && !shown) {
+  const noDelayShowsInSameRender = atOnce && loading && !shown;
+  if (noDelayShowsInSameRender) {
     setShown(true);
-    setHeld(true);
+    setWithinMinVisible(true);
   }
 
   useEffect(() => {
     if (atOnce || !loading || shown) return;
     const timer = setTimeout(() => {
       setShown(true);
-      setHeld(true);
+      setWithinMinVisible(true);
     }, showAfter);
     return () => clearTimeout(timer);
   }, [atOnce, loading, shown, showAfter]);
 
   useEffect(() => {
-    if (!held) return;
-    const timer = setTimeout(() => setHeld(false), showFor);
+    if (!withinMinVisible) return;
+    const timer = setTimeout(() => setWithinMinVisible(false), MIN_VISIBLE_MS);
     return () => clearTimeout(timer);
-  }, [held]);
+  }, [withinMinVisible]);
 
-  if (shown && !loading && !held) setShown(false);
-  return shown && (loading || held);
+  if (shown && !loading && !withinMinVisible) setShown(false);
+  return shown && (loading || withinMinVisible);
 }

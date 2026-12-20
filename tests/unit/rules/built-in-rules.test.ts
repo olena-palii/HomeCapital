@@ -4,10 +4,6 @@ import type { BuiltInKind, BuiltInRule, BuiltInTransaction, OwnAccounts, RateOf 
 
 let nextId = 0;
 
-/**
- * A transaction of the pool: by default `-100.00 EUR` on the account 1 on 2026-03-03, without a time, a description, or
- * a statement row.
- */
 function tx(values: Partial<BuiltInTransaction> = {}): BuiltInTransaction {
   return {
     id: ++nextId,
@@ -33,19 +29,22 @@ function tx(values: Partial<BuiltInTransaction> = {}): BuiltInTransaction {
   };
 }
 
-/** A built-in rule of a kind with its first limits; with a condition when `conditioned`. */
 function ruleOf(kind: BuiltInKind, values: Partial<BuiltInRule> = {}): BuiltInRule {
   const { exact_days, close_days, close_percent } = BUILT_IN_FIRST[kind];
   return { kind, exact_days, close_days, close_percent, conditioned: false, ...values };
 }
 
-/** No stored rate. */
 const noRate: RateOf = () => null;
 
-/** No number names an own account, no account is a place of cash, and every account is of its own institution. */
-const noAccount: OwnAccounts = { named: () => null, cash: () => false, institution: (accountId) => accountId };
+const noNumberNamesAnOwnAccount = () => null;
+const noAccountIsCash = () => false;
+const eachAccountIsOfItsOwnInstitution = (accountId: number) => accountId;
+const noAccount: OwnAccounts = {
+  named: noNumberNamesAnOwnAccount,
+  cash: noAccountIsCash,
+  institution: eachAccountIsOfItsOwnInstitution,
+};
 
-/** The targets of a transaction among the pool as `[target, level]`. */
 function found(
   rule: BuiltInRule,
   transaction: BuiltInTransaction,
@@ -206,7 +205,6 @@ describe('built-in rules: Opposite side of transfer', () => {
 });
 
 describe('built-in rules: transfers paired by the time', () => {
-  /** A transaction at a time of 2026-03-03 in UTC. */
   const at = (time: string, values: Partial<BuiltInTransaction> = {}) =>
     tx({ time, utc_datetime: `2026-03-03T${time}Z`, ...values });
   const targets = (transaction: BuiltInTransaction, pool: BuiltInTransaction[]) =>
@@ -323,7 +321,6 @@ describe('built-in rules: the only possible pair of a transfer', () => {
 });
 
 describe('built-in rules: Opposite side of cash transfer', () => {
-  /** The account 9 is a place of cash. */
   const cashAt9: OwnAccounts = { ...noAccount, cash: (accountId) => accountId === 9 };
   const cashTargets = (kind: BuiltInKind, transaction: BuiltInTransaction, pool: BuiltInTransaction[]) =>
     targetsOf(ruleOf(kind), transaction, pool, noRate, cashAt9).map(({ target, level, same_row, line }) => [
@@ -405,7 +402,6 @@ describe('built-in rules: Opposite side of cash transfer', () => {
 });
 
 describe('built-in rules: Refund of operation', () => {
-  /** A purchase of `45.00 UAH` at `SILPO 123` on 2026-03-02. */
   const purchase = (values: Partial<BuiltInTransaction> = {}) =>
     tx({
       original_amount: -45,
@@ -414,7 +410,6 @@ describe('built-in rules: Refund of operation', () => {
       bank_description: 'SILPO 123',
       ...values,
     });
-  /** A refund of `45.00 UAH` at `SILPO 123` on 2026-03-10. */
   const refund = (values: Partial<BuiltInTransaction> = {}) =>
     tx({ original_amount: 45, original_currency: 'UAH', date: '2026-03-10', bank_description: 'SILPO 123', ...values });
 
@@ -475,7 +470,6 @@ describe('built-in rules: Refund of operation', () => {
 });
 
 describe('built-in rules: Commission of transaction', () => {
-  /** A trade of `-1000.00 USD` on 2026-03-07 with the commission `2.00` kept on it, of the row 4 of the statement 1. */
   const trade = (values: Partial<BuiltInTransaction> = {}) =>
     tx({
       original_amount: -1000,
@@ -485,7 +479,6 @@ describe('built-in rules: Commission of transaction', () => {
       rows: [{ statement_id: 1, import_id: 1, row: 4 }],
       ...values,
     });
-  /** A fee of `-2.00 USD` on 2026-03-08 of the row 4 of the statement 1. */
   const fee = (values: Partial<BuiltInTransaction> = {}) =>
     tx({
       original_amount: -2,
@@ -560,10 +553,8 @@ describe('built-in rules: Commission of transaction', () => {
 });
 
 describe('built-in rules: Tax withheld of income', () => {
-  /** A dividend of `+10.00 USD` of `AAPL` on 2026-03-08. */
   const dividend = (values: Partial<BuiltInTransaction> = {}) =>
     tx({ original_amount: 10, original_currency: 'USD', date: '2026-03-08', bank_asset: 'AAPL', ...values });
-  /** A tax of `-1.50 USD` of `AAPL` on 2026-03-08. */
   const tax = (values: Partial<BuiltInTransaction> = {}) =>
     tx({ original_amount: -1.5, original_currency: 'USD', date: '2026-03-08', bank_asset: 'AAPL', ...values });
 
@@ -703,7 +694,6 @@ describe('built-in rules: common', () => {
 
 describe('built-in rules: trades', () => {
   const ROW = [{ statement_id: 1, import_id: 1, row: 3 }];
-  /** A buy of `10 VWCE` for `-1000.00 USD` on 2026-03-07 of the row 3 of the statement 1. */
   const buy = (values: Partial<BuiltInTransaction> = {}) =>
     tx({
       original_amount: -1000,
@@ -715,9 +705,7 @@ describe('built-in rules: trades', () => {
       rows: ROW,
       ...values,
     });
-  /** A sale of `10 VWCE` for `+1000.00 USD`, the rest as `buy`. */
   const sale = (values: Partial<BuiltInTransaction> = {}) => buy({ original_amount: 1000, ...values });
-  /** Money that is no trade, the rest as `buy`, of no row. */
   const money = (amount: number, values: Partial<BuiltInTransaction> = {}) =>
     buy({ original_amount: amount, bank_quantity: null, rows: [], ...values });
 

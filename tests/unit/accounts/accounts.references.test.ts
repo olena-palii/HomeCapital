@@ -5,8 +5,7 @@ import { addAccount, addBalance, addBank, newServices } from './helpers';
 
 const IN_USE = 'Accounts with related records cannot be deleted.';
 
-/** Services with the Monobank account Black, which has balances in USD and EUR, and the empty account White. */
-function setup() {
+function blackWithUsdAndEurBalancesAndEmptyWhite() {
   const services = newServices();
   const mono = addBank(services, 'Monobank');
   const black = addAccount(services, { institution_id: mono.id, name: 'Black' });
@@ -18,7 +17,7 @@ function setup() {
 
 describe('AccountService with related balances', () => {
   it('an account with balances in other currencies cannot take one currency, and can take the currency of all its balances', () => {
-    const { services, black, white, eur } = setup();
+    const { services, black, white, eur } = blackWithUsdAndEurBalancesAndEmptyWhite();
     const kept = {
       ok: false,
       issues: [{ field: 'currency', message: 'Account has records in other currencies' }],
@@ -32,12 +31,11 @@ describe('AccountService with related balances', () => {
     expect(unwrap(services.accounts.update(white.id, { currency: 'UAH' })).currency).toBe('UAH');
   });
 
-  it('an account with balances is kept by delete and batch delete, and the message names balances', () => {
-    const { services, black, white } = setup();
+  it('an account with balances is kept by delete and batch delete, named with its institution, and the message names balances', () => {
+    const { services, black, white } = blackWithUsdAndEurBalancesAndEmptyWhite();
     expect(services.accounts.delete(black.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
     const res = unwrap(services.accounts.batchDelete([black.id, white.id]));
     expect(res.deleted).toBe(1);
-    // A kept account comes with its institution, so the page can name it: "Monobank - Black".
     expect(res.errors.map((e) => [e.row.institution_name, e.row.name, e.message])).toEqual([
       ['Monobank', 'Black', IN_USE],
     ]);
@@ -45,7 +43,7 @@ describe('AccountService with related balances', () => {
   });
 
   it('the relations of an account are its balances of every year with their original currencies, and nothing without balances', () => {
-    const { services, black, white } = setup();
+    const { services, black, white } = blackWithUsdAndEurBalancesAndEmptyWhite();
     addBalance(services, { account_id: black.id, original_currency: 'EUR', date: '2024-01-05' });
     expect(services.accounts.relations(black.id)).toEqual([
       { table: 'balances', count: 3, currencies: ['EUR', 'USD'] },
@@ -71,17 +69,24 @@ describe('AccountService with related balances', () => {
     const transfer = (input: Record<string, unknown>) => unwrap(services.transfers.create(input));
     transfer({ ...sent(black.id), ...received(white.id) });
     transfer(sent(white.id, { sent_currency: 'USD', sent_date: '2024-01-05' }));
-    // An account on both sides of a transfer has one transfer.
-    transfer({ ...sent(white.id), ...received(white.id, { received_currency: 'CZK', received_amount: 250 }) });
+    const onBothSides = {
+      ...sent(white.id),
+      ...received(white.id, { received_currency: 'CZK', received_amount: 250 }),
+    };
+    transfer(onBothSides);
     expect(services.accounts.relations(black.id)).toEqual([{ table: 'transfers', count: 1, currencies: ['EUR'] }]);
     expect(services.accounts.relations(white.id)).toEqual([
       { table: 'transfers', count: 3, currencies: ['CZK', 'EUR', 'USD'] },
     ]);
     expect(services.accounts.relations(gold.id)).toEqual([]);
-    // An account keeps no single currency its transfers are not in.
-    const kept = { ok: false, issues: [{ field: 'currency', message: 'Account has records in other currencies' }] };
-    expect(services.accounts.update(black.id, { currency: 'USD' })).toEqual(kept);
-    expect(services.accounts.batchUpdate([gold.id, white.id], { currency: 'EUR' })).toEqual(kept);
+    const keptInTheCurrenciesOfItsTransfers = {
+      ok: false,
+      issues: [{ field: 'currency', message: 'Account has records in other currencies' }],
+    };
+    expect(services.accounts.update(black.id, { currency: 'USD' })).toEqual(keptInTheCurrenciesOfItsTransfers);
+    expect(services.accounts.batchUpdate([gold.id, white.id], { currency: 'EUR' })).toEqual(
+      keptInTheCurrenciesOfItsTransfers,
+    );
     expect(unwrap(services.accounts.update(black.id, { currency: 'EUR' })).currency).toBe('EUR');
     for (const account of [black, white])
       expect(services.accounts.delete(account.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
@@ -91,7 +96,6 @@ describe('AccountService with related balances', () => {
 });
 
 describe('AccountService with related records of the five tables', () => {
-  /** An account Black of Monobank and an account Main of IBKR, and what adds a record of each of the five tables. */
   function records() {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
@@ -175,8 +179,7 @@ describe('AccountService with related records of the five tables', () => {
 });
 
 describe('AccountService with related transactions', () => {
-  /** Services with the account Black of Monobank, which has transactions in USD and EUR. */
-  function withTransactions() {
+  function blackWithUsdAndEurTransactions() {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
     const privat = addBank(services, 'Privatbank');
@@ -195,7 +198,7 @@ describe('AccountService with related transactions', () => {
   }
 
   it('lists the transactions with their currencies among the related records', () => {
-    const { services, black } = withTransactions();
+    const { services, black } = blackWithUsdAndEurTransactions();
     expect(services.accounts.relations(black.id)[0]).toEqual({
       table: 'transactions',
       count: 2,
@@ -204,7 +207,7 @@ describe('AccountService with related transactions', () => {
   });
 
   it('is not deleted, does not move to another institution, and takes no currency its transactions are not in', () => {
-    const { services, black, privat } = withTransactions();
+    const { services, black, privat } = blackWithUsdAndEurTransactions();
     expect(services.accounts.delete(black.id)).toEqual({ ok: false, issues: [{ message: IN_USE }] });
     expect(services.accounts.update(black.id, { institution_id: privat.id }).ok).toBe(false);
     expect(services.accounts.update(black.id, { currency: 'USD' })).toEqual({
@@ -216,7 +219,6 @@ describe('AccountService with related transactions', () => {
 });
 
 describe('AccountService with related statement imports', () => {
-  /** Services with the accounts Black and White of Monobank, and what imports a file of rows of the given accounts. */
   function withImports() {
     const services = newServices();
     const mono = addBank(services, 'Monobank');
@@ -232,12 +234,11 @@ describe('AccountService with related statement imports', () => {
           { institution_id: mono.id, file_name: 'statement.csv' },
         ),
       ).statement_import_id as number;
-    /** Deletes the transactions of an account and then the account. */
-    const deleteAccount = (accountId: number) => {
+    const deleteTransactionsThenAccount = (accountId: number) => {
       unwrap(services.transactions.batchDelete({ account_id: [accountId] }));
       unwrap(services.accounts.delete(accountId));
     };
-    return { services, black, white, importOf, deleteAccount };
+    return { services, black, white, importOf, deleteTransactionsThenAccount };
   }
 
   it('relations of an account count the imports that have a statement of it', () => {
@@ -251,17 +252,17 @@ describe('AccountService with related statement imports', () => {
   });
 
   it('deleting the accounts of an import deletes the import left without statements', () => {
-    const { services, black, white, importOf, deleteAccount } = withImports();
+    const { services, black, white, importOf, deleteTransactionsThenAccount } = withImports();
     importOf('1111', '2222');
-    deleteAccount(black.id);
-    deleteAccount(white.id);
+    deleteTransactionsThenAccount(black.id);
+    deleteTransactionsThenAccount(white.id);
     expect(services.statementImports.list().total).toBe(0);
   });
 
   it('an import with a statement of another account stays when one of its accounts is deleted', () => {
-    const { services, black, white, importOf, deleteAccount } = withImports();
+    const { services, black, white, importOf, deleteTransactionsThenAccount } = withImports();
     const id = importOf('1111', '2222');
-    deleteAccount(black.id);
+    deleteTransactionsThenAccount(black.id);
     expect(services.statementImports.list().items.map((item) => [item.id, item.accounts])).toEqual([[id, 1]]);
     expect(services.accounts.relations(white.id)).toContainEqual({
       table: 'statement_imports',
@@ -284,8 +285,8 @@ describe('AccountService with cards', () => {
     expect(services.accounts.batchUpdate([main.id], { currency: 'EUR' })).toEqual(kept);
     expect(unwrap(services.accounts.update(main.id, { currency: 'UAH' })).currency).toBe('UAH');
     unwrap(services.accounts.update(main.id, { currency: '' }));
-    // A multi-currency card is in other currencies than any one.
-    unwrap(services.cards.update(card.id, { currency: '' }));
+    const multiCurrencyCard = { currency: '' };
+    unwrap(services.cards.update(card.id, multiCurrencyCard));
     expect(services.accounts.update(main.id, { currency: 'UAH' })).toEqual(kept);
   });
 

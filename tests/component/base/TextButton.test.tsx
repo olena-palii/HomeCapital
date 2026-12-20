@@ -7,8 +7,6 @@ describe('TextButton', () => {
     const onClick = vi.fn();
     const screen = await render(<TextButton onClick={onClick}>Reset</TextButton>);
     const button = screen.getByRole('button', { name: 'Reset' });
-    // The pointer may still be where an earlier test left it, over the new button.
-    await button.unhover();
     const style = getComputedStyle(button.element());
     const resting = [style.color, style.fontSize, style.fontWeight, style.textDecorationLine];
 

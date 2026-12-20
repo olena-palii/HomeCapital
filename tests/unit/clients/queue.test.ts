@@ -135,14 +135,14 @@ describe('RequestQueue', () => {
     const throttleCooldownErr = await expectClientError(queue.run('b', ok));
     expect(throttleCooldownErr.kind).toBe('cooldown');
     advance(10_000);
-    // second failures in a row: both cooldowns move on to 30 seconds
+    const cooldownOfASecondFailureInARow = 30_000;
     await expect(queue.run('k', () => Promise.reject(new ClientError('client', '400')))).rejects.toThrow();
-    advance(30_000 - 1);
+    advance(cooldownOfASecondFailureInARow - 1);
     const keyCooldownErr = await expectClientError(queue.run('k', ok));
     expect(keyCooldownErr.kind).toBe('cooldown');
     advance(1);
     await expect(queue.run('a', () => Promise.reject(new ClientError('server', '503')))).rejects.toThrow();
-    advance(30_000 - 1);
+    advance(cooldownOfASecondFailureInARow - 1);
     const serviceCooldownErr = await expectClientError(queue.run('b', ok));
     expect(serviceCooldownErr.kind).toBe('cooldown');
   });

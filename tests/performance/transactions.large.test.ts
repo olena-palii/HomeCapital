@@ -8,7 +8,6 @@ const STORED = scaled(20_000, 200_000);
 const ROWS = scaled(5_000, 50_000);
 const DATES = days('2016-01-01', '2026-03-14');
 
-/** `count` operations from `start` on, spread over `DATES`; every other one has an id. */
 function operations(start: number, count: number): string[][] {
   return Array.from({ length: count }, (_, i) => {
     const n = start + i;
@@ -18,7 +17,6 @@ function operations(start: number, count: number): string[][] {
   });
 }
 
-/** A table of 200,000 transactions, then a statement of 50,000 more of the same card (a tenth of them when light). */
 describe(`TransactionService on ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
 
@@ -42,7 +40,6 @@ describe(`TransactionService on ${count(STORED)} transactions`, () => {
   });
 });
 
-/** One statement longer than a function call takes arguments: a check of the limit, so in the heavy run only. */
 describe.skipIf(!HEAVY)('TransactionService on a statement of 130,000 rows', () => {
   const { services, mono, black } = setup();
   const LONG = 130_000;

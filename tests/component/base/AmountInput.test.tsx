@@ -4,8 +4,13 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { AmountInput } from '../../../src/components/base';
 
-/** AmountInput with its own state, reporting every change to `onChange`. */
-function Harness({ initial = '', onChange = vi.fn() }: { initial?: string; onChange?: (value: string) => void }) {
+function StatefulAmountInput({
+  initial = '',
+  onChange = vi.fn(),
+}: {
+  initial?: string;
+  onChange?: (value: string) => void;
+}) {
   const [value, setValue] = useState(initial);
   return (
     <AmountInput
@@ -23,7 +28,7 @@ function Harness({ initial = '', onChange = vi.fn() }: { initial?: string; onCha
 describe('AmountInput', () => {
   it('typing 12,5 gives 12.5, and letters or a second point change nothing', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness onChange={onChange} />);
+    const screen = await render(<StatefulAmountInput onChange={onChange} />);
     const field = screen.getByRole('textbox', { name: 'Amount' });
 
     await userEvent.type(field, '12,5');
@@ -35,7 +40,7 @@ describe('AmountInput', () => {
   });
 
   it('a character typed in the middle is filtered and the caret stays after it', async () => {
-    const screen = await render(<Harness initial="1234" />);
+    const screen = await render(<StatefulAmountInput initial="1234" />);
     const field = screen.getByRole('textbox', { name: 'Amount' });
     const input = field.element() as HTMLInputElement;
 
@@ -53,7 +58,7 @@ describe('AmountInput', () => {
   });
 
   it('the text is in Numeric style', async () => {
-    const screen = await render(<Harness initial="1234.50" />);
+    const screen = await render(<StatefulAmountInput initial="1234.50" />);
     const style = getComputedStyle(screen.getByRole('textbox', { name: 'Amount' }).element());
 
     expect([style.fontFamily.split(',')[0], style.fontVariantNumeric]).toEqual(['"JetBrains Mono"', 'tabular-nums']);

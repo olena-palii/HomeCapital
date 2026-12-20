@@ -20,7 +20,6 @@ const modes = [
   { value: 'dark' as const, label: 'Dark', icon: Moon },
 ];
 
-/** Checkboxes, switches, toggle button groups, and tabs. */
 export function SelectionControlsPage() {
   const [mandatory, setMandatory] = useState(false);
   const [partial, setPartial] = useState<CheckedState>('indeterminate');

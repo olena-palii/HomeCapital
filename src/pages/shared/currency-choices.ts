@@ -1,14 +1,8 @@
-/** Page size that lists every currency. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const PAGE_SIZE_OF_EVERY_CURRENCY = Number.MAX_SAFE_INTEGER;
 
-/**
- * Every currency with its name, for a field that picks any currency.
- * @returns the default currencies first in default order, then the others A→Z.
- */
 export async function currencyChoices(): Promise<{ code: string; name: string }[]> {
-  // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   const [all, defaults] = await Promise.all([
-    window.api.currencies.list({ size: ALL }),
+    window.api.currencies.list({ size: PAGE_SIZE_OF_EVERY_CURRENCY }),
     window.api.currencies.defaultCodes(),
   ]);
   const byCode = new Map(all.items.map((c) => [c.code, { code: c.code, name: c.name }]));

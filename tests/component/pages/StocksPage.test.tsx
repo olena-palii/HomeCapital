@@ -10,7 +10,6 @@ import { shown } from '../wait';
 
 type StockRow = Awaited<ReturnType<Api['stocks']['list']>>['items'][number];
 
-/** A stored stock VT without an asset class and a currency, as the list answers it. */
 const stock = (id: number, fields: Partial<StockRow> = {}): StockRow => ({
   id,
   ticker: 'VT',
@@ -25,11 +24,9 @@ const stock = (id: number, fields: Partial<StockRow> = {}): StockRow => ({
   ...fields,
 });
 
-/** A `stocks.list` that answers with these rows and records every request. */
 const listStub = (items: StockRow[]) =>
   vi.fn<Api['stocks']['list']>(() => Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }));
 
-/** Every currency of the backend: EUR and USD. */
 const currencyApi = {
   list: () =>
     Promise.resolve({
@@ -55,13 +52,11 @@ const currencyApi = {
 
 type PriceSync = Awaited<ReturnType<Api['stockPrices']['syncStatus']>>;
 
-/** A `stockPrices.syncStatus` that answers with these stocks; no download runs unless a stock is syncing. */
 const syncStub = (stocks: PriceSync['stocks'] = []) =>
   vi.fn<Api['stockPrices']['syncStatus']>(() =>
     Promise.resolve({ syncing: stocks.some((entry) => entry.syncing), stocks }),
   );
 
-/** The fake API of the page: these `stocks` and `stockPrices` methods, EUR and USD; no stock has a price status. */
 const installApi = (methods: Partial<Api['stocks']>, prices: Partial<Api['stockPrices']> = {}) =>
   installFakeApi({
     currencies: currencyApi,
@@ -70,7 +65,7 @@ const installApi = (methods: Partial<Api['stocks']>, prices: Partial<Api['stockP
   });
 
 describe('Stocks page', () => {
-  it('shows the columns Ticker, Asset Class, Ccy, Status, Description, with the asset class as a badge and empty when not set', async () => {
+  it('shows the columns Ticker, Asset Class, Ccy, Status, Description, with the asset class as a badge with its icon before its name and empty when not set', async () => {
     installApi({
       list: listStub([
         stock(1, { asset_class: 'reit', currency: 'USD', ticker: 'VNQ', description: 'Real estate ETF' }),
@@ -95,7 +90,6 @@ describe('Stocks page', () => {
         .filter((text) => text !== '');
     expect(cells('VNQ')).toEqual(['VNQ', 'REIT', 'USD', 'Real estate ETF']);
     expect(cells('BNDX')).toEqual(['BNDX']);
-    // The asset class has its icon before its name.
     expect(table.getByText('REIT').element().closest('[data-badge]')!.querySelector('svg')).not.toBeNull();
   });
 
@@ -120,7 +114,7 @@ describe('Stocks page', () => {
 });
 
 describe('Stocks page Add', () => {
-  it('has Ticker, Asset Class with None chosen and a hint for every class, Trading Currency with None chosen, and Description; Save sends them', async () => {
+  it('has Ticker, Asset Class with None chosen and a hint and an icon of its own for every class but None, Trading Currency with None chosen, and Description; Save sends them', async () => {
     const create = vi.fn<Api['stocks']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ create });
     const screen = await render(<StocksPage />);
@@ -155,7 +149,6 @@ describe('Stocks page Add', () => {
     const optionIcons = ['Bonds', 'REIT', 'Commodities', 'Equities'].map(
       (name) => screen.getByRole('option', { name, exact: true }).element().querySelector('svg')?.innerHTML,
     );
-    // Each class has an icon of its own; None has none.
     expect(new Set(optionIcons.filter(Boolean)).size).toBe(4);
     expect(screen.getByRole('option', { name: 'None' }).element().querySelector('svg')).toBeNull();
     await screen.getByRole('option', { name: 'Bonds', exact: true }).click();
@@ -437,8 +430,7 @@ describe('Sync prices', () => {
 });
 
 describe('Stocks page Resync', () => {
-  /** Stock Details of the stock ICOM with the id 7, and the page. */
-  const openDetails = async (fields: Partial<StockRow> = {}, prices: Partial<Api['stockPrices']> = {}) => {
+  const openDetailsOfIcom = async (fields: Partial<StockRow> = {}, prices: Partial<Api['stockPrices']> = {}) => {
     const list = listStub([stock(7, { ticker: 'ICOM', ...fields })]);
     installApi({ list, relations: vi.fn(() => Promise.resolve([])) }, prices);
     const screen = await render(<StocksPage />);
@@ -447,7 +439,7 @@ describe('Stocks page Resync', () => {
   };
 
   it('Stock Details has Resync between Edit and Delete; it opens Resync Prices with the text naming the ticker', async () => {
-    const { screen, panel } = await openDetails();
+    const { screen, panel } = await openDetailsOfIcom();
 
     await expect.element(panel.getByRole('button', { name: 'Resync' })).toBeVisible();
     const buttons = [...panel.element().querySelectorAll('button')].map((button) => button.textContent);
@@ -466,7 +458,7 @@ describe('Stocks page Resync', () => {
   });
 
   it('Resync Prices of an unverified stock says that nothing will be downloaded', async () => {
-    const { screen, panel } = await openDetails({ status: 'unverified' });
+    const { screen, panel } = await openDetailsOfIcom({ status: 'unverified' });
 
     await panel.getByRole('button', { name: 'Resync' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Resync Prices' });
@@ -481,7 +473,7 @@ describe('Stocks page Resync', () => {
 
   it('confirming calls stockPrices.resync with the id of the stock, closes the dialog, and loads the table again', async () => {
     const resync = vi.fn<Api['stockPrices']['resync']>(() => Promise.resolve({ ok: true as const }));
-    const { screen, panel, list } = await openDetails({}, { resync });
+    const { screen, panel, list } = await openDetailsOfIcom({}, { resync });
     await panel.getByRole('button', { name: 'Resync' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Resync Prices' });
     const loads = list.mock.calls.length;
@@ -497,7 +489,7 @@ describe('Stocks page Resync', () => {
     const resync = vi.fn<Api['stockPrices']['resync']>(() =>
       Promise.resolve({ ok: false as const, issues: [{ message: 'No network connection' }] }),
     );
-    const { screen, panel } = await openDetails({}, { resync });
+    const { screen, panel } = await openDetailsOfIcom({}, { resync });
     await panel.getByRole('button', { name: 'Resync' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Resync Prices' });
 

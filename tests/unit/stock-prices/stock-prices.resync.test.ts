@@ -7,22 +7,19 @@ import type { PriceServices } from './helpers';
 
 afterEach(() => setOnlineCheck(() => true));
 
-/** Waits for a sync started in the background to end. */
-const settled = (services: PriceServices) =>
+const backgroundSyncEnded = (services: PriceServices) =>
   vi.waitFor(() => expect(services.stockPrices.syncStatus().syncing).toBe(false));
 
 const stock = (services: PriceServices, ticker: string) => services.stocks.findByTicker(ticker)!;
 
-/** Every stored price as `date ticker close origin`, in date order. */
 const closesOf = (services: PriceServices) =>
   services.stockPrices
     .list({ size: 100, sortBy: 'date', sortOrder: 'asc' })
     .items.map((p) => `${p.date} ${p.stock} ${p.close} ${p.origin}`);
 
-/** ICOM bought on 2026-03-11 and synced, with an entered price on the 11th and an imported one on the 13th. */
-async function syncedIcom(services: PriceServices): Promise<void> {
+async function icomSyncedWithEnteredPriceOn11thAndImportedOn13th(services: PriceServices): Promise<void> {
   addBuy(services, 'ICOM', '2026-03-11');
-  await settled(services);
+  await backgroundSyncEnded(services);
   unwrap(services.stockPrices.batchDelete({}));
   addPrice(services, { stock: 'ICOM', date: '2026-03-11', close: 8 });
   services.stockPrices.import([
@@ -36,7 +33,7 @@ describe('StockPriceService resync', () => {
   it('deletes the fetched, entered, and imported prices of a synced stock and fetches the whole history again, without a call to sync', async () => {
     const client = new FakePricesClient(() => 7);
     const services = newPriceServices(client);
-    await syncedIcom(services);
+    await icomSyncedWithEnteredPriceOn11thAndImportedOn13th(services);
     expect(closesOf(services)).toEqual([
       '2026-03-11 ICOM 8 manual',
       '2026-03-12 ICOM 7 fetched',
@@ -47,7 +44,7 @@ describe('StockPriceService resync', () => {
     client.calls = [];
 
     expect(services.stockPrices.resync(stock(services, 'ICOM').id)).toEqual({ ok: true });
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(closesOf(services)).toEqual([
       '2026-03-11 ICOM 50 fetched',
@@ -61,7 +58,7 @@ describe('StockPriceService resync', () => {
   it('is refused without a network connection and keeps every price and the asked days', async () => {
     const client = new FakePricesClient(() => 7);
     const services = newPriceServices(client);
-    await syncedIcom(services);
+    await icomSyncedWithEnteredPriceOn11thAndImportedOn13th(services);
     const before = closesOf(services);
     client.calls = [];
     setOnlineCheck(() => false);
@@ -88,13 +85,13 @@ describe('StockPriceService resync', () => {
     client.unknown.add('ODD');
     const services = newPriceServices(client);
     addBuy(services, 'ODD', '2026-03-11');
-    await settled(services);
+    await backgroundSyncEnded(services);
     addPrice(services, { stock: 'ODD', date: '2026-03-11', close: 8 });
     client.unknown.clear();
     client.calls = [];
 
     expect(services.stockPrices.resync(stock(services, 'ODD').id)).toEqual({ ok: true });
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(closesOf(services)).toEqual([]);
     expect(client.calls).toEqual([]);
@@ -107,7 +104,7 @@ describe('StockPriceService resync', () => {
     addPrice(services, { stock: 'IAU' });
 
     expect(services.stockPrices.resync(stock(services, 'IAU').id)).toEqual({ ok: true });
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(closesOf(services)).toEqual([]);
     expect(client.calls).toEqual([]);
@@ -117,7 +114,7 @@ describe('StockPriceService resync', () => {
     const client = new FakePricesClient(() => 7);
     const services = newPriceServices(client);
     addBuy(services, 'VT', '2026-03-13');
-    await syncedIcom(services);
+    await icomSyncedWithEnteredPriceOn11thAndImportedOn13th(services);
     addPrice(services, { stock: 'VT', date: '2026-03-13', close: 3 });
     addPrice(services, { stock: 'IAU', date: '2026-03-10', close: 4 });
     await services.stockPrices.sync();
@@ -128,7 +125,7 @@ describe('StockPriceService resync', () => {
     client.calls = [];
 
     services.stockPrices.resync(stock(services, 'ICOM').id);
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(others()).toEqual(before);
     expect(new Set(client.calls.map((call) => call.ticker))).toEqual(new Set(['ICOM']));
@@ -137,7 +134,7 @@ describe('StockPriceService resync', () => {
   it('has the stock syncing from the call until the download ends', async () => {
     const client = new FakePricesClient(() => 7);
     const services = newPriceServices(client);
-    await syncedIcom(services);
+    await icomSyncedWithEnteredPriceOn11thAndImportedOn13th(services);
     addPrice(services, { stock: 'IAU' });
     const syncing = (ticker: string) =>
       services.stockPrices.syncStatus().stocks.find((s) => s.id === stock(services, ticker).id)!.syncing;
@@ -146,10 +143,10 @@ describe('StockPriceService resync', () => {
 
     services.stockPrices.resync(stock(services, 'ICOM').id);
     expect(syncing('ICOM')).toBe(true);
-    await settled(services);
+    await backgroundSyncEnded(services);
     services.stockPrices.resync(stock(services, 'IAU').id);
     expect(syncing('IAU')).toBe(true);
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(seen.length).toBeGreaterThan(2);
     expect(new Set(seen)).toEqual(new Set([true]));
@@ -159,11 +156,11 @@ describe('StockPriceService resync', () => {
   it('called while a sync runs, fetches the stock again after that sync, though the running sync already tried it', async () => {
     const client = new FakePricesClient(() => 7);
     const services = newPriceServices(client);
-    // Held back until both stocks have investments, so one sync fetches ICOM and then VT.
-    client.failFor = () => new ClientError('server', 'HTTP 503');
+    const holdBackUntilBothStocksHaveInvestments = () => new ClientError('server', 'HTTP 503');
+    client.failFor = holdBackUntilBothStocksHaveInvestments;
     addBuy(services, 'ICOM', '2026-03-12');
     addBuy(services, 'VT', '2026-03-12');
-    await settled(services);
+    await backgroundSyncEnded(services);
     client.failFor = () => undefined;
     let resynced = false;
     client.beforeAnswer = (ticker) => {
@@ -174,7 +171,7 @@ describe('StockPriceService resync', () => {
     };
 
     await services.stockPrices.sync();
-    await settled(services);
+    await backgroundSyncEnded(services);
 
     expect(resynced).toBe(true);
     expect(closesOf(services).filter((close) => close.includes('ICOM'))).toEqual([
@@ -187,12 +184,12 @@ describe('StockPriceService resync', () => {
   it('leaves the stock missing when the download fails after the deletion, and the next sync fetches it', async () => {
     const client = new FakePricesClient(() => 7);
     const services = newPriceServices(client);
-    await syncedIcom(services);
+    await icomSyncedWithEnteredPriceOn11thAndImportedOn13th(services);
     const status = () => services.stockPrices.syncStatus().stocks.find((s) => s.id === stock(services, 'ICOM').id)!;
     client.failFor = () => new ClientError('server', 'HTTP 503');
 
     expect(services.stockPrices.resync(stock(services, 'ICOM').id)).toEqual({ ok: true });
-    await settled(services);
+    await backgroundSyncEnded(services);
     expect(closesOf(services)).toEqual([]);
     expect(status().status).toBe('missing');
 

@@ -3,6 +3,8 @@ import { FrankfurterClient } from '@services/clients/rates/frankfurter';
 import { resetQueues } from '@services/clients/queue';
 import { expectClientError } from '../helpers';
 
+const restartAsAClientErrorBlocksTheSameRequest = resetQueues;
+
 function stubJson(body: unknown) {
   const fetchMock = vi.fn((url: string) => {
     void url;
@@ -75,7 +77,7 @@ describe('FrankfurterClient', () => {
       [{ ...good, date: '02.01.2026' }],
     ];
     for (const body of bad) {
-      resetQueues(); // a client error blocks the same request until restart
+      restartAsAClientErrorBlocksTheSameRequest();
       stubJson(body);
       const err = await expectClientError(
         new FrankfurterClient().fetchRates('EUR', ['USD'], '2026-01-01', '2026-01-05'),

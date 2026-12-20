@@ -162,7 +162,6 @@ export function cashFlowShareColumns(yearA: number, yearB: number): ReportColumn
 
 export type CapitalTableRow = CapitalComparisonRow & { color: string | null };
 
-/** The rows taken off the capital, Taxes Due and Debts: negative, in the danger tone where not zero, no change. */
 const isDeduction = (row: CapitalTableRow) => row.key === 'taxes_due' || row.key === 'debts';
 
 export function capitalTableColumns(yearA: number, yearB: number, currency: string): ReportColumn<CapitalTableRow>[] {

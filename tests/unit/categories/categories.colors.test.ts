@@ -8,7 +8,6 @@ function newServices() {
   return createServices(memoryDb(), new FakeRatesClient(() => undefined), () => NOW);
 }
 
-/** Hue in degrees and saturation 0-1 of a `#rrggbb` color. */
 function hueAndSaturation(hex: string): { hue: number; saturation: number } {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
   const max = Math.max(r, g, b);
@@ -25,7 +24,6 @@ function hueAndSaturation(hex: string): { hue: number; saturation: number } {
   return { hue: (hue + 360) % 360, saturation };
 }
 
-/** Distance of two hues around the color wheel, 0-180. */
 const hueDistance = (a: number, b: number) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
 
 describe('CategoryService — colors of imported categories', () => {
@@ -49,8 +47,8 @@ describe('CategoryService — colors of imported categories', () => {
     for (const color of added) {
       expect(color).toMatch(/^#[0-9a-f]{6}$/);
       const { hue, saturation } = hueAndSaturation(color);
-      // Not grey.
-      expect(saturation).toBeGreaterThanOrEqual(0.5);
+      const leastSaturationThatIsNotGrey = 0.5;
+      expect(saturation).toBeGreaterThanOrEqual(leastSaturationThatIsNotGrey);
       for (const other of all.filter((c) => c !== color))
         expect(hueDistance(hue, hueAndSaturation(other).hue)).toBeGreaterThanOrEqual(30);
     }

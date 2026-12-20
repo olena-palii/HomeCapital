@@ -2,13 +2,8 @@ import { CircleAlert } from 'lucide-react';
 import { AlertDialog, Button } from '../../components/base';
 import { countOf } from '../../format/formatters';
 
-/**
- * A save that waits for the user: how many transactions it would approve and ignore, and how many approved ones
- * Vacations would put back on Pending.
- */
 export type Question = { approves: number; ignores: number; reviews: number; answer: (confirmed: boolean) => void };
 
-/** Asks before the save of Vacations that puts approved transactions back on Pending, over its dialog. */
 function ReviewOnSaveDialog({ question, saving }: { question: Question; saving: boolean }) {
   const { reviews, answer } = question;
   return (
@@ -37,7 +32,6 @@ function ReviewOnSaveDialog({ question, saving }: { question: Question; saving: 
   );
 }
 
-/** Asks before the save of a rule that approves transactions on Pending, over the dialog of the rule. */
 export function ApproveOnSaveDialog({ question, saving }: { question: Question; saving: boolean }) {
   const { approves, ignores, answer } = question;
   if (question.reviews > 0) return <ReviewOnSaveDialog question={question} saving={saving} />;

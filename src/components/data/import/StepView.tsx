@@ -9,10 +9,10 @@ import type { StepSetup } from './formatSteps';
 import { MapStep } from './MapStep';
 import type { WizardField } from './MapStep';
 import { StepIndicator } from './StepIndicator';
+import { bodyOfAtLeast300pxDialogClass } from './wizardBody';
 import { StepPreview } from './StepPreview';
 import type { PreviewAmounts } from './StepPreview';
 
-/** The views of a step, in order. */
 const phases = [
   { phase: 'map', name: 'Map' },
   { phase: 'filter', name: 'Filter' },
@@ -23,37 +23,21 @@ type Phase = (typeof phases)[number]['phase'];
 
 export type StepViewProps = {
   fields: WizardField[];
-  /** The rows of the file, header first; the header alone without a file. */
   rows: string[][];
-  /** A file is read: Filter and Confirm show its rows; without one, in the editor, a filter takes typed values. */
   hasFile: boolean;
-  /** What Map and Filter hold. */
   setup: StepSetup;
   onChange: (setup: StepSetup) => void;
-  /** The names of the other steps of the format: the step takes another. */
   others: string[];
-  /** The rows the step takes as the import gets them: the count of Filter and the preview of Confirm. */
   taken: StepRows;
-  /** Next of Map also asks every required field but the institution, which Format sets. */
   checkRequired?: boolean;
-  /** Groups of fields of which the step has to give one, such as the fields of the account while the file has none. */
   oneOf?: FieldGroup[];
-  /** The mode of the institution of the format: Map shows its groups of fields, with no toggle of modes. */
   mode?: ImportMode;
-  /** What the controls of Map read besides the values set by hand: the institution of the format. */
   context?: Record<string, unknown>;
-  /** Leaves the step from Map, keeping nothing of the edit. */
   onBack: () => void;
-  /** Keeps the step as edited, from Confirm. */
   onDone: () => void;
-  /** The amounts of a step whose amount includes the commission, as the import stores them, for Confirm. */
   previewAmounts?: PreviewAmounts;
 };
 
-/**
- * A step of a statement format open for editing, in the statement wizard and in the format editor: Map, Filter, and
- * Confirm under an indicator of their own. Rendered inside a dialog: its body and its footer.
- */
 export function StepView({
   fields,
   rows,
@@ -71,16 +55,13 @@ export function StepView({
   previewAmounts,
 }: StepViewProps) {
   const [phase, setPhase] = useState<Phase>('map');
-  /** Next was clicked on Map with something missing: the issues show from then on. */
-  const [checked, setChecked] = useState(false);
+  const [issuesShown, setIssuesShown] = useState(false);
   const current = phases.findIndex((each) => each.phase === phase);
   const amountKey = fields.find((field) => field.amount)?.key;
   const issue = nameIssue(setup.name, others);
   const payer = payerOf(setup, fields, context);
-  // The institution is set on Format, for every step: Map leaves it out.
-  const mapped = fields.filter((field) => !field.institution);
-  // Map asks the groups of `oneOf` in the words it asks them without a mode.
-  const shown = mode && {
+  const fieldsBesidesInstitution = fields.filter((field) => !field.institution);
+  const modeAskingOneOf = mode && {
     ...mode,
     needs: oneOf.length > 0 ? [oneOf] : [],
     message: oneOf
@@ -91,17 +72,13 @@ export function StepView({
       .join(' '),
   };
   const missing =
-    (checkRequired && missingRequired(setup.mapping, mapped, setup.fixed).length > 0) ||
-    missingGroups(setup.mapping, mapped, oneOf, setup.fixed).length > 0;
+    (checkRequired && missingRequired(setup.mapping, fieldsBesidesInstitution, setup.fixed).length > 0) ||
+    missingGroups(setup.mapping, fieldsBesidesInstitution, oneOf, setup.fixed).length > 0;
 
   return (
     <>
       <DialogBody>
-        {/*
-          The whole dialog is at least 300px high, which the smallest window (400px) has room for: the header, the
-          padding of the body, and the footer take 164px of it.
-        */}
-        <div className="flex min-h-[calc(300px-164px)] flex-col gap-6">
+        <div className={bodyOfAtLeast300pxDialogClass}>
           <StepIndicator
             steps={phases.map(({ name }, index) => ({
               name,
@@ -114,21 +91,21 @@ export function StepView({
                 label="Step name"
                 placeholder="Enter step name"
                 value={setup.name}
-                error={checked ? issue : undefined}
+                error={issuesShown ? issue : undefined}
                 onChange={(name) => onChange({ ...setup, name })}
               />
               <MapStep
                 recordName="statement"
-                fields={mapped}
+                fields={fieldsBesidesInstitution}
                 oneOf={oneOf}
-                mode={shown}
+                mode={modeAskingOneOf}
                 rows={rows}
                 mapping={setup.mapping}
                 fixed={setup.fixed}
                 held={setup.held}
                 context={context}
                 onChange={(mapping, fixed, held) => onChange({ ...setup, mapping, fixed, held })}
-                checked={checked}
+                checked={issuesShown}
               />
             </div>
           )}
@@ -178,7 +155,7 @@ export function StepView({
         {phase === 'map' && (
           <Button
             variant="primary"
-            onClick={() => (issue !== undefined || missing ? setChecked(true) : setPhase('filter'))}
+            onClick={() => (issue !== undefined || missing ? setIssuesShown(true) : setPhase('filter'))}
           >
             Next
           </Button>

@@ -6,25 +6,18 @@ import { importOperations, setStartBalance } from '../unit/account-balances/stat
 import { fastest } from './timing';
 
 const LIMIT_MS = 200;
-/** Every day of the data: about 10 years before the test clock's today, 2026-03-15. */
 const DATES = days('2016-03-15', '2026-03-14');
-/** The last day of every month of the data. */
 const MONTH_ENDS = DATES.filter((date, index) => DATES[index + 1]?.slice(0, 7) !== date.slice(0, 7));
 const ACCOUNTS = 30;
 const TRANSACTIONS_PER_ACCOUNT = 2_000;
 const YEAR_2025 = { from: '2025-01-01', to: '2025-12-31' };
 
-/** Runs a read and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
   const { answer, elapsed } = fastest(run);
   expect(elapsed).toBeLessThan(LIMIT_MS);
   return answer;
 }
 
-/**
- * 30 accounts with a start balance, 60,000 transactions in 10 years in statements of a year each, and a written
- * balance of every account at the end of every month.
- */
 describe('Balance Check on 10 years of data', () => {
   const services = newBalanceServices();
   const checks = services.balanceChecks;
@@ -64,7 +57,6 @@ describe('Balance Check on 10 years of data', () => {
 
   it('gaps of a year and of all years answer quickly', () => {
     timed(() => checks.gaps(YEAR_2025));
-    // The period of each statement ends on its last operation, some days before the next statement starts.
     expect(timed(() => checks.gaps())).toHaveLength(ACCOUNTS);
   });
 

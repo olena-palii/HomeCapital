@@ -5,11 +5,9 @@ import { addAccount, addRate, HEADER, importInto, row, setup } from './helpers';
 import type { Services } from './helpers';
 import { linksSetup } from '../transaction-links/helpers';
 
-/** The descriptions of the listed transactions in their order. */
 const listed = (services: Services, options: Parameters<Services['transactions']['list']>[0] = {}) =>
   services.transactions.list({ size: 100, ...options }).items.map((item) => item.bank_description);
 
-/** Services with transactions on the card Black (EUR) of Monobank and the account Gold (USD) of the broker IBKR. */
 function withTransactions() {
   const { services, mono, black } = setup();
   const ibkr = unwrap(services.institutions.create({ name: 'IBKR', kind: 'broker', code: 'IBKR' }));
@@ -342,10 +340,9 @@ describe('TransactionService.list: the sequence of the transactions', () => {
     expect(oldestFirst(services)).toEqual(['Starts earlier', 'Starts later']);
   });
 
-  it('sequence puts statements with the same start by their id, and the rows of one statement by statement_position', () => {
+  it('sequence puts statements with the same start by their id, and the rows of one statement by statement_position, the last row of a file the oldest', () => {
     const { services, mono, black } = setup();
     const period = { from: '2026-03-01', to: '2026-03-31' };
-    // The file is written newest first: its last row is the oldest.
     importInto(
       services,
       mono.id,

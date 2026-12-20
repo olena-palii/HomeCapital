@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { addRate, HEADER, importInto, oneStep, picked, row, setup } from './helpers';
 
-/** A statement header with a time column. */
 const TIMED = ['date', 'time', 'original_amount', 'original_currency', 'bank_description'];
 
 describe('TransactionService.importStatement in a time zone', () => {

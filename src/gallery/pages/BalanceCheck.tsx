@@ -11,7 +11,6 @@ import { Example, Section } from '../chrome';
 
 const ignore = () => {};
 
-/** A row of the sample data: an active account of a bank in UAH, with a written balance and a difference. */
 const row = (id: number, fields: Partial<CheckRow> = {}): CheckRow => ({
   id,
   account_id: id,
@@ -112,13 +111,11 @@ const details: Record<'covered' | 'gaps' | 'none' | 'empty', BalanceCheckDetails
   empty: { coverage: null, stretches: [], written: [] },
 };
 
-/** Five gaps of an account, for the warning of the page Accounts. */
 const sampleGaps = ['02', '04', '06', '08', '10'].map((month) => ({
   from: `2026-${month}-01`,
   to: `2026-${month}-28`,
 }));
 
-/** A details panel kept inside its example. */
 function Panel({ shown, values, year }: { shown: CheckRow; values: BalanceCheckDetails; year?: number }) {
   return (
     <div className="relative h-140 transform-gpu overflow-hidden rounded-lg border border-border">
@@ -157,7 +154,6 @@ function Table({
   );
 }
 
-/** Gallery page of Balance Check: the table, the details of a row, and Add Written Balance in their states. */
 export function BalanceCheckPage() {
   const [adding, setAdding] = useState(false);
   return (

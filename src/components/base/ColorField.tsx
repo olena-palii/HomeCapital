@@ -6,17 +6,11 @@ import { fieldBorder, fieldDisabled } from './field-styles';
 import type { FieldProps } from './FieldFrame';
 
 export type ColorFieldProps = Omit<FieldProps, 'error'> & {
-  /** `#rrggbb`, in any case. */
   value: string;
   onChange: (value: string) => void;
-  /** Asks for a random color; with it, a dice button "Random color" stands left of the swatch. */
   onRandom?: () => void;
 };
 
-/**
- * Color field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields): a swatch that opens
- * the system color picker, with the hex code next to it, and optionally a dice button before it for a random color.
- */
 export function ColorField({
   label,
   required,

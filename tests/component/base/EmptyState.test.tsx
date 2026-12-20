@@ -4,7 +4,6 @@ import { render } from 'vitest-browser-react';
 import { CircleAlert } from 'lucide-react';
 import { EmptyState } from '../../../src/components/base';
 
-/** Whether the empty state with this text shows the Lucide icon of this class, the icon color, and the text color. */
 const look = (screen: Awaited<ReturnType<typeof render>>, text: string, iconClass: string) => {
   const paragraph = screen.getByText(text).element();
   const icon = paragraph.parentElement!.querySelector('svg')!;

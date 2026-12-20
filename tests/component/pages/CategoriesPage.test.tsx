@@ -6,10 +6,8 @@ import { CategoriesPage } from '../../../src/pages/CategoriesPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 
-/** A `randomColor` that answers a fresh color each call. */
 const randomColor = vi.fn(() => Promise.resolve('#c2410c'));
 
-/** A stored category with the defaults of the table. */
 const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): CategoryDto => ({
   id,
   name,
@@ -23,12 +21,10 @@ const category = (id: number, name: string, fields: Partial<CategoryDto> = {}): 
   ...fields,
 });
 
-/** A `list` answer with these rows as the whole result. */
 const listOf = (items: CategoryDto[], total = items.length) => ({ items, total, totalPages: 1, page: 1, size: 10 });
 
 type ListOptions = Parameters<Api['categories']['list']>[0];
 
-/** A `categories.list` that answers with these rows, echoes the page asked for, and records every request. */
 const listStub = (items: CategoryDto[], total = items.length) =>
   vi.fn((options?: ListOptions) =>
     Promise.resolve({ ...listOf(items, total), page: options?.page ?? 1, size: options?.size ?? 10 }),
@@ -169,7 +165,6 @@ describe('Categories page search and filters', () => {
   });
 });
 
-/** A `categories.list` over 25 categories "Category 1" to "Category 25", cut into the page asked for. */
 const pagedStub = () =>
   vi.fn((options?: ListOptions) => {
     const size = options?.size ?? 10;
@@ -334,12 +329,11 @@ describe('Categories page writes', () => {
     await screen.getByRole('table', { name: 'Categories' }).getByText('Food').click();
     const panel = screen.getByRole('complementary', { name: 'Category Details' });
     await expect.element(panel.getByRole('button', { name: '1 expense (EUR)' })).toBeVisible();
-    // A flag is its icon and Yes or No in words.
-    const flag = (label: string) => {
+    const iconAndWordOfFlag = (label: string) => {
       const value = panel.getByText(label, { exact: true }).element().nextElementSibling!;
       return [value.textContent, value.querySelector('svg')?.getAttribute('aria-label')];
     };
-    expect([flag('Mandatory'), flag('Regular')]).toEqual([
+    expect([iconAndWordOfFlag('Mandatory'), iconAndWordOfFlag('Regular')]).toEqual([
       ['Yes', 'Yes'],
       ['No', 'No'],
     ]);
@@ -543,8 +537,7 @@ describe('Categories page writes', () => {
   });
 });
 
-/** Today's local date as the export file name writes it. */
-const today = () => {
+const todayLocalDate = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -578,7 +571,7 @@ describe('Categories page export', () => {
       { mandatory: 'all', regular: 'all', search: '', sortBy: 'name', sortOrder: 'asc' },
       ['color', 'icon', 'name', 'mandatory', 'regular'],
     );
-    expect(saveCsv).toHaveBeenCalledWith(`categories-${today()}.csv`, [
+    expect(saveCsv).toHaveBeenCalledWith(`categories-${todayLocalDate()}.csv`, [
       ['Color', 'Icon', 'Name', 'Mandatory', 'Regular'],
       ['#2563eb', 'tag', 'Food', 'No', 'No'],
     ]);

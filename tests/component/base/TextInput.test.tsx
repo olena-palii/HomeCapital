@@ -6,8 +6,7 @@ import { Select, TextArea, TextInput } from '../../../src/components/base';
 import type { FieldProps } from '../../../src/components/base';
 import { shownTooltip } from '../tooltip';
 
-/** TextInput with its own state, reporting every change to `onChange`. */
-function Harness({
+function StatefulTextInput({
   onChange = vi.fn(),
   ...props
 }: FieldProps & { onChange?: (value: string) => void; placeholder?: string }) {
@@ -29,7 +28,7 @@ const dangerLight = 'rgb(200, 50, 44)';
 describe('TextInput', () => {
   it('is found by its label, and typing calls onChange with the text', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness label="Name" onChange={onChange} />);
+    const screen = await render(<StatefulTextInput label="Name" onChange={onChange} />);
 
     await userEvent.type(screen.getByRole('textbox', { name: 'Name' }), 'Food');
 
@@ -38,14 +37,14 @@ describe('TextInput', () => {
   });
 
   it('a required field shows * after its label', async () => {
-    const screen = await render(<Harness label="Amount" required />);
+    const screen = await render(<StatefulTextInput label="Amount" required />);
 
     await expect.element(screen.getByText('Amount *')).toBeVisible();
     await expect.element(screen.getByRole('textbox', { name: 'Amount *' })).toBeInTheDocument();
   });
 
   it('clicking the label focuses the field', async () => {
-    const screen = await render(<Harness label="Name" />);
+    const screen = await render(<StatefulTextInput label="Name" />);
 
     await screen.getByText('Name').click();
 
@@ -53,7 +52,7 @@ describe('TextInput', () => {
   });
 
   it('an error is shown under the field, and the field is invalid, described by it, and danger-light, also on hover', async () => {
-    const screen = await render(<Harness label="Name" error="This field is required" />);
+    const screen = await render(<StatefulTextInput label="Name" error="This field is required" />);
     const field = screen.getByRole('textbox', { name: 'Name' });
 
     await expect.element(field).toHaveAttribute('aria-invalid', 'true');
@@ -65,7 +64,7 @@ describe('TextInput', () => {
   });
 
   it('without an error the border is border-strong, text-faint on hover, and nothing is shown under the field', async () => {
-    const screen = await render(<Harness label="Name" />);
+    const screen = await render(<StatefulTextInput label="Name" />);
     const field = screen.getByRole('textbox', { name: 'Name' });
 
     await expect.element(field).not.toHaveAttribute('aria-invalid');
@@ -76,7 +75,7 @@ describe('TextInput', () => {
   });
 
   it('a disabled field cannot be typed into, is at 50% opacity, and does not react to hover', async () => {
-    const screen = await render(<Harness label="Name" disabled />);
+    const screen = await render(<StatefulTextInput label="Name" disabled />);
     const field = screen.getByRole('textbox', { name: 'Name' });
 
     await expect.element(field).toBeDisabled();
@@ -86,7 +85,7 @@ describe('TextInput', () => {
   });
 
   it('info shows an Info icon after the label whose tooltip is the text, and the text describes the field', async () => {
-    const screen = await render(<Harness label="Sync Symbol" info="The symbol Yahoo Finance knows." />);
+    const screen = await render(<StatefulTextInput label="Sync Symbol" info="The symbol Yahoo Finance knows." />);
 
     await expect
       .element(screen.getByRole('textbox', { name: 'Sync Symbol' }))
@@ -96,7 +95,7 @@ describe('TextInput', () => {
   });
 
   it('the tooltip of info also shows when its icon gets keyboard focus', async () => {
-    const screen = await render(<Harness label="Sync Symbol" info="The symbol Yahoo Finance knows." />);
+    const screen = await render(<StatefulTextInput label="Sync Symbol" info="The symbol Yahoo Finance knows." />);
 
     await userEvent.tab();
 
@@ -105,14 +104,14 @@ describe('TextInput', () => {
   });
 
   it('a field with info and no visible label shows no icon', async () => {
-    const screen = await render(<Harness aria-label="Search" info="The symbol Yahoo Finance knows." />);
+    const screen = await render(<StatefulTextInput aria-label="Search" info="The symbol Yahoo Finance knows." />);
 
     await expect.element(screen.getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
     await expect.element(screen.getByRole('button')).not.toBeInTheDocument();
   });
 
   it('a field without a label takes its name from aria-label', async () => {
-    const screen = await render(<Harness aria-label="Search" />);
+    const screen = await render(<StatefulTextInput aria-label="Search" />);
 
     await expect.element(screen.getByRole('textbox', { name: 'Search' })).toBeInTheDocument();
   });
@@ -120,7 +119,7 @@ describe('TextInput', () => {
   it('the label is 4px above the field and the error 4px under it, and a labelled field fills its place', async () => {
     const screen = await render(
       <div className="w-96">
-        <Harness label="Name" error="This field is required" />
+        <StatefulTextInput label="Name" error="This field is required" />
       </div>,
     );
     const label = screen.getByText('Name').element();
@@ -138,7 +137,7 @@ describe('TextInput', () => {
   it('a single-line field is as high as a dropdown, with a text-faint placeholder in Body style on surface', async () => {
     const screen = await render(
       <div className="flex items-start gap-4">
-        <Harness aria-label="Name" placeholder="Enter category name" />
+        <StatefulTextInput aria-label="Name" placeholder="Enter category name" />
         <Select value="EUR" onChange={vi.fn()} options={[{ value: 'EUR', label: 'EUR' }]} />
       </div>,
     );

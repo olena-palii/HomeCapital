@@ -7,8 +7,7 @@ import type { PriceServices } from './helpers';
 const settled = (services: PriceServices) =>
   vi.waitFor(() => expect(services.stockPrices.syncStatus().syncing).toBe(false));
 
-/** The status of each stock by its ticker. */
-function statuses(services: PriceServices): Record<string, string | null> {
+function statusByTicker(services: PriceServices): Record<string, string | null> {
   const tickers = new Map(services.stocks.choices().map((s) => [s.id, s.ticker]));
   return Object.fromEntries(
     services.stockPrices.syncStatus().stocks.map((s) => [tickers.get(s.id) ?? '', s.status] as const),
@@ -25,7 +24,7 @@ describe('StockPriceService syncStatus', () => {
     addBuy(services, 'VT', '2026-03-10');
     await settled(services);
 
-    expect(statuses(services)).toEqual({ AAPL: null, IAU: null, VT: 'missing' });
+    expect(statusByTicker(services)).toEqual({ AAPL: null, IAU: null, VT: 'missing' });
   });
 
   it('a stock with prices is outdated until the source was asked for every day, then synced', async () => {
@@ -35,11 +34,11 @@ describe('StockPriceService syncStatus', () => {
     addBuy(services, 'VT', '2026-03-10');
     await settled(services);
     addPrice(services, { date: '2026-03-10' });
-    expect(statuses(services)).toEqual({ VT: 'outdated' });
+    expect(statusByTicker(services)).toEqual({ VT: 'outdated' });
 
     client.failFor = () => undefined;
     await services.stockPrices.sync();
-    expect(statuses(services)).toEqual({ VT: 'synced' });
+    expect(statusByTicker(services)).toEqual({ VT: 'synced' });
   });
 
   it('a stock whose first price is more than 10 days after its earliest investment is missing, though the source was asked for every day', async () => {
@@ -48,7 +47,7 @@ describe('StockPriceService syncStatus', () => {
     await settled(services);
 
     expect(services.stockPrices.list({ size: 50 }).items).toHaveLength(3);
-    expect(statuses(services)).toEqual({ ICOM: 'missing' });
+    expect(statusByTicker(services)).toEqual({ ICOM: 'missing' });
   });
 
   it('a stock whose first price is up to 10 days after its earliest investment is synced', async () => {
@@ -56,7 +55,7 @@ describe('StockPriceService syncStatus', () => {
     addBuy(services, 'ICOM', '2026-03-01');
     await settled(services);
 
-    expect(statuses(services)).toEqual({ ICOM: 'synced' });
+    expect(statusByTicker(services)).toEqual({ ICOM: 'synced' });
   });
 
   it('a synced stock is outdated the next day', async () => {
@@ -64,10 +63,10 @@ describe('StockPriceService syncStatus', () => {
     const services = newPriceServices(new FakePricesClient(), () => today);
     addBuy(services, 'VT', '2026-03-10');
     await services.stockPrices.sync();
-    expect(statuses(services)).toEqual({ VT: 'synced' });
+    expect(statusByTicker(services)).toEqual({ VT: 'synced' });
 
     today = new Date(2026, 2, 16, 12);
-    expect(statuses(services)).toEqual({ VT: 'outdated' });
+    expect(statusByTicker(services)).toEqual({ VT: 'outdated' });
   });
 
   it('a stock the source does not know is unverified, whatever its prices', async () => {
@@ -78,7 +77,7 @@ describe('StockPriceService syncStatus', () => {
     await settled(services);
     addPrice(services, { stock: 'NOPE' });
 
-    expect(statuses(services)).toEqual({ NOPE: 'unverified' });
+    expect(statusByTicker(services)).toEqual({ NOPE: 'unverified' });
   });
 
   it('says which stocks are being downloaded, and tells its listeners when a download starts and ends', async () => {
@@ -94,10 +93,10 @@ describe('StockPriceService syncStatus', () => {
     addBuy(services, 'VT', '2026-03-10');
     await settled(services);
 
-    // AAPL has no investments and is never downloaded.
+    const aaplWithoutInvestmentsNeverSyncing = false;
     expect(seen).toEqual([
-      [true, false, true],
-      [false, false, false],
+      [true, aaplWithoutInvestmentsNeverSyncing, true],
+      [false, aaplWithoutInvestmentsNeverSyncing, false],
     ]);
   });
 });

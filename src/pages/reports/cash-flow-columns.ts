@@ -2,7 +2,6 @@ import type { ReportColumn } from '../../components/reports';
 import type { CashFlowAmounts, CashFlowMonthlyPoint } from '@services';
 import { SHORT_MONTHS } from './report-helpers';
 
-/** One row of the Monthly Cash Flow Breakdown table (or its Total row). */
 export type CashFlowMonthlyRow = CashFlowAmounts & {
   key: string;
   label: string;
@@ -10,7 +9,6 @@ export type CashFlowMonthlyRow = CashFlowAmounts & {
   partial: boolean;
 };
 
-/** Builds the display rows (excluding future months) and the bold Total row from a monthly timeline. */
 export function buildCashFlowMonthlyRows(
   points: CashFlowMonthlyPoint[],
   totals: CashFlowAmounts,
@@ -35,7 +33,6 @@ export function buildCashFlowMonthlyRows(
   return { rows, total };
 }
 
-/** Table columns of Monthly Cash Flow Breakdown. */
 export function cashFlowMonthlyColumns(currency: string): ReportColumn<CashFlowMonthlyRow>[] {
   return [
     {
@@ -114,7 +111,6 @@ export function cashFlowMonthlyColumns(currency: string): ReportColumn<CashFlowM
   ];
 }
 
-/** CSV export columns of Monthly Cash Flow Breakdown, with Commissions and Hidden Fees as columns of their own. */
 export function cashFlowMonthlyCsvColumns(currency: string): ReportColumn<CashFlowMonthlyRow>[] {
   const base = cashFlowMonthlyColumns(currency);
   const feesIndex = base.findIndex((col) => col.key === 'fees');

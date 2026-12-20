@@ -10,7 +10,6 @@ import { builtInSetup, proposalsSetup, unwrap } from './helpers';
 
 type Setup = ReturnType<typeof proposalsSetup>;
 
-/** Imports `+25 USD Dividend AAPL` on Gold of IBKR, with the asset of the transaction. */
 function dividendOf({ services, ibkr, gold }: Setup, asset = 'AAPL') {
   importInto(services, ibkr.id, gold.id, [
     [...HEADER, 'bank_asset'],
@@ -18,7 +17,6 @@ function dividendOf({ services, ibkr, gold }: Setup, asset = 'AAPL') {
   ]);
 }
 
-/** A rule of the transaction of this description only. */
 const only = (description: string) => [
   { field: 'description' as const, operator: 'is' as const, values: [description] },
 ];
@@ -283,7 +281,6 @@ describe('ProposalService.batchApprove', () => {
 
 type BuiltIn = ReturnType<typeof builtInSetup>;
 
-/** `-500.00 EUR Out` of Black on 3 Mar, and `+500.00 EUR In` of Card of Privat on 4 Mar. */
 function transferOf(setup: BuiltIn) {
   setup.file(setup.mono, [{ bank_description: 'Out', original_amount: -500 }]);
   setup.file(setup.privat, [
@@ -291,7 +288,6 @@ function transferOf(setup: BuiltIn) {
   ]);
 }
 
-/** A trade `-1000.00 USD Trade` on 7 Mar of Trading of XTB with the commission `2.00`, and `-2.00 USD Fee`. */
 function tradeAndFee(setup: BuiltIn) {
   setup.file(setup.xtb, [
     {
@@ -312,7 +308,6 @@ function tradeAndFee(setup: BuiltIn) {
   ]);
 }
 
-/** Makes a record of a table of the whole amount of a transaction with these values. */
 function recordOf(
   { services }: BuiltIn,
   id: number,
@@ -323,7 +318,6 @@ function recordOf(
   return unwrap(services.transactionLinks.create(id, table, { ...defaults, ...values }));
 }
 
-/** A rule of the user of the transactions of a description: by default Expense of Groceries, Sure. */
 function ruleFor(setup: BuiltIn, description: string, values: Record<string, unknown> = {}) {
   return unwrap(
     setup.services.rules.create({
@@ -336,7 +330,6 @@ function ruleFor(setup: BuiltIn, description: string, values: Record<string, unk
   );
 }
 
-/** A purchase `-45.00 UAH SILPO` on 2 Mar approved as an expense, and its two refunds of `45.00` on 10 and 11 Mar. */
 function twoRefunds(setup: BuiltIn) {
   setup.file(setup.privat, [
     {
@@ -364,14 +357,12 @@ function twoRefunds(setup: BuiltIn) {
   recordOf(setup, setup.tx('SILPO'), 'expenses', { category_id: setup.groceries.id });
 }
 
-/** The statuses of transactions by their descriptions. */
 const statuses = ({ services, tx }: BuiltIn, ...descriptions: string[]) =>
   descriptions.map((description) => [
     description,
     services.transactions.list({ id: [tx(description)] }).items[0].status,
   ]);
 
-/** How many transfers, expenses, commissions, and taxes are stored. */
 const stored = ({ services }: BuiltIn) => [
   services.transfers.list({ size: 100 }).total,
   services.expenses.list({ size: 100 }).total,
@@ -712,8 +703,10 @@ describe('ProposalService.batchApprove: matches with a target', () => {
     try {
       const opened = newBalanceServices(db);
 
-      // The part of the fee is undone after the options of the coffee are worked out inside it.
-      expect(unwrap(opened.proposals.batchApprove(ids))).toMatchObject({ approved: 1, ignored: 0, left: 1, failed: 0 });
+      const feePartUndoneAfterTheCoffeeOptionsWorkedOutInsideIt = { approved: 1, ignored: 0, left: 1, failed: 0 };
+      expect(unwrap(opened.proposals.batchApprove(ids))).toMatchObject(
+        feePartUndoneAfterTheCoffeeOptionsWorkedOutInsideIt,
+      );
       const [expense] = opened.expenses.list({ size: 10 }).items;
       unwrap(opened.expenses.delete(expense.id));
 
@@ -814,7 +807,6 @@ describe('ProposalService.batchApprove: matches with a target', () => {
 });
 
 describe('ProposalService.batchApprove with a key', () => {
-  /** The key of the match of this label of a transaction. */
   const keyOf = ({ proposalOf }: Pick<Setup, 'proposalOf'>, description: string, label: string) => {
     const match = proposalOf(description)?.matches.find((each) => each.label === label);
     if (!match) throw new Error(`No match ${label} of ${description}`);

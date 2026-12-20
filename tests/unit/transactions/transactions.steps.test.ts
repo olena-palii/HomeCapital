@@ -220,16 +220,13 @@ describe('TransactionService.importStatement: steps', () => {
 });
 
 describe('TransactionService.importStatement: the other side of a row', () => {
-  /** A header with the account a step sets. */
   const SET = [...HEADER, 'account_id'];
-  /** An institution of a kind with an account in every currency. */
-  const addSide = (services: Services, name: string, kind: 'bank' | 'broker' | 'exchange') => {
+  const addMultiCurrencySide = (services: Services, name: string, kind: 'bank' | 'broker' | 'exchange') => {
     const institution = unwrap(
       services.institutions.create({ name, kind, ...(kind === 'broker' ? { code: 'BRK' } : {}) }),
     );
     return addAccount(services, { institution_id: institution.id, name: 'Main' });
   };
-  /** Two steps that take the same rows: as the bank has them, and with the opposite sign on another account. */
   const bothSides = (accountId: number, amounts: number[]) => {
     const rowOf = (amount: number) =>
       row({ original_amount: String(amount), bank_description: `P2P ${Math.abs(amount)}` });
@@ -241,7 +238,7 @@ describe('TransactionService.importStatement: the other side of a row', () => {
 
   it('a step that sets an account of a crypto exchange writes the other side of each row of a bank file on it, with the sign the step gives', () => {
     const { services, mono, black } = setup();
-    const binance = addSide(services, 'Binance', 'exchange');
+    const binance = addMultiCurrencySide(services, 'Binance', 'exchange');
     const result = importSteps(services, mono.id, black.id, bothSides(binance.id, [-200, 50]));
     expect(result.steps.map((step) => [step.name, step.imported])).toEqual([
       ['Transactions', 2],
@@ -267,7 +264,10 @@ describe('TransactionService.importStatement: the other side of a row', () => {
 
   it('a step that sets an account of another bank or of a broker rejects the import with Account must be of the institution, Cash, or a crypto exchange, and stores nothing', () => {
     const { services, mono, black } = setup();
-    for (const account of [addSide(services, 'Privatbank', 'bank'), addSide(services, 'Broker', 'broker')]) {
+    for (const account of [
+      addMultiCurrencySide(services, 'Privatbank', 'bank'),
+      addMultiCurrencySide(services, 'Broker', 'broker'),
+    ]) {
       const result = services.transactions.importStatement(bothSides(account.id, [-200]), {
         institution_id: mono.id,
         account_id: black.id,
@@ -283,7 +283,7 @@ describe('TransactionService.importStatement: the other side of a row', () => {
 
   it('the account of the file has to be of the institution, also when it is of Cash or of a crypto exchange', () => {
     const { services, mono } = setup();
-    for (const account of [addAccount(services), addSide(services, 'Binance', 'exchange')]) {
+    for (const account of [addAccount(services), addMultiCurrencySide(services, 'Binance', 'exchange')]) {
       const result = services.transactions.importStatement([stepOf([HEADER, row()])], {
         institution_id: mono.id,
         account_id: account.id,
@@ -299,7 +299,7 @@ describe('TransactionService.importStatement: the other side of a row', () => {
 
   it('a file imported again adds no second other side: its rows are duplicates on both accounts', () => {
     const { services, mono, black } = setup();
-    const binance = addSide(services, 'Binance', 'exchange');
+    const binance = addMultiCurrencySide(services, 'Binance', 'exchange');
     importSteps(services, mono.id, black.id, bothSides(binance.id, [-200, 50]));
     const again = importSteps(services, mono.id, black.id, bothSides(binance.id, [-200, 50]));
     expect(again.steps.map((step) => [step.imported, step.duplicates])).toEqual([
@@ -311,11 +311,9 @@ describe('TransactionService.importStatement: the other side of a row', () => {
 });
 
 describe('TransactionService.importStatement: amount includes commission', () => {
-  /** A file of a card: the amount with the commission in it, and the commission on its own. */
   const COLUMNS = { Date: 'date', Amount: 'original_amount', Commission: 'bank_commission_amount' };
   const HEAD = ['Date', 'Amount', 'Commission'];
 
-  /** A step of the card file whose amount includes the commission. */
   const included = (rows: string[][], name = 'Card') => ({
     ...stepOf([HEAD, ...rows], name, COLUMNS),
     amount_includes_commission: true,
@@ -448,7 +446,6 @@ describe('TransactionService.importStatement: the commission paid by the other s
   const HEAD = Object.keys(COLUMNS);
   const COMMISSION = ['bank_commission_amount', 'bank_commission_currency', 'bank_commission_type'];
 
-  /** A step whose amount includes the commission, paid by the other side; a row is an amount and commission cells. */
   const other = (...rows: string[][]) => ({
     ...stepOf([HEAD, ...rows.map((cells) => HEAD.map((_, i) => ['2026-03-10', ...cells][i] ?? ''))], 'Cash', COLUMNS),
     amount_includes_commission: true,
@@ -592,7 +589,6 @@ describe('TransactionService.importStatement: the row of a statement', () => {
 });
 
 describe('TransactionService.importStatement: a step that reads quantities', () => {
-  /** A step of trades: each row has its description, its asset, and its quantity; `keys` are the two columns it reads. */
   const trades = (rows: [string, string, string][], keys = ['bank_asset', 'bank_quantity']) => {
     const header = [...HEADER, 'Asset', 'Quantity'];
     return stepOf(

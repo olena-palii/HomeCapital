@@ -12,22 +12,17 @@ type Services = Omit<
   | 'platform'
 >;
 
-/** Methods a test gives the fake: any subset of any service. */
 export type ApiStubs = { [N in keyof Services]?: Partial<Services[N]> };
 
-/** Sends the main-to-renderer events to the listeners the component registered. */
 export type FakeApi = {
   emitDataChanged(): void;
   emitSyncChanged(): void;
   emitPriceSyncChanged(): void;
   emitPricesChanged(): void;
-  /** Sends the event of a failed scheduled backup with its reason. */
   emitBackupFailed(message: string): void;
-  /** Sends the event of the generation of the demo: true when it starts, false when it ends. */
   emitDemoGenerating(generating: boolean): void;
 };
 
-/** Listeners of one event; `subscribe` returns the unsubscribe function, as the preload does. */
 function eventChannel() {
   const listeners = new Set<() => void>();
   return {
@@ -42,12 +37,6 @@ function eventChannel() {
   };
 }
 
-/**
- * Sets `window.api` to a fake for component tests. Every method of the contract exists; a method the test did not
- * stub throws, so an unexpected call to the main process fails the test.
- * @param stubs - the service methods the test expects the component to call.
- * @returns functions that send the main-to-renderer events.
- */
 export function installFakeApi(stubs: ApiStubs): FakeApi {
   const services = Object.fromEntries(
     Object.entries(methods).map(([service, names]) => {

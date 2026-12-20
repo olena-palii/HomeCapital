@@ -1,22 +1,15 @@
 name: Cache
 
-# Saves node_modules and Chromium for Playwright on main, by the key of .github/actions/dependencies. A PR reads the
-# caches of main, not those of other PRs, so they are made here. Nothing starts it on a schedule or after a merge: the
-# first job of the Quality gate starts it when main has no caches for the key of the PR, and waits for it. Each run
-# also deletes the caches nothing will read again.
 on:
   workflow_dispatch:
 
-# PRs that ask at the same time wait for one run; a run that finds the caches saved only cleans up
 concurrency:
   group: cache
   cancel-in-progress: false
 
 permissions:
   contents: read
-  # Deleting caches
   actions: write
-  # The cleanup keeps the caches of open PRs
   pull-requests: read
 
 jobs:
@@ -32,9 +25,7 @@ jobs:
         with:
           browsers: true
           save: true
-      # Caches of closed and merged PRs and of other branches: nothing reads them again. On main it keeps the 4
-      # newest of each kind, so a PR on a recent lock file still finds its own.
-      - name: Delete caches nothing will read
+      - name: Delete caches of closed PRs and other branches, and all but the newest on main
         env:
           GH_TOKEN: ${{ github.token }}
           KEEP_ON_MAIN: 4

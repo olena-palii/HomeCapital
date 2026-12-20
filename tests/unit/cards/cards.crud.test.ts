@@ -86,11 +86,15 @@ describe('CardService', () => {
     );
     const reissued = addCard(services, { account_id: uah.id, currency: 'UAH', last_four: '0727' });
     expect(services.cards.update(reissued.id, { last_four: '0411' })).toEqual(duplicate);
-    // Another account of the institution, and another name, may have the same digits.
-    expect(addCard(services, { account_id: main.id, last_four: '0411' }).last_four).toBe('0411');
-    expect(addCard(services, { account_id: uah.id, name: 'White', currency: 'UAH', last_four: '0411' }).name).toBe(
-      'White',
-    );
+    const sameDigitsOnAnotherAccount = addCard(services, { account_id: main.id, last_four: '0411' });
+    expect(sameDigitsOnAnotherAccount.last_four).toBe('0411');
+    const sameDigitsUnderAnotherName = addCard(services, {
+      account_id: uah.id,
+      name: 'White',
+      currency: 'UAH',
+      last_four: '0411',
+    });
+    expect(sameDigitsUnderAnotherName.name).toBe('White');
     expect(services.cards.batchUpdate([reissued.id], { account_id: main.id, currency: 'UAH' })).toMatchObject({
       ok: true,
     });

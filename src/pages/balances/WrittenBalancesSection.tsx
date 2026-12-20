@@ -4,18 +4,12 @@ import { Button, RowIconButton } from '../../components/base';
 import { formatAmount, formatDate, formatDifference } from '../../format/formatters';
 
 export type WrittenBalancesSectionProps = {
-  /** The currency of the row. */
   currency: string;
-  /** Newest first. */
   lines: WrittenBalanceLine[];
   onAdd: () => void;
   onDelete: (line: WrittenBalanceLine) => void;
 };
 
-/**
- * Written Balances of the details of a Balance Check row (user-interface.md 5.7): a card per written balance with
- * what the account held on its date. A written balance is not edited: it is deleted and added again.
- */
 export function WrittenBalancesSection({ currency, lines, onAdd, onDelete }: WrittenBalancesSectionProps) {
   const money = (amount: number) => `${formatAmount(amount)} ${currency}`;
   return (

@@ -7,10 +7,8 @@ import { unwrap } from '../helpers';
 import { addAccount, addBank, newServices } from './helpers';
 import type { Services } from './helpers';
 
-/** The sample files of statements: invented people, accounts, and amounts. */
 const SAMPLES = path.resolve('tests/fixtures/statements');
 
-/** A step that reads these columns, takes every row, and keeps the sign. */
 const step = (name: string, columns: Record<string, string>, more: Partial<StatementFormat['steps'][number]> = {}) => ({
   name,
   filters: [],
@@ -20,10 +18,6 @@ const step = (name: string, columns: Record<string, string>, more: Partial<State
   ...more,
 });
 
-/**
- * The accounts of the bank of a sample: Current 26••••1111 with the closed card Black ending in 0411, Wallet
- * 47••••3344, and Savings by its IBAN.
- */
 function bank(services: Services) {
   const north = addBank(services, 'Northbank');
   const current = addAccount(services, {
@@ -52,14 +46,12 @@ function bank(services: Services) {
 
 type Bank = ReturnType<typeof bank>;
 
-/** A case of a layout: its file, its format, and the transactions its import stores. */
 type Sample = {
   file: string;
   format: (accounts: Bank) => Omit<StatementFormat, 'name' | 'institution_id'>;
   stored: (accounts: Bank) => Record<string, unknown>[];
 };
 
-/** The account of the file of a format: Current. */
 const ofCurrent = ({ current }: Bank) => ({ account: String(current.id) });
 
 const samples: Record<string, Sample> = {
@@ -368,9 +360,8 @@ const samples: Record<string, Sample> = {
       },
     ],
   },
-  'a currency in a header': {
+  'a currency in brackets in a header, of a format made from a file in USD': {
     file: 'currency-in-header.csv',
-    // The format was made from a file in USD: the brackets of a header do not keep it from fitting.
     format: ({ wallet }) => ({
       account: String(wallet.id),
       header: ['Date', 'Amount (USD)', 'Note'],
@@ -487,11 +478,10 @@ describe('StatementFormatService: sample files', () => {
       );
       const formats = services.statementFormats.all();
       const bytes = new Uint8Array(readFileSync(path.join(SAMPLES, sample.file)));
-      // As the wizard reads a file: the formats that fit it, then the rows from the header row of the format.
-      const first = readCsv(bytes);
-      const [fitting] = fittingFormats(first.lead, formats);
+      const firstReadOfTheWizard = readCsv(bytes);
+      const [fitting] = fittingFormats(firstReadOfTheWizard.lead, formats);
       expect(fitting?.format.name).toBe('Sample');
-      const { rows } = readCsv(bytes, { ...first.settings, headerRow: fitting.headerRow });
+      const { rows } = readCsv(bytes, { ...firstReadOfTheWizard.settings, headerRow: fitting.headerRow });
       const read = applyFormat(rows, fitting.format, { amount: 'original_amount', currency: 'original_currency' });
       const result = unwrap(
         services.transactions.importStatement(

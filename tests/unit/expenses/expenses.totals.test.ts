@@ -3,6 +3,10 @@ import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from './helpers';
 import type { ExpenseServices } from './helpers';
 
+const USD_30_WORTH_15_EUR = { original_amount: 30, original_currency: 'USD' };
+const PLN_WITHOUT_A_RATE = 'PLN';
+const CZK_WITHOUT_A_RATE_TO_EUR = 'CZK';
+
 function add(services: ExpenseServices, input: Record<string, unknown> = {}) {
   return unwrap(
     services.expenses.create({
@@ -23,7 +27,7 @@ describe('ExpenseService.list summary', () => {
   it('returns the sum of the converted amounts, the currency, and 0 unconverted in a default currency', () => {
     const services = newExpenseServices();
     rate(services, '2026-03-10', 'USD', 'EUR', 0.5);
-    add(services, { original_amount: 30, original_currency: 'USD' }); // 15 EUR
+    add(services, USD_30_WORTH_15_EUR);
     add(services, { original_amount: 20 });
     expect(services.expenses.list({ currency: 'EUR' }).summary).toEqual({
       totalAmount: 35,
@@ -36,8 +40,9 @@ describe('ExpenseService.list summary', () => {
     const services = newExpenseServices();
     rate(services, '2026-03-10', 'UAH', 'EUR', 0.5);
     rate(services, '2026-03-10', 'EUR', 'CZK', 4);
-    add(services, { original_amount: 10, original_currency: 'UAH' }); // 20 CZK through EUR
-    add(services, { original_amount: 10, original_currency: 'PLN' }); // no rate
+    const uahWorth20CzkThroughEur = { original_amount: 10, original_currency: 'UAH' };
+    add(services, uahWorth20CzkThroughEur);
+    add(services, { original_amount: 10, original_currency: PLN_WITHOUT_A_RATE });
     expect(services.expenses.list({ currency: 'CZK' }).summary).toEqual({
       totalAmount: 20,
       currency: 'CZK',
@@ -73,7 +78,7 @@ describe('ExpenseService.list summary', () => {
     const services = newExpenseServices();
     add(services, { original_amount: 1 });
     add(services, { original_amount: 2 });
-    add(services, { original_amount: 1, original_currency: 'CZK' }); // no rate
+    add(services, { original_amount: 1, original_currency: CZK_WITHOUT_A_RATE_TO_EUR });
     const byDate = services.expenses.list({ currency: 'EUR', size: 1 }).summary;
     const byAmount = services.expenses.list({ currency: 'EUR', size: 1, sortBy: 'amount', sortOrder: 'desc' }).summary;
     expect(byAmount).toEqual(byDate);
@@ -82,7 +87,7 @@ describe('ExpenseService.list summary', () => {
   it('counts an expense converted with a nearest rate in the total', () => {
     const services = newExpenseServices();
     rate(services, '2026-03-01', 'USD', 'EUR', 0.5);
-    add(services, { original_amount: 30, original_currency: 'USD' }); // 15 EUR, nearest
+    add(services, USD_30_WORTH_15_EUR);
     expect(services.expenses.list({ currency: 'EUR' }).summary).toEqual({
       totalAmount: 15,
       currency: 'EUR',
@@ -93,8 +98,8 @@ describe('ExpenseService.list summary', () => {
   it('leaves an expense without a rate out of the total and counts it as unconverted', () => {
     const services = newExpenseServices();
     add(services, { original_amount: 20 });
-    add(services, { original_amount: 1, original_currency: 'CZK' }); // no rate
-    add(services, { original_amount: 2, original_currency: 'CZK' }); // no rate
+    add(services, { original_amount: 1, original_currency: CZK_WITHOUT_A_RATE_TO_EUR });
+    add(services, { original_amount: 2, original_currency: CZK_WITHOUT_A_RATE_TO_EUR });
     expect(services.expenses.list({ currency: 'EUR' }).summary).toEqual({
       totalAmount: 20,
       currency: 'EUR',

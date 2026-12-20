@@ -2,16 +2,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render, type RenderResult } from 'vitest-browser-react';
 import { useLoadingIndicator } from '../../../src/components/base';
 
-/** Shows "indicator" while the hook says the loading indicator should show. */
 function Harness({ loading, showAfter }: { loading: boolean; showAfter?: number }) {
   return <p>{useLoadingIndicator(loading, { showAfter }) ? 'indicator' : 'nothing'}</p>;
 }
 
 type Props = { loading: boolean; showAfter?: number };
 
-// Rendering the same props again after each move of the clock runs React's effects before the clock moves on; on a
-// slow machine an effect could otherwise start its timer late.
-async function mount(first: Props) {
+const SHOW_AFTER_MS = 300;
+const MIN_VISIBLE_MS = 400;
+const onlyTimeoutsSoReactAndAnimationFrameKeepRealClock: ('setTimeout' | 'clearTimeout')[] = [
+  'setTimeout',
+  'clearTimeout',
+];
+
+async function mountRerenderingAfterEachClockMoveSoEffectsRunBeforeIt(first: Props) {
   let props = first;
   const screen: RenderResult = await render(<Harness {...props} />);
   const set = (next: Props) => {
@@ -28,8 +32,7 @@ async function mount(first: Props) {
 
 describe('useLoadingIndicator', () => {
   beforeEach(() => {
-    // Only timeouts are fake: React and the animation frame keep the real clock.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    vi.useFakeTimers({ toFake: onlyTimeoutsSoReactAndAnimationFrameKeepRealClock });
   });
 
   afterEach(() => {
@@ -37,7 +40,7 @@ describe('useLoadingIndicator', () => {
   });
 
   it('is false for the first 300 ms of loading, true after', async () => {
-    const { advance, text } = await mount({ loading: true });
+    const { advance, text } = await mountRerenderingAfterEachClockMoveSoEffectsRunBeforeIt({ loading: true });
 
     await advance(299);
     expect(text()).toBe('nothing');
@@ -46,12 +49,12 @@ describe('useLoadingIndicator', () => {
   });
 
   it('once shown it stays at least 400 ms after loading ends, and is never shown for a load under 300 ms', async () => {
-    const { set, advance, text } = await mount({ loading: true });
-    await advance(300); // shows, and React renders it at this moment
+    const { set, advance, text } = await mountRerenderingAfterEachClockMoveSoEffectsRunBeforeIt({ loading: true });
+    await advance(SHOW_AFTER_MS);
     await advance(50);
     await set({ loading: false });
 
-    await advance(349); // 399 ms since it showed
+    await advance(MIN_VISIBLE_MS - 1 - 50);
     expect(text()).toBe('indicator');
     await advance(1);
     expect(text()).toBe('nothing');
@@ -64,12 +67,15 @@ describe('useLoadingIndicator', () => {
   });
 
   it('with showAfter 0 it is true in the first render, and stays at least 400 ms after loading ends', async () => {
-    const { set, advance, text } = await mount({ loading: true, showAfter: 0 });
+    const { set, advance, text } = await mountRerenderingAfterEachClockMoveSoEffectsRunBeforeIt({
+      loading: true,
+      showAfter: 0,
+    });
     expect(text()).toBe('indicator');
 
     await advance(100);
     await set({ loading: false, showAfter: 0 });
-    await advance(299); // 399 ms since it showed
+    await advance(MIN_VISIBLE_MS - 1 - 100);
     expect(text()).toBe('indicator');
     await advance(1);
     expect(text()).toBe('nothing');

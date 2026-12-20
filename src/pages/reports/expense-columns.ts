@@ -3,7 +3,6 @@ import type { MonthlySummaryReport, SummaryReport, SummaryRow } from '@services'
 
 export type BreakdownMode = 'yearly' | 'monthly';
 
-/** One row of the unified Expense Breakdown table, combining yearly totals and whole-month averages. */
 export type BreakdownRow = {
   category_id: number | null;
   category: string;
@@ -13,7 +12,6 @@ export type BreakdownRow = {
   monthly: SummaryRow;
 };
 
-/** A zeroed summary row keeping the identity of `base`, used when a category had no spending in whole months. */
 function zeroSummaryRow(base: SummaryRow): SummaryRow {
   return {
     category_id: base.category_id,
@@ -48,10 +46,6 @@ function zeroSummaryRow(base: SummaryRow): SummaryRow {
   };
 }
 
-/**
- * Pairs each category row of `summary` with its whole-month averages from `monthly` by `category_id`, plus the totals
- * row. When `monthly` is absent or empty, monthly amounts default to zero.
- */
 export function buildBreakdownRows(
   summary: SummaryReport,
   monthly: MonthlySummaryReport | null,
@@ -86,9 +80,6 @@ export type ExpenseBreakdownColumnsOptions = {
   mode: BreakdownMode;
 };
 
-/**
- * Columns of the unified Expense Breakdown table ([user-interface.md 6.1](../../../docs/user-interface.md#61-reports-expenses)).
- */
 export function expenseBreakdownColumns({
   currency,
   mode,

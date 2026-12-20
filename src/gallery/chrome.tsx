@@ -2,7 +2,6 @@ import { useId } from 'react';
 import type { ReactNode } from 'react';
 import { classes } from '../styles/classes';
 
-/** A titled section inside a gallery page. */
 export function Section({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   const headingId = useId();
   return (
@@ -15,7 +14,6 @@ export function Section({ title, children, className }: { title: string; childre
   );
 }
 
-/** A labeled state or variation inside a gallery section. */
 export function Example({ title, children, className }: { title: string; children: ReactNode; className?: string }) {
   return (
     <div role="group" aria-label={title} className={classes('flex flex-col gap-2', className)}>

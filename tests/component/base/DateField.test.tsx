@@ -5,8 +5,13 @@ import { userEvent } from 'vitest/browser';
 import { DateField } from '../../../src/components/base';
 import { shownTooltip } from '../tooltip';
 
-/** DateField with its own state, reporting every change to `onChange`. */
-function Harness({ initial = '', onChange = vi.fn() }: { initial?: string; onChange?: (value: string) => void }) {
+function StatefulDateField({
+  initial = '',
+  onChange = vi.fn(),
+}: {
+  initial?: string;
+  onChange?: (value: string) => void;
+}) {
   const [value, setValue] = useState(initial);
   return (
     <DateField
@@ -27,7 +32,7 @@ describe('DateField', () => {
 
   it('typing digits puts the dashes in, other characters are ignored, and the date is in Numeric style', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness onChange={onChange} />);
+    const screen = await render(<StatefulDateField onChange={onChange} />);
     const field = screen.getByRole('textbox', { name: 'Date' });
 
     await userEvent.type(field, '200012');
@@ -40,7 +45,7 @@ describe('DateField', () => {
   });
 
   it('a digit typed in the middle moves the rest along and the caret stays after it', async () => {
-    const screen = await render(<Harness initial="2000-1" />);
+    const screen = await render(<StatefulDateField initial="2000-1" />);
     const field = screen.getByRole('textbox', { name: 'Date' });
     const input = field.element() as HTMLInputElement;
 
@@ -55,7 +60,7 @@ describe('DateField', () => {
   it('the Choose date button comes after the text in Tab order and names itself in a tooltip', async () => {
     const screen = await render(
       <div className="p-16">
-        <Harness initial="2026-11-19" />
+        <StatefulDateField initial="2026-11-19" />
       </div>,
     );
 
@@ -68,7 +73,7 @@ describe('DateField', () => {
   });
 
   it('clicking Choose date opens the calendar on the month of the field, its date selected, weeks from Monday', async () => {
-    const screen = await render(<Harness initial="2026-11-19" />);
+    const screen = await render(<StatefulDateField initial="2026-11-19" />);
 
     await screen.getByRole('button', { name: 'Choose date' }).click();
 
@@ -77,15 +82,16 @@ describe('DateField', () => {
     const day = calendar.getByRole('button', { name: /November 19th, 2026/ });
     await expect.element(day).toBeVisible();
     expect(day.element().closest('[role="gridcell"]')!.getAttribute('aria-selected')).toBe('true');
-    // The weekday row is hidden from screen readers, which read the day names of the day buttons.
-    const weekdays = [...calendar.getByRole('grid').element().querySelectorAll('th')].map((day) => day.textContent);
-    expect(weekdays).toEqual(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
+    const weekdayRowHiddenFromScreenReaders = [...calendar.getByRole('grid').element().querySelectorAll('th')].map(
+      (day) => day.textContent,
+    );
+    expect(weekdayRowHiddenFromScreenReaders).toEqual(['Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa', 'Su']);
   });
 
   it.each(['2026-1', '0026-01-01'])(
     'without a valid date (%s) the calendar opens on the current month',
     async (initial) => {
-      const screen = await render(<Harness initial={initial} />);
+      const screen = await render(<StatefulDateField initial={initial} />);
       const now = new Date();
 
       await screen.getByRole('button', { name: 'Choose date' }).click();
@@ -99,7 +105,7 @@ describe('DateField', () => {
 
   it('a day picked in the calendar, also of another month, reaches onChange as YYYY-MM-DD and closes the calendar', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial="2026-11-19" onChange={onChange} />);
+    const screen = await render(<StatefulDateField initial="2026-11-19" onChange={onChange} />);
     await screen.getByRole('button', { name: 'Choose date' }).click();
     const calendar = screen.getByRole('dialog', { name: 'Calendar' });
 
@@ -114,7 +120,7 @@ describe('DateField', () => {
 
   it('Esc closes the calendar without a change', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial="2026-11-19" onChange={onChange} />);
+    const screen = await render(<StatefulDateField initial="2026-11-19" onChange={onChange} />);
     await screen.getByRole('button', { name: 'Choose date' }).click();
 
     await userEvent.keyboard('{Escape}');
@@ -129,7 +135,7 @@ describe('DateField', () => {
     const iso = `${today.getFullYear()}-${pad(today.getMonth() + 1)}-${pad(today.getDate())}`;
     const screen = await render(
       <div>
-        <Harness initial={iso} />
+        <StatefulDateField initial={iso} />
         <span className="bg-primary text-on-primary">primary</span>
       </div>,
     );
@@ -139,8 +145,8 @@ describe('DateField', () => {
 
     const style = getComputedStyle(day.element());
     expect([style.backgroundColor, style.color]).toEqual([sample.backgroundColor, sample.color]);
-    // The ring of today is drawn as a shadow.
-    expect(style.boxShadow).not.toBe('none');
+    const ringOfToday = style.boxShadow;
+    expect(ringOfToday).not.toBe('none');
   });
 
   it('is 144px wide even in a wider place, and a disabled field disables its button and is at 50% opacity', async () => {
@@ -158,7 +164,7 @@ describe('DateField', () => {
   });
 
   it('an empty date field shows the placeholder YYYY-MM-DD in text-faint', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulDateField />);
     const field = screen.getByRole('textbox', { name: 'Date' });
 
     await expect.element(field).toHaveAttribute('placeholder', 'YYYY-MM-DD');

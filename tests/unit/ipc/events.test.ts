@@ -8,7 +8,6 @@ import { FakeRatesClient, HeldClient, SYNC_NOW } from '../rates/helpers';
 import { newServices } from './helpers';
 import { FakePricesClient, newPriceServices, addBuy, addPrice } from '../stock-prices/helpers';
 
-/** Services on an in-memory DB whose events are collected in `sent`. */
 function newEvents() {
   const services = newServices();
   const sent: string[] = [];
@@ -16,16 +15,12 @@ function newEvents() {
   return { services, sent };
 }
 
-/**
- * Services with an expense in EUR on 2021-01-05, so a sync asks the default pairs from 2021-01-01. The sync the expense
- * starts fails, so the next sync still has every rate to download.
- * @param today - the clock of the services.
- * @param client - the rates source once the expense is written.
- */
-async function withRecord(today: Date, client = new FakeRatesClient()) {
+async function withEurRecordAndEveryRateStillToDownload(today: Date, clientAfterTheWrite = new FakeRatesClient()) {
+  const client = clientAfterTheWrite;
   const services = createServices(memoryDb(), client, () => today);
   const failFor = client.failFor;
-  client.failFor = () => new ClientError('unreachable', 'down');
+  const failTheSyncTheExpenseStarts = () => new ClientError('unreachable', 'down');
+  client.failFor = failTheSyncTheExpenseStarts;
   const category_id = unwrap(services.categories.create({ name: 'Food' })).id;
   unwrap(services.expenses.create({ date: '2021-01-05', original_amount: 1, original_currency: 'EUR', category_id }));
   if (client instanceof HeldClient) await client.release();
@@ -42,7 +37,7 @@ describe('forwardEvents', () => {
   });
 
   it('sends sync-changed when a sync starts and when it ends', async () => {
-    const services = await withRecord(SYNC_NOW);
+    const services = await withEurRecordAndEveryRateStillToDownload(SYNC_NOW);
     const sent: string[] = [];
     forwardEvents(services, (channel) => sent.push(channel));
     await services.rates.syncAll();
@@ -50,7 +45,7 @@ describe('forwardEvents', () => {
   });
 
   it('rates a sync writes send one data-changed, after the sync ends', async () => {
-    const services = await withRecord(SYNC_NOW);
+    const services = await withEurRecordAndEveryRateStillToDownload(SYNC_NOW);
     const sent: string[] = [];
     forwardEvents(services, (channel) => sent.push(channel));
     await services.rates.syncAll();
@@ -59,7 +54,7 @@ describe('forwardEvents', () => {
 
   it('a rate written while a sync runs is announced once, when the sync ends', async () => {
     const client = new HeldClient();
-    const services = await withRecord(SYNC_NOW, client);
+    const services = await withEurRecordAndEveryRateStillToDownload(SYNC_NOW, client);
     const sent: string[] = [];
     forwardEvents(services, (channel) => sent.push(channel));
     const sync = services.rates.syncAll();
@@ -87,8 +82,8 @@ describe('forwardEvents', () => {
         category_id: category.id,
       }),
     );
-    // The expense starts a background download; rates written while it runs would be announced when it ends.
-    await vi.waitFor(() => expect(services.rates.isSyncing()).toBe(false));
+    const backgroundDownloadEndedSoItAnnouncesNothingLater = () => expect(services.rates.isSyncing()).toBe(false);
+    await vi.waitFor(backgroundDownloadEndedSoItAnnouncesNothingLater);
     const seen: (number | null | undefined)[] = [];
     forwardEvents(services, () => seen.push(services.expenses.list({ currency: 'EUR' }).items[0].amount));
     unwrap(services.rates.create({ date: '2026-03-01', from_currency: 'USD', to_currency: 'EUR', rate: 0.9 }));
@@ -134,7 +129,7 @@ describe('forwardEvents', () => {
   });
 
   it('a resync of a currency sends one data-changed, after its download ends', async () => {
-    const services = await withRecord(SYNC_NOW);
+    const services = await withEurRecordAndEveryRateStillToDownload(SYNC_NOW);
     await services.rates.syncAll();
     const sent: string[] = [];
     forwardEvents(services, (channel) => sent.push(channel));

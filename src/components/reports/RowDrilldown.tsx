@@ -7,19 +7,16 @@ import { ColorDot } from './ColorDot';
 import { TopRecordsCard } from './TopRecordsCard';
 import type { TopRecordItem } from './TopRecordsCard';
 
-/** A text button in the header of a drill-down, such as "View in Data → Expenses". */
 export type DrilldownAction = { label: string; onClick: () => void };
 
 type DrilldownHeaderProps = {
   title: string;
   color?: string | null;
-  /** Muted text after the title, for example "12 expenses · Avg $40.00". */
   note?: string;
   actions?: DrilldownAction[];
   onClose: () => void;
 };
 
-/** The header every row drill-down has: the name of the row, its actions and Close. */
 function DrilldownHeader({ title, color, note, actions = [], onClose }: DrilldownHeaderProps) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -41,7 +38,6 @@ function DrilldownHeader({ title, color, note, actions = [], onClose }: Drilldow
 }
 
 export type MonthBar = {
-  /** "Jan": the tooltip shows it whole, the axis its first letter. */
   label: string;
   amount: number;
 };
@@ -52,7 +48,6 @@ export type MonthBarsProps = {
   currencySymbol: string;
 };
 
-/** Small bars of the amounts of a year by month, each relative to the largest; a month without an amount is a line. */
 export function MonthBars({ months, color, currencySymbol }: MonthBarsProps) {
   const largest = Math.max(0, ...months.map((month) => month.amount));
   const barColor = color ?? chartSeriesColors.other;
@@ -81,20 +76,16 @@ export function MonthBars({ months, color, currencySymbol }: MonthBarsProps) {
   );
 }
 
-/** The largest records of a row: loaded, failed, or `undefined` while they load. */
 export type DrilldownRecords = { status: 'ready'; items: TopRecordItem[] } | { status: 'error' } | undefined;
 
 export type RecordDrilldownProps = {
   title: string;
   color?: string | null;
   note?: string;
-  /** "Monthly Spending (2025)". */
   monthsTitle: string;
   months: MonthBar[];
-  /** "Largest Expenses". */
   recordsTitle: string;
   records: DrilldownRecords;
-  /** Shown when the records did not load, for example "Could not load largest expenses". */
   errorText: string;
   emptyText: string;
   currency: string;
@@ -103,7 +94,6 @@ export type RecordDrilldownProps = {
   onClose: () => void;
 };
 
-/** Drill-down of a category row: its amounts by month and its largest records. */
 export function RecordDrilldown({
   title,
   color,
@@ -162,17 +152,13 @@ export type ShareDrilldownPart = {
   key: string;
   name: string;
   amount: number;
-  /** Share of the row, or `null` when it has none. */
   percent: number | null;
-  /** Number of records; shown when `showCount` is set. */
   count?: number;
 };
 
 export type ShareDrilldownProps = {
-  /** "Income Tax by Country". */
   title: string;
   color?: string | null;
-  /** Header of the name column: "Country", "Institution". */
   nameHeader: string;
   parts: ShareDrilldownPart[];
   showCount?: boolean;
@@ -181,7 +167,6 @@ export type ShareDrilldownProps = {
   onClose: () => void;
 };
 
-/** Drill-down of a row that splits into parts, such as a tax by country: each part with its amount and share. */
 export function ShareDrilldown({
   title,
   color,
@@ -228,10 +213,8 @@ export function ShareDrilldown({
 }
 
 export type PaidExpectedDrilldownProps = {
-  /** "Salary · 2025 Tax Year". */
   title: string;
   color?: string | null;
-  /** Name of the row, for the accessible name of the bar. */
   label: string;
   paid: number;
   expected: number;
@@ -240,7 +223,6 @@ export type PaidExpectedDrilldownProps = {
   onClose: () => void;
 };
 
-/** Drill-down of a row with an expected amount: a bar of what is paid against what is expected. */
 export function PaidExpectedDrilldown({
   title,
   color,

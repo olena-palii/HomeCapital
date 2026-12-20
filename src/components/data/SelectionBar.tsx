@@ -3,22 +3,16 @@ import { formatNumber } from '../../format/formatters';
 import { CloseButton } from '../base';
 
 export type SelectionBarProps = {
-  /** Number of selected records on every page. */
   count: number;
-  /** Every matching record is selected, on every page. */
   all?: boolean;
   onClear: () => void;
-  /** On the right, such as Update and Delete. */
   actions?: ReactNode;
 };
 
-/** The bar in place of the toolbar while rows are selected ([user-interface.md 4.1](../../../docs/user-interface.md#selection-bar)). */
 export function SelectionBar({ count, all = false, onClear, actions }: SelectionBarProps) {
   const label = all ? `All ${formatNumber(count, 0)} selected` : `${formatNumber(count, 0)} selected`;
   return (
-    // As high as the toolbar it replaces, so the table below does not move.
     <div className="flex h-8.5 items-center gap-2">
-      {/* A chip of the count with an X that clears it, as high as the toolbar's controls. */}
       <span className="inline-flex h-8.5 shrink-0 items-center gap-1 rounded-md border border-border-strong pr-1 pl-3">
         <span className="font-label text-heading">{label}</span>
         <CloseButton label="Clear selection" size="sm" tooltip onClick={onClear} />

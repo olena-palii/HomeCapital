@@ -9,7 +9,6 @@ import type { ApiStubs } from '../fake-api';
 
 type TaxRow = Awaited<ReturnType<Api['taxes']['list']>>['items'][number];
 
-/** A stored tax of 2025, in EUR, converted into EUR. */
 const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   id,
   date: '2025-03-10',
@@ -42,7 +41,6 @@ const tax = (id: number, fields: Partial<TaxRow> = {}): TaxRow => ({
   ...fields,
 });
 
-/** A `taxes.list` that answers with these rows, a summary in EUR, and records every request. */
 const listStub = (items: TaxRow[] = [tax(1)]) =>
   vi.fn<Api['taxes']['list']>(() =>
     Promise.resolve({
@@ -55,7 +53,6 @@ const listStub = (items: TaxRow[] = [tax(1)]) =>
     }),
   );
 
-/** The countries of the fake catalog. */
 const countryNames: Record<string, string> = {
   DE: 'Germany',
   PL: 'Poland',
@@ -63,7 +60,6 @@ const countryNames: Record<string, string> = {
   US: 'United States',
 };
 
-/** `countries.list` of the whole catalog. */
 const countriesApi: ApiStubs['countries'] = {
   list: () =>
     Promise.resolve({
@@ -82,7 +78,6 @@ const countriesApi: ApiStubs['countries'] = {
     } as Awaited<ReturnType<Api['countries']['list']>>),
 };
 
-/** The names of the currencies of the fake backend. */
 const currencyApi = {
   list: () =>
     Promise.resolve({
@@ -106,18 +101,14 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD']),
 };
 
-/**
- * Sets `window.api` with a `taxes.list` of one tax, used countries UA and DE, no original currencies, the catalog, and
- * these stubs.
- */
+const countriesOfTheTaxes = ['DE', 'UA'];
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
     taxes: {
       list: listStub(),
       originalCurrencies: () => Promise.resolve([]),
-      // The countries of the taxes; no tax has an account.
-      options: (column: string) => Promise.resolve(column === 'country' ? ['DE', 'UA'] : []),
+      options: (column: string) => Promise.resolve(column === 'country' ? countriesOfTheTaxes : []),
       ...stubs.taxes,
     },
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
@@ -127,7 +118,6 @@ const installApi = (stubs: ApiStubs = {}) =>
 
 type Screen = Awaited<ReturnType<typeof render>>;
 
-/** The page for 2025 in EUR. */
 const page = (props: Partial<TaxesPageProps> = {}) => (
   <TaxesPage
     scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
@@ -136,8 +126,9 @@ const page = (props: Partial<TaxesPageProps> = {}) => (
   />
 );
 
-/** Today's local date as `YYYY-MM-DD`. */
-const today = () => {
+const widenForDetailsPanelBesideTable = () => browser.viewport(1280, 800);
+
+const todayLocalDate = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
@@ -172,17 +163,17 @@ describe('Taxes page', () => {
     const screen = await render(page());
 
     const table = screen.getByRole('table', { name: 'Taxes' });
-    // Unknown is also the account of every tax here: the badge of the type is the last of them.
-    await expect.element(table.getByText('Unknown', { exact: true }).last()).toBeVisible();
+    const typeUnknownAfterAccountsUnknown = table.getByText('Unknown', { exact: true }).last();
+    await expect.element(typeUnknownAfterAccountsUnknown).toBeVisible();
     const iconOf = (label: string) => {
       const badge = table.getByText(label, { exact: true }).last().element().closest('[data-badge]')!;
       expect(badge.querySelector('[data-dot]')).toBeNull();
       return badge.querySelector('svg')?.innerHTML ?? null;
     };
     const icons = ['Tax', 'Social', 'Medical', 'Military'].map(iconOf);
-    // Each type has an icon of its own.
+    const iconsOfTheirOwn = new Set(icons);
     expect(icons.every(Boolean)).toBe(true);
-    expect(new Set(icons).size).toBe(4);
+    expect(iconsOfTheirOwn.size).toBe(4);
     expect(iconOf('Unknown')).toBeNull();
   });
 });
@@ -247,7 +238,7 @@ describe('Taxes page filters', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ yearBy: 'date' });
   });
 
-  it('the Countries filter lists the used countries with their names; the Types dropdown offers the five types', async () => {
+  it('the Countries filter lists the used countries with their names; the Types dropdown offers the five types, each with its icon but Unknown', async () => {
     const list = listStub();
     installApi({ taxes: { list } });
     const screen = await render(page());
@@ -273,7 +264,6 @@ describe('Taxes page filters', () => {
         .map((item) => item.textContent)
         .filter((name) => name !== 'Select all'),
     ).toEqual(['Tax', 'Social', 'Medical', 'Military', 'Unknown']);
-    // A type has its icon in the list; Unknown has none.
     const optionIcon = (name: string) =>
       screen.getByRole('menuitemcheckbox', { name }).element().querySelector('svg.text-text-muted');
     expect([Boolean(optionIcon('Medical')), Boolean(optionIcon('Unknown'))]).toEqual([true, false]);
@@ -309,9 +299,7 @@ describe('Taxes page filters', () => {
   });
 });
 
-/** Opens Add Tax. */
-/** Opens Add with the account Unknown chosen: the form asks for the account to be chosen by hand. */
-async function openAdd(screen: Screen) {
+async function openAddWithAccountUnknown(screen: Screen) {
   await screen.getByRole('button', { name: 'Add' }).click();
   const dialog = screen.getByRole('dialog', { name: 'Add Tax' });
   await dialog.getByRole('combobox', { name: 'Account *' }).click();
@@ -325,9 +313,9 @@ describe('Taxes page Add / Edit', () => {
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
 
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
 
-    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(today());
+    await expect.element(dialog.getByRole('textbox', { name: 'Date *' })).toHaveValue(todayLocalDate());
     const country = dialog.getByRole('combobox', { name: 'Country' });
     await expect.element(country).toHaveTextContent('No country');
     await expect.element(dialog.getByRole('combobox', { name: 'Type' })).toHaveTextContent('Unknown');
@@ -357,7 +345,7 @@ describe('Taxes page Add / Edit', () => {
     installApi({ taxes: { create } });
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
 
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
     await dialog.getByRole('button', { name: 'Save' }).click();
@@ -372,12 +360,12 @@ describe('Taxes page Year field', () => {
     installApi({ taxes: { create } });
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
-    const blank = await openAdd(screen);
+    const blank = await openAddWithAccountUnknown(screen);
     await blank.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
     await blank.getByRole('button', { name: 'Save' }).click();
     await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ year: null });
 
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('5');
     await dialog.getByRole('textbox', { name: 'Year' }).fill('2024');
     await dialog.getByRole('button', { name: 'Save' }).click();
@@ -386,7 +374,7 @@ describe('Taxes page Year field', () => {
 });
 
 describe('Taxes page Bulk Update', () => {
-  it('offers Date, Year, Original Currency, Country, Type, Base, and Description', async () => {
+  it('offers Date, Year, Original Currency, Country, Type, Base, and Description, with Date and Type empty as nothing is known of what the taxes share', async () => {
     installApi();
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
@@ -411,7 +399,6 @@ describe('Taxes page Bulk Update', () => {
       'Description',
     ]);
 
-    // Nothing is known of what the taxes share: the date and the type start empty.
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
     await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
     await dialog.getByRole('checkbox', { name: 'Update Type' }).click();
@@ -470,15 +457,13 @@ describe('Taxes page Bulk Update', () => {
     const terms = () =>
       [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
 
-    // Wide enough for the panel to leave the table in reach.
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanelBesideTable();
     await screen.getByRole('table', { name: 'Taxes' }).getByText('Set', { exact: true }).click();
     await expect.element(panel).toBeVisible();
-    // The country is the code with its name from the catalog; the table keeps the code.
-    await expect.poll(() => terms()[4]).toEqual(['Country', 'DE Germany']);
-    await expect
-      .element(screen.getByRole('table', { name: 'Taxes' }).getByText('DE', { exact: true }).first())
-      .toBeVisible();
+    const codeWithNameFromCatalog = ['Country', 'DE Germany'];
+    await expect.poll(() => terms()[4]).toEqual(codeWithNameFromCatalog);
+    const tableKeepsTheCode = screen.getByRole('table', { name: 'Taxes' }).getByText('DE', { exact: true }).first();
+    await expect.element(tableKeepsTheCode).toBeVisible();
     expect(terms()).toEqual([
       ['Account', 'Unknown'],
       ['Date', '2025-03-10'],
@@ -490,8 +475,8 @@ describe('Taxes page Bulk Update', () => {
       ['Withholding Tax', 'No'],
       ['Description', 'Set'],
     ]);
-    // The description is under the panel: the date of the row is in reach.
-    await screen.getByRole('row').filter({ hasText: 'Unset' }).getByText('2025-03-10').click();
+    const dateOfRowNotUnderPanel = screen.getByRole('row').filter({ hasText: 'Unset' }).getByText('2025-03-10');
+    await dateOfRowNotUnderPanel.click();
     await expect.poll(() => terms()[2]).toEqual(['Year', '2025']);
     await browser.viewport(414, 896);
   });
@@ -501,14 +486,14 @@ describe('Taxes page country in the details', () => {
   it('a country never shows under the name of the country of the tax opened before, also when the catalog fails', async () => {
     const whole = countriesApi.list as NonNullable<ApiStubs['countries']>['list'] & (() => Promise<unknown>);
     let calls = 0;
-    // The catalog answers the page and the first details, then fails.
-    const list = (() => (++calls <= 2 ? whole({}) : Promise.reject(new Error('offline')))) as typeof whole;
+    const answersPageAndFirstDetailsThenFails = (() =>
+      ++calls <= 2 ? whole({}) : Promise.reject(new Error('offline'))) as typeof whole;
     installApi({
-      countries: { list },
+      countries: { list: answersPageAndFirstDetailsThenFails },
       taxes: { list: listStub([tax(1, { description: 'German' }), tax(2, { country: 'PL', description: 'Polish' })]) },
     });
     const screen = await render(page());
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanelBesideTable();
     const panel = screen.getByRole('complementary', { name: 'Tax Details' });
     const country = () =>
       [...panel.element().querySelectorAll('dt')].find((dt) => dt.textContent === 'Country')?.nextElementSibling
@@ -534,15 +519,14 @@ describe('Taxes page record of a tax', () => {
   };
   const linked = () => tax(1, { withheld: true, transfer_id: 7, record, description: 'Linked one' });
   const free = () => tax(2, { withheld: true, description: 'Free one' });
-  /** Opens the details of a row by its description. */
   const openDetails = async (description: string) => {
     const screen = await render(page());
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanelBesideTable();
     await screen.getByRole('table', { name: 'Taxes' }).getByText(description, { exact: true }).click();
     return { screen, panel: screen.getByRole('complementary', { name: 'Tax Details' }) };
   };
 
-  it('a linked return shows the record of its tax in Tax For without Link and without the button that unlinks, and its tax in Return For', async () => {
+  it('a linked return shows the record of its tax in Tax For without Link and without the button that unlinks, and its tax in Return For, which comes first', async () => {
     const back = tax(4, {
       withheld: true,
       original_amount: -5,
@@ -572,9 +556,10 @@ describe('Taxes page record of a tax', () => {
     const given = panel.getByRole('region', { name: 'Return For' });
     await expect.element(given.getByRole('listitem')).toHaveTextContent('Social12.50 EUR2025-03-10');
     await expect.element(given.getByRole('button', { name: 'Unlink transaction' })).toBeVisible();
-    // What the return gives back comes first.
-    const names = [...panel.element().querySelectorAll('section')].map((section) => section.getAttribute('aria-label'));
-    expect(names).toEqual(['Return For', 'Tax For']);
+    const sections = [...panel.element().querySelectorAll('section')].map((section) =>
+      section.getAttribute('aria-label'),
+    );
+    expect(sections).toEqual(['Return For', 'Tax For']);
     await browser.viewport(414, 896);
   });
 
@@ -599,12 +584,12 @@ describe('Taxes page record of a tax', () => {
     await expect
       .element(panel.getByRole('region', { name: 'Tax For' }).getByRole('listitem'))
       .toHaveTextContent('TransferBlack -> Wise100.00 EUR2025-03-102,500.00 CZK2025-03-12');
-    // The record is in its section, not among the values.
-    expect([...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent)).not.toContain('For');
+    const values = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
+    expect(values).not.toContain('For');
     await browser.viewport(414, 896);
   });
 
-  it('a tax without a record shows Unlinked and No linked transaction; Link opens the chooser and links the chosen record', async () => {
+  it('a tax without a record shows Unlinked and No linked transaction; Link opens the chooser on Incomes, which a tax is taken from, with the tax on top, links the chosen record, and loads the rows again', async () => {
     const list = listStub([free()]);
     const records = vi.fn<Api['fees']['records']>((_kind, _id, table) =>
       Promise.resolve({
@@ -632,7 +617,6 @@ describe('Taxes page record of a tax', () => {
     const loads = list.mock.calls.length;
     await section.getByRole('button', { name: 'Link', exact: true }).click();
     const chooser = screen.getByRole('dialog', { name: 'Link Transaction' });
-    // A tax is taken from an income: the chooser opens on Incomes, with the tax as a card on top.
     await expect.element(chooser.getByRole('radio', { name: 'Incomes' })).toBeChecked();
     await expect.element(chooser.getByRole('list', { name: 'This fee' }).getByText('This tax')).toBeVisible();
     expect(records).toHaveBeenCalledWith('taxes', 2, 'incomes', '');
@@ -640,7 +624,6 @@ describe('Taxes page record of a tax', () => {
 
     await expect.poll(() => link.mock.calls).toEqual([['taxes', [2], 'incomes', 4]]);
     await expect.poll(() => chooser.query()).toBeNull();
-    // The rows load again, so the panel shows the record.
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
     await browser.viewport(414, 896);
   });
@@ -707,7 +690,7 @@ describe('Taxes page record of a tax', () => {
     const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
     installApi({ taxes: { create } });
     const screen = await render(page());
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
     const box = dialog.getByRole('checkbox', { name: 'Withholding Tax' });
 
     await expect.element(box).not.toBeChecked();
@@ -722,7 +705,7 @@ describe('Taxes page record of a tax', () => {
     const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
     installApi({ taxes: { create } });
     const screen = await render(page());
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
     const base = dialog.getByRole('combobox', { name: 'Base' });
 
     await expect.element(base).toHaveTextContent('Unknown');
@@ -740,7 +723,7 @@ describe('Taxes page record of a tax', () => {
   it('Add shows Type and Base in one row, below Country', async () => {
     installApi();
     const screen = await render(page());
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
     const top = (name: string) =>
       Math.round(dialog.getByRole('combobox', { name }).element().getBoundingClientRect().top);
 
@@ -751,7 +734,7 @@ describe('Taxes page record of a tax', () => {
   it('the Base dropdown shows the icon of each base before its name; Unknown has none', async () => {
     installApi();
     const screen = await render(page());
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
 
     await dialog.getByRole('combobox', { name: 'Base' }).click();
     const iconOf = (name: string) =>
@@ -763,7 +746,7 @@ describe('Taxes page record of a tax', () => {
     expect(iconOf('Unknown')).not.toContain('lucide');
   });
 
-  it('Edit of a tax linked to a record shows its base disabled', async () => {
+  it('Edit of a tax linked to a record shows its base disabled, and of one linked to a transfer keeps its own base', async () => {
     const linked = tax(4, { withheld: true, income_id: 7, base: 'incomes', description: 'Salary' });
     installApi({
       taxes: { list: listStub([linked, tax(5, { withheld: true, transfer_id: 8, description: 'Moved' })]) },
@@ -780,7 +763,6 @@ describe('Taxes page record of a tax', () => {
     await expect.element(base).toBeDisabled();
     await dialog.getByRole('button', { name: 'Cancel' }).click();
 
-    // A tax linked to a transfer keeps its own base.
     await edit('Moved');
     await expect
       .element(screen.getByRole('dialog', { name: 'Edit Tax' }).getByRole('combobox', { name: 'Base' }))
@@ -789,7 +771,6 @@ describe('Taxes page record of a tax', () => {
 });
 
 describe('Taxes page return', () => {
-  /** A return of 80 EUR. */
   const back = (fields: Partial<TaxRow> = {}) =>
     tax(5, { original_amount: -80, amount: -80, description: 'Refund', ...fields });
 
@@ -799,16 +780,17 @@ describe('Taxes page return', () => {
     const screen = await render(page());
     await expect.element(screen.getByText('Contribution')).toBeVisible();
 
-    const plain = await openAdd(screen);
+    const plain = await openAddWithAccountUnknown(screen);
     await expect.element(plain.getByRole('checkbox', { name: 'Return' })).not.toBeChecked();
-    // A minus is not typed: the field keeps the digits.
-    await plain.getByRole('textbox', { name: 'Original Amount *' }).fill('-120');
-    await expect.element(plain.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('120');
+    const typedWithMinus = '-120';
+    const minusNotTyped = '120';
+    await plain.getByRole('textbox', { name: 'Original Amount *' }).fill(typedWithMinus);
+    await expect.element(plain.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue(minusNotTyped);
     await plain.getByRole('button', { name: 'Save' }).click();
     await expect.poll(() => create.mock.lastCall?.[0]).toMatchObject({ original_amount: 120 });
     expect(create.mock.lastCall?.[0]).not.toHaveProperty('refund');
 
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
     await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill('120');
     await dialog.getByRole('checkbox', { name: 'Return' }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
@@ -873,7 +855,7 @@ describe('Taxes page return', () => {
     const panel = screen.getByRole('complementary', { name: 'Tax Details' });
     const terms = () =>
       [...panel.element().querySelectorAll('dt')].map((dt) => [dt.textContent, dt.nextElementSibling?.textContent]);
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanelBesideTable();
 
     await screen.getByRole('table', { name: 'Taxes' }).getByText('Refund', { exact: true }).click();
     await expect.element(panel).toBeVisible();
@@ -909,7 +891,6 @@ describe('Taxes page return', () => {
 
 type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 
-/** The card Black of Monobank, ending in 1234, as `accounts.choices` answers it. */
 const black: AccountChoice = {
   id: 11,
   institution_id: 1,
@@ -959,7 +940,7 @@ describe('Taxes page External', () => {
     const create = vi.fn<Api['taxes']['create']>(() => Promise.resolve({ ok: true, data: tax(9) }));
     installApi({ taxes: { create }, accounts: accountsApi });
     const screen = await render(page());
-    const dialog = await openAdd(screen);
+    const dialog = await openAddWithAccountUnknown(screen);
     const box = dialog.getByRole('checkbox', { name: 'Withholding Tax' });
     const pick = async (name: string) => {
       await dialog.getByRole('combobox', { name: 'Account *' }).click();
@@ -987,7 +968,7 @@ describe('Taxes page External', () => {
     ]);
     installApi({ taxes: { list } });
     const screen = await render(page());
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanelBesideTable();
     const table = screen.getByRole('table', { name: 'Taxes' });
     const row = (description: string) => table.getByRole('row').filter({ hasText: description });
 
@@ -1083,7 +1064,7 @@ describe('Taxes page External', () => {
       },
     });
     const screen = await render(page());
-    await browser.viewport(1280, 800);
+    await widenForDetailsPanelBesideTable();
     await screen.getByRole('table', { name: 'Taxes' }).getByText('Return one', { exact: true }).click();
     const panel = screen.getByRole('complementary', { name: 'Tax Details' });
 

@@ -599,9 +599,8 @@ describe('RuleService', () => {
     expect(unwrap(services.rules.delete(one.id))).toEqual({ deleted: 1 });
     expect(unwrap(services.rules.batchDelete([two.id, three.id]))).toMatchObject({ deleted: 2, failed: 0 });
     expect(services.rules.list({ kind: ['custom'] }).items).toEqual([]);
-    // A rule of a name that was deleted is stored again, with only its own conditions.
-    const again = unwrap(services.rules.create({ ...addRuleInput(), name: 'One' }));
-    expect(services.rules.get(again.id)?.conditions).toHaveLength(1);
+    const ofDeletedName = unwrap(services.rules.create({ ...addRuleInput(), name: 'One' }));
+    expect(services.rules.get(ofDeletedName.id)?.conditions, 'only its own conditions').toHaveLength(1);
   });
 
   it('an institution of a condition that is deleted later stays in the condition as Deleted', () => {
@@ -733,7 +732,6 @@ describe('RuleService', () => {
   });
 });
 
-/** A rule of one condition, as `create` takes it. */
 function addRuleInput(): RuleInput {
   return {
     name: 'Rule',

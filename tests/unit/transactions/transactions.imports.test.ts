@@ -2,18 +2,15 @@ import { describe, it, expect } from 'vitest';
 import { HEADER, importInto, row, setup } from './helpers';
 import type { Services } from './helpers';
 
-/** Header with a status. */
 const WITH_STATUS = [...HEADER, 'bank_status'];
 const withStatus = (values: Partial<Record<string, string>> = {}) => [...row(values), values.bank_status ?? 'Done'];
 
-/** The ids of the transactions a list answers, by their bank ids. */
 function bankIdsOf(services: Services, options: Parameters<Services['transactions']['list']>[0]) {
   return services.transactions
     .list({ ...options, sortBy: 'id', sortOrder: 'asc' })
     .items.map((transaction) => transaction.bank_transaction_id);
 }
 
-/** An import that creates T3, updates T1 with a new status, and changes the amount of T2, after one that created T1 and T2. */
 function twoImports(services: Services, institutionId: number, accountId: number) {
   const first = importInto(services, institutionId, accountId, [
     WITH_STATUS,

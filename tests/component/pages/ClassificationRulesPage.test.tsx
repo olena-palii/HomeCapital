@@ -13,8 +13,7 @@ type FieldInfo = Awaited<ReturnType<Api['rules']['conditionFields']>>[number];
 
 const text = ['is', 'is not', 'contains', 'does not contain', 'is one of', 'is empty'] as FieldInfo['operators'];
 
-/** The fields of a condition as `rules.conditionFields` answers them, sorted by name. */
-const fields: FieldInfo[] = [
+const conditionFieldsByName: FieldInfo[] = [
   {
     value: 'amount',
     label: 'Amount',
@@ -26,7 +25,6 @@ const fields: FieldInfo[] = [
   { value: 'institution', label: 'Institution', kind: 'choice', operators: ['is one of', 'is not one of'] },
 ];
 
-/** A result of a stored rule: an expense or another table, or Ignore. */
 const result = (
   kind: 'expenses' | 'incomes' | 'ignore',
   label: string,
@@ -47,7 +45,6 @@ const result = (
   ...values,
 });
 
-/** A stored rule: by default `Silpo groceries`, description contains `silpo`, Expense of Groceries, Sure. */
 const rule = (id: number, values: Partial<RuleRow> = {}): RuleRow => ({
   id,
   created_at: 0,
@@ -92,14 +89,12 @@ const zero = rule(2, {
   conflicts: 0,
 });
 
-/** A `rules.list` that answers these rows. */
 const listOf = (items: RuleRow[]) =>
   vi.fn<Api['rules']['list']>(() => Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }));
 
 type SaveRule = Api['proposals']['saveRule'];
 
-/** A `proposals.saveRule` that approves nothing: it answers what the stubs of `create` and `update` answer. */
-const plainSave =
+const saveApprovingNothing =
   ({ create, update }: NonNullable<ApiStubs['rules']>): SaveRule =>
   async (id, values) => {
     const stored = await (id === null ? create?.(values) : update?.(id, values));
@@ -107,11 +102,10 @@ const plainSave =
     return stored.ok ? { ok: true, data: { saved: true, rule: stored.data, reviews: 0, auto_approved: null } } : stored;
   };
 
-/** Sets `window.api` with the lists of the page, these stubs of `rules`, and the save of a rule, by default by them. */
-const installApi = (stubs: NonNullable<ApiStubs['rules']> = {}, saveRule = plainSave(stubs)) =>
+const installApi = (stubs: NonNullable<ApiStubs['rules']> = {}, saveRule = saveApprovingNothing(stubs)) =>
   installFakeApi({
     proposals: { saveRule },
-    rules: { list: listOf([silpo, zero]), conditionFields: () => Promise.resolve(fields), ...stubs },
+    rules: { list: listOf([silpo, zero]), conditionFields: () => Promise.resolve(conditionFieldsByName), ...stubs },
     institutions: {
       choices: () =>
         Promise.resolve([
@@ -142,26 +136,22 @@ const installApi = (stubs: NonNullable<ApiStubs['rules']> = {}, saveRule = plain
     incomeCategories: { choices: () => Promise.resolve([{ id: 3, name: 'Salary' }]) as never },
   });
 
-/** The text of the cells of the table, row by row. */
-const cells = (table: Locator) =>
+const nonEmptyCellsByRow = (table: Locator) =>
   [...table.element().querySelectorAll('tbody tr')]
     .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent ?? '').filter((cell) => cell !== ''))
     .filter((row) => row.length > 0);
 
-/** Picks an option of a dropdown; the list opens outside the dialog. */
-async function choose(scope: Locator, dropdown: string, option: string) {
+async function chooseInListOutsideDialog(scope: Locator, dropdown: string, option: string) {
   await scope.getByRole('combobox', { name: dropdown }).click();
   await browser.getByRole('option', { name: option, exact: true }).click();
 }
 
-/** The names of the options of the open list. */
-const options = () =>
+const optionsOfOpenList = () =>
   browser
     .getByRole('option')
     .elements()
     .map((option) => option.textContent);
 
-/** Opens Add Rule. */
 async function openAdd() {
   const screen = await render(<ClassificationRulesPage />);
   await expect.element(screen.getByText('Silpo groceries')).toBeVisible();
@@ -170,9 +160,9 @@ async function openAdd() {
 }
 
 describe('Classification Rules page', () => {
-  // The tests of the details panel widen the window, so the table stays beside the panel.
+  const narrowAgainWhatDetailsPanelTestsWidenToKeepTableBesidePanel = () => browser.viewport(414, 896);
   afterEach(async () => {
-    await browser.viewport(414, 896);
+    await narrowAgainWhatDetailsPanelTestsWidenToKeepTableBesidePanel();
   });
 
   it('the table lists the rules with Name, Enabled, Priority, Result, Level, Auto Approval, Pending, and Conflicts', async () => {
@@ -192,7 +182,7 @@ describe('Classification Rules page', () => {
       'Pending',
       'Conflicts',
     ]);
-    expect(cells(table)).toEqual([
+    expect(nonEmptyCellsByRow(table)).toEqual([
       ['Silpo groceries', '0', 'Expense · Groceries', 'Sure', '4', '1'],
       ['Zero amount', '100', 'Ignore', 'Suggestion', '0', '0'],
     ]);
@@ -297,20 +287,20 @@ describe('Classification Rules page', () => {
     expect(dialog.getByRole('group', { name: /^Condition/ }).elements()).toHaveLength(1);
     const card = dialog.getByRole('group', { name: 'Condition 1' });
     await card.getByRole('combobox', { name: 'Field' }).click();
-    expect(options()).toEqual(['Amount', 'Date', 'Description', 'Institution']);
+    expect(optionsOfOpenList()).toEqual(['Amount', 'Date', 'Description', 'Institution']);
     await browser.getByRole('option', { name: 'Amount', exact: true }).click();
 
     await card.getByRole('combobox', { name: 'Operator' }).click();
-    expect(options()).toEqual(['equals', 'greater than', 'less than', 'between', 'is empty']);
+    expect(optionsOfOpenList()).toEqual(['equals', 'greater than', 'less than', 'between', 'is empty']);
     await browser.getByRole('option', { name: 'between', exact: true }).click();
     await expect.element(card.getByRole('textbox', { name: 'Minimum' })).toBeVisible();
     await expect.element(card.getByRole('textbox', { name: 'Maximum' })).toBeVisible();
 
-    await choose(card, 'Operator', 'is empty');
+    await chooseInListOutsideDialog(card, 'Operator', 'is empty');
     expect(card.getByRole('textbox').elements()).toHaveLength(0);
 
-    await choose(card, 'Field', 'Description');
-    await choose(card, 'Operator', 'is one of');
+    await chooseInListOutsideDialog(card, 'Field', 'Description');
+    await chooseInListOutsideDialog(card, 'Operator', 'is one of');
     await expect.element(card.getByRole('textbox', { name: 'Add value' })).toBeVisible();
   });
 
@@ -337,15 +327,15 @@ describe('Classification Rules page', () => {
       );
 
     expect(shown()).toEqual(['Category *']);
-    await choose(dialog, 'Result *', 'Income');
+    await chooseInListOutsideDialog(dialog, 'Result *', 'Income');
     expect(shown()).toEqual(['Income Category *']);
-    await choose(dialog, 'Result *', 'Tax');
+    await chooseInListOutsideDialog(dialog, 'Result *', 'Tax');
     expect(shown()).toEqual(['Tax Type', 'Tax Base']);
-    await choose(dialog, 'Result *', 'Commission');
+    await chooseInListOutsideDialog(dialog, 'Result *', 'Commission');
     expect(shown()).toEqual(['Commission Type']);
-    await choose(dialog, 'Result *', 'Dividend');
+    await chooseInListOutsideDialog(dialog, 'Result *', 'Dividend');
     expect(shown()).toEqual([]);
-    await choose(dialog, 'Result *', 'Ignore');
+    await chooseInListOutsideDialog(dialog, 'Result *', 'Ignore');
     expect(shown()).toEqual([]);
   });
 
@@ -356,8 +346,8 @@ describe('Classification Rules page', () => {
 
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Paid for me');
     await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('Anna');
-    await choose(dialog, 'Result *', 'Debt');
-    await choose(dialog, 'Direction *', 'Borrowed');
+    await chooseInListOutsideDialog(dialog, 'Result *', 'Debt');
+    await chooseInListOutsideDialog(dialog, 'Direction *', 'Borrowed');
     await dialog.getByRole('textbox', { name: 'Deadline after (days)' }).fill('30');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
@@ -375,16 +365,16 @@ describe('Classification Rules page', () => {
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Big at Monobank');
     await dialog.getByRole('switch', { name: 'Enabled' }).click();
     const first = dialog.getByRole('group', { name: 'Condition 1' });
-    await choose(first, 'Field', 'Amount');
-    await choose(first, 'Operator', 'less than');
+    await chooseInListOutsideDialog(first, 'Field', 'Amount');
+    await chooseInListOutsideDialog(first, 'Operator', 'less than');
     await first.getByRole('textbox', { name: 'Value' }).fill('-100');
     await dialog.getByRole('button', { name: 'Add condition' }).click();
     const second = dialog.getByRole('group', { name: 'Condition 2' });
-    await choose(second, 'Field', 'Institution');
+    await chooseInListOutsideDialog(second, 'Field', 'Institution');
     await second.getByRole('button', { name: /Choose institution/ }).click();
     await browser.getByRole('menuitemcheckbox', { name: 'Monobank' }).click();
     await userEvent.keyboard('{Escape}');
-    await choose(dialog, 'Category *', 'Groceries');
+    await chooseInListOutsideDialog(dialog, 'Category *', 'Groceries');
     await dialog.getByRole('radio', { name: 'Sure' }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
 
@@ -413,7 +403,7 @@ describe('Classification Rules page', () => {
     await expect.element(priority).toHaveValue('0');
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('General');
     await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('card');
-    await choose(dialog, 'Category *', 'Groceries');
+    await chooseInListOutsideDialog(dialog, 'Category *', 'Groceries');
     await priority.fill('-10');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
@@ -436,7 +426,7 @@ describe('Classification Rules page', () => {
     };
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Streaming');
     await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('stream');
-    await choose(dialog, 'Category *', 'Groceries');
+    await chooseInListOutsideDialog(dialog, 'Category *', 'Groceries');
 
     await expectRefused();
     await dialog.getByRole('radio', { name: 'Sure' }).click();
@@ -444,9 +434,9 @@ describe('Classification Rules page', () => {
     await expect.element(checkbox).not.toBeChecked();
     await expect.element(hint).toBeVisible();
     await expect.element(reason).not.toBeInTheDocument();
-    // In a wide window, where the label of the checkbox takes one line.
+    const wideEnoughForCheckboxLabelOnOneLine = () => browser.viewport(1280, 800);
     onTestFinished(() => browser.viewport(414, 896));
-    await browser.viewport(1280, 800);
+    await wideEnoughForCheckboxLabelOnOneLine();
     const button = dialog.getByRole('radio', { name: 'Suggestion' }).element().getBoundingClientRect();
     const box = checkbox.element().getBoundingClientRect();
     expect(box.left).toBeGreaterThan(button.right);
@@ -479,8 +469,7 @@ describe('Classification Rules page', () => {
     const asks = { saved: false as const, approves: 37, ignores: 5, reviews: 0 };
     const done = { approved: 37, ignored: 4, failed: 1, approval_id: 9 };
 
-    /** Opens Edit of Silpo groceries, names it `Shops`, turns auto approval on, and saves it. */
-    async function editAndSave(saveRule: SaveRule) {
+    async function editSilpoAsShopsWithAutoApprovalAndSave(saveRule: SaveRule) {
       installApi({}, saveRule);
       const screen = await render(<ClassificationRulesPage />);
       const table = screen.getByRole('table', { name: 'Classification Rules' });
@@ -501,7 +490,7 @@ describe('Classification Rules page', () => {
           data: options?.confirmed ? { saved: true, rule: silpo, reviews: 0, auto_approved: done } : asks,
         }),
       );
-      const { screen, question } = await editAndSave(saveRule);
+      const { screen, question } = await editSilpoAsShopsWithAutoApprovalAndSave(saveRule);
       await expect
         .element(question.getByText('This rule has auto approval. Saving it approves 37 pending transactions now.'))
         .toBeVisible();
@@ -520,7 +509,7 @@ describe('Classification Rules page', () => {
 
     it('Cancel and Esc go back to the dialog with every value the user entered, and store nothing', async () => {
       const saveRule = vi.fn<SaveRule>(() => Promise.resolve({ ok: true, data: asks }));
-      const { screen, question } = await editAndSave(saveRule);
+      const { screen, question } = await editSilpoAsShopsWithAutoApprovalAndSave(saveRule);
       const dialog = screen.getByRole('dialog', { name: 'Edit Rule' });
 
       for (const [index, leave] of [
@@ -542,7 +531,7 @@ describe('Classification Rules page', () => {
     });
 
     it('a refusal after the question is shown in the dialog of the rule', async () => {
-      const { screen, question } = await editAndSave((_id, _values, options) =>
+      const { screen, question } = await editSilpoAsShopsWithAutoApprovalAndSave((_id, _values, options) =>
         Promise.resolve(
           options?.confirmed
             ? { ok: false, issues: [{ field: 'name', message: 'Name is already used' }] }
@@ -560,7 +549,7 @@ describe('Classification Rules page', () => {
 
     it('while it saves the question cannot be left, and a rule that only ignores says so', async () => {
       let finish = () => {};
-      const { screen, question } = await editAndSave((_id, _values, options) =>
+      const { screen, question } = await editSilpoAsShopsWithAutoApprovalAndSave((_id, _values, options) =>
         options?.confirmed
           ? new Promise((resolve) => {
               finish = () => resolve({ ok: true, data: { saved: true, rule: silpo, reviews: 0, auto_approved: null } });
@@ -583,18 +572,17 @@ describe('Classification Rules page', () => {
     });
   });
 
-  it('the column Auto Approval and Rule Details show which rules have it', async () => {
+  it('the column Auto Approval and Rule Details show which rules have it, a check beside the one of Enabled in every row', async () => {
     const list = listOf([rule(5, { name: 'Streaming', auto_approve: true }), silpo]);
     await browser.viewport(1280, 800);
     installApi({ list });
     const screen = await render(<ClassificationRulesPage />);
     const table = screen.getByRole('table', { name: 'Classification Rules' });
     await expect.element(table.getByText('Streaming')).toBeVisible();
-    // Enabled has a check in every row.
-    const checks = (name: string) =>
+    const checksOfRow = (name: string) =>
       table.getByRole('row').filter({ hasText: name }).getByRole('img', { name: 'Yes' }).elements().length;
 
-    expect([checks('Streaming'), checks('Silpo groceries')]).toEqual([2, 1]);
+    expect([checksOfRow('Streaming'), checksOfRow('Silpo groceries')]).toEqual([2, 1]);
     expect(table.getByRole('img', { name: 'No' }).elements()).toHaveLength(0);
     await table.getByRole('button', { name: 'Auto Approval' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ sortBy: 'auto_approve' });
@@ -620,7 +608,7 @@ describe('Classification Rules page', () => {
 
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('General');
     await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('card');
-    await choose(dialog, 'Category *', 'Groceries');
+    await chooseInListOutsideDialog(dialog, 'Category *', 'Groceries');
     await dialog.getByRole('textbox', { name: 'Priority' }).fill('-');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
@@ -659,16 +647,16 @@ describe('Classification Rules page', () => {
 
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('MCC groceries');
     const first = dialog.getByRole('group', { name: 'Condition 1' });
-    await choose(first, 'Field', 'Bank Category');
-    await choose(first, 'Operator', 'between');
+    await chooseInListOutsideDialog(first, 'Field', 'Bank Category');
+    await chooseInListOutsideDialog(first, 'Operator', 'between');
     await first.getByRole('textbox', { name: 'Minimum' }).fill('3000');
     await first.getByRole('textbox', { name: 'Maximum' }).fill('3299');
     await dialog.getByRole('button', { name: 'Add condition' }).click();
     const second = dialog.getByRole('group', { name: 'Condition 2' });
-    await choose(second, 'Field', 'Amount');
-    await choose(second, 'Operator', 'ends with');
+    await chooseInListOutsideDialog(second, 'Field', 'Amount');
+    await chooseInListOutsideDialog(second, 'Operator', 'ends with');
     await second.getByRole('textbox', { name: 'Value' }).fill('.99');
-    await choose(dialog, 'Category *', 'Groceries');
+    await chooseInListOutsideDialog(dialog, 'Category *', 'Groceries');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     expect(create).toHaveBeenCalledWith(
@@ -710,11 +698,11 @@ describe('Classification Rules page', () => {
     const { dialog } = await openAdd();
 
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Online store');
-    await choose(dialog.getByRole('group', { name: 'Result 1' }), 'Category *', 'Groceries');
+    await chooseInListOutsideDialog(dialog.getByRole('group', { name: 'Result 1' }), 'Category *', 'Groceries');
     await dialog.getByRole('button', { name: 'Add result' }).click();
-    await choose(dialog.getByRole('group', { name: 'Result 2' }), 'Result *', 'Income');
+    await chooseInListOutsideDialog(dialog.getByRole('group', { name: 'Result 2' }), 'Result *', 'Income');
     await dialog.getByRole('button', { name: 'Add result' }).click();
-    await choose(dialog.getByRole('group', { name: 'Result 3' }), 'Result *', 'Ignore');
+    await chooseInListOutsideDialog(dialog.getByRole('group', { name: 'Result 3' }), 'Result *', 'Ignore');
     await dialog.getByRole('button', { name: 'Save' }).click();
 
     expect(create).toHaveBeenCalledWith(
@@ -751,7 +739,7 @@ describe('Classification Rules page', () => {
     const screen = await render(<ClassificationRulesPage />);
     const table = screen.getByRole('table', { name: 'Classification Rules' });
     await expect.element(table.getByText('Online store')).toBeVisible();
-    expect(cells(table)).toEqual([['Online store', '0', '3 options', 'Choice', '4', '1']]);
+    expect(nonEmptyCellsByRow(table)).toEqual([['Online store', '0', '3 options', 'Choice', '4', '1']]);
 
     await screen.getByRole('button', { name: 'Filters' }).click();
     await screen.getByRole('group', { name: 'Level' }).getByRole('button').click();
@@ -920,7 +908,7 @@ describe('Classification Rules page', () => {
     installApi({ conditionFields: () => new Promise<FieldInfo[]>((resolve) => (loaded = resolve)) });
     const { dialog } = await openAdd();
 
-    loaded(fields);
+    loaded(conditionFieldsByName);
 
     const card = dialog.getByRole('group', { name: 'Condition 1' });
     await expect.element(card.getByRole('combobox', { name: 'Field' })).toHaveTextContent('Description');
@@ -928,7 +916,6 @@ describe('Classification Rules page', () => {
   });
 
   describe('built-in rules', () => {
-    /** A built-in rule as `rules.list` answers it. */
     const builtIn = (id: number, values: Partial<RuleRow>): RuleRow =>
       rule(id, {
         level: 'match',
@@ -966,8 +953,7 @@ describe('Classification Rules page', () => {
       kind_order: 4,
     });
 
-    /** Opens Edit of the built-in rule of this name. */
-    async function openBuiltIn(name: string, stubs: ApiStubs['rules'] = {}, saveRule?: SaveRule) {
+    async function openEditOfBuiltIn(name: string, stubs: ApiStubs['rules'] = {}, saveRule?: SaveRule) {
       installApi({ list: listOf([transfer, commission, tax, silpo]), ...stubs }, saveRule);
       const screen = await render(<ClassificationRulesPage />);
       const table = screen.getByRole('table', { name: 'Classification Rules' });
@@ -1078,7 +1064,7 @@ describe('Classification Rules page', () => {
     });
 
     it('Edit of a built-in rule opens its dialog with Priority, Enabled, the fixed result, and the limits of its kind', async () => {
-      const { dialog } = await openBuiltIn('Opposite side of transfer');
+      const { dialog } = await openEditOfBuiltIn('Opposite side of transfer');
 
       await expect.element(dialog.getByRole('textbox', { name: 'Priority' })).toHaveValue('80');
       await expect.element(dialog.getByRole('switch', { name: 'Enabled' })).toBeChecked();
@@ -1095,7 +1081,7 @@ describe('Classification Rules page', () => {
     });
 
     it('Exact match and Close match of a built-in rule show their Level as one disabled button', async () => {
-      const { dialog } = await openBuiltIn('Commission of transaction');
+      const { dialog } = await openEditOfBuiltIn('Commission of transaction');
 
       for (const [match, level] of [
         ['Exact match', 'Sure'],
@@ -1114,7 +1100,7 @@ describe('Classification Rules page', () => {
     });
 
     it('the close match of a transfer says that it is Sure on a named account', async () => {
-      const { dialog } = await openBuiltIn('Opposite side of transfer');
+      const { dialog } = await openEditOfBuiltIn('Opposite side of transfer');
 
       const close = dialog.getByRole('group', { name: 'Close match' });
       await expect.element(close.getByRole('radio', { name: 'Suggestion' })).toBeDisabled();
@@ -1122,7 +1108,7 @@ describe('Classification Rules page', () => {
     });
 
     it('what the amounts of a match compare is under the label Amount', async () => {
-      const { dialog } = await openBuiltIn('Opposite side of transfer');
+      const { dialog } = await openEditOfBuiltIn('Opposite side of transfer');
 
       const exact = dialog.getByRole('group', { name: 'Exact match' });
       const label = exact.getByText('Amount', { exact: true }).element().getBoundingClientRect();
@@ -1132,7 +1118,7 @@ describe('Classification Rules page', () => {
     });
 
     it('the percent of a close match is shown with %', async () => {
-      const { dialog } = await openBuiltIn('Opposite side of transfer');
+      const { dialog } = await openEditOfBuiltIn('Opposite side of transfer');
 
       const close = dialog.getByRole('group', { name: 'Close match' });
       const box = close.getByRole('textbox', { name: 'Amount within' }).element().getBoundingClientRect();
@@ -1142,7 +1128,7 @@ describe('Classification Rules page', () => {
     });
 
     it('the dialog of Commission of transaction shows A close match needs a condition while it has none', async () => {
-      const { dialog } = await openBuiltIn('Commission of transaction');
+      const { dialog } = await openEditOfBuiltIn('Commission of transaction');
 
       const close = dialog.getByRole('group', { name: 'Close match' });
       await expect.element(close.getByRole('textbox', { name: 'Not above' })).toHaveValue('10');
@@ -1155,7 +1141,7 @@ describe('Classification Rules page', () => {
     });
 
     it('the dialog of Tax withheld of income shows Within days of both matches, no percent, and the line The same asset', async () => {
-      const { dialog } = await openBuiltIn('Tax withheld of income');
+      const { dialog } = await openEditOfBuiltIn('Tax withheld of income');
 
       await expect
         .element(dialog.getByRole('group', { name: 'Exact match' }).getByRole('textbox', { name: 'Within days' }))
@@ -1169,7 +1155,7 @@ describe('Classification Rules page', () => {
 
     it('Save of a built-in rule sends enabled, priority, the limits, and the conditions, and no name and no result', async () => {
       const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: transfer }));
-      const { dialog } = await openBuiltIn('Opposite side of transfer', { update });
+      const { dialog } = await openEditOfBuiltIn('Opposite side of transfer', { update });
 
       await dialog.getByRole('switch', { name: 'Enabled' }).click();
       await dialog.getByRole('textbox', { name: 'Priority' }).fill('70');
@@ -1226,7 +1212,7 @@ describe('Classification Rules page', () => {
     it('the dialog of a built-in rule has Enable auto approval, and that of Vacations has none', async () => {
       const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: transfer }));
       const vacations = builtIn(16, { name: 'Vacations', kind: 'vacation', level: 'choice', result: 'No category' });
-      const { screen, dialog } = await openBuiltIn('Opposite side of transfer', {
+      const { screen, dialog } = await openEditOfBuiltIn('Opposite side of transfer', {
         list: listOf([transfer, vacations]),
         update,
       });
@@ -1265,7 +1251,7 @@ describe('Classification Rules page', () => {
             : { saved: false, approves: 2, ignores: 0, reviews: 0 },
         }),
       );
-      const { screen, dialog } = await openBuiltIn('Opposite side of transfer', {}, saveRule);
+      const { screen, dialog } = await openEditOfBuiltIn('Opposite side of transfer', {}, saveRule);
       await dialog.getByRole('checkbox', { name: 'Enable auto approval' }).click();
       await dialog.getByRole('button', { name: 'Save' }).click();
 
@@ -1285,7 +1271,7 @@ describe('Classification Rules page', () => {
           issues: [{ field: 'close_days', message: 'Close days cannot be below exact days' }],
         }),
       );
-      const { dialog } = await openBuiltIn('Opposite side of transfer', { update });
+      const { dialog } = await openEditOfBuiltIn('Opposite side of transfer', { update });
 
       await dialog.getByRole('group', { name: 'Close match' }).getByRole('textbox', { name: 'Within days' }).fill('1');
       await dialog.getByRole('group', { name: 'Exact match' }).getByRole('textbox', { name: 'Within days' }).fill('5');
@@ -1328,7 +1314,6 @@ describe('Classification Rules page', () => {
       origin: 'manual',
     });
 
-    /** Renders the page with Vacations and the categories Groceries, Vacation, and Transport. */
     async function renderPage(stubs: ApiStubs['rules'] = {}, saveRule?: SaveRule) {
       installApi({ list: listOf([vacations, silpo]), ...stubs }, saveRule);
       window.api.categories.choices = () =>
@@ -1339,7 +1324,6 @@ describe('Classification Rules page', () => {
       return { screen, table };
     }
 
-    /** Opens Edit of Vacations. */
     async function openVacations(stubs: ApiStubs['rules'] = {}, saveRule?: SaveRule) {
       const { screen, table } = await renderPage(stubs, saveRule);
       await table.getByRole('row').filter({ hasText: 'Vacations' }).getByRole('button', { name: 'Edit' }).click();
@@ -1348,8 +1332,7 @@ describe('Classification Rules page', () => {
       return { screen, dialog };
     }
 
-    /** The periods the dialog lists, in their order, without their badges. */
-    const periods = (dialog: Locator) =>
+    const periodsInOrderWithoutBadges = (dialog: Locator) =>
       dialog
         .getByRole('list', { name: 'Dates' })
         .getByRole('listitem')
@@ -1366,7 +1349,7 @@ describe('Classification Rules page', () => {
         .toHaveTextContent('Groceries');
       await expect.element(dialog.getByRole('textbox', { name: 'First date' })).toHaveValue('');
       await expect.element(dialog.getByRole('textbox', { name: 'Last date' })).toHaveValue('');
-      expect(periods(dialog)).toEqual(['2027-07-01 to 2027-07-14', '2026-12-24 to 2026-12-31']);
+      expect(periodsInOrderWithoutBadges(dialog)).toEqual(['2027-07-01 to 2027-07-14', '2026-12-24 to 2026-12-31']);
       await expect
         .element(dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }))
         .toHaveValue('rent');
@@ -1387,7 +1370,7 @@ describe('Classification Rules page', () => {
       await dialog.getByRole('textbox', { name: 'Last date' }).fill('2028-01-05');
       await add.click();
 
-      expect(periods(dialog)).toEqual([
+      expect(periodsInOrderWithoutBadges(dialog)).toEqual([
         '2028-01-02 to 2028-01-05',
         '2027-07-01 to 2027-07-14',
         '2027-03-01 to 2027-03-09',
@@ -1395,7 +1378,7 @@ describe('Classification Rules page', () => {
       ]);
       await expect.element(dialog.getByRole('textbox', { name: 'First date' })).toHaveValue('');
       await dialog.getByRole('button', { name: 'Remove 2027-07-01 to 2027-07-14' }).click();
-      expect(periods(dialog)).toEqual([
+      expect(periodsInOrderWithoutBadges(dialog)).toEqual([
         '2028-01-02 to 2028-01-05',
         '2027-03-01 to 2027-03-09',
         '2026-12-24 to 2026-12-31',
@@ -1431,7 +1414,7 @@ describe('Classification Rules page', () => {
       const update = vi.fn<Api['rules']['update']>(() => Promise.resolve({ ok: true, data: vacations }));
       const { dialog } = await openVacations({ update });
 
-      await choose(dialog, 'Result category', 'No category');
+      await chooseInListOutsideDialog(dialog, 'Result category', 'No category');
       await dialog.getByRole('button', { name: 'Save' }).click();
 
       await expect.element(dialog).not.toBeInTheDocument();
@@ -1443,7 +1426,7 @@ describe('Classification Rules page', () => {
       const { dialog } = await openVacations({ update });
 
       await dialog.getByRole('switch', { name: 'Enabled' }).click();
-      await choose(dialog, 'Result category', 'Transport');
+      await chooseInListOutsideDialog(dialog, 'Result category', 'Transport');
       await dialog.getByRole('group', { name: 'Categories' }).getByRole('button').click();
       await browser.getByRole('menuitemcheckbox', { name: 'Vacation' }).click();
       await userEvent.keyboard('{Escape}');
@@ -1581,9 +1564,9 @@ describe('Classification Rules page', () => {
 
     await dialog.getByRole('textbox', { name: 'Name *' }).fill('Cash');
     await dialog.getByRole('group', { name: 'Condition 1' }).getByRole('textbox', { name: 'Value' }).fill('ATM');
-    await choose(dialog, 'Result *', 'Transfer');
+    await chooseInListOutsideDialog(dialog, 'Result *', 'Transfer');
     await dialog.getByRole('combobox', { name: 'Transfer Type' }).click();
-    expect(options()).toEqual(['Transfer', 'ATM']);
+    expect(optionsOfOpenList()).toEqual(['Transfer', 'ATM']);
     await browser.getByRole('option', { name: 'ATM', exact: true }).click();
     await dialog.getByRole('button', { name: 'Save' }).click();
 

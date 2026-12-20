@@ -1,7 +1,6 @@
 name: Release
 run-name: 'Release: ${{ github.ref_name }}'
 
-# Builds the installers of the version on the ref the run is started from; that version is already tagged by version.yml
 on:
   workflow_dispatch:
 
@@ -19,8 +18,7 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      # The build jobs upload into this draft; title and notes come from the changelog. A repeated run keeps the draft.
-      - name: Create draft release
+      - name: Create draft release from the changelog, or keep the existing one
         run: |
           version=$(node -p "require('./package.json').version")
           if gh release view "v$version" > /dev/null 2>&1; then
@@ -50,8 +48,7 @@ jobs:
           cache: npm
       - name: Install dependencies
         run: npm ci
-      # Installers are unsigned until signing certificates are configured
-      - name: Build and publish
+      - name: Build and publish unsigned installers
         run: npm run release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

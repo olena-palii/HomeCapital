@@ -1,37 +1,38 @@
 import type { Services } from '@services';
 import { DATA_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, SYNC_CHANGED } from './contract';
 
-/**
- * Tells the renderer about changes it did not ask for: rates written in the background change converted amounts, and
- * rate downloads start and end. Rates written while a download runs send one data-changed, after the download ends,
- * so a page shows its refresh notice once with the final amounts. Price downloads start and end too, and the prices
- * a download stored send one prices-changed, after it ends; a price the user writes sends none.
- * Subscribe after `createServices`, so converted amounts are recomputed before the event is sent.
- * @param services - the app's services.
- * @param send - posts an event to the renderer.
- */
-export function forwardEvents(services: Services, send: (channel: string) => void): void {
-  let held = false;
-  services.rates.onRatesChanged(() => {
-    if (services.rates.isSyncing()) held = true;
+type Send = (channel: string) => void;
+
+function forwardRateEvents(rates: Services['rates'], send: Send): void {
+  let ratesChangedDuringSync = false;
+  rates.onRatesChanged(() => {
+    if (rates.isSyncing()) ratesChangedDuringSync = true;
     else send(DATA_CHANGED);
   });
-  services.rates.onSyncChanged(() => {
+  rates.onSyncChanged(() => {
     send(SYNC_CHANGED);
-    if (held && !services.rates.isSyncing()) {
-      held = false;
+    if (ratesChangedDuringSync && !rates.isSyncing()) {
+      ratesChangedDuringSync = false;
       send(DATA_CHANGED);
     }
   });
-  let stored = false;
-  services.stockPrices.onPricesChanged(() => {
-    if (services.stockPrices.isSyncing()) stored = true;
+}
+
+function forwardPriceEvents(stockPrices: Services['stockPrices'], send: Send): void {
+  let pricesStoredDuringSync = false;
+  stockPrices.onPricesChanged(() => {
+    if (stockPrices.isSyncing()) pricesStoredDuringSync = true;
   });
-  services.stockPrices.onSyncChanged(() => {
+  stockPrices.onSyncChanged(() => {
     send(PRICE_SYNC_CHANGED);
-    if (stored && !services.stockPrices.isSyncing()) {
-      stored = false;
+    if (pricesStoredDuringSync && !stockPrices.isSyncing()) {
+      pricesStoredDuringSync = false;
       send(PRICES_CHANGED);
     }
   });
+}
+
+export function forwardEvents(services: Services, send: Send): void {
+  forwardRateEvents(services.rates, send);
+  forwardPriceEvents(services.stockPrices, send);
 }

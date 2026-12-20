@@ -15,9 +15,8 @@ import {
 import { RANGE_OPERATORS, startOperator, valueKind } from './conditions';
 import type { ConditionDraft, ConditionFieldOption } from './conditions';
 
-const NO_VALUE = ['is empty', 'is not empty'];
-/** The operators that take a list of values. */
-const SEVERAL = [
+const NO_VALUE_OPERATORS = ['is empty', 'is not empty'];
+const LIST_OPERATORS = [
   'is one of',
   'is not one of',
   'contains one of',
@@ -34,10 +33,6 @@ export type TextTagInputProps = {
   placeholder?: string;
 };
 
-/**
- * A box that adds a typed value to a list on Enter, on Add, or when the focus leaves it, so Save never loses what was
- * typed; a value already in the list is not added again.
- */
 export function TextTagInput({ values, onChange, placeholder }: TextTagInputProps) {
   const [draft, setDraft] = useState('');
   const tags = values.filter((value) => value.trim() !== '');
@@ -57,8 +52,8 @@ export function TextTagInput({ values, onChange, placeholder }: TextTagInputProp
         }
       }}
       onBlur={(event) => {
-        // Add takes the value itself; the focus moving to it is not leaving the box.
-        if (!event.currentTarget.contains(event.relatedTarget)) add();
+        const focusStaysInBoxSuchAsOnAdd = event.currentTarget.contains(event.relatedTarget);
+        if (!focusStaysInBoxSuchAsOnAdd) add();
       }}
     >
       <TextInput
@@ -78,27 +73,16 @@ export function TextTagInput({ values, onChange, placeholder }: TextTagInputProp
 
 export type ConditionRowEditorProps = {
   condition: ConditionDraft;
-  /** The place of the condition in the rule, from 0: the card is `Condition N`. */
   index: number;
-  /** The fields to choose from, in the order to offer them. */
   fields: readonly ConditionFieldOption[];
-  /** Whether the card has a remove button: not the only card of a rule. */
   canRemove: boolean;
-  /** The values added to the condition that are not saved yet: each has the badge `New`. */
   added?: readonly string[];
   onChange: (next: ConditionDraft) => void;
   onRemove: () => void;
 };
 
-/** The badge of a value added to a condition and not saved yet. */
 const newBadge = <StatusBadge kind="success" variant="soft" icon={Plus} label="New" />;
 
-/**
- * The card of a condition: Field, a dropdown with search; Operator, the operators of the field; and the input of the
- * value by the operator: a text box, a number box, a date picker, a list of typed values, or a picker of several
- * values. A field of another kind starts with no value. A value of `added` has the badge `New`: beside its tag, or
- * for a choice under the picker, by its name.
- */
 export function ConditionRowEditor({
   condition,
   index,
@@ -110,10 +94,9 @@ export function ConditionRowEditor({
 }: ConditionRowEditorProps) {
   const field = fields.find((each) => each.value === condition.field) ?? fields[0];
   const kind = field?.kind ?? 'text';
-  // The input of the values follows the operator: a number operator on a text field takes a number box.
   const input = valueKind(kind, condition.operator);
-  const noValue = NO_VALUE.includes(condition.operator);
-  const tagged = input === 'text' && SEVERAL.includes(condition.operator);
+  const noValue = NO_VALUE_OPERATORS.includes(condition.operator);
+  const tagged = input === 'text' && LIST_OPERATORS.includes(condition.operator);
   const tags = tagged ? condition.values.filter((value) => value.trim() !== '') : [];
   const set = (values: string[]) => onChange({ ...condition, values });
   const addedChoices = kind === 'choice' ? condition.values.filter((value) => added.includes(value)) : [];
@@ -123,19 +106,19 @@ export function ConditionRowEditor({
     if (!next) return;
     const operator =
       next.kind === kind && next.operators.includes(condition.operator) ? condition.operator : startOperator(next);
-    // A choice keeps its values only for a field of the same list: currencies stay currencies, an institution is no account.
-    const list = (options?: ConditionFieldOption['choices']) =>
+    const listOf = (options?: ConditionFieldOption['choices']) =>
       (options ?? []).map((option) => `${option.value}\t${option.label}`).join('\n');
-    const same = next.kind === kind && (kind !== 'choice' || list(next.choices) === list(field?.choices));
-    onChange({ field: value, operator, values: same ? condition.values : [] });
+    const sameChoiceList = listOf(next.choices) === listOf(field?.choices);
+    const keepsValues = next.kind === kind && (kind !== 'choice' || sameChoiceList);
+    onChange({ field: value, operator, values: keepsValues ? condition.values : [] });
   };
 
   const changeOperator = (operator: string) => {
     let values = condition.values;
-    // Values of text and values of numbers are not kept across: an operator of the other kind starts with none.
-    if (NO_VALUE.includes(operator) || valueKind(kind, operator) !== input) values = [];
+    const switchesBetweenTextAndNumber = valueKind(kind, operator) !== input;
+    if (NO_VALUE_OPERATORS.includes(operator) || switchesBetweenTextAndNumber) values = [];
     else if (RANGE_OPERATORS.includes(operator)) values = [condition.values[0] ?? '', condition.values[1] ?? ''];
-    else if (SEVERAL.includes(operator)) values = condition.values.filter((value) => value.trim() !== '');
+    else if (LIST_OPERATORS.includes(operator)) values = condition.values.filter((value) => value.trim() !== '');
     else if (condition.values.length > 1) values = [condition.values[0] ?? ''];
     onChange({ ...condition, operator, values });
   };

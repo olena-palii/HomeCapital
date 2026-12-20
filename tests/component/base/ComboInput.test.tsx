@@ -6,8 +6,7 @@ import { ComboInput } from '../../../src/components/base';
 
 const names = ['Bank A', 'Bank B', 'Cash Wallet'];
 
-/** ComboInput with its own state inside a form, reporting every change and every submit. */
-function Harness({
+function StatefulComboInputInForm({
   initial = '',
   onChange = vi.fn(),
   onSubmit = vi.fn(),
@@ -41,7 +40,7 @@ function Harness({
 
 describe('ComboInput', () => {
   it('is a text field with its label and placeholder, whose click opens the list of every suggestion', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulComboInputInForm />);
     const input = screen.getByRole('combobox', { name: 'Name *' });
     await expect.element(input).toHaveAttribute('placeholder', 'Enter balance name...');
     await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
@@ -58,7 +57,7 @@ describe('ComboInput', () => {
     const screen = await render(
       <div>
         <button type="button">Before</button>
-        <Harness initial="Bank A" />
+        <StatefulComboInputInForm initial="Bank A" />
       </div>,
     );
     await screen.getByRole('button', { name: 'Before' }).click();
@@ -72,7 +71,7 @@ describe('ComboInput', () => {
   });
 
   it('after a pick, clicking the field again opens the list again', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulComboInputInForm />);
     const input = screen.getByRole('combobox', { name: 'Name *' });
     await input.click();
     await screen.getByRole('option', { name: 'Cash Wallet' }).click();
@@ -82,7 +81,7 @@ describe('ComboInput', () => {
   });
 
   it('typing lists the suggestions that contain the text, ignoring case', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulComboInputInForm />);
     await screen.getByRole('combobox', { name: 'Name *' }).fill('bank');
     const options = screen.getByRole('option');
     expect(options.elements().map((option) => option.textContent)).toEqual(['Bank A', 'Bank B']);
@@ -90,7 +89,7 @@ describe('ComboInput', () => {
 
   it('clicking a suggestion sets the value and closes the list', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness onChange={onChange} />);
+    const screen = await render(<StatefulComboInputInForm onChange={onChange} />);
     const input = screen.getByRole('combobox', { name: 'Name *' });
     await input.fill('ba');
     await screen.getByRole('option', { name: 'Bank B' }).click();
@@ -101,7 +100,7 @@ describe('ComboInput', () => {
   });
 
   it('a new value is kept as typed, and with no match there is no list', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulComboInputInForm />);
     const input = screen.getByRole('combobox', { name: 'Name *' });
     await input.fill('Broker X');
     await expect.element(input).toHaveValue('Broker X');
@@ -110,7 +109,7 @@ describe('ComboInput', () => {
 
   it('arrows highlight a suggestion and Enter picks it without submitting the form', async () => {
     const onSubmit = vi.fn();
-    const screen = await render(<Harness onSubmit={onSubmit} />);
+    const screen = await render(<StatefulComboInputInForm onSubmit={onSubmit} />);
     const input = screen.getByRole('combobox', { name: 'Name *' });
     await input.fill('bank');
     await userEvent.keyboard('{ArrowDown}{ArrowDown}');
@@ -123,14 +122,14 @@ describe('ComboInput', () => {
 
   it('Enter with no highlighted suggestion submits the form as in any text field', async () => {
     const onSubmit = vi.fn();
-    const screen = await render(<Harness onSubmit={onSubmit} />);
+    const screen = await render(<StatefulComboInputInForm onSubmit={onSubmit} />);
     await screen.getByRole('combobox', { name: 'Name *' }).fill('bank');
     await userEvent.keyboard('{Enter}');
     expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it('Esc closes the list and keeps the text', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulComboInputInForm />);
     const input = screen.getByRole('combobox', { name: 'Name *' });
     await input.fill('bank');
     await expect.element(screen.getByRole('listbox')).toBeVisible();

@@ -25,9 +25,7 @@ import {
 import { SelectionControlsPage } from './pages/SelectionControls';
 
 export type GalleryPage = {
-  /** Hash slug, e.g. `controls/buttons`. */
   id: string;
-  /** Label shown in the sidebar and page title. */
   label: string;
   component: ComponentType;
 };
@@ -37,7 +35,6 @@ export type GalleryGroup = {
   items: GalleryPage[];
 };
 
-/** Every group and component page of the gallery, in sidebar order. */
 export const galleryGroups: GalleryGroup[] = [
   {
     title: 'Foundations',
@@ -105,7 +102,6 @@ const allPages: GalleryPage[] = galleryGroups.flatMap((group) => group.items);
 
 export const defaultGalleryPage: GalleryPage = allPages[0];
 
-/** Finds a gallery page by hash id, or `undefined` if unknown. */
 export function findGalleryPage(id: string): GalleryPage | undefined {
   return allPages.find((page) => page.id === id);
 }

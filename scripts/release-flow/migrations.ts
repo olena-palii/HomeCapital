@@ -1,34 +1,21 @@
-/** Where the migrations are, and where drizzle-kit writes them (`drizzle.config.ts`). */
 export const MIGRATIONS_FOLDER = 'electron/db/migrations';
 export const JOURNAL = 'meta/_journal.json';
 
-/** An entry of `meta/_journal.json`. */
 export type JournalEntry = { idx: number; version: string; when: number; tag: string; breakpoints: boolean };
 
-/** A migrations folder: its journal, and what each other file holds, by its path in the folder. */
-export type Migrations = { journal: JournalEntry[]; files: Map<string, string> };
+type ContentByPathInTheFolder = Map<string, string>;
 
-/**
- * A migration number as it is written in the names of files.
- * @param idx - the place of the migration in the journal.
- */
-export const migrationNumber = (idx: number): string => String(idx).padStart(4, '0');
+export type Migrations = { journal: JournalEntry[]; files: ContentByPathInTheFolder };
 
-/**
- * The path of the snapshot of a migration in the folder.
- * @param idx - the place of the migration in the journal.
- */
-export const snapshotPath = (idx: number): string => `meta/${migrationNumber(idx)}_snapshot.json`;
+type PlaceInTheJournal = number;
+
+export const migrationNumber = (idx: PlaceInTheJournal): string => String(idx).padStart(4, '0');
+
+export const snapshotPath = (idx: PlaceInTheJournal): string => `meta/${migrationNumber(idx)}_snapshot.json`;
 
 const sameEntry = (a: JournalEntry, b: JournalEntry | undefined): boolean =>
   b !== undefined && a.idx === b.idx && a.when === b.when && a.tag === b.tag;
 
-/**
- * Finds the migration a branch adds and checks that it left the others alone.
- * @param main - the migrations that are on main.
- * @param branch - the migrations of the branch, made on top of them.
- * @returns the entry of the new migration, or null when there is none, and one sentence for each problem.
- */
 export function inspectMigrations(
   main: Migrations,
   branch: Migrations,
@@ -68,12 +55,6 @@ export function inspectMigrations(
   return { own, problems };
 }
 
-/**
- * What is wrong in the place of a new migration.
- * @param own - the entry of the new migration.
- * @param main - the journal it goes on top of.
- * @returns one sentence for each problem.
- */
 export function orderProblems(own: JournalEntry, main: JournalEntry[]): string[] {
   const last = main[main.length - 1];
   const idx = last ? last.idx + 1 : 0;
@@ -90,23 +71,11 @@ export function orderProblems(own: JournalEntry, main: JournalEntry[]): string[]
   return problems;
 }
 
-/**
- * The `when` of a new migration: Drizzle runs only a migration later than the last one a database ran.
- * @param when - the date drizzle-kit gave it.
- * @param main - the journal it goes on top of.
- */
-export function laterThan(when: number, main: JournalEntry[]): number {
-  return Math.max(when, ...main.map((entry) => entry.when + 1));
+export function laterThan(whenDrizzleKitGave: number, main: JournalEntry[]): number {
+  const drizzleRunsOnlyLaterThanTheLastRan = main.map((entry) => entry.when + 1);
+  return Math.max(whenDrizzleKitGave, ...drizzleRunsOnlyLaterThanTheLastRan);
 }
 
-/**
- * Whether the SQL of a migration can go on top of the migrations main brought.
- *
- * What was edited by hand is the difference between `before` and `ours`. When the generated part did not change,
- * `ours` is right as it is, with its edits; when it changed, only a person can put the edits on the new one.
- * @param sql - `before`: generated on top of the migrations the branch started from; `after`: generated on top of
- *   those of main; `ours`: the file of the branch.
- */
 export function compareGenerated(sql: {
   before: string;
   after: string;

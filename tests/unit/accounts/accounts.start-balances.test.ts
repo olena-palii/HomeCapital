@@ -13,12 +13,10 @@ const OTHER_CURRENCIES = {
   issues: [{ field: 'currency', message: 'Account has start balances in other currencies' }],
 };
 
-/** The reasons of the failed rows of an import, in file order. */
-function reasons(result: { failedRows: string[][] }) {
+function failedRowReasonsInFileOrder(result: { failedRows: string[][] }) {
   return result.failedRows.slice(1).map((row) => row[row.length - 1]);
 }
 
-/** The start balances of a listed account. */
 function startBalancesOf(services: Services, id: number) {
   return services.accounts.list().items.find((account) => account.id === id)?.start_balances;
 }
@@ -225,9 +223,8 @@ describe('AccountService start balances', () => {
     const main = addAccount(services, { start_balances: [EUR] });
     expect(services.accounts.relations(main.id)).toEqual([]);
     expect(unwrap(services.accounts.batchDelete([main.id]))).toMatchObject({ deleted: 1, failed: 0 });
-    // An account of the same id would list the rows left behind.
-    const again = addAccount(services);
-    expect(startBalancesOf(services, again.id)).toEqual([]);
+    const accountThatMayReuseTheId = addAccount(services);
+    expect(startBalancesOf(services, accountThatMayReuseTheId.id)).toEqual([]);
   });
 
   it('an account with start balances and no related records moves to another institution', () => {
@@ -312,15 +309,15 @@ describe('AccountService start balances', () => {
       const services = newServices();
       const fio = addBank(services, 'Fio');
       const stored = addAccount(services, { institution_id: fio.id, name: 'Stored', currency: 'CZK' });
+      const storedAccountRowWithoutItsCurrency = ['Fio', 'Stored', '', '2024-01-01', '10', ''];
       const result = services.accounts.import([
         COLUMNS,
         ['Fio', 'Main', 'CZK', '2024-01-01', '12500', ''],
-        // The file does not repeat the currency of a stored account.
-        ['Fio', 'Stored', '', '2024-01-01', '10', ''],
+        storedAccountRowWithoutItsCurrency,
         ['Fio', 'Multi', '', '2024-01-01', '10', ''],
       ]);
       expect([result.imported, result.failed]).toEqual([2, 1]);
-      expect(reasons(result)[0]).toBe('Start Currency is required for a multi-currency account');
+      expect(failedRowReasonsInFileOrder(result)[0]).toBe('Start Currency is required for a multi-currency account');
       const [, main] = services.accounts.list({ sortBy: 'id' }).items;
       expect(main.start_balances).toEqual([{ date: '2024-01-01', amount: 12500, currency: 'CZK' }]);
       expect(startBalancesOf(services, stored.id)).toEqual([{ date: '2024-01-01', amount: 10, currency: 'CZK' }]);
@@ -335,7 +332,7 @@ describe('AccountService start balances', () => {
         ['Wise', 'B', '', '', '5', 'EUR'],
         ['Wise', 'C', '', '', '', 'EUR'],
       ]);
-      expect(reasons(result)).toEqual([
+      expect(failedRowReasonsInFileOrder(result)).toEqual([
         'Start Amount is required with a start balance',
         'Start Date is required with a start balance',
         'Start Date is required with a start balance; Start Amount is required with a start balance',
@@ -351,7 +348,7 @@ describe('AccountService start balances', () => {
         ['Fio', 'Wrong', '4711223344/2010', 'CZK', '2024-01-01', '', ''],
         ['Fio', 'Main', '4711223344/2010', 'CZK', '', '', ''],
       ]);
-      expect(reasons(result)).toEqual(['Start Amount is required with a start balance']);
+      expect(failedRowReasonsInFileOrder(result)).toEqual(['Start Amount is required with a start balance']);
       expect(services.accounts.list().items.map((account) => account.name)).toEqual(['Main']);
     });
 
@@ -364,7 +361,7 @@ describe('AccountService start balances', () => {
         ['Fio', 'Main', 'CZK', '2024-01-01', '10', 'EUR'],
         ['Fio', 'Stored', '', '2024-01-01', '10', 'EUR'],
       ]);
-      expect(reasons(result)).toEqual([
+      expect(failedRowReasonsInFileOrder(result)).toEqual([
         'Start balance must be in CZK, the currency of its account',
         'Start balance must be in CZK, the currency of its account',
       ]);
@@ -381,9 +378,9 @@ describe('AccountService start balances', () => {
         start_balances: [{ date: '2025-03-01', amount: -4000.5, currency: 'UAH' }],
       });
       const { exportColumns, importFields } = services.accounts.describe();
-      // The columns Export All writes: those an import reads.
       const read = [...importFields.required, ...importFields.optional];
-      const columns = exportColumns.filter((column) => read.includes(column)) as AccountField[];
+      const exportAllColumnsAnImportReads = exportColumns.filter((column) => read.includes(column)) as AccountField[];
+      const columns = exportAllColumnsAnImportReads;
       expect(columns).toEqual(expect.arrayContaining(START));
       const file = unwrap(services.accounts.export({ sortBy: 'id' }, columns));
 

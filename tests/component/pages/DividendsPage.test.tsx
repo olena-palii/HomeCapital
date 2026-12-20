@@ -8,7 +8,6 @@ import type { ApiStubs } from '../fake-api';
 
 type DividendRow = Awaited<ReturnType<Api['dividends']['list']>>['items'][number];
 
-/** A stored dividend of 2025, in EUR, converted into EUR. */
 const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow => ({
   id,
   date: '2025-03-10',
@@ -32,7 +31,6 @@ const dividend = (id: number, fields: Partial<DividendRow> = {}): DividendRow =>
   ...fields,
 });
 
-/** A `dividends.list` that answers with these rows, a summary in EUR, and records every request. */
 const listStub = (items: DividendRow[] = [dividend(1)]) =>
   vi.fn<Api['dividends']['list']>(() =>
     Promise.resolve({
@@ -45,7 +43,6 @@ const listStub = (items: DividendRow[] = [dividend(1)]) =>
     }),
   );
 
-/** The brokers of Banks & Brokers, A→Z by name, as `institutions.choices(['broker'])` answers them. */
 const brokerChoices = vi.fn<Api['institutions']['choices']>(() =>
   Promise.resolve(
     [
@@ -58,7 +55,6 @@ const brokerChoices = vi.fn<Api['institutions']['choices']>(() =>
 
 type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 
-/** An account of a broker, as `accounts.choices` answers it. */
 const account = (id: number, institution_id: number, institution_name: string, name: string): AccountChoice => ({
   id,
   institution_id,
@@ -75,18 +71,16 @@ const account = (id: number, institution_id: number, institution_name: string, n
   origin: 'manual',
 });
 
-/** The account Main of Interactive Brokers and the account Trade of XTB. */
 const accountChoices = () =>
   Promise.resolve([account(21, 1, 'Interactive Brokers', 'Main'), account(22, 3, 'XTB', 'Trade')]);
 
-/** An `options` that answers the stocks and the broker ids of the dividends. */
+const accountIdsOfNoDividend: string[] = [];
+
 const optionsStub = (stocks: string[] = ['AAPL', 'MSFT'], brokers: string[] = ['3']) =>
   vi.fn<Api['dividends']['options']>((column) =>
-    // No dividend has an account.
-    Promise.resolve(column === 'stock' ? stocks : column === 'account_id' ? [] : brokers),
+    Promise.resolve(column === 'stock' ? stocks : column === 'account_id' ? accountIdsOfNoDividend : brokers),
   );
 
-/** Every stock of Stocks A→Z, as `stocks.choices` answers them; no dividend names VT. */
 const stockChoices = vi.fn<Api['stocks']['choices']>(() =>
   Promise.resolve(
     ['AAPL', 'MSFT', 'VT'].map((ticker, index) => ({
@@ -104,7 +98,6 @@ const stockChoices = vi.fn<Api['stocks']['choices']>(() =>
   ),
 );
 
-/** Sets `window.api` with one dividend, no original currencies, the brokers, the options, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
@@ -119,12 +112,10 @@ const installApi = (stubs: ApiStubs = {}) =>
     accounts: { choices: () => Promise.resolve([]), ...stubs.accounts },
   });
 
-/** The page for 2025 in EUR. */
 const page = () => (
   <DividendsPage scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }} onWrite={() => {}} />
 );
 
-/** Today's local date as `YYYY-MM-DD`. */
 const today = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -251,7 +242,7 @@ describe('Dividends page Add', () => {
     });
   });
 
-  it('the form starts with Broker, then Account; Account offers Unknown and the accounts of the picked broker, and another broker empties it', async () => {
+  it('the form starts with Broker, then Account; opened with IBKR, Account offers Unknown and the accounts of the picked broker, and another broker empties it', async () => {
     const create = vi.fn<Api['dividends']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ accounts: { choices: accountChoices }, dividends: { create } });
     const screen = await render(page());
@@ -270,14 +261,12 @@ describe('Dividends page Add', () => {
     const labels = [...dialog.element().querySelectorAll('label')].map((label) => label.textContent);
     expect(labels.slice(0, 3)).toEqual(['Broker *', 'Account *', 'Date *']);
     await expect.element(accountField).toHaveTextContent('Select account...');
-    // The dialog opens with IBKR: its account, after Unknown.
     expect(await offered()).toEqual(['Unknown', 'Interactive Brokers - Main']);
     await screen.getByRole('option', { name: 'Interactive Brokers - Main' }).click();
     await expect.element(accountField).toHaveTextContent('Interactive Brokers - Main');
 
     await broker.click();
     await screen.getByRole('option', { name: 'XTB' }).click();
-    // Another broker: the account is chosen again.
     await expect.element(accountField).toHaveTextContent('Select account...');
     expect(await offered()).toEqual(['Unknown', 'XTB - Trade']);
     await screen.getByRole('option', { name: 'XTB - Trade' }).click();
@@ -311,7 +300,7 @@ describe('Dividends page Stock suggestions', () => {
 });
 
 describe('Dividends page Bulk Update', () => {
-  it('offers Date, Broker, Stock Ticker Symbol, Original Currency, Description', async () => {
+  it('offers Date, Broker, Stock Ticker Symbol, Original Currency, Description; Date and Broker start empty, as nothing is known of what the dividends share', async () => {
     installApi();
     const screen = await render(page());
     await expect.element(screen.getByText('Q1')).toBeVisible();
@@ -326,7 +315,6 @@ describe('Dividends page Bulk Update', () => {
       .map((box) => box.closest('span')?.textContent);
     expect(offered).toEqual(['Date', 'Broker', 'Account', 'Stock Ticker Symbol', 'Original Currency', 'Description']);
 
-    // Nothing is known of what the dividends share: the date and the broker start empty.
     await dialog.getByRole('checkbox', { name: 'Update Date' }).click();
     await expect.element(dialog.getByRole('textbox', { name: /Date/ })).toHaveValue('');
     await dialog.getByRole('checkbox', { name: 'Update Broker' }).click();

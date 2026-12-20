@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { builtInSetup, proposalsSetup, sideOf, unwrap } from './helpers';
 
-/** A rule of the transaction of this description only. */
 const only = (description: string) => [
   { field: 'description' as const, operator: 'is' as const, values: [description] },
 ];
 
-/** The labels of the shared proposals of the transactions of these descriptions. */
 const sharedOf = ({ services, tx }: Pick<ReturnType<typeof proposalsSetup>, 'services' | 'tx'>, ...of: string[]) =>
   services.proposals.shared(of.map(tx)).map((each) => each.label);
 

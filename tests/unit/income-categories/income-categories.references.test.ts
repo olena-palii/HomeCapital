@@ -1,26 +1,26 @@
 import { describe, it, expect } from 'vitest';
 import { createServices } from '@services';
-import { DrizzleRepository, incomes, memoryDb } from '@db';
+import { memoryDb } from '@db';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 import { unwrap } from '../helpers';
 import { newBalanceServices } from '../balances/helpers';
 
 const IN_USE = 'Categories with related incomes cannot be deleted.\nPlease delete or reassign the incomes first.';
 
-/** Services on one DB, with an income in each of these categories (the income service does not exist yet). */
 function setup(used: string[], unused: string[]) {
   const db = memoryDb();
   const services = createServices(db, new FakeRatesClient(() => undefined), () => NOW);
   const ids = new Map<string, number>();
   for (const name of [...used, ...unused]) ids.set(name, unwrap(services.incomeCategories.create({ name })).id);
-  new DrizzleRepository(db, incomes).insert(
-    used.map((name) => ({
-      date: '2026-03-10',
-      original_amount: 100,
-      original_currency: 'EUR',
-      category_id: ids.get(name)!,
-    })),
-  );
+  for (const name of used)
+    unwrap(
+      services.incomes.create({
+        date: '2026-03-10',
+        original_amount: 100,
+        original_currency: 'EUR',
+        category_id: ids.get(name)!,
+      }),
+    );
   return { services, ids };
 }
 

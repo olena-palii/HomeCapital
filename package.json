@@ -1,7 +1,7 @@
 {
   "name": "home-capital",
   "private": true,
-  "version": "1.0.8",
+  "version": "1.0.9",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -14,7 +14,7 @@
     "seed:rates": "tsx scripts/generate-rates-seed.ts",
     "typecheck": "tsc --noEmit",
     "format": "prettier --write \"src/**/*.{ts,tsx}\" \"electron/**/*.{ts,tsx}\" \"tests/**/*.{ts,tsx}\" \"docs/**/*.md\" \"*.md\"",
-    "lint": "eslint . --report-unused-disable-directives --max-warnings 0",
+    "lint": "tsx scripts/check-comments.ts && eslint . --report-unused-disable-directives --max-warnings 0",
     "sync:main": "tsx scripts/release-flow/cli.ts sync",
     "check:release": "tsx scripts/release-flow/cli.ts check",
     "check:all": "tsx scripts/release-flow/cli.ts check",

@@ -14,7 +14,6 @@ export type CategorySparklinePoint = {
 };
 
 export type CategorySparklineItem = {
-  /** Stable identifier passed back to `onSelect` when the card is clicked. */
   key: string;
   name: string;
   color: string;
@@ -24,7 +23,6 @@ export type CategorySparklineItem = {
   firstAmount: number;
   latestYear: number;
   latestAmount: number;
-  /** Optional override for which direction of growth is favorable on this card; wins over the grid's `favorable`. */
   favorable?: 'up' | 'down';
 };
 
@@ -33,7 +31,6 @@ export type CategorySparklineGridProps = {
   selectedYear?: number;
   currencySymbol: string;
   initialLimit?: number;
-  /** Which direction of growth is favorable: `'down'` for expenses (default), `'up'` for incomes. */
   favorable?: 'up' | 'down';
   onSelect?: (key: string) => void;
 };
@@ -49,7 +46,6 @@ type DotProps = {
   payload?: SparklineDatum;
 };
 
-/** 3-column responsive grid of per-category multi-year sparkline cards. */
 export function CategorySparklineGrid({
   items,
   selectedYear,

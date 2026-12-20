@@ -8,15 +8,10 @@ import { Tooltip } from './Tooltip';
 
 type Common<V extends string> = {
   options: readonly SelectOption<V>[];
-  /** The visible label above the buttons, which also names them as a group: a field of a form. */
   label?: string;
-  /** Adds `*` after the label. */
   required?: boolean;
-  /** The buttons take the whole width of their place, each an equal part of it. */
   stretch?: boolean;
-  /** Each button shows the icon of its option alone; the label names it and is its tooltip. Every option has an icon. */
   iconOnly?: boolean;
-  /** Layout only. */
   className?: string;
 };
 
@@ -35,11 +30,9 @@ const itemClass = classes(
   focusRingInside,
 );
 
-/** Row of joined buttons with a single or a multiple choice ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
   const { label, required, stretch, iconOnly } = props;
   const labelHidden = useContext(FieldLabelHidden);
-  /** Puts the label above the buttons; a group without one is the buttons alone. */
   const framed = (group: ReactNode) =>
     label ? (
       <div
@@ -68,7 +61,6 @@ export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
         className={classes(itemClass, stretch && 'flex-1 text-center', Icon && 'p-0')}
       >
         {Icon ? (
-          // The tooltip is on what the button holds: on the button itself it would take over its pressed state.
           <Tooltip content={option.label}>
             <span className="flex px-2 py-1.5">
               <Icon className="size-4" aria-hidden />
@@ -87,8 +79,11 @@ export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
       <RadixToggleGroup.Root
         type="single"
         value={props.value}
-        // Radix sends '' when the selected button is clicked again; a single group always keeps its value.
-        onValueChange={(v) => v && onChange(v as V)}
+        onValueChange={(v) => {
+          const radixDeselectOfChosen = v === '';
+          if (!radixDeselectOfChosen) onChange(v as V);
+        }}
+
         className={classes(groupClass, stretch && 'flex w-full', props.className)}
       >
         {items}

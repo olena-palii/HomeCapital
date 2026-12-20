@@ -17,7 +17,6 @@ export type RunwayBarsChartProps = {
   currencySymbol: string;
 };
 
-/** Horizontal two-part bars comparing runway scenarios on a shared axis of months. */
 export function RunwayBarsChart({ scenarios, currencySymbol }: RunwayBarsChartProps) {
   const maxMonths = Math.max(
     1,

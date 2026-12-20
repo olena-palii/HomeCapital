@@ -5,7 +5,6 @@ import { oneStep } from '../transactions/helpers';
 import { newIpc, newServices } from '../ipc/helpers';
 import { stored } from '../expenses/helpers';
 
-/** Services with one category, and a way to add an expense of 10 in it. */
 function withExpenses(services: Services = newServices()) {
   const category_id = unwrap(services.categories.create({ name: 'Food' })).id;
   const spend = (date: string, original_currency = 'UAH') =>
@@ -13,7 +12,6 @@ function withExpenses(services: Services = newServices()) {
   return { services, spend };
 }
 
-/** Years of the list. */
 function years(services: Services): number[] {
   return services.years.list().map((p) => p.year);
 }
@@ -66,7 +64,7 @@ describe('YearService.list', () => {
     expect(years(services)).toEqual([2022, 2023, 2024]);
   });
 
-  it('lists the years of transfers', () => {
+  it('lists the years of transfers, both years of one received in another year than it was sent', () => {
     const { services, spend } = withExpenses();
     spend('2025-05-10');
     const account = unwrap(services.accounts.create({ institution_id: 0, name: 'Wallet' }));
@@ -79,7 +77,6 @@ describe('YearService.list', () => {
       }),
     );
     expect(years(services)).toEqual([2023, 2024, 2025]);
-    // A transfer received in another year than it was sent is in both years.
     unwrap(
       services.transfers.create({
         ...{ from_account_id: account.id, sent_date: '2021-12-31', sent_amount: 10, sent_currency: 'EUR' },

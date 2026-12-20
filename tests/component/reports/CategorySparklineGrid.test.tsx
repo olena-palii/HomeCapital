@@ -60,21 +60,22 @@ describe('CategorySparklineGrid', () => {
     await expect.element(screen.getByText('2023: 1k €').first()).toBeVisible();
     await expect.element(screen.getByText('2024: 1.2k €').first()).toBeVisible();
 
-    // Wait for Recharts to render curves and dots.
-    await expect.poll(() => screen.container.querySelectorAll('.recharts-area-curve').length).toBe(5);
+    const curvesDrawnByRecharts = () => screen.container.querySelectorAll<SVGPathElement>('.recharts-area-curve');
+    await expect.poll(() => curvesDrawnByRecharts().length).toBe(5);
 
-    // Housing & Other have partial final points, so each renders a dashed curve ("4 3").
-    const dashedCurves = [...screen.container.querySelectorAll<SVGPathElement>('.recharts-area-curve')].filter(
-      (curve) => getComputedStyle(curve).strokeDasharray === '4px, 3px',
+    const partialFinalPointDash = '4px, 3px';
+    const curvesOfHousingAndOther = [...curvesDrawnByRecharts()].filter(
+      (curve) => getComputedStyle(curve).strokeDasharray === partialFinalPointDash,
     );
-    expect(dashedCurves).toHaveLength(2);
+    expect(curvesOfHousingAndOther).toHaveLength(2);
 
-    // Selected year 2024 is highlighted with r="4"; other years have r="2".
+    const selectedYearDotRadius = '4';
+    const otherYearDotRadius = '2';
     const dots = [...screen.container.querySelectorAll<SVGCircleElement>('.recharts-area-dots circle')];
-    const largeDots = dots.filter((dot) => dot.getAttribute('r') === '4');
-    const regularDots = dots.filter((dot) => dot.getAttribute('r') === '2');
-    expect(largeDots).toHaveLength(3);
-    expect(regularDots).toHaveLength(5);
+    const dotsOfSelected2024 = dots.filter((dot) => dot.getAttribute('r') === selectedYearDotRadius);
+    const dotsOfOtherYears = dots.filter((dot) => dot.getAttribute('r') === otherYearDotRadius);
+    expect(dotsOfSelected2024).toHaveLength(3);
+    expect(dotsOfOtherYears).toHaveLength(5);
   });
 
   it('shows all categories by default and supports optional initialLimit toggling', async () => {
@@ -121,10 +122,11 @@ describe('CategorySparklineGrid', () => {
     const dots = () => screen.container.querySelectorAll<SVGCircleElement>('.recharts-area-dots circle');
     await expect.poll(() => dots().length).toBe(3);
 
-    // With favorable="up", positive growth uses text-success.
-    const growthColor = getComputedStyle(screen.getByText('+20.0%', { exact: true }).element()).color;
+    const positiveGrowthColorWhenFavorableUp = getComputedStyle(
+      screen.getByText('+20.0%', { exact: true }).element(),
+    ).color;
     const successColor = getComputedStyle(screen.getByText('success', { exact: true }).element()).color;
-    expect(growthColor).toBe(successColor);
+    expect(positiveGrowthColorWhenFavorableUp).toBe(successColor);
 
     const surface = screen.container.querySelector<SVGSVGElement>('svg.recharts-surface')!;
     const bounds = surface.getBoundingClientRect();

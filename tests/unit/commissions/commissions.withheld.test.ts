@@ -57,8 +57,8 @@ describe('CommissionService withholding commission', () => {
     expect(unwrap(services.commissions.update(plain.id, { withheld: true, income_id: paid.id })).income_id).toBe(
       paid.id,
     );
-    // A patch that takes the mark away and names a record says two things at once: it is rejected, not half done.
-    expect(services.commissions.update(plain.id, { withheld: false, income_id: paid.id })).toEqual({
+    const unmarksAndNamesARecord = { withheld: false, income_id: paid.id };
+    expect(services.commissions.update(plain.id, unmarksAndNamesARecord)).toEqual({
       ok: false,
       issues: [{ field: 'income_id', ...issue }],
     });

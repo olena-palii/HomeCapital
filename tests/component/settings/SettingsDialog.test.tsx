@@ -4,10 +4,10 @@ import { page } from 'vitest/browser';
 import { SettingsDialog } from '../../../src/components/settings';
 import type { BackupAttempt, BackupsProps, BackupsState } from '../../../src/components/settings';
 import { tokenColor } from '../token-color';
+import { defaultTestViewport, viewportOfOpeningAppWindow } from '../viewport';
 import { defaultAppearance } from '../../../src/styles/theme';
 
-/** A schedule that is on, with a backup this morning and an attempt that failed an hour later. */
-const failedState: BackupsState = {
+const onWithMorningBackupAndFailedAttemptHourLater: BackupsState = {
   enabled: true,
   folder: '/Users/me/Documents/Home Capital Backups',
   frequency: 'daily',
@@ -20,12 +20,13 @@ const failedState: BackupsState = {
   },
 };
 
-/** The props of the page Backups: the state, no refusal, and spies for its changes. */
-function backups(state: BackupsState | null = failedState, refusal: string | null = null): BackupsProps {
+function backups(
+  state: BackupsState | null = onWithMorningBackupAndFailedAttemptHourLater,
+  refusal: string | null = null,
+): BackupsProps {
   return { state, refusal, onChange: vi.fn(), onChooseFolder: vi.fn(), onRunNow: vi.fn(() => Promise.resolve(null)) };
 }
 
-/** The dialog open on the page Backups. */
 async function openBackups(props: BackupsProps) {
   const screen = await render(
     <SettingsDialog
@@ -39,14 +40,9 @@ async function openBackups(props: BackupsProps) {
   return screen.getByRole('dialog', { name: 'Settings' });
 }
 
-// The size the app window opens at (user-interface.md 3.1), so the wide dialog has its width.
-beforeEach(async () => {
-  await page.viewport(1280, 800);
-});
+beforeEach(viewportOfOpeningAppWindow);
 
-afterEach(async () => {
-  await page.viewport(414, 896);
-});
+afterEach(defaultTestViewport);
 
 describe('SettingsDialog, the page Backups', () => {
   it('says the backups are paused while the demo is open, and Back up now is disabled', async () => {
@@ -86,7 +82,13 @@ describe('SettingsDialog, the page Backups', () => {
 
   it('shows a schedule never set: off, no folder, and no backup yet', async () => {
     const settings = await openBackups(
-      backups({ ...failedState, enabled: false, folder: null, last_backup: null, last_attempt: null }),
+      backups({
+        ...onWithMorningBackupAndFailedAttemptHourLater,
+        enabled: false,
+        folder: null,
+        last_backup: null,
+        last_attempt: null,
+      }),
     );
 
     await expect.element(settings.getByRole('switch', { name: 'Back up on a schedule' })).not.toBeChecked();
@@ -97,7 +99,7 @@ describe('SettingsDialog, the page Backups', () => {
   });
 
   it('turns the schedule on and off, chooses the folder, changes Frequency and Keep, and runs Back up now', async () => {
-    const props = backups({ ...failedState, enabled: false });
+    const props = backups({ ...onWithMorningBackupAndFailedAttemptHourLater, enabled: false });
     const settings = await openBackups(props);
 
     await settings.getByRole('switch', { name: 'Back up on a schedule' }).click();
@@ -125,8 +127,7 @@ describe('SettingsDialog, the page Backups', () => {
     expect(props.onChange).toHaveBeenCalledWith({ enabled: false });
   });
 
-  /** The page whose Back up now answers when the test calls `answer`, with the attempt it gives. */
-  async function waitingRunNow() {
+  async function runNowAnsweringWhenTestCallsAnswer() {
     let answer: (attempt: BackupAttempt | null) => void = () => {};
     const props = backups();
     props.onRunNow = vi.fn(() => new Promise<BackupAttempt | null>((resolve) => (answer = resolve)));
@@ -139,7 +140,7 @@ describe('SettingsDialog, the page Backups', () => {
     settings.getByRole('status', { name: 'Result of Back up now' });
 
   it('Back up now shows Backing up..., disabled, until its answer and for at least one second', async () => {
-    const { props, settings, answer } = await waitingRunNow();
+    const { props, settings, answer } = await runNowAnsweringWhenTestCallsAnswer();
 
     const clicked = Date.now();
     await settings.getByRole('button', { name: 'Back up now' }).click();
@@ -155,7 +156,7 @@ describe('SettingsDialog, the page Backups', () => {
   });
 
   it('Back up now waits for a slow answer longer than one second', async () => {
-    const { settings, answer } = await waitingRunNow();
+    const { settings, answer } = await runNowAnsweringWhenTestCallsAnswer();
 
     await settings.getByRole('button', { name: 'Back up now' }).click();
     await new Promise((resolve) => setTimeout(resolve, 1300));
@@ -166,7 +167,7 @@ describe('SettingsDialog, the page Backups', () => {
   });
 
   it('shows the success of Back up now to its right in success-text, and clears it at the next click', async () => {
-    const { settings, answer } = await waitingRunNow();
+    const { settings, answer } = await runNowAnsweringWhenTestCallsAnswer();
     const button = settings.getByRole('button', { name: 'Back up now' });
     await button.click();
     answer(succeeded);
@@ -184,7 +185,7 @@ describe('SettingsDialog, the page Backups', () => {
   });
 
   it('shows the failure of Back up now to its right in danger-text', async () => {
-    const { settings, answer } = await waitingRunNow();
+    const { settings, answer } = await runNowAnsweringWhenTestCallsAnswer();
     await settings.getByRole('button', { name: 'Back up now' }).click();
     answer(failed);
 
@@ -195,7 +196,7 @@ describe('SettingsDialog, the page Backups', () => {
   });
 
   it('shows no result of a refused Back up now', async () => {
-    const { settings, answer } = await waitingRunNow();
+    const { settings, answer } = await runNowAnsweringWhenTestCallsAnswer();
     await settings.getByRole('button', { name: 'Back up now' }).click();
     answer(null);
 
@@ -204,7 +205,7 @@ describe('SettingsDialog, the page Backups', () => {
   });
 
   it('shows the refusal of a change or of Back up now', async () => {
-    const settings = await openBackups(backups(failedState, 'Choose a folder first'));
+    const settings = await openBackups(backups(onWithMorningBackupAndFailedAttemptHourLater, 'Choose a folder first'));
 
     await expect.element(settings.getByRole('alert')).toHaveTextContent('Choose a folder first');
   });

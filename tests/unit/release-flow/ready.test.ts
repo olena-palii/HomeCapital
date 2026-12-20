@@ -19,8 +19,7 @@ afterAll(removeWorlds);
 const MINE = schema({ tables: `${table('mine')}\n\n\n` });
 const THEIRS = schema({ columns: 'extra: text(),' });
 
-/** Checks that nothing left this computer: the pull request is a draft, and its branch is as it was. */
-async function expectNothingSent(world: World, head: string): Promise<void> {
+async function expectNothingLeftThisComputer(world: World, head: string): Promise<void> {
   expect(world.github.pr!.isDraft).toBe(true);
   expect(await world.remoteHead()).toBe(head);
   expect(world.calls.filter((call) => /^git push|^gh pr (edit|ready)/.test(call))).toEqual([]);
@@ -36,8 +35,7 @@ describe('pr:ready', SLOW, () => {
     await markReady(world.context());
 
     expect(world.github.pr!.isDraft).toBe(false);
-    // The code is checked by the Quality gate, which starts when the pull request is ready.
-    expect(world.checks).toEqual([]);
+    expect(world.checks, 'the Quality gate checks the code once the pull request is ready').toEqual([]);
     expect(await world.branch.state()).toBe(before);
     expect(world.calls.filter((call) => /^git push|^gh pr edit/.test(call))).toEqual([]);
   });
@@ -62,10 +60,9 @@ describe('pr:ready', SLOW, () => {
     await world.land('0.84.1');
 
     expect(await world.stopOf(markReady(world.context()))).toContain('The version is not set');
-    await expectNothingSent(world, head);
+    await expectNothingLeftThisComputer(world, head);
     expect(world.checks).toEqual([]);
-    // It stops before main is brought in, so there is nothing to look through but what is asked for.
-    expect(await world.branch.git('rev-parse', 'HEAD')).toBe(head);
+    expect(await world.branch.git('rev-parse', 'HEAD'), 'it stops before main is brought in').toBe(head);
 
     await world.release();
     await markReady(world.context());
@@ -80,7 +77,7 @@ describe('pr:ready', SLOW, () => {
     await world.openPr({ title: 'Draft', body: 'Later.' });
 
     expect(await world.stopOf(markReady(world.context()))).toContain('CHANGELOG.md has no section of 0.84.1');
-    await expectNothingSent(world, head);
+    await expectNothingLeftThisComputer(world, head);
 
     world.branch.addSection(section('0.84.1', 'Quick Fix', '### Fixed\n\n- A bug.'));
     await world.branch.commit('Section');
@@ -130,7 +127,7 @@ describe('pr:ready', SLOW, () => {
     await world.land(mains, (other) => other.migrate('theirs', schema({ view: view('id + 0 as id') })));
 
     expect(await world.stopOf(markReady(world.context()))).toContain('id + 0 as id');
-    await expectNothingSent(world, head);
+    await expectNothingLeftThisComputer(world, head);
     expect(await world.branch.state()).toBe(before);
   });
 

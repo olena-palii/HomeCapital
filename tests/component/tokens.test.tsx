@@ -61,7 +61,10 @@ function parseComputedColor(value: string): Rgba {
   if (match) {
     return [Number(match[1]), Number(match[2]), Number(match[3]), match[4] === undefined ? 1 : Number(match[4])];
   }
-  // Resolve modern CSS color spaces (`oklch(...)`, `color(srgb ...)`) via Chromium's canvas color engine.
+  return rgbaOfModernColorSpaceByCanvas(value);
+}
+
+function rgbaOfModernColorSpaceByCanvas(value: string): Rgba {
   if (!colorCanvasCtx) {
     const canvas = document.createElement('canvas');
     canvas.width = 1;
@@ -182,7 +185,11 @@ describe('design tokens', () => {
     document.documentElement.dataset.theme = 'dark';
 
     expect([button.backgroundColor, button.color]).toEqual(['rgb(214, 214, 220)', 'rgb(24, 24, 27)']);
-    // What else is primary stays a gray under white: tooltips, checked checkboxes, the active menu item.
+  });
+
+  it('in the dark theme, the rest of primary (tooltips, checked checkboxes, the active menu item) stays a gray under white', async () => {
+    document.documentElement.dataset.theme = 'dark';
+
     const primary = await styleOf('bg-primary text-on-primary');
     expect([primary.backgroundColor, primary.color]).toEqual(['rgb(82, 82, 91)', 'rgb(255, 255, 255)']);
   });
@@ -242,14 +249,13 @@ describe('design tokens', () => {
     expect((await styleOf('text-link-hover')).color).toBe('rgb(147, 185, 250)');
   });
 
-  it('semantic button colors adapt automatically via lightness/chroma knobs across dark themes', async () => {
+  it('semantic button colors adapt across dark themes: Obsidian, the deeper one, has a darker danger button than Ash', async () => {
     const remove = await styleOf('bg-danger');
     applyAppearance({ ...defaultAppearance, mode: 'dark', dark: 'ash' });
     const ashDanger = parseComputedColor(remove.backgroundColor);
     applyAppearance({ ...defaultAppearance, mode: 'dark', dark: 'obsidian' });
     const obsidianDanger = parseComputedColor(remove.backgroundColor);
 
-    // Obsidian is deeper so its button is slightly calmer/darker than Ash's.
     expect(relativeLuminance([obsidianDanger[0], obsidianDanger[1], obsidianDanger[2]])).toBeLessThan(
       relativeLuminance([ashDanger[0], ashDanger[1], ashDanger[2]]),
     );
@@ -270,7 +276,7 @@ describe('design tokens', () => {
     expect(neutral.backgroundColor).toBe('rgba(113, 113, 122, 0.3)');
   });
 
-  it('message boxes adapt to the surface of each dark theme without sinking below it', async () => {
+  it('message boxes adapt to the surface of each dark theme without sinking below it: Ash has the lighter success box', async () => {
     const success = await styleOf('bg-success-soft');
     const surface = await styleOf('bg-surface');
 
@@ -282,7 +288,6 @@ describe('design tokens', () => {
     const ashBox = parseComputedColor(success.backgroundColor);
     const ashSurf = parseComputedColor(surface.backgroundColor);
 
-    // Ash's success-soft is lighter than Obsidian's and brighter than Ash's own surface.
     expect(relativeLuminance([ashBox[0], ashBox[1], ashBox[2]])).toBeGreaterThan(
       relativeLuminance([obsidianBox[0], obsidianBox[1], obsidianBox[2]]),
     );

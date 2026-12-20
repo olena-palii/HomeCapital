@@ -8,8 +8,7 @@ import { newIpc } from './helpers';
 
 let dir: string;
 
-/** Lines of this launch's log file, without the timestamp. */
-const logLines = () =>
+const logLinesOfThisLaunchWithoutTimestamp = () =>
   fs
     .readdirSync(dir)
     .flatMap((f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n'))
@@ -29,12 +28,14 @@ afterEach(() => {
 describe('IPC logging', () => {
   it('logs a user action with its arguments and result', async () => {
     await newIpc().call('categories:create', { name: 'Food' });
-    expect(logLines()).toEqual(['[INFO] categories:create args=[{"name":"Food"}] -> id=1']);
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual(['[INFO] categories:create args=[{"name":"Food"}] -> id=1']);
   });
 
   it('logs a CSV save with the file name and the row count, never the cells', async () => {
     await newIpc().call('files:saveCsv', 'categories-2026-11-20.csv', [['Name'], ['Secret'], ['Food']]);
-    expect(logLines()).toEqual(['[INFO] files:saveCsv args=name="categories-2026-11-20.csv" rows=2 -> ok']);
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual([
+      '[INFO] files:saveCsv args=name="categories-2026-11-20.csv" rows=2 -> ok',
+    ]);
   });
 
   it('logs a PNG save with the file name and the size of the image, never the image', async () => {
@@ -43,12 +44,14 @@ describe('IPC logging', () => {
       'expenses-pie-chart-2025-EUR.png',
       `data:image/png;base64,${'A'.repeat(4000)}`,
     );
-    expect(logLines()).toEqual(['[INFO] files:savePng args=name="expenses-pie-chart-2025-EUR.png" chars=4022 -> ok']);
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual([
+      '[INFO] files:savePng args=name="expenses-pie-chart-2025-EUR.png" chars=4022 -> ok',
+    ]);
   });
 
   it('does not log a successful read', async () => {
     await newIpc().call('categories:list', { search: 'F' });
-    expect(logLines()).toEqual([]);
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual([]);
   });
 
   it('does not log a failed Result of a read', async () => {
@@ -58,7 +61,7 @@ describe('IPC logging', () => {
       currency: 'GBP',
     });
     expect(res).toMatchObject({ ok: false });
-    expect(logLines()).toEqual([]);
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual([]);
   });
 
   it.each([
@@ -68,7 +71,7 @@ describe('IPC logging', () => {
     const ipc = newIpc();
     ipc.closeDb();
     await ipc.call(channel, ...args).catch(() => undefined);
-    expect(logLines()[0]).toMatch(
+    expect(logLinesOfThisLaunchWithoutTimestamp()[0]).toMatch(
       `[ERROR] ${channel} failed args=${json}: TypeError: The database connection is not open`,
     );
   });
@@ -77,7 +80,7 @@ describe('IPC logging', () => {
     await newIpc()
       .call('transactions:statementAmounts')
       .catch(() => undefined);
-    expect(logLines()[0]).toMatch(
+    expect(logLinesOfThisLaunchWithoutTimestamp()[0]).toMatch(
       /^\[ERROR\] transactions:statementAmounts failed args=steps=\[\] options=\{\}: TypeError/,
     );
   });
@@ -95,7 +98,7 @@ describe('IPC logging', () => {
     await ipc.call('transactions:statementDates', steps);
     await ipc.call('transactions:statementAmounts', steps[0]);
     await ipc.call('transactions:importStatement', steps, options);
-    const lines = logLines().filter((l) => l.includes('transactions:'));
+    const lines = logLinesOfThisLaunchWithoutTimestamp().filter((l) => l.includes('transactions:'));
     expect(lines).toHaveLength(1);
     expect(lines[0]).toMatch(
       /^\[INFO\] transactions:importStatement args=steps=\[\{"name":"Cards","rows":1,"header":\["date",/,
@@ -110,7 +113,7 @@ describe('IPC logging', () => {
     const ids = ['A', 'B', 'C'].map((name) => unwrap(ipc.services.categories.create({ name })).id);
     await ipc.call('categories:batchUpdate', ids, { mandatory: true });
     await ipc.call('categories:batchDelete', ids);
-    expect(logLines()).toEqual([
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual([
       '[INFO] categories:batchUpdate args=ids=3 patch={"mandatory":true} -> updated=3',
       expect.stringMatching(/^\[INFO\] categories:batchDelete args=ids=3 -> /),
     ]);
@@ -122,7 +125,7 @@ describe('IPC logging', () => {
   ])('logs a failed %s as its issue messages', async (_kind, channel, args) => {
     const res = (await newIpc().call(channel, ...args)) as { ok: false; issues: { message: string }[] };
     expect(res.ok).toBe(false);
-    expect(logLines()).toEqual([
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual([
       `[INFO] ${channel} args=${JSON.stringify(args)} -> issues=${res.issues.map((i) => i.message).join('; ')}`,
     ]);
   });
@@ -132,7 +135,7 @@ describe('IPC logging', () => {
     const food = unwrap(ipc.services.categories.create({ name: 'Food' }));
     await ipc.call('categories:batchDelete', [food.id]);
     expect(
-      logLines()
+      logLinesOfThisLaunchWithoutTimestamp()
         .filter((l) => l.includes('categories:'))
         .map((l) => l.split(' -> ')[1]),
     ).toEqual(['deleted=1 failed=0 errors=0']);
@@ -142,8 +145,8 @@ describe('IPC logging', () => {
     const ipc = newIpc();
     const gbp = ipc.services.currencies.list({ search: 'GBP' }).items[0];
     await ipc.call('currencies:favorite', gbp.id);
-    // The sync the call starts logs on its own.
-    expect(logLines().filter((line) => !line.includes('Rates sync'))).toEqual([
+    const logsOfTheSyncTheCallStarts = (line: string) => line.includes('Rates sync');
+    expect(logLinesOfThisLaunchWithoutTimestamp().filter((line) => !logsOfTheSyncTheCallStarts(line))).toEqual([
       `[INFO] currencies:favorite args=[${gbp.id}] -> ok`,
     ]);
   });
@@ -152,6 +155,6 @@ describe('IPC logging', () => {
     const ipc = newIpc();
     ipc.services.categories.create({ name: 'Food' });
     await ipc.call('categories:export', {}, ['name']);
-    expect(logLines()).toEqual(['[INFO] categories:export args=[{},["name"]] -> rows=2']);
+    expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual(['[INFO] categories:export args=[{},["name"]] -> rows=2']);
   });
 });

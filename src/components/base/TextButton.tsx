@@ -3,10 +3,6 @@ import { classes, focusRing } from '../../styles/classes';
 
 export type TextButtonProps = ButtonHTMLAttributes<HTMLButtonElement>;
 
-/**
- * Button that looks like a link ([user-interface.md 2](../../../docs/user-interface.md#2-components)): Reset in
- * the filter panel, Clear selection in the selection bar.
- */
 export function TextButton({ className, type = 'button', ...props }: TextButtonProps) {
   return (
     <button

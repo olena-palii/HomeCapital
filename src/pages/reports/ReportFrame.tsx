@@ -6,36 +6,22 @@ import type { ReportPeriodBarProps } from '../../components/reports';
 import type { Report } from './useReport';
 
 export type ReportFrameProps<V extends string> = {
-  /** "Expenses Report". */
   title: string;
-  /** The loaded calls of the page: whether they are stale and whether the first load still runs. */
   report: Pick<Report<Record<string, unknown>>, 'stale' | 'firstLoad'>;
-  /** Shows the refresh pill also when something the report does not load is stale, such as stock prices. */
   stale?: boolean;
   onRefresh: () => void;
-  /** The period bar; nothing until the period is known. */
   periodBar?: ReportPeriodBarProps | null;
-  /** Accessible name of the tab list, for example "Expenses report sections". */
   tabsLabel: string;
   tabs: readonly Tab<V>[];
   tab: V;
   onTabChange: (tab: V) => void;
-  /** The tabs with nothing to show: the open one shows a single empty state instead of its sections. */
   emptyTabs: Partial<Record<V, boolean>>;
-  /** Text of that empty state, for example "No data available for 2025". */
   emptyText: string;
-  /** The "Could not export" alert of `useReportExport`. */
   exportAlert?: ReactNode;
-  /** The element around the period bar and the tabs: a page finds the scrolled working area from it. */
   rootRef?: Ref<HTMLDivElement>;
-  /** The sections of the open tab. */
   children: ReactNode;
 };
 
-/**
- * The frame every report page has ([user-interface.md 4.7](../../../docs/user-interface.md#47-report-page)):
- * the title, the period bar, the tabs, and the sections of the open tab or its empty state.
- */
 export function ReportFrame<V extends string>({
   title,
   report,

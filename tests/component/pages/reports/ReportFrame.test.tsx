@@ -13,8 +13,7 @@ const tabs: readonly Tab<ReportTab>[] = [
   { value: 'history', label: 'History', icon: History },
 ];
 
-/** A frame that keeps its open tab, with a section per tab. */
-function Frame(props: Partial<ReportFrameProps<ReportTab>>) {
+function FrameKeepingItsTab(props: Partial<ReportFrameProps<ReportTab>>) {
   const [tab, setTab] = useState<ReportTab>('overview');
   return (
     <ReportFrame
@@ -37,7 +36,9 @@ function Frame(props: Partial<ReportFrameProps<ReportTab>>) {
 
 describe('ReportFrame', () => {
   it('shows the title, the period bar, the tabs, and the sections of the open tab', async () => {
-    const screen = await render(<Frame periodBar={{ period: '2025-03-01 – 2025-11-22', monthlyNote: 'Mar–Oct' }} />);
+    const screen = await render(
+      <FrameKeepingItsTab periodBar={{ period: '2025-03-01 – 2025-11-22', monthlyNote: 'Mar–Oct' }} />,
+    );
 
     await expect.element(screen.getByRole('heading', { level: 1, name: 'Expenses Report' })).toBeVisible();
     await expect.element(screen.getByText('2025-03-01 – 2025-11-22')).toBeVisible();
@@ -50,13 +51,13 @@ describe('ReportFrame', () => {
   });
 
   it('has no period bar until the period is known', async () => {
-    const screen = await render(<Frame periodBar={null} />);
+    const screen = await render(<FrameKeepingItsTab periodBar={null} />);
     await expect.element(screen.getByText('Overview sections')).toBeVisible();
     expect(screen.getByText('Report Period:').query()).toBeNull();
   });
 
   it('the open tab shows one empty state instead of its sections when it is empty', async () => {
-    const screen = await render(<Frame emptyTabs={{ history: true }} />);
+    const screen = await render(<FrameKeepingItsTab emptyTabs={{ history: true }} />);
     await expect.element(screen.getByText('Overview sections')).toBeVisible();
     expect(screen.getByText('No data available for 2025').query()).toBeNull();
 
@@ -67,15 +68,15 @@ describe('ReportFrame', () => {
 
   it('shows the refresh pill when the report or something else of the page is stale, and the export alert', async () => {
     const onRefresh = vi.fn();
-    const screen = await render(<Frame onRefresh={onRefresh} exportAlert={<p>Could not export</p>} />);
+    const screen = await render(<FrameKeepingItsTab onRefresh={onRefresh} exportAlert={<p>Could not export</p>} />);
     expect(screen.getByRole('button', { name: 'Refresh' }).query()).toBeNull();
     await expect.element(screen.getByText('Could not export')).toBeVisible();
 
-    await screen.rerender(<Frame onRefresh={onRefresh} stale />);
+    await screen.rerender(<FrameKeepingItsTab onRefresh={onRefresh} stale />);
     await screen.getByRole('button', { name: 'Refresh' }).click();
     expect(onRefresh).toHaveBeenCalledOnce();
 
-    await screen.rerender(<Frame report={{ stale: true, firstLoad: false }} />);
+    await screen.rerender(<FrameKeepingItsTab report={{ stale: true, firstLoad: false }} />);
     await expect.element(screen.getByRole('button', { name: 'Refresh' })).toBeVisible();
   });
 });

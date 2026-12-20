@@ -1,7 +1,3 @@
-/**
- * The column of the app icon (build/icon.svg) without its tile: a pediment, four columns, and a base, all in `ink`.
- * @param className - size and placement.
- */
 export function AppMark({ className }: { className?: string }) {
   return (
     <svg viewBox="262 254 500 515" className={className} aria-hidden>

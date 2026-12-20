@@ -5,14 +5,18 @@ import type { Api } from '@ipc/contract';
 import { TransfersPage } from '../../../src/pages/TransfersPage';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs } from '../fake-api';
-import { ACCOUNTS, KORUNA, incoming, outgoing, transfer } from './transfer-fixtures';
+import {
+  ACCOUNTS_IN_CHOICES_ORDER_CASH_FIRST,
+  KORUNA,
+  incomingOnly,
+  outgoingOnly,
+  transfer,
+} from './transfer-fixtures';
 import type { TransferRow } from './transfer-fixtures';
 
-/** A total of the summary: this many sides of 1700 EUR. */
-const total = (count: number) => ({ totalAmount: 1700, currency: 'EUR', unconverted: 0, count });
+const sidesOf1700Eur = (count: number) => ({ totalAmount: 1700, currency: 'EUR', unconverted: 0, count });
 
-/** A `transfers.list` that answers with these rows, counting their sides. */
-const listStub = (items: TransferRow[] = [transfer(1)]) =>
+const recordingList = (items: TransferRow[] = [transfer(1)]) =>
   vi.fn<Api['transfers']['list']>(() =>
     Promise.resolve({
       items,
@@ -21,13 +25,12 @@ const listStub = (items: TransferRow[] = [transfer(1)]) =>
       page: 1,
       size: 10,
       summary: {
-        sent: total(items.filter((item) => item.outgoing_id !== null).length),
-        received: total(items.filter((item) => item.incoming_id !== null).length),
+        sent: sidesOf1700Eur(items.filter((item) => item.outgoing_id !== null).length),
+        received: sidesOf1700Eur(items.filter((item) => item.incoming_id !== null).length),
       },
     }),
   );
 
-/** Every currency of the backend: EUR, USD, and CZK, the first two default. */
 const currencyApi = {
   list: () =>
     Promise.resolve({
@@ -51,14 +54,13 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD']),
 };
 
-/** Sets `window.api` with one transfer, every account, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
     currencies: { ...currencyApi, ...stubs.currencies },
-    accounts: { choices: () => Promise.resolve(ACCOUNTS), ...stubs.accounts },
+    accounts: { choices: () => Promise.resolve(ACCOUNTS_IN_CHOICES_ORDER_CASH_FIRST), ...stubs.accounts },
     transfers: {
-      list: listStub(),
+      list: recordingList(),
       originalCurrencies: () => Promise.resolve(['EUR', 'CZK']),
       options: () => Promise.resolve(['1', '2', '4']),
       candidates: () => Promise.resolve({ ok: true as const, data: [] }),
@@ -66,15 +68,13 @@ const installApi = (stubs: ApiStubs = {}) =>
     },
   });
 
-/** The page for 2025 in EUR, with converted amounts unless told otherwise. */
 const page = (converted = true) => (
   <TransfersPage scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted }} onWrite={() => {}} />
 );
 
-/** The transfers of the table test: one as received as sent, one sent only, one received later in koruna. */
 const ROWS = [
   transfer(1),
-  outgoing(2, { type: 'atm' }),
+  outgoingOnly(2, { type: 'atm' }),
   transfer(3, {
     type: 'fx',
     sent_description: 'To koruna',
@@ -86,44 +86,57 @@ const ROWS = [
   }),
 ];
 
+const SENT = ['Sent Date', 'From Account', 'Sent Amount', 'Sent Ccy', 'Sent Description'];
+const RECEIVED = ['Received Date', 'To Account', 'Received Amount', 'Received Ccy', 'Received Description'];
+const BOTH_SIDES_VALUE_BY_VALUE = [
+  'Sent Date',
+  'Received Date',
+  'From Account',
+  'To Account',
+  'Sent Amount',
+  'Sent Ccy',
+  'Received Amount',
+  'Received Ccy',
+  'Sent Description',
+  'Received Description',
+];
+
+const renderTable = async () => {
+  const list = recordingList(ROWS);
+  installApi({ transfers: { list } });
+  const screen = await render(page());
+  const table = screen.getByRole('table', { name: 'Transfers' });
+  await expect.element(table.getByText('Rent')).toBeVisible();
+  const headers = () =>
+    table
+      .getByRole('columnheader')
+      .elements()
+      .map((header) => header.textContent);
+  const cells = (text: string) =>
+    table
+      .getByRole('row')
+      .filter({ hasText: text })
+      .getByRole('cell')
+      .elements()
+      .map((cell) => cell.textContent);
+  const openShow = async () => {
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    return screen.getByRole('region', { name: 'Filters' }).getByRole('group', { name: 'Show' });
+  };
+  return { list, screen, headers, cells, openShow };
+};
+
 describe('Transfers page', () => {
-  it('shows the type, what was sent, and what was received; Show keeps the transfers and the columns of one side', async () => {
-    const list = listStub(ROWS);
-    installApi({ transfers: { list } });
-    const screen = await render(page());
-    const table = screen.getByRole('table', { name: 'Transfers' });
-    await expect.element(table.getByText('Rent')).toBeVisible();
-    const headers = () =>
-      table
-        .getByRole('columnheader')
-        .elements()
-        .map((header) => header.textContent);
-    const SENT = ['Sent Date', 'From Account', 'Sent Amount', 'Sent Ccy', 'Sent Description'];
-    const RECEIVED = ['Received Date', 'To Account', 'Received Amount', 'Received Ccy', 'Received Description'];
-    // The two sides stand value by value, so the two dates, accounts, and amounts are next to each other.
-    const BOTH = [
-      'Sent Date',
-      'Received Date',
-      'From Account',
-      'To Account',
-      'Sent Amount',
-      'Sent Ccy',
-      'Received Amount',
-      'Received Ccy',
-      'Sent Description',
-      'Received Description',
-    ];
-    expect(headers()).toEqual(['Type', ...BOTH]);
-    const cells = (text: string) =>
-      table
-        .getByRole('row')
-        .filter({ hasText: text })
-        .getByRole('cell')
-        .elements()
-        .map((cell) => cell.textContent);
-    // The first cell is the checkbox of the row, the last one its edit button.
-    const pick = (text: string, places: number[]) => places.map((place) => cells(text)[place]);
-    expect(pick('Rent', [1, 2, 4, 6, 7, 10])).toEqual([
+  it('shows the type, then the two sides value by value, so the two dates, accounts, and amounts are next to each other', async () => {
+    const { list, headers } = await renderTable();
+    expect(headers()).toEqual(['Type', ...BOTH_SIDES_VALUE_BY_VALUE]);
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('has');
+  });
+
+  it('a row shows what was sent and what was received, between its checkbox and its edit button', async () => {
+    const { cells } = await renderTable();
+    const cellsAt = (text: string, places: number[]) => places.map((place) => cells(text)[place]);
+    expect(cellsAt('Rent', [1, 2, 4, 6, 7, 10])).toEqual([
       'Transfer',
       '2025-03-10',
       'Monobank-Black',
@@ -131,15 +144,8 @@ describe('Transfers page', () => {
       'EUR',
       'Rent',
     ]);
-    // The converted amount with the display currency; a side that does not exist is empty.
-    expect(pick('To koruna', [3, 5, 8, 9, 11])).toEqual([
-      '2025-03-12',
-      'Monobank-White26••••1234',
-      '99.00',
-      'EUR',
-      'From euro',
-    ]);
-    expect(cells('Withdrawn').slice(1, -1)).toEqual([
+    const betweenCheckboxAndEditButton = cells('Withdrawn').slice(1, -1);
+    expect(betweenCheckboxAndEditButton).toEqual([
       'ATM',
       '2025-03-10',
       '',
@@ -152,10 +158,22 @@ describe('Transfers page', () => {
       'Withdrawn',
       '',
     ]);
-    expect(list.mock.lastCall?.[0]).not.toHaveProperty('has');
+  });
 
-    await screen.getByRole('button', { name: 'Filters' }).click();
-    const show = screen.getByRole('region', { name: 'Filters' }).getByRole('group', { name: 'Show' });
+  it('a received side shows the converted amount with the display currency, and a side that does not exist is empty', async () => {
+    const { cells } = await renderTable();
+    expect([3, 5, 8, 9, 11].map((place) => cells('To koruna')[place])).toEqual([
+      '2025-03-12',
+      'Monobank-White26••••1234',
+      '99.00',
+      'EUR',
+      'From euro',
+    ]);
+  });
+
+  it('Show keeps the transfers and the columns of one side, and Reset shows every transfer and every column again', async () => {
+    const { list, screen, headers, openShow } = await renderTable();
+    const show = await openShow();
     await expect.element(show.getByRole('radio', { name: 'All' })).toBeChecked();
     await show.getByRole('radio', { name: 'Sent' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ has: 'outgoing' });
@@ -163,21 +181,28 @@ describe('Transfers page', () => {
     await show.getByRole('radio', { name: 'Received' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ has: 'incoming' });
     await expect.poll(headers).toEqual(['Type', ...RECEIVED]);
-    // Reset shows every transfer and every column again.
+
     await screen.getByRole('button', { name: 'Reset' }).click();
-    await expect.poll(headers).toEqual(['Type', ...BOTH]);
+    await expect.poll(headers).toEqual(['Type', ...BOTH_SIDES_VALUE_BY_VALUE]);
     expect(list.mock.lastCall?.[0]).not.toHaveProperty('has');
-    // A column hidden in Columns stays hidden whatever Show hides and shows.
+  });
+
+  it('a column hidden in Columns stays hidden whatever Show hides and shows', async () => {
+    const { screen, headers, openShow } = await renderTable();
+    const show = await openShow();
     await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Sent Description' }).click();
     await userEvent.keyboard('{Escape}');
     await show.getByRole('radio', { name: 'Received' }).click();
     await expect.poll(headers).toEqual(['Type', ...RECEIVED]);
     await show.getByRole('radio', { name: 'All' }).click();
-    await expect.poll(headers).toEqual(['Type', ...BOTH.filter((header) => header !== 'Sent Description')]);
-    await screen.unmount();
+    await expect
+      .poll(headers)
+      .toEqual(['Type', ...BOTH_SIDES_VALUE_BY_VALUE.filter((header) => header !== 'Sent Description')]);
+  });
 
-    // With original amounts each side shows what was entered, in its own currency.
+  it('with original amounts each side shows what was entered, in its own currency', async () => {
+    installApi({ transfers: { list: recordingList(ROWS) } });
     const original = await render(page(false));
     const row = original.getByRole('table', { name: 'Transfers' }).getByRole('row').filter({ hasText: 'From euro' });
     await expect.element(row.getByText('2,500.00')).toBeVisible();
@@ -185,7 +210,7 @@ describe('Transfers page', () => {
   });
 
   it('shows Total Sent with the outgoing transfers and Total Received with the incoming ones', async () => {
-    installApi({ transfers: { list: listStub([transfer(1), outgoing(2)]) } });
+    installApi({ transfers: { list: recordingList([transfer(1), outgoingOnly(2)]) } });
     const screen = await render(page());
     await expect.element(screen.getByText('Total Sent')).toBeVisible();
     await expect.element(screen.getByText('2 outgoing transfers', { exact: true })).toBeVisible();
@@ -193,8 +218,8 @@ describe('Transfers page', () => {
     await expect.element(screen.getByText('1 incoming transfer', { exact: true })).toBeVisible();
   });
 
-  it('the filters Type, Institutions, Accounts, Link Status, and Currency send their values', async () => {
-    const list = listStub();
+  it('the filters Type, Institutions, Accounts, Link Status, and Currency send their values; Institutions offers those of the accounts of the transfers and narrows the accounts offered, and Accounts offers only accounts with transfers', async () => {
+    const list = recordingList();
     installApi({ transfers: { list } });
     const screen = await render(page());
     await expect
@@ -212,7 +237,6 @@ describe('Transfers page', () => {
     await type.getByRole('button', { name: 'FX' }).click();
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ type: ['atm', 'fx'] });
 
-    // The institutions of the accounts of the transfers, Cash first; an institution narrows the accounts offered.
     await panel.getByRole('group', { name: 'Institutions' }).getByRole('combobox').click();
     await screen.getByRole('option', { name: 'Cash' }).click();
     await userEvent.keyboard('{Escape}');
@@ -227,10 +251,10 @@ describe('Transfers page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ institution_id: [] });
     expect(panel.getByRole('group', { name: 'Account Type' }).query()).toBeNull();
 
-    // The accounts of the transfers; Koruna has none.
     await panel.getByRole('group', { name: 'Accounts' }).getByRole('combobox').click();
     await expect.element(screen.getByRole('option', { name: 'Cash - Wallet' })).toBeVisible();
-    expect(screen.getByRole('option', { name: 'Monobank - Koruna CZK' }).query()).toBeNull();
+    const korunaWithoutTransfers = screen.getByRole('option', { name: 'Monobank - Koruna CZK' });
+    expect(korunaWithoutTransfers.query()).toBeNull();
     await screen.getByRole('option', { name: 'Monobank - Black' }).click();
     await userEvent.keyboard('{Escape}');
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ account_id: [1] });
@@ -244,7 +268,7 @@ describe('Transfers page', () => {
   });
 
   it('the Amount filter stands before Currency and sends amount_range', async () => {
-    const list = listStub();
+    const list = recordingList();
     installApi({ transfers: { list } });
     const screen = await render(page());
     await screen.getByRole('button', { name: 'Filters' }).click();
@@ -296,7 +320,7 @@ describe('Transfers page', () => {
 
   it('Edit opens the dialog with the sides and the values of the transfer', async () => {
     const update = vi.fn<Api['transfers']['update']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
-    installApi({ transfers: { list: listStub([outgoing(2)]), update } });
+    installApi({ transfers: { list: recordingList([outgoingOnly(2)]), update } });
     const screen = await render(page());
     await screen.getByRole('table', { name: 'Transfers' }).getByRole('button', { name: 'Edit' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Edit Transfer' });
@@ -325,7 +349,7 @@ describe('Transfers page Bulk Update', () => {
       Promise.resolve({ ok: true as const, data: { updated: 1, rejected: 2 } }),
     );
     const batchValues = () => Promise.resolve({ ok: true as const, data: { type: 'transfer' } });
-    installApi({ transfers: { list: listStub(ROWS), batchUpdate, batchValues } });
+    installApi({ transfers: { list: recordingList(ROWS), batchUpdate, batchValues } });
     const screen = await render(page());
     await expect.element(screen.getByText('Rent')).toBeVisible();
     await screen.getByRole('checkbox', { name: 'Select all rows' }).click();
@@ -359,7 +383,7 @@ describe('Transfers page Bulk Update', () => {
 
 describe('Transfers page details', () => {
   it('lists each side as a group with a line between them, numbers and dates in the numeric font, and Linked', async () => {
-    installApi({ transfers: { list: listStub(ROWS) } });
+    installApi({ transfers: { list: recordingList(ROWS) } });
     const screen = await render(page());
     await screen.getByRole('table', { name: 'Transfers' }).getByText('To koruna').click();
     const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
@@ -398,14 +422,15 @@ describe('Transfers page details', () => {
     await expect.element(panel.getByText('\u2014', { exact: true })).toBeVisible();
   });
 
-  it('a transfer with one side is Unlinked; Link opens Link Transfer, which searches and merges, and the table reloads', async () => {
-    const list = listStub([outgoing(1)]);
-    const candidate = incoming(7, {
+  const LONG_DESCRIPTION = 'A very long description of the money that arrived on the koruna account';
+  const openLinkTransfer = async () => {
+    const list = recordingList([outgoingOnly(1)]);
+    const candidate = incomingOnly(7, {
       date: '2025-03-12',
       received_date: '2025-03-12',
       received_amount: 2500,
       received_currency: 'CZK',
-      received_description: 'A very long description of the money that arrived on the koruna account',
+      received_description: LONG_DESCRIPTION,
       to: KORUNA,
     });
     const found = { ...candidate, approx_amount: 99.5 };
@@ -416,46 +441,62 @@ describe('Transfers page details', () => {
     installApi({ transfers: { list, candidates, merge } });
     const screen = await render(page());
     await screen.getByRole('table', { name: 'Transfers' }).getByText('Withdrawn').click();
-
     const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
     await expect.element(panel.getByText('Unlinked', { exact: true })).toBeVisible();
-    // One side has no line between sides.
+    return { list, candidates, merge, screen, panel };
+  };
+  const linkDialog = async () => {
+    const opened = await openLinkTransfer();
+    await opened.panel.getByRole('button', { name: 'Link' }).click();
+    const dialog = opened.screen.getByRole('dialog', { name: 'Link Transfer' });
+    const own = dialog.getByRole('list', { name: 'This transfer' }).getByRole('listitem');
+    const item = dialog.getByRole('list', { name: 'Matching transfers' }).getByRole('listitem');
+    return { ...opened, dialog, own, item };
+  };
+
+  it('a transfer with one side is Unlinked, with no line between sides and no Split', async () => {
+    const { panel } = await openLinkTransfer();
     expect(panel.getByRole('separator').elements()).toHaveLength(0);
     expect(panel.getByRole('button', { name: 'Split' }).query()).toBeNull();
-    await panel.getByRole('button', { name: 'Link' }).click();
+  });
 
-    const dialog = screen.getByRole('dialog', { name: 'Link Transfer' });
-    // The transfer itself stands above the search, as a card of the list.
-    const own = dialog.getByRole('list', { name: 'This transfer' }).getByRole('listitem');
+  it('Link Transfer shows the transfer itself above the search, as a card of the list without a button', async () => {
+    const { own } = await linkDialog();
     await expect.element(own.getByText('This transfer')).toBeVisible();
     await expect.element(own.getByText('Black', { exact: true })).toBeVisible();
     await expect.element(own.getByText('100.00 EUR')).toBeVisible();
     await expect.element(own.getByText('Withdrawn')).toBeVisible();
     expect(own.getByRole('button').query()).toBeNull();
+  });
 
-    const item = dialog.getByRole('list', { name: 'Matching transfers' }).getByRole('listitem');
+  it('a candidate in another currency also stands in the currency of this transfer; the account names the card, and the description stands whole under its values', async () => {
+    const { own, item, candidates } = await linkDialog();
     await expect.element(item.getByText('2,500.00 CZK')).toBeVisible();
-    // An amount in another currency also stands in the currency of this transfer.
     await expect.element(item.getByText('\u2248 99.50 EUR')).toBeVisible();
     expect(own.getByText('\u2248').query()).toBeNull();
-    // The account names the card; the description stands whole under its values.
     await expect.element(item.getByText('Koruna', { exact: true })).toBeVisible();
     await expect.element(item.getByText('2025-03-12')).toBeVisible();
-    await expect
-      .element(item.getByText('A very long description of the money that arrived on the koruna account'))
-      .toBeVisible();
+    await expect.element(item.getByText(LONG_DESCRIPTION)).toBeVisible();
     expect(candidates).toHaveBeenLastCalledWith(1, '');
+  });
 
-    // Typing asks once, after the last keystroke.
+  it('typing a search asks once, after the last keystroke, and why the candidates could not be found stands in place of "No matching transfers"', async () => {
+    const { dialog, item, candidates } = await linkDialog();
+    await expect.element(item.getByText('2,500.00 CZK')).toBeVisible();
     candidates.mockClear();
     await userEvent.type(dialog.getByRole('textbox', { name: 'Search' }), 'nothing');
     await expect.element(dialog.getByText('No matching transfers')).toBeVisible();
     expect(candidates.mock.calls).toEqual([[1, 'nothing']]);
-    // Why the candidates could not be found stands in place of "No matching transfers".
+
     candidates.mockResolvedValueOnce({ ok: false, issues: [{ message: 'Not found id=1' }] });
     await dialog.getByRole('textbox', { name: 'Search' }).fill('gone');
     await expect.element(dialog.getByText('Not found id=1')).toBeVisible();
     expect(dialog.getByText('No matching transfers').query()).toBeNull();
+  });
+
+  it('Merge in Link Transfer merges the chosen transfer, and the table reloads', async () => {
+    const { dialog, item, list, merge } = await linkDialog();
+    await expect.element(item.getByText('2,500.00 CZK')).toBeVisible();
     await dialog.getByRole('textbox', { name: 'Search' }).fill('koruna');
     const calls = list.mock.calls.length;
     await dialog.getByRole('button', { name: 'Merge' }).click();
@@ -466,14 +507,14 @@ describe('Transfers page details', () => {
   });
 
   it('in a high window This transfer and the search stay in place over a long list; in a low one they scroll with it', async () => {
-    const found = Array.from({ length: 12 }, (_, index) => ({ ...incoming(10 + index), approx_amount: null }));
+    const found = Array.from({ length: 12 }, (_, index) => ({ ...incomingOnly(10 + index), approx_amount: null }));
     const candidates = vi.fn<Api['transfers']['candidates']>(() => Promise.resolve({ ok: true as const, data: found }));
     for (const [height, pinned] of [
       [800, true],
       [400, false],
     ] as const) {
       await browser.viewport(414, height);
-      installApi({ transfers: { list: listStub([outgoing(1)]), candidates } });
+      installApi({ transfers: { list: recordingList([outgoingOnly(1)]), candidates } });
       const screen = await render(page());
       await screen.getByRole('table', { name: 'Transfers' }).getByText('Withdrawn').click();
       await screen
@@ -485,10 +526,10 @@ describe('Transfers page details', () => {
       const items = dialog.getByRole('list', { name: 'Matching transfers' }).getByRole('listitem');
       await expect.poll(() => items.elements().length).toBe(12);
       const top = own.element().getBoundingClientRect().top;
-      // The list starts under the search, not behind it.
-      const header = own.element().parentElement as HTMLElement;
-      const first = items.first().element().getBoundingClientRect().top;
-      expect(first).toBeGreaterThanOrEqual(header.getBoundingClientRect().bottom);
+      const ownAndSearch = own.element().parentElement as HTMLElement;
+      const firstItemTop = items.first().element().getBoundingClientRect().top;
+      const listStartsUnderSearch = firstItemTop >= ownAndSearch.getBoundingClientRect().bottom;
+      expect(listStartsUnderSearch).toBe(true);
       items.last().element().scrollIntoView();
       const moved = top - own.element().getBoundingClientRect().top;
       if (pinned) expect(moved).toBe(0);
@@ -499,7 +540,7 @@ describe('Transfers page details', () => {
   });
 
   it('a transfer with both sides is split from Split, and the table reloads', async () => {
-    const list = listStub();
+    const list = recordingList();
     const split = vi.fn<Api['transfers']['split']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installApi({ transfers: { list, split } });
     const screen = await render(page());
@@ -563,8 +604,7 @@ describe('Transfers page fees', () => {
   };
   const feesOf = (items: (typeof commission | typeof hidden)[], percent: number | null) =>
     vi.fn<Api['fees']['of']>(() => Promise.resolve({ ok: true, data: { items, percent } }));
-  /** Opens the details of the transfer to koruna. */
-  const openDetails = async () => {
+  const openDetailsOfTransferToKoruna = async () => {
     const screen = await render(page());
     await screen.getByRole('table', { name: 'Transfers' }).getByText('To koruna').click();
     return {
@@ -575,8 +615,8 @@ describe('Transfers page fees', () => {
 
   it('the details show the fees of the transfer, asked for in the currency of the header, with the percent in the title', async () => {
     const of = feesOf([commission, hidden], 1.4);
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of } });
-    const { fees } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of } });
+    const { fees } = await openDetailsOfTransferToKoruna();
 
     await expect.element(fees.getByRole('heading')).toHaveTextContent('Fees (1.4%)');
     await expect.element(fees.getByRole('listitem').nth(0)).toHaveTextContent('CommissionBanking2025-03-105.00 EUR');
@@ -590,8 +630,8 @@ describe('Transfers page fees', () => {
       Promise.resolve({ ok: true, data: [commission, { ...commission, id: 6, original_amount: 2 }] }),
     );
     const link = vi.fn<Api['fees']['link']>(() => Promise.resolve({ ok: true, data: 1 }));
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of, candidates, link } });
-    const { screen, fees } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of, candidates, link } });
+    const { screen, fees } = await openDetailsOfTransferToKoruna();
     await expect.element(fees.getByText('No fees')).toBeVisible();
 
     await fees.getByRole('button', { name: 'Commission' }).click();
@@ -608,8 +648,8 @@ describe('Transfers page fees', () => {
 
   it('Tax opens the chooser of taxes', async () => {
     const candidates = vi.fn<Api['fees']['candidates']>(() => Promise.resolve({ ok: true, data: [] }));
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([], null), candidates } });
-    const { screen, fees } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of: feesOf([], null), candidates } });
+    const { screen, fees } = await openDetailsOfTransferToKoruna();
 
     await fees.getByRole('button', { name: 'Tax' }).click();
 
@@ -620,8 +660,8 @@ describe('Transfers page fees', () => {
   it('the remove button of a line asks first, and Remove unlinks the fee; Cancel keeps it', async () => {
     const of = feesOf([commission, hidden], 1.4);
     const unlink = vi.fn<Api['fees']['unlink']>(() => Promise.resolve({ ok: true, data: 1 }));
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of, unlink } });
-    const { screen, fees } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of, unlink } });
+    const { screen, fees } = await openDetailsOfTransferToKoruna();
 
     await fees.getByRole('button', { name: 'Remove Commission 5.00 EUR' }).click();
     const confirm = screen.getByRole('dialog', { name: 'Remove Fee' });
@@ -646,8 +686,8 @@ describe('Transfers page fees', () => {
     const unlink = vi.fn<Api['fees']['unlink']>(() =>
       Promise.resolve({ ok: false, issues: [{ message: 'Not found id=5' }] }),
     );
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([commission], 1), unlink } });
-    const { screen, fees } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of: feesOf([commission], 1), unlink } });
+    const { screen, fees } = await openDetailsOfTransferToKoruna();
 
     await fees.getByRole('button', { name: 'Remove Commission 5.00 EUR' }).click();
     const confirm = screen.getByRole('dialog', { name: 'Remove Fee' });
@@ -660,30 +700,28 @@ describe('Transfers page fees', () => {
     expect(confirm.getByText('Not found id=5').elements()).toHaveLength(0);
   });
 
-  it('Confirm Deletion ignores the fees of a record asked for before: a late answer does not change the note', async () => {
-    let answer: (counts: { commissions: number; taxes: number }) => void = () => {};
+  it('Confirm Deletion ignores the fees of a record asked for before: the dialog waits for a late answer of the transfer to koruna, Up shows the transfer before it, and the late answer does not change the note', async () => {
+    let answerOfTransferToKoruna: (counts: { commissions: number; taxes: number }) => void = () => {};
     const counts = vi.fn<Api['fees']['counts']>((_table, selection) =>
       (selection as number[])[0] === 3
         ? new Promise((resolve) => {
-            answer = resolve;
+            answerOfTransferToKoruna = resolve;
           })
         : Promise.resolve({ commissions: 0, taxes: 0 }),
     );
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([], null), counts } });
-    const { screen } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of: feesOf([], null), counts } });
+    const { screen } = await openDetailsOfTransferToKoruna();
     const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
     const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
 
-    // The transfer to koruna is asked for first, and its answer is late: the dialog waits for it.
     await panel.getByRole('button', { name: 'Delete' }).click();
     await expect.poll(() => counts.mock.calls.length).toBe(1);
     expect(confirm.elements()).toHaveLength(0);
-    // Up shows the transfer before it in the panel.
     await userEvent.keyboard('{ArrowUp}');
     await panel.getByRole('button', { name: 'Delete' }).click();
     await expect.poll(() => counts.mock.calls.length).toBe(2);
     expect(counts.mock.calls[1][1]).toEqual([2]);
-    answer({ commissions: 2, taxes: 1 });
+    answerOfTransferToKoruna({ commissions: 2, taxes: 1 });
 
     await expect.element(confirm.getByText(/cannot be undone/)).toBeVisible();
     await new Promise((resolve) => setTimeout(resolve, 50));
@@ -691,8 +729,8 @@ describe('Transfers page fees', () => {
   });
 
   it('Add Transfer and Edit Transfer have nothing about fees', async () => {
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([commission], 1) } });
-    const { screen } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of: feesOf([commission], 1) } });
+    const { screen } = await openDetailsOfTransferToKoruna();
 
     await screen.getByRole('complementary', { name: 'Transfer Details' }).getByRole('button', { name: 'Edit' }).click();
 
@@ -703,8 +741,8 @@ describe('Transfers page fees', () => {
 
   it('Confirm Deletion says how many commissions and taxes of the transfer stay; nothing of them without fees', async () => {
     const counts = vi.fn<Api['fees']['counts']>(() => Promise.resolve({ commissions: 2, taxes: 1 }));
-    installApi({ transfers: { list: listStub(ROWS) }, fees: { of: feesOf([], null), counts } });
-    const { screen } = await openDetails();
+    installApi({ transfers: { list: recordingList(ROWS) }, fees: { of: feesOf([], null), counts } });
+    const { screen } = await openDetailsOfTransferToKoruna();
     const panel = screen.getByRole('complementary', { name: 'Transfer Details' });
 
     await panel.getByRole('button', { name: 'Delete' }).click();
@@ -725,7 +763,7 @@ describe('Transfers page fees', () => {
 describe('Transfers page and the transactions of the sides', () => {
   it('Edit of a transfer with a linked side disables its account, date, and currency, and not its amount', async () => {
     installApi({
-      transfers: { list: listStub([outgoing(2, { sent_transaction_id: 5 })]) },
+      transfers: { list: recordingList([outgoingOnly(2, { sent_transaction_id: 5 })]) },
       transactionLinks: { of: () => Promise.resolve(null) },
     });
     const screen = await render(page());
@@ -750,7 +788,7 @@ describe('Transfers page and the transactions of the sides', () => {
       }),
     );
     installApi({
-      transfers: { list: listStub([transfer(1, { sent_transaction_id: 5, received_transaction_id: 6 })]) },
+      transfers: { list: recordingList([transfer(1, { sent_transaction_id: 5, received_transaction_id: 6 })]) },
       transactionLinks: { of: of },
     });
     const screen = await render(page());
