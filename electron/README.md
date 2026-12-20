@@ -233,3 +233,30 @@ Reasons the code of `services/core` and `services/clients` cannot show:
 - Frankfurter: a cold full-range request can take close to a minute, and when `from` has no rate it also returns the
   last rate before `from`; the client keeps only the latest such row per pair.
 - Yahoo answers an unknown ticker with HTTP 404 and `chart.result: null`, which the client maps to `StockNotFound`.
+
+## Domain services
+
+Reasons the code of the services cannot show:
+
+- Transaction, Proposal, Approval, and Link services depend on each other in a cycle, so each is built first and gets
+  the others afterwards through setters (`setProposalKinds`, `setImportApprover`, `setFollowing`, ...); until a setter
+  runs, its source answers nothing.
+- The transaction list reads `transactions_plain` unless the read names a proposal column: working out the proposals in
+  `transactions_list` is costly. `proposalOf` repeats the rule of that view, and `currentKey` the key of
+  `rule_result_labels`; each must change with its view.
+- The status worked out in JS rounds half away from zero, as SQLite's `round(x, 2)` does, so it agrees with the view.
+- The headers a statement import adds to each step start with NUL, so they cannot collide with a header of the file.
+- Rows are appended one at a time, not with `push(...rows)`: a long step has more rows than one call takes arguments.
+- `keeping` moves `written_at` of the records the app writes itself, so they are not counted as edited by the user.
+- `saveRule` fails its database transaction with no issues on purpose, so the rule write is rolled back until the user
+  confirms the counts.
+- On the undo of an import, `onChanged` fires after `onWritten`.
+- Rule reads that need no counts go to `rules_with_conditions`: the counts of `rules_list` cost a pass over the
+  candidates of every rule.
+- `neighborGroup` must change together with `touches` and with the pools `ProposalService` reads.
+- A rate download that fails is not retried by the service: the client's queue applies the waits, and a later write or
+  sync asks again.
+- `RateTable`, the bulk lookup of rates, repeats the nearest, inverse, and tie rules of `storedRate`; both change
+  together.
+- Fees are read by ids in chunks of `SQLITE_SAFE_IDS_PER_READ`, since each id is one SQL variable.
+  `ONE_READ_FASTER_ABOVE_TRANSFERS` (1500) was measured on 10 years with 2,500 fees linked to transfers.

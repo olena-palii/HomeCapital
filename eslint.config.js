@@ -362,7 +362,13 @@ const noWindowApi = {
 const boundaries = [...boundaryBlocks(zones), noWindowApi];
 
 const commentFreeAreas = {
-  files: ['electron/services/core/**/*.ts', 'electron/services/clients/**/*.ts'],
+  files: [
+    'electron/services/core/**/*.ts',
+    'electron/services/clients/**/*.ts',
+    ...['transactions', 'proposals', 'rates', 'fees', 'rules', 'built-in-rules', 'approvals', 'transaction-links'].map(
+      (service) => `electron/services/${service}.ts`,
+    ),
+  ],
   plugins: { code: { rules: { 'no-comments': noComments } } },
   rules: { 'code/no-comments': 'error' },
 };
