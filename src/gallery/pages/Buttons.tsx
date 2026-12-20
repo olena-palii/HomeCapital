@@ -16,7 +16,6 @@ import {
 import { BorderedIconButton, Button, CloseButton, IconButton, RowIconButton } from '../../components/base';
 import { Section } from '../chrome';
 
-/** Every button variant, size, state, and icon button. */
 export function ButtonsPage() {
   const [converted, setConverted] = useState(true);
   const [original, setOriginal] = useState(false);
@@ -63,7 +62,6 @@ export function ButtonsPage() {
       </Section>
 
       <Section title="Icon buttons">
-        {/* The toggle of converted amounts in the header, pressed and not pressed. */}
         <BorderedIconButton
           icon={ArrowLeftRight}
           label="Convert to EUR"
@@ -78,7 +76,6 @@ export function ButtonsPage() {
         />
         <IconButton icon={Menu} label="Hide menu" />
         <IconButton icon={Settings} label="Settings" />
-        {/* The tooltip shows the key that does the same. */}
         <IconButton icon={ChevronRight} label="Next year" shortcut="]" />
       </Section>
     </div>

@@ -6,7 +6,6 @@ import type { ReportData, ReportSectionProps } from '../../../src/components/rep
 
 type Data = { total: number };
 
-/** A ReportSection with defaults for every prop the test does not set. */
 function section(props: Partial<ReportSectionProps<Data>> = {}) {
   return (
     <ReportSection<Data>
@@ -21,11 +20,11 @@ function section(props: Partial<ReportSectionProps<Data>> = {}) {
   );
 }
 
-/** Height of the section under its title row and the 16px after it. */
-function contentHeight(container: HTMLElement): number {
+function heightUnderTitleRowAndItsGap(container: HTMLElement): number {
   const section = container.querySelector('section')!.getBoundingClientRect();
   const row = container.querySelector('h2')!.parentElement!.getBoundingClientRect();
-  return section.bottom - row.bottom - 16;
+  const gapUnderTitleRow = 16;
+  return section.bottom - row.bottom - gapUnderTitleRow;
 }
 
 describe('ReportSection', () => {
@@ -95,7 +94,7 @@ describe('ReportSection', () => {
     const text = screen.getByText('No data available for 2025');
     await expect.element(text).toBeVisible();
     expect(screen.getByText('Total is 42').elements()).toHaveLength(0);
-    expect(contentHeight(screen.container)).toBe(180);
+    expect(heightUnderTitleRowAndItsGap(screen.container)).toBe(180);
     await expect.element(screen.getByRole('button', { name: 'Export PNG' })).toBeDisabled();
   });
 
@@ -110,7 +109,7 @@ describe('ReportSection', () => {
       icon: tokenColor('danger'),
     });
     expect(screen.getByText('No data available for 2025').elements()).toHaveLength(0);
-    expect(contentHeight(screen.container)).toBe(180);
+    expect(heightUnderTitleRowAndItsGap(screen.container)).toBe(180);
     await expect.element(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
   });
 
@@ -118,7 +117,7 @@ describe('ReportSection', () => {
     const screen = await render(section({ data: { status: 'loading' } }));
 
     await expect.element(screen.getByRole('heading', { name: 'Expense Summary' })).toBeVisible();
-    expect(contentHeight(screen.container)).toBe(180);
+    expect(heightUnderTitleRowAndItsGap(screen.container)).toBe(180);
     await new Promise((resolve) => setTimeout(resolve, 200));
     expect(screen.getByRole('status').elements()).toHaveLength(0);
     expect(screen.getByText('No data available for 2025').elements()).toHaveLength(0);
@@ -137,20 +136,19 @@ describe('ReportSection', () => {
     const previous = screen.getByText('Total is 7');
     await expect.element(previous).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Export CSV' })).toBeDisabled();
-    // The faded box is the nearest ancestor of the content with an opacity below 1.
-    const faded = () => {
+    const nearestAncestorWithOpacityBelowOne = () => {
       for (let node: Element | null = previous.element(); node; node = node.parentElement) {
         if (getComputedStyle(node).opacity !== '1') return node;
       }
       return null;
     };
     await new Promise((resolve) => setTimeout(resolve, 200));
-    expect(faded()).toBeNull();
+    expect(nearestAncestorWithOpacityBelowOne()).toBeNull();
 
     const spinner = screen.getByRole('status', { name: 'Loading' });
     await expect.element(spinner).toBeVisible();
     expect({
-      opacity: getComputedStyle(faded()!).opacity,
+      opacity: getComputedStyle(nearestAncestorWithOpacityBelowOne()!).opacity,
       pointer: getComputedStyle(previous.element()).pointerEvents,
     }).toEqual({
       opacity: '0.5',
@@ -179,14 +177,14 @@ describe('ReportSection', () => {
     await expect.element(screen.getByRole('button', { name: 'Export CSV' })).toBeEnabled();
   });
 
-  it('while the content is faded under the spinner, Export is disabled and the content takes no focus', async () => {
+  it('while the content is faded under the spinner, shown from 300 ms until at least 700 ms, Export is disabled and the content takes no focus', async () => {
     const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     const screen = await render(section({ data: { status: 'loading', previous: { total: 42 } }, exportAs: 'png' }));
     const exportButton = screen.getByRole('button', { name: 'Export PNG' });
     const content = () => screen.getByText('Total is 42').element().parentElement!;
 
-    // The spinner shows from 300 ms, at least until 700 ms; the data arrives at 400 ms.
-    await wait(400);
+    const dataArrivesAtMs = 400;
+    await wait(dataArrivesAtMs);
     expect(screen.getByRole('status').elements()).toHaveLength(1);
     expect(content().hasAttribute('inert')).toBe(true);
     await screen.rerender(section({ data: { status: 'ready', data: { total: 42 } }, exportAs: 'png' }));

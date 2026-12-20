@@ -123,8 +123,7 @@ describe('RateService.list sortable columns', () => {
 });
 
 describe('RateService origin filter', () => {
-  /** One rate of each source, on its own date. */
-  function sourced() {
+  function oneRateOfEachSourceOnItsOwnDate() {
     const service = newRateService();
     service.create({ date: '2026-03-01', from_currency: 'USD', to_currency: 'UAH', rate: 41 });
     service.import([HEADER, ['2026-03-02', 'USD', 'UAH', '41.1']]);
@@ -134,7 +133,7 @@ describe('RateService origin filter', () => {
 
   it('list with origin returns only the rates of those sources', () => {
     expect(
-      sourced()
+      oneRateOfEachSourceOnItsOwnDate()
         .list({ origin: ['manual', 'imported'] })
         .items.map((r) => [r.date, r.origin]),
     ).toEqual([
@@ -144,14 +143,14 @@ describe('RateService origin filter', () => {
   });
 
   it('list with an empty origin, or with only values that are not sources, returns every rate', () => {
-    const service = sourced();
+    const service = oneRateOfEachSourceOnItsOwnDate();
 
     expect(service.list({ origin: [] }).total).toBe(3);
     expect(service.list({ origin: ['entered' as never] }).total).toBe(3);
   });
 
   it('batchDelete and export of a filter with origin reach only the rates of those sources', () => {
-    const service = sourced();
+    const service = oneRateOfEachSourceOnItsOwnDate();
 
     expect(unwrap(service.export({ origin: ['preloaded'] }, ['date', 'origin']))).toEqual([
       ['date', 'origin'],

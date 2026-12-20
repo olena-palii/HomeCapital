@@ -11,23 +11,19 @@ import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
 import type { PageBack } from './shared/PageTitle';
 import { IncomeCategoryTaxesDialog } from './IncomeCategoryTaxesDialog';
 
-/** A row of the table: a category with its tax rate of the header's year. */
 type IncomeCategoryRow = Awaited<ReturnType<typeof window.api.incomeCategories.list>>['items'][number];
 
-/** The values of the Add / Edit form. The taxes of a category have a dialog of their own. */
 type IncomeCategoryValues = Pick<IncomeCategoryDto, 'color' | 'icon' | 'name' | 'passive'>;
 
-/** The filters of the page, as the backend's `list` takes them. */
 type IncomeCategoryFilter = Required<Pick<NonNullable<Parameters<Api['incomeCategories']['list']>[0]>, 'passive'>>;
 
-/** A tax rate as entered, up to 3 decimals, like the Expected Taxes of an income. */
 const percent = (rate: number) => `${formatNumber(rate, 3, 0)}%`;
 
-/** What the list is asked for: the filters, and the year whose tax rates the rows carry; none for All years. */
 type IncomeCategoryQuery = IncomeCategoryFilter & { year?: number };
 
-/** The lists of the page: a color for the next new category, far from the colors of the others. */
 type ColorChoices = { newColor: string };
+
+const COLOR_UNTIL_A_NEW_ONE_LOADS = '#2563eb';
 
 const config: DataPageConfig<
   IncomeCategoryRow,
@@ -38,10 +34,7 @@ const config: DataPageConfig<
   ColorChoices
 > = {
   title: 'Income Categories',
-  // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
-  // The table sorts by the name only, which the backend takes.
   list: (request) => window.api.incomeCategories.list(request as never),
-  // The rate of the header's year; with All years, the latest rate.
   query: (filters, scope) => (scope && scope.year !== 'all' ? { ...filters, year: scope.year } : filters),
   columns: [
     { id: 'color', header: 'Color', kind: 'color' },
@@ -51,7 +44,6 @@ const config: DataPageConfig<
       kind: 'text',
       render: (row) => <CategoryIconCell icon={row.icon} />,
     },
-    // The category as other tables show it. It keeps the width of a long text, so it does not jump.
     {
       id: 'name',
       header: 'Name',
@@ -66,9 +58,7 @@ const config: DataPageConfig<
       id: 'tax_rate',
       header: 'Tax %',
       kind: 'text',
-      // Of the header's year, or of the last year before it that has a rate.
       value: (row) => (row.tax_rate === null ? null : percent(row.tax_rate)),
-      // A file has a row per year of a category.
       exportColumns: [
         { id: 'year', header: 'Year' },
         { id: 'tax_rate', header: 'Tax %' },
@@ -89,7 +79,6 @@ const config: DataPageConfig<
       </FilterGroup>
     ),
   },
-  // Loaded again after every write, so the next new category gets a color unlike the one just added.
   choices: { newColor: () => window.api.incomeCategories.randomColor() },
   details: {
     title: 'Category Details',
@@ -111,9 +100,8 @@ const config: DataPageConfig<
     {
       id: 'color',
       label: 'Color',
-      defaultValue: '#2563eb',
-      // A new category starts with a color of its own; the dice asks for another one.
-      initialValue: (choices) => choices.newColor ?? '#2563eb',
+      defaultValue: COLOR_UNTIL_A_NEW_ONE_LOADS,
+      initialValue: (choices) => choices.newColor ?? COLOR_UNTIL_A_NEW_ONE_LOADS,
       render: ({ value, onChange, disabled }) => (
         <ColorField
           label="Color"
@@ -155,7 +143,6 @@ const config: DataPageConfig<
     ColorChoices
   >['fields'],
   valuesOf: (row) => ({ color: row.color, icon: row.icon, name: row.name, passive: row.passive }),
-  // A write answers with the stored category; the page reads only whether it worked.
   create: ({ color, icon, name, passive }) =>
     window.api.incomeCategories.create({ color, icon, name, passive }) as Promise<Result<IncomeCategoryRow>>,
   update: (id, { color, icon, name, passive }) =>
@@ -173,15 +160,11 @@ const config: DataPageConfig<
 };
 
 export type IncomeCategoriesPageProps = {
-  /** The header's year and currency; only the year is read: the table shows the tax rates of that year. */
   scope?: DataScope;
-  /** Called after a write so the shell can clear any return link. */
   onWrite?: () => void;
-  /** Shows a back arrow before the title, to the report that deep-linked here. */
   back?: PageBack;
 };
 
-/** Data → Income Categories (user-interface.md 5.6). */
 export function IncomeCategoriesPage({ scope, onWrite, back }: IncomeCategoriesPageProps) {
   return <DataPage config={config} scope={scope} onWrite={onWrite} back={back} />;
 }

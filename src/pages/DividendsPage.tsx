@@ -25,35 +25,21 @@ import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } f
 import { AccountFilterGroups } from './accounts/accountFilters';
 import { keptAccounts } from './accounts/offeredAccounts';
 
-/** The own filters of Dividends. */
 type DividendFilter = Omit<RecordAccountFilter, 'institution_id'> & { broker_id: string[]; stock: string[] };
 
-/** Filters and optional sort that can be pre-applied when opening Dividends (for example from a report drill-down). */
 export type DividendInitialFilter = Partial<CommonFilter & DividendFilter> & {
   sort?: Sort;
 };
 
-/** The own Add / Edit values: the broker as a dropdown value. */
 type DividendValues = RecordAccountValues & { broker_id: string; stock: string };
 
-/** The own lists of Dividends. */
 type DividendChoices = RecordAccountChoices & {
-  /** The brokers of Banks & Brokers, A→Z. */
   brokers: InstitutionDto[];
-  /** The ids of the brokers of the dividends, every year. */
   usedBrokers: string[];
-  /** The stocks of the dividends, every year, A→Z. */
   stocks: string[];
-  /** The tickers of every stock of Stocks, A→Z. */
   allStocks: string[];
 };
 
-/**
- * Options of the Broker field: the code, or the name without one, with the name after a code; the brokers the
- * dividends use first, then the others, each group A→Z by name.
- * @param brokers - every broker, A→Z.
- * @param used - the ids of the brokers the dividends use.
- */
 function brokerOptions(brokers: InstitutionDto[], used: string[]): SearchOption[] {
   const inUse = new Set(used);
   const option = (b: InstitutionDto): SearchOption => ({
@@ -66,18 +52,19 @@ function brokerOptions(brokers: InstitutionDto[], used: string[]): SearchOption[
   );
 }
 
-/** The id of IBKR, the broker a new dividend opens with; empty when there is none. */
-const ibkrId = (choices: Partial<DividendChoices>) => String(choices.brokers?.find((b) => b.code === 'IBKR')?.id ?? '');
+const BROKER_EXPORTED_IN_ITS_OWN_COLUMN = true;
 
-/** The description of the page (user-interface.md 5.8). */
+const DEFAULT_BROKER_CODE = 'IBKR';
+
+const defaultBrokerId = (choices: Partial<DividendChoices>) =>
+  String(choices.brokers?.find((b) => b.code === DEFAULT_BROKER_CODE)?.id ?? '');
+
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
 export const dividendsConfig = (api: () => typeof window.api.dividends = () => window.api.dividends) =>
   recordPage<typeof window.api.dividends, DividendFilter, DividendValues, DividendChoices>({
-    // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api,
     title: 'Dividends',
     total: { label: 'Total Dividends' },
-    // A dividend that was taken back is a reversal.
     refund: {
       name: 'Reversal',
       plural: 'Reversals',
@@ -85,7 +72,6 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
       table: 'dividends',
       mirrored: ['broker_id', 'stock'],
     },
-    // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="dividends" id={row.id} version={page.answer} />,
     recordName: 'dividend',
@@ -94,10 +80,7 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
     ...recordFees('dividends', 'dividend'),
     columns: ({ date, amount, currency, description }) => [
       date,
-      // A file names the broker of a dividend by a column of its own.
-      accountColumn(false),
-      // The backend gives the code of the broker, or its name when it has none; it sorts dividends by it. Most people
-      // have one broker, so the column is shown only when asked for.
+      accountColumn(!BROKER_EXPORTED_IN_ITS_OWN_COLUMN),
       { id: 'broker', header: 'Broker', kind: 'text', sortable: true, sortBy: 'broker_id', hidden: true },
       { id: 'stock', header: 'Stock', kind: 'text', sortable: true },
       amount,
@@ -113,7 +96,6 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
     },
     filters: {
       defaults: { broker_id: [], account_id: [], stock: [] },
-      // The broker of a dividend is its own filter: an account of a dividend is an account of its broker.
       query: ({ broker_id, account_id, stock }) => ({
         broker_id: broker_id.map(Number),
         ...accountQuery({ institution_id: broker_id, account_id }, false),
@@ -127,7 +109,6 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
               <SearchMultiSelect
                 aria-label="Brokers"
                 value={value.broker_id}
-                // The chosen accounts of other brokers are not offered any more: they are dropped.
                 onChange={(broker_id) =>
                   onChange({
                     ...value,
@@ -140,7 +121,6 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
                     ),
                   })
                 }
-                // The name after the code, so a broker is found by either.
                 options={(choices.brokers ?? [])
                   .filter((b) => used.has(String(b.id)))
                   .map((b) => ({
@@ -182,7 +162,6 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
         stock: row.stock ?? '',
         ...accountValuesOf(row),
       }),
-      // An empty broker is `null`, so the backend answers that it is required; the stock goes as typed.
       toInput: (values) => ({
         ...('broker_id' in values && { broker_id: values.broker_id ? Number(values.broker_id) : null }),
         ...accountInput(values),
@@ -193,8 +172,7 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
         id: 'broker_id',
         label: 'Broker',
         defaultValue: '',
-        initialValue: ibkrId,
-        // The account of a dividend is one of its broker: with another broker the account is chosen again.
+        initialValue: defaultBrokerId,
         render: ({ value, setValues, error, disabled }, { choices }) => (
           <SearchSelect
             label="Broker"
@@ -214,7 +192,6 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
           />
         ),
       },
-      // The accounts of the picked broker: in Bulk Update, of the broker it sets, or else the one the dividends share.
       accountField({
         accounts: (choices, values) =>
           (choices.accounts ?? []).filter((account) => String(account.institution_id) === values.broker_id),
@@ -222,10 +199,8 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
       date,
       {
         id: 'stock',
-        // The table, its filter, and Columns call it Stock; a dialog has room for the full name.
         label: 'Stock Ticker Symbol',
         defaultValue: '',
-        // Offers every stock of Stocks.
         render: ({ value, onChange, error, disabled }, { choices }) => (
           <ComboInput
             label="Stock Ticker Symbol"
@@ -253,17 +228,12 @@ export const dividendsConfig = (api: () => typeof window.api.dividends = () => w
   });
 
 export type DividendsPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
-  /** Optional filters applied when opening the page. */
   initialFilters?: DividendInitialFilter;
-  /** Shows a back arrow before the title, to the report that deep-linked here. */
   back?: PageBack;
 };
 
-/** Data → Dividends (user-interface.md 5.8). */
 export function DividendsPage({ scope, onWrite, initialFilters, back }: DividendsPageProps) {
   const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => dividendsConfig(), []);

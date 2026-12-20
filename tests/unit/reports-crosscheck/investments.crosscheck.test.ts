@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { investmentSetup, unwrap, YEAR } from '../investment-reports/helpers';
 
-/**
- * One set of investing: trades at two brokers in two currencies, a sale, a trade without a rate, daily-ish closes,
- * dividends with External charges and withheld taxes, a return, trading and service commissions with a refund, and
- * a tax linked to a trade.
- */
 function investmentsData() {
   const setup = investmentSetup();
   const { freedom, ibkrAccount, black, buy, sell, dividend, tax, commission, close, stock, rate } = setup;

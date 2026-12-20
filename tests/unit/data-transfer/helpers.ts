@@ -7,20 +7,13 @@ import type { Services } from '@services';
 import { memoryDb } from '@db';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 
-/** A new empty folder for one test. */
 export function newFolder(): string {
   return mkdtempSync(path.join(tmpdir(), 'home-capital-transfer-'));
 }
 
-/**
- * Every service on a new in-memory DB, with today at `NOW`, no rates online, and a folder dialog that answers `folder`.
- * @param folder - what the folder dialog answers; `null` is a canceled dialog.
- * @param choose - the folder dialog, when its answer changes during the test.
- * @param takeSnapshot - what Remove All Data calls to keep the database as a snapshot; does nothing by default.
- */
 export function newDataTransferServices(
-  folder: string | null,
-  choose: () => string | null = () => folder,
+  folderOrNullWhenCanceled: string | null,
+  chooseFolder: () => string | null = () => folderOrNullWhenCanceled,
   takeSnapshot: () => void = () => {},
 ): Services {
   return createServices(
@@ -28,24 +21,23 @@ export function newDataTransferServices(
     new FakeRatesClient(() => undefined),
     () => NOW,
     undefined,
-    () => Promise.resolve(choose()),
+    () => Promise.resolve(chooseFolder()),
     undefined,
     takeSnapshot,
   );
 }
 
-/** Rows of a CSV file of the folder, header first, without the byte order mark. */
+const BYTE_ORDER_MARK = /^\uFEFF/;
+
 export function readCsv(folder: string, file: string): string[][] {
-  const text = readFileSync(path.join(folder, file), 'utf8').replace(/^\uFEFF/, '');
+  const text = readFileSync(path.join(folder, file), 'utf8').replace(BYTE_ORDER_MARK, '');
   return Papa.parse<string[]>(text).data;
 }
 
-/** File names of the folder, A→Z. */
 export function filesOf(folder: string): string[] {
   return readdirSync(folder).sort();
 }
 
-/** Every file of an exported folder, in table order. */
 export const FILES = [
   'rates.csv',
   'categories.csv',
@@ -70,11 +62,6 @@ export const FILES = [
   'debts.csv',
 ];
 
-/**
- * Rows of a table as Export All writes them: the header in title case, `Original Amount` for `original_amount`.
- * @param rows - the rows, header first, with the field names as the header.
- * @returns the same rows with the header in title case.
- */
 export function exported([header, ...rows]: string[][]): string[][] {
   const titled = header.map((column) =>
     column
@@ -85,7 +72,6 @@ export function exported([header, ...rows]: string[][]): string[][] {
   return [titled, ...rows];
 }
 
-/** Rows of every table, in the import format, with records that point at categories, institutions, accounts, and stocks. */
 export const DATA: Record<string, string[][]> = {
   'rates.csv': [
     ['date', 'from_currency', 'to_currency', 'rate'],
@@ -266,7 +252,6 @@ export const DATA: Record<string, string[][]> = {
   ],
 };
 
-/** Stores `DATA` through the import of every table; fails the test when a row is rejected. */
 export function fill(services: Services): void {
   const tables = [
     ['rates.csv', services.rates],
@@ -293,8 +278,7 @@ export function fill(services: Services): void {
     const result = service.import(DATA[file]);
     if (result.failed > 0) throw new Error(`${file}: ${JSON.stringify(result.failedRows)}`);
   }
-  // A debt is added by hand: no file of debts is imported.
-  const debt = services.debts.create({
+  const debtAddedByHandAsNoFileOfDebtsIsImported = services.debts.create({
     name: 'Anna',
     direction: 'lent',
     currency: 'EUR',
@@ -303,5 +287,6 @@ export function fill(services: Services): void {
     start: '2026-03-01',
     deadline: '2026-06-01',
   });
-  if (!debt.ok) throw new Error(JSON.stringify(debt.issues));
+  if (!debtAddedByHandAsNoFileOfDebtsIsImported.ok)
+    throw new Error(JSON.stringify(debtAddedByHandAsNoFileOfDebtsIsImported.issues));
 }

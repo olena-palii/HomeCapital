@@ -3,8 +3,7 @@ import type { InvestmentField } from '@services';
 import { unwrap } from '../helpers';
 import { newInvestmentServices, addInvestment, addUsdRate } from './helpers';
 
-/** A file with every column the import reads, and columns it ignores: the price and the asset class. */
-const file = [
+const FILE_WITH_IGNORED_PRICE_AND_ASSET_CLASS = [
   [
     'date',
     'broker',
@@ -103,7 +102,7 @@ describe('InvestmentService import', () => {
   it('import reads the amount and does not read a column of prices', () => {
     const services = newInvestmentServices();
 
-    const result = services.investments.import(file);
+    const result = services.investments.import(FILE_WITH_IGNORED_PRICE_AND_ASSET_CLASS);
 
     expect([result.imported, result.failed]).toEqual([3, 0]);
     expect(result.created).toEqual({ stock: 2 });
@@ -177,9 +176,12 @@ describe('InvestmentService import', () => {
 
   it('a row equal to a stored investment is a duplicate, and identical rows of one file are counted', () => {
     const services = newInvestmentServices();
-    services.investments.import(file);
+    services.investments.import(FILE_WITH_IGNORED_PRICE_AND_ASSET_CLASS);
 
-    const second = services.investments.import([...file, file[1]]);
+    const second = services.investments.import([
+      ...FILE_WITH_IGNORED_PRICE_AND_ASSET_CLASS,
+      FILE_WITH_IGNORED_PRICE_AND_ASSET_CLASS[1],
+    ]);
 
     expect([second.imported, second.duplicates]).toEqual([1, 3]);
     expect(services.investments.list().total).toBe(4);

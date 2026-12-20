@@ -29,7 +29,6 @@ import type { RecordAccountChoices, RecordAccountFilter, RecordAccountValues } f
 import { AccountFilterGroups } from './accounts/accountFilters';
 import { categoryIcon } from './shared/category-icons';
 
-/** The own filters of Expenses; Select and MultiSelect take strings. */
 type ExpenseFilter = RecordAccountFilter & {
   category_id: string[];
   mandatory: 'all' | 'yes' | 'no';
@@ -37,12 +36,10 @@ type ExpenseFilter = RecordAccountFilter & {
   subscription: 'all' | 'yes' | 'no';
 };
 
-/** Filters and optional sort that can be pre-applied when opening Expenses (for example from a report drill-down). */
 export type ExpenseInitialFilter = Partial<CommonFilter & ExpenseFilter> & {
   sort?: Sort;
 };
 
-/** The own Add / Edit values: the category as a Select value. */
 type ExpenseValues = RecordAccountValues & {
   category_id: string;
   mandatory: boolean;
@@ -50,13 +47,10 @@ type ExpenseValues = RecordAccountValues & {
   subscription: boolean;
 };
 
-/** The own lists of Expenses. */
 type ExpenseChoices = RecordAccountChoices & {
-  /** Every category A→Z, then Unknown. */
   categories: CategoryDto[];
 };
 
-/** Icon of the Subscription flag: purple coin when true, muted crossed-out circle when false. */
 const subscriptionIcon = (subscription: boolean) =>
   subscription ? (
     <CircleDollarSign
@@ -69,15 +63,12 @@ const subscriptionIcon = (subscription: boolean) =>
     <CircleOff role="img" aria-label="No" className="inline-block size-4 text-border-strong" />
   );
 
-/** The description of the page (user-interface.md 5.1). */
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
 export const expensesConfig = (api: () => typeof window.api.expenses = () => window.api.expenses) =>
   recordPage<typeof window.api.expenses, ExpenseFilter, ExpenseValues, ExpenseChoices>({
-    // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api,
     title: 'Expenses',
     total: { label: 'Total Expenses' },
-    // Money a shop gave back is a refund.
     refund: {
       name: 'Refund',
       plural: 'Refunds',
@@ -85,12 +76,10 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
       table: 'expenses',
       mirrored: ['category_id', 'mandatory', 'regular', 'subscription'],
     },
-    // A part is split off a record made of a transaction.
     detailsAction: splitAction(
       'Split Expense',
       (id): LinkConfig => expensesConfig(splitApi(window.api.expenses, 'expenses', id)) as unknown as LinkConfig,
     ),
-    // The transaction the record was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="expenses" id={row.id} version={page.answer} />,
     recordName: 'expense',
@@ -101,8 +90,6 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
       accountColumn(),
       amount,
       currency,
-      // The backend sorts expenses by category id, not by the category name (user-interface.md 5.1).
-      // A dot of the category color before its name; the backend gives Unknown none.
       {
         id: 'category',
         header: 'Category',
@@ -130,7 +117,6 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
       description,
     ],
     choices: {
-      // A→Z, then the built-in Unknown.
       categories: () => window.api.categories.choices(),
       ...accountChoices((column) => window.api.expenses.options(column)),
     },
@@ -188,7 +174,6 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
         subscription: row.subscription,
         ...accountValuesOf(row),
       }),
-      // An empty category is `null`, so the backend answers that it is required.
       toInput: (values) => ({
         ...('category_id' in values && { category_id: values.category_id ? Number(values.category_id) : null }),
         ...accountInput(values),
@@ -202,7 +187,6 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
         id: 'category_id',
         label: 'Category',
         defaultValue: '',
-        // A chosen category copies its flags into Mandatory and Regular; in Bulk Update only the category is set.
         render: ({ value, setValues, error, disabled }, { choices }) => (
           <Select
             label="Category"
@@ -252,7 +236,6 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
       },
       description,
     ],
-    // Each field on its own: a category set here leaves the flags of the expenses as they are.
     bulk: [
       { field: 'date', value: '' },
       { field: 'account_id' },
@@ -266,17 +249,12 @@ export const expensesConfig = (api: () => typeof window.api.expenses = () => win
   });
 
 export type ExpensesPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
-  /** Optional filters applied when opening the page. */
   initialFilters?: ExpenseInitialFilter;
-  /** Shows a back arrow before the title, to the report that deep-linked here. */
   back?: PageBack;
 };
 
-/** Data → Expenses (user-interface.md 5.1). */
 export function ExpensesPage({ scope, onWrite, initialFilters, back }: ExpensesPageProps) {
   const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => expensesConfig(), []);

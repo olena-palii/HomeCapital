@@ -23,11 +23,11 @@ import type { KeyedCondition, RuleChoices, RuleFormValues } from './rule-form';
 import { useRuleSave } from './useRuleSave';
 import type { RuleSaveNotice } from './useRuleSave';
 
-/** A row of step 1 as `rules.conditionDraft` answers it. */
+type StepOneKey = string;
+
 type Draft = Awaited<ReturnType<typeof window.api.rules.conditionDraft>>[number];
 
 export type RuleFromRecordDialogProps = {
-  /** The transaction the rule is made from. */
   transaction: {
     id: number;
     bank_description: string | null;
@@ -35,28 +35,22 @@ export type RuleFromRecordDialogProps = {
     original_amount: number;
     original_currency: string;
   };
-  /** The result of its record, or Ignore for an ignored transaction. */
   result: RuleResultInput;
-  /** Opened from the toast of New record: `Don't offer this again` is shown. */
   offered?: boolean;
-  /** After Save: what the save approved, or none. */
   onSaved: (notice: RuleSaveNotice | null) => void;
   onClose: () => void;
 };
 
-/** The values of a row as its operator takes them: none, the two ends of a range, or the first. */
 function valuesFor(row: RuleFromRecordRow): string[] {
   if (NO_VALUE_OPERATORS.includes(row.operator)) return [];
   const [first = '', second = first] = row.values;
   return RANGE_OPERATORS.includes(row.operator) ? [first, second] : [first];
 }
 
-/** The checked rows as conditions of a rule. */
 const checkedOf = (rows: RuleFromRecordRow[]) =>
   rows.filter((row) => row.checked).map((row) => ({ ...row, values: valuesFor(row) }));
 
-/** The operator of a condition that values are added to, and the one of a list it becomes: `contains one of`. */
-const TAKING: Record<string, string> = {
+const LIST_OPERATOR_OF: Record<string, string> = {
   'is one of': 'is one of',
   'contains one of': 'contains one of',
   'starts with one of': 'starts with one of',
@@ -67,47 +61,41 @@ const TAKING: Record<string, string> = {
   'ends with': 'ends with one of',
 };
 
-/** A value as it is compared for a repeat: text without the spaces around it, in lower case. */
-const plain = (value: string) => value.trim().toLowerCase();
+const comparedForRepeat = (value: string) => value.trim().toLowerCase();
 
-/**
- * A stored rule with the value of each checked row added to its condition of the field: the first one that takes
- * them, whose operator becomes that of a list. A value it already has is not added again; each added value is marked.
- * @param kinds - the kind of each field.
- */
 function mergedOf(
   values: RuleFormValues,
   checked: RuleFromRecordRow[],
   kinds: (field: string, operator: string) => string | undefined,
 ): RuleFormValues {
   const conditions: KeyedCondition[] = values.conditions.map((condition) => ({ ...condition }));
-  const taken = new Set<number>();
+  const conditionsTaken = new Set<number>();
   for (const row of checked) {
     const kind = kinds(row.field, row.operator);
     const at = conditions.findIndex(
       (condition, index) =>
-        !taken.has(index) &&
+        !conditionsTaken.has(index) &&
         condition.field === row.field &&
-        TAKING[condition.operator] !== undefined &&
+        LIST_OPERATOR_OF[condition.operator] !== undefined &&
         kinds(condition.field, condition.operator) === kind,
     );
     if (at < 0) continue;
-    taken.add(at);
+    conditionsTaken.add(at);
     const condition = conditions[at];
-    const fresh = row.values.filter(
-      (value) => value.trim() !== '' && !condition.values.some((one) => plain(one) === plain(value)),
+    const newValues = row.values.filter(
+      (value) =>
+        value.trim() !== '' && !condition.values.some((one) => comparedForRepeat(one) === comparedForRepeat(value)),
     );
     conditions[at] = {
       ...condition,
-      operator: TAKING[condition.operator],
-      values: [...condition.values, ...fresh],
-      added: [...(condition.added ?? []), ...fresh],
+      operator: LIST_OPERATOR_OF[condition.operator],
+      values: [...condition.values, ...newValues],
+      added: [...(condition.added ?? []), ...newValues],
     };
   }
   return { ...values, conditions };
 }
 
-/** The errors of a failed save for the form: an issue of a field under that field, the others as one message. */
 function errorsOf(result: Result<unknown>): SaveErrors | null {
   if (result.ok) return null;
   const fields: SaveErrors['fields'] = {};
@@ -119,26 +107,18 @@ function errorsOf(result: Result<unknown>): SaveErrors | null {
   return { fields, message: others.length > 0 ? others.join('\n') : null };
 }
 
-/**
- * Make a rule from a transaction and the result of its record: step 1 picks the conditions the transaction gives and
- * a new rule or one of the same result they can be added to, step 2 is the form of the rule, saved as on
- * Classification Rules. Back keeps step 1, and step 2 while step 1 did not change.
- */
 export function RuleFromRecordDialog({ transaction, result, offered, onSaved, onClose }: RuleFromRecordDialogProps) {
   const [choices, setChoices] = useState<Partial<RuleChoices>>({});
   const [rows, setRows] = useState<RuleFromRecordRow[] | null>(null);
   const [more, setMore] = useState(false);
-  // The rules the checked rows can be added to, with the conditions they are of; the rule picked, none for a new rule.
   const [similar, setSimilar] = useState<{ key: string; rules: RuleRow[] }>({ key: '', rules: [] });
   const [picked, setPicked] = useState<number | null>(null);
   const [step, setStep] = useState<1 | 2>(1);
-  // The form of step 2, with the step 1 it was filled from.
-  const [form, setForm] = useState<{ key: string; values: RuleFormValues } | null>(null);
+  const [form, setForm] = useState<{ key: StepOneKey; values: RuleFormValues } | null>(null);
   const [stopOffer, setStopOffer] = useState(false);
-  // What a confirmed save did, told by the save before it answers.
-  const notice = useRef<RuleSaveNotice | null>(null);
+  const noticeToldBeforeSaveAnswers = useRef<RuleSaveNotice | null>(null);
   const { saveRule, question } = useRuleSave((done) => {
-    notice.current = done;
+    noticeToldBeforeSaveAnswers.current = done;
   });
 
   useEffect(() => {
@@ -161,7 +141,6 @@ export function RuleFromRecordDialog({ transaction, result, offered, onSaved, on
   const checked = checkedOf(rows ?? []);
   const conditions = fields ? sentConditions(checked, fields) : [];
   const conditionsKey = JSON.stringify(conditions);
-  // The list follows the checked rows: it is asked again whenever they change.
   useEffect(() => {
     const sent = JSON.parse(conditionsKey) as typeof conditions;
     if (!fields || sent.length === 0) return;
@@ -175,25 +154,25 @@ export function RuleFromRecordDialog({ transaction, result, offered, onSaved, on
     };
   }, [fields, conditionsKey, transaction.id, result]);
   const listed = conditions.length > 0 && similar.key === conditionsKey ? similar.rules : [];
-  // A picked rule that left the list leaves New rule picked.
-  const pickedRule = listed.find((rule) => rule.id === picked) ?? null;
+  const pickedRuleStillListed = listed.find((rule) => rule.id === picked) ?? null;
 
   const options = fieldOptions(choices, rows ?? []);
-  const stepKey = JSON.stringify({ conditions, picked: pickedRule?.id ?? null });
+  const stepKey: StepOneKey = JSON.stringify({ conditions, picked: pickedRuleStillListed?.id ?? null });
   const kinds = (field: string, operator: string) => {
     const kind = options.find((option) => option.value === field)?.kind;
     return kind && valueKind(kind, operator);
   };
 
-  /** The form of step 2, filled from step 1: a new rule, or the rule picked with the checked values added. */
   const filled = (): RuleFormValues => {
-    if (pickedRule) return mergedOf(formValuesOf(inputOf(pickedRule), fields ?? []), checked, kinds);
-    // A choice is named by its name, as an institution: `Revolut`.
+    if (pickedRuleStillListed)
+      return mergedOf(formValuesOf(inputOf(pickedRuleStillListed), fields ?? []), checked, kinds);
     const [first] = checked;
     const value = first?.values[0] ?? '';
-    const named = options.find((option) => option.value === first?.field)?.choices?.find((one) => one.value === value);
+    const choiceNamedByItsName = options
+      .find((option) => option.value === first?.field)
+      ?.choices?.find((one) => one.value === value);
     return {
-      name: named?.label ?? value,
+      name: choiceNamedByItsName?.label ?? value,
       enabled: true,
       priority: '0',
       conditions: checked.map(({ field, operator, values }) => ({ key: newKey(), field, operator, values })),
@@ -206,19 +185,18 @@ export function RuleFromRecordDialog({ transaction, result, offered, onSaved, on
     if (form?.key !== stepKey) setForm({ key: stepKey, values: filled() });
     setStep(2);
   };
-  /** Closes the dialog; `Don't offer this again` turns the offer off. */
   const leave = () => {
     if (stopOffer) storeOffersRule(false);
     onClose();
   };
   const { saving, fieldErrors, message, save, clearError } = useSave(async () => {
     if (!form || !fields) return null;
-    notice.current = null;
-    const answer = await saveRule(pickedRule?.id ?? null, ruleInputOf(form.values, fields));
+    noticeToldBeforeSaveAnswers.current = null;
+    const answer = await saveRule(pickedRuleStillListed?.id ?? null, ruleInputOf(form.values, fields));
     const errors = errorsOf(answer);
     if (errors) return errors;
     if (stopOffer) storeOffersRule(false);
-    onSaved(notice.current);
+    onSaved(noticeToldBeforeSaveAnswers.current);
     return null;
   });
   const change = (index: number, changed: Partial<RuleFromRecordRow>) =>
@@ -267,7 +245,7 @@ export function RuleFromRecordDialog({ transaction, result, offered, onSaved, on
                 onMore={() => setMore(!more)}
                 onChange={change}
                 rules={listed}
-                picked={pickedRule?.id ?? null}
+                picked={pickedRuleStillListed?.id ?? null}
                 onPick={setPicked}
                 choices={choices}
                 result={result}

@@ -5,8 +5,11 @@ import { SyncBadge } from '../../../src/components/base/SyncBadge';
 import type { SyncBadgeState } from '../../../src/components/base/SyncBadge';
 import { shownTooltip } from '../tooltip';
 
-/** Background, whether the icon is the Lucide `icon` (an icon has its aliases too), and icon animation of a badge. */
-const look = (screen: Awaited<ReturnType<typeof render>>, label: string, icon: string) => {
+const backgroundIsLucideIconAmongAliasesAndAnimation = (
+  screen: Awaited<ReturnType<typeof render>>,
+  label: string,
+  icon: string,
+) => {
   const badge = screen.getByText(label).element();
   const svg = badge.querySelector('svg')!;
   return [
@@ -28,10 +31,10 @@ describe('SyncBadge', () => {
     );
 
     expect([
-      look(screen, 'Checking...', 'refresh-cw'),
-      look(screen, 'Synced rates', 'circle-check'),
-      look(screen, 'Outdated rates', 'triangle-alert'),
-      look(screen, 'Missing rates', 'circle-alert'),
+      backgroundIsLucideIconAmongAliasesAndAnimation(screen, 'Checking...', 'refresh-cw'),
+      backgroundIsLucideIconAmongAliasesAndAnimation(screen, 'Synced rates', 'circle-check'),
+      backgroundIsLucideIconAmongAliasesAndAnimation(screen, 'Outdated rates', 'triangle-alert'),
+      backgroundIsLucideIconAmongAliasesAndAnimation(screen, 'Missing rates', 'circle-alert'),
     ]).toEqual([
       ['rgba(0, 0, 0, 0)', true, 'spin'],
       ['rgba(0, 0, 0, 0)', true, 'none'],
@@ -49,7 +52,11 @@ describe('SyncBadge', () => {
   it('syncing shows a quiet ghost badge with turning RefreshCw and "Syncing...", whatever the state', async () => {
     const screen = await render(<SyncBadge state="outdated" syncing />);
 
-    expect(look(screen, 'Syncing...', 'refresh-cw')).toEqual(['rgba(0, 0, 0, 0)', true, 'spin']);
+    expect(backgroundIsLucideIconAmongAliasesAndAnimation(screen, 'Syncing...', 'refresh-cw')).toEqual([
+      'rgba(0, 0, 0, 0)',
+      true,
+      'spin',
+    ]);
   });
 
   it('with tooltip and onClick it is a button with that tooltip; without them it is not a button', async () => {

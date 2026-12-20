@@ -29,7 +29,6 @@ const NONE = { count: 0, amount: 0, to_repay: 0, difference: 0, percent: null };
 const NO_PROGRESS = { owed: 0, repaid: 0, left: 0, from_before: 0, new: 0, repaid_percent: null };
 const NOTHING = { count: 0, currencies: [] };
 
-/** Borrowed: 5,000 from 2025 and 12,000 new, 11,000 repaid, 6,000 left; one loan closed with a cost of 500. */
 function summary(values: Partial<DebtSummaryReport> = {}): DebtSummaryReport {
   return {
     period: PERIOD,
@@ -159,7 +158,7 @@ function setup(overrides: Partial<Reports> = {}) {
 }
 
 describe('DebtsReportPage', () => {
-  it('shows You Owe, Debt Progress, and the spotlight, and hides the Lent parts without Lent debts', async () => {
+  it('shows You Owe, Debt Progress with what the year had to repay in the card of its direction, the timeline before the spotlight, and hides the Lent parts without Lent debts', async () => {
     const calls = setup();
     const screen = await render(<DebtsReportPage scope={scope2026} />);
 
@@ -170,7 +169,6 @@ describe('DebtsReportPage', () => {
     await expect.element(progress).toBeVisible();
     expect(progress.element().getAttribute('aria-valuenow')).toBe('64.7');
     await expect.element(screen.getByRole('progressbar', { name: 'Lent Debt Progress' })).not.toBeInTheDocument();
-    // What the year had to repay is in the card of its direction, not under the bars.
     await expect.element(screen.getByText('5,000.00 € from 2025 + 12,000.00 € new')).toBeVisible();
     expect(progress.element().closest('.rounded-lg')?.textContent).not.toContain('from 2025');
     expect(calls.summary).toHaveBeenCalledWith({ ...PERIOD, currency: 'EUR' });
@@ -178,7 +176,6 @@ describe('DebtsReportPage', () => {
     await screen.getByRole('tab', { name: 'Insights' }).click();
     const spotlight = screen.getByRole('row', { name: /Closed Borrowed \(1\)/ });
     await expect.element(spotlight).toBeVisible();
-    // The timeline comes first, as on every report.
     expect([...document.querySelectorAll('main h2, section h2')].map((h) => h.textContent)).toEqual([
       'Monthly Debts Timeline',
       'Debt Cost Spotlight',

@@ -17,40 +17,34 @@ describe('toUtc across days and years', () => {
     expect(toUtc('2026-07-15', '23:59:59', 'UTC')).toEqual({ date: '2026-07-15', time: '23:59:59' });
   });
 
-  it('a statement of 2015 is moved by the rules of 2015', () => {
-    // Moscow kept UTC+04:00 the whole year from 2011 to October 2014, and UTC+03:00 since.
+  it('a statement of 2015 is moved by the rules of 2015: Moscow kept UTC+04:00 the whole year from 2011 to October 2014, and UTC+03:00 since', () => {
     expect(toUtc('2013-01-15', '12:00:00', 'Europe/Moscow')).toEqual({ date: '2013-01-15', time: '08:00:00' });
     expect(toUtc('2015-07-15', '12:00:00', 'Europe/Moscow')).toEqual({ date: '2015-07-15', time: '09:00:00' });
   });
 });
 
 describe('toUtc when the clock changes', () => {
-  it('a time that happens twice when the clock goes back is the first of the two', () => {
-    // On 25 October 2026 Prague goes from 03:00 back to 02:00: 02:30 happens at 00:30 and at 01:30 UTC.
+  it('a time that happens twice when the clock goes back is the first of the two, as on 25 October 2026 Prague goes from 03:00 back to 02:00: 02:30 happens at 00:30 and at 01:30 UTC', () => {
     expect(toUtc('2026-10-25', '02:30:00', 'Europe/Prague')).toEqual({ date: '2026-10-25', time: '00:30:00' });
   });
 });
 
 describe('toUtc when the clock goes forward', () => {
-  it('a time that does not happen when the clock goes forward is read an hour later', () => {
-    // On 29 March 2026 Prague goes from 02:00 to 03:00: 02:30 is read as 03:30, which is 01:30 UTC.
+  it('a time that does not happen when the clock goes forward is read an hour later, as on 29 March 2026 Prague goes from 02:00 to 03:00: 02:30 is read as 03:30, which is 01:30 UTC', () => {
     expect(toUtc('2026-03-29', '02:30:00', 'Europe/Prague')).toEqual({ date: '2026-03-29', time: '01:30:00' });
   });
 });
 
 describe('toUtc in a zone more than 12 hours ahead of UTC', () => {
-  it('a time that happens twice in Auckland is the first of the two', () => {
-    // On 5 April 2026 Auckland goes from 03:00 back to 02:00: 02:30 happens at 13:30 and at 14:30 UTC.
+  it('a time that happens twice in Auckland is the first of the two, as on 5 April 2026 Auckland goes from 03:00 back to 02:00: 02:30 happens at 13:30 and at 14:30 UTC', () => {
     expect(toUtc('2026-04-05', '02:30:00', 'Pacific/Auckland')).toEqual({ date: '2026-04-04', time: '13:30:00' });
   });
 
-  it('a time that does not happen in Auckland is read an hour later', () => {
-    // On 27 September 2026 Auckland goes from 02:00 to 03:00: 02:30 is read as 03:30, which is 14:30 UTC.
+  it('a time that does not happen in Auckland is read an hour later, as on 27 September 2026 Auckland goes from 02:00 to 03:00: 02:30 is read as 03:30, which is 14:30 UTC', () => {
     expect(toUtc('2026-09-27', '02:30:00', 'Pacific/Auckland')).toEqual({ date: '2026-09-26', time: '14:30:00' });
   });
 
-  it('a time just before the clock goes forward in Chatham keeps the offset before the change', () => {
-    // On 27 September 2026 Chatham goes from 02:45 to 03:45 at UTC+12:45: 02:30 is 13:45 UTC.
+  it('a time just before the clock goes forward in Chatham keeps the offset before the change, as on 27 September 2026 Chatham goes from 02:45 to 03:45 at UTC+12:45: 02:30 is 13:45 UTC', () => {
     expect(toUtc('2026-09-27', '02:30:00', 'Pacific/Chatham')).toEqual({ date: '2026-09-26', time: '13:45:00' });
   });
 });

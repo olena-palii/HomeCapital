@@ -18,14 +18,10 @@ import type { ChartTooltipRow } from './ChartTooltip';
 export type WaterfallStep = {
   key: string;
   label: string;
-  /** Signed amount: positive for totals or additions, negative for deductions. */
   amount: number;
-  /** `'total'` draws from zero and sets the running total; `'change'` hangs from the total before it. */
   kind: 'total' | 'change';
   color: string;
-  /** Optional details line shown in the hover tooltip (e.g. "Incomes + Dividends"). */
   note?: string;
-  /** Optional custom tooltip rows; defaults to the step amount and optional note. */
   tooltipRows?: ChartTooltipRow[];
 };
 
@@ -63,7 +59,6 @@ function buildWaterfallData(steps: WaterfallStep[], currencySymbol: string): Wat
   });
 }
 
-/** Waterfall bar chart where total steps start at zero and change steps hang from the running total before them. */
 export function WaterfallChart({ steps, currencySymbol }: WaterfallChartProps) {
   const data = buildWaterfallData(steps, currencySymbol);
 
@@ -135,7 +130,6 @@ export function WaterfallChart({ steps, currencySymbol }: WaterfallChartProps) {
   );
 }
 
-/** Axis labels: Caption, `text-muted`. */
 const axisTick = { fill: 'var(--color-text-muted)', fontSize: 12 };
 
 function StepValueLabel({

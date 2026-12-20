@@ -1,12 +1,3 @@
-/*
- * Named themes (docs/user-interface.md 1.1), set by styles/theme.ts as data-theme + data-theme-name.
- * Each theme sits on top of the light or dark semantic base of index.css (accent, link, danger, success, warning, info),
- * so a theme only declares its neutral scale, elevation, focus ring, and optional overlay tint.
- */
-
-/* --- Light themes ------------------------------------------------------------------------ */
-
-/* Paper: warm off-white with brown-gray text (default light theme). */
 :root[data-theme='light'][data-theme-name='paper'] {
   --color-surface: #fcfbf8;
   --color-surface-muted: #f6f4ef;
@@ -30,7 +21,6 @@
   --color-focus: #4a8f93;
 }
 
-/* Snow: pure white with neutral cool gray text. */
 :root[data-theme='light'][data-theme-name='snow'] {
   --color-surface: #ffffff;
   --color-surface-muted: #f9fafb;
@@ -54,7 +44,6 @@
   --color-focus: #3b82f6;
 }
 
-/* Stone: true neutral soft light with achromatic grays (0% saturation). */
 :root[data-theme='light'][data-theme-name='stone'] {
   --color-surface: #f8f8f8;
   --color-surface-muted: #f0f0f0;
@@ -78,7 +67,6 @@
   --color-focus: #3b82f6;
 }
 
-/* Linen: warm low-glare cream for comfortable daytime reading. */
 :root[data-theme='light'][data-theme-name='linen'] {
   --color-surface: #f6f1e7;
   --color-surface-muted: #ede6d8;
@@ -103,7 +91,6 @@
   --semantic-c-scale: 0.96;
 }
 
-/* Mist: cool blue-gray with navy buttons. */
 :root[data-theme='light'][data-theme-name='mist'] {
   --color-surface: #fbfcfd;
   --color-surface-muted: #f3f5f8;
@@ -127,7 +114,6 @@
   --color-focus: #6b80c9;
 }
 
-/* Sage: green-gray with forest buttons. */
 :root[data-theme='light'][data-theme-name='sage'] {
   --color-surface: #fafbf9;
   --color-surface-muted: #f2f5f1;
@@ -151,7 +137,6 @@
   --color-focus: #9b72a8;
 }
 
-/* Heather: soft muted lavender-gray with deep plum-slate buttons. */
 :root[data-theme='light'][data-theme-name='heather'] {
   --color-surface: #fbfafc;
   --color-surface-muted: #f3f1f7;
@@ -175,9 +160,6 @@
   --color-focus: #7c6bc4;
 }
 
-/* --- Dark themes ------------------------------------------------------------------------- */
-
-/* Night: medium-dark grays with a slight cool zinc tint. */
 :root[data-theme='dark'][data-theme-name='night'] {
   --color-surface: #1f1f22;
   --color-surface-muted: #26262a;
@@ -201,7 +183,6 @@
   --color-focus: #60a5fa;
 }
 
-/* Graphite: true neutral medium-dark with achromatic grays (0% saturation). */
 :root[data-theme='dark'][data-theme-name='graphite'] {
   --color-surface: #1c1c1c;
   --color-surface-muted: #242424;
@@ -225,7 +206,6 @@
   --color-focus: #60a5fa;
 }
 
-/* Obsidian: deep neutral dark for high-contrast / OLED viewing (0% saturation). */
 :root[data-theme='dark'][data-theme-name='obsidian'] {
   --color-surface: #111111;
   --color-surface-muted: #191919;
@@ -251,7 +231,6 @@
   --semantic-c-scale: 0.9;
 }
 
-/* Ash: soft, dim neutral dark for lower-contrast daytime use (0% saturation, default dark theme). */
 :root[data-theme='dark'][data-theme-name='ash'] {
   --color-surface: #272727;
   --color-surface-muted: #2f2f2f;
@@ -277,7 +256,6 @@
   --semantic-c-scale: 0.94;
 }
 
-/* Ink: the dark pair of Paper, a warm charcoal. */
 :root[data-theme='dark'][data-theme-name='ink'] {
   --color-surface: #1d1b19;
   --color-surface-muted: #242220;
@@ -302,7 +280,6 @@
   --semantic-c-scale: 0.92;
 }
 
-/* Dusk: the dark pair of Mist, a deep blue-gray. */
 :root[data-theme='dark'][data-theme-name='dusk'] {
   --color-surface: #181c24;
   --color-surface-muted: #1e232d;
@@ -327,7 +304,6 @@
   --semantic-c-scale: 0.92;
 }
 
-/* Moss: the dark pair of Sage, a deep green-gray. */
 :root[data-theme='dark'][data-theme-name='moss'] {
   --color-surface: #171b18;
   --color-surface-muted: #1d221e;

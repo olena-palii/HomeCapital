@@ -4,6 +4,10 @@ import { ArrowLeftRight, ChevronRight, Menu } from 'lucide-react';
 import { BorderedIconButton, IconButton } from '../../../src/components/base';
 import { shownTooltip } from '../tooltip';
 
+async function expectTooltipBeforeClickClosesIt(screen: Awaited<ReturnType<typeof render>>, text: string) {
+  await expect.element(await shownTooltip(screen)).toHaveTextContent(text);
+}
+
 describe('IconButton', () => {
   it('the button is found by its label, and clicking it calls onClick', async () => {
     const onClick = vi.fn();
@@ -72,8 +76,7 @@ describe('BorderedIconButton', () => {
     const icon = button.element().querySelector('svg')!.getBoundingClientRect();
 
     await button.hover();
-    // A click closes the tooltip, so it is checked before.
-    await expect.element(await shownTooltip(screen)).toHaveTextContent('Next page');
+    await expectTooltipBeforeClickClosesIt(screen, 'Next page');
     await button.click();
 
     const style = getComputedStyle(button.element());
@@ -103,8 +106,7 @@ describe('BorderedIconButton', () => {
 describe('BorderedIconButton as a toggle', () => {
   it('with pressed it has aria-pressed and is primary with on-primary while pressed, surface with text while not', async () => {
     const screen = await render(
-      // Room above, so the pointer of an earlier test does not hover a button.
-      <div className="pt-16">
+      <div>
         <BorderedIconButton icon={ArrowLeftRight} label="On" pressed />
         <BorderedIconButton icon={ArrowLeftRight} label="Off" pressed={false} />
         <BorderedIconButton icon={ArrowLeftRight} label="Plain" />

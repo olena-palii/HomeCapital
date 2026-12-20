@@ -19,7 +19,6 @@ const columns: Column<Row>[] = [
 
 type ToolbarGroup = DataToolbarProps<Row>['toolbar'];
 
-/** A DataToolbar with an empty search, plus the parts of the toolbar and the selection bar the test sets. */
 function toolbar(parts: Partial<ToolbarGroup> = {}, rest: Omit<DataToolbarProps<Row>, 'toolbar'> = {}) {
   return <DataToolbar<Row> toolbar={{ search: '', onSearchChange: vi.fn(), ...parts }} {...rest} />;
 }
@@ -139,8 +138,7 @@ describe('DataToolbar', () => {
 });
 
 describe('DataToolbar filters', () => {
-  /** The chevron the Filters button shows. */
-  const chevron = (button: Element) => (button.querySelector('svg.lucide-chevron-up') ? 'up' : 'down');
+  const chevronOfFilters = (button: Element) => (button.querySelector('svg.lucide-chevron-up') ? 'up' : 'down');
 
   it('the panel is collapsed at first; Filters shows it with its content, and again hides it', async () => {
     const screen = await render(toolbar({ filters }));
@@ -150,7 +148,7 @@ describe('DataToolbar filters', () => {
     const record = () =>
       states.push([
         button.element().getAttribute('aria-expanded'),
-        chevron(button.element()),
+        chevronOfFilters(button.element()),
         content.query() !== null,
       ]);
 
@@ -168,21 +166,22 @@ describe('DataToolbar filters', () => {
   });
 
   it('while a filter is changed, Filters has an accent dot on its icon and is named "Filters, changed"', async () => {
-    /** The accent-colored elements in the Filters button, with their box. */
-    const dots = (button: Element) =>
+    const accentColoredElementsInFilters = (button: Element) =>
       [...button.querySelectorAll('*')].filter(
         (element) => getComputedStyle(element).backgroundColor === tokenColor('accent'),
       );
     const screen = await render(toolbar({ filters }));
-    const plain = dots(screen.getByRole('button', { name: 'Filters', exact: true }).element());
+    const plain = accentColoredElementsInFilters(
+      screen.getByRole('button', { name: 'Filters', exact: true }).element(),
+    );
     await screen.rerender(toolbar({ filters: { ...filters, changed: true } }));
     const button = screen.getByRole('button', { name: 'Filters, changed' }).element();
-    const [dot] = dots(button);
+    const [dot] = accentColoredElementsInFilters(button);
     const icon = button.querySelector('svg.lucide-funnel, svg.lucide-filter')!.getBoundingClientRect();
     const box = dot.getBoundingClientRect();
 
     expect(plain).toEqual([]);
-    expect(dots(button)).toHaveLength(1);
+    expect(accentColoredElementsInFilters(button)).toHaveLength(1);
     expect(box.width).toBeLessThanOrEqual(8);
     expect(box.left).toBeGreaterThan(icon.left);
     expect(box.top).toBeLessThan(icon.top + icon.height / 2);
@@ -234,10 +233,13 @@ describe('DataToolbar filters', () => {
     expect(hidden[0]).toBeNull();
     expect(shown).toEqual(hidden[1]);
     expect([style.fontSize, style.fontWeight, style.color]).toEqual(['14px', '500', 'rgb(55, 65, 81)']);
-    // 12px under the top, the 1px border included in the box; the close button stands out of the row evenly.
-    expect([box.top - top, shown.top - box.bottom]).toEqual([13, 12]);
+    const twelvePxUnderTheTopWithTheOnePxBorder = 13;
+    expect([box.top - top, shown.top - box.bottom]).toEqual([twelvePxUnderTheTopWithTheOnePxBorder, 12]);
+    const closeStandsOutOfTheRowEvenly = [4, 4];
     expect([close.left - resetBox.right, close.height, box.top - close.top, close.bottom - box.bottom]).toEqual([
-      8, 28, 4, 4,
+      8,
+      28,
+      ...closeStandsOutOfTheRowEvenly,
     ]);
     expect([resting, ...hover]).toEqual(['rgb(136, 144, 156)', 'rgb(55, 65, 81)', 'rgba(0, 0, 0, 0)']);
     expect(onReset).toHaveBeenCalledOnce();
@@ -309,15 +311,14 @@ describe('DataToolbar filters', () => {
 });
 
 describe('DataToolbar selection bar', () => {
-  /** A toolbar with every part and a selection bar for the given selection of 23 records. */
-  const selecting = (selection: Selection, onChange = vi.fn()) =>
+  const everyPartAndASelectionBarOf23Records = (selection: Selection, onChange = vi.fn()) =>
     toolbar(
       { columns: { all: columns, hidden: [], onChange: vi.fn() }, filters },
       { selectionToolbar: { selection, total: 23, onChange, actions: <button type="button">Delete</button> } },
     );
 
   it('with rows picked, the selection bar replaces the toolbar: the count, Clear selection, and the actions', async () => {
-    const screen = await render(selecting({ all: false, ids: [3, 5] }));
+    const screen = await render(everyPartAndASelectionBarOf23Records({ all: false, ids: [3, 5] }));
 
     await expect.element(screen.getByText('2 selected')).toBeVisible();
     await expect.element(screen.getByRole('button', { name: 'Clear selection' })).toBeVisible();
@@ -330,23 +331,23 @@ describe('DataToolbar selection bar', () => {
   });
 
   it('with every record but one selected it counts the total less the unticked; with none, the toolbar is shown', async () => {
-    const screen = await render(selecting({ all: true, except: [4] }));
+    const screen = await render(everyPartAndASelectionBarOf23Records({ all: true, except: [4] }));
     await expect.element(screen.getByText('22 selected')).toBeVisible();
 
-    await screen.rerender(selecting({ all: false, ids: [] }));
+    await screen.rerender(everyPartAndASelectionBarOf23Records({ all: false, ids: [] }));
     await expect.element(screen.getByRole('textbox', { name: 'Search' })).toBeVisible();
     expect(screen.getByRole('button', { name: 'Clear selection' }).query()).toBeNull();
   });
 
   it('with every matching record selected it says so: "All 23 selected"', async () => {
-    const screen = await render(selecting({ all: true, except: [] }));
+    const screen = await render(everyPartAndASelectionBarOf23Records({ all: true, except: [] }));
 
     await expect.element(screen.getByText('All 23 selected')).toBeVisible();
   });
 
   it('Clear selection reports an empty selection', async () => {
     const onChange = vi.fn();
-    const screen = await render(selecting({ all: true, except: [] }, onChange));
+    const screen = await render(everyPartAndASelectionBarOf23Records({ all: true, except: [] }, onChange));
 
     await screen.getByRole('button', { name: 'Clear selection' }).click();
 
@@ -377,11 +378,15 @@ describe('DataToolbar selection bar', () => {
   });
 
   it('the selection bar takes the place and height of the toolbar; the count and an X to clear sit in a bordered chip at its left', async () => {
-    const screen = await render(<div className="w-[700px]">{selecting({ all: false, ids: [] })}</div>);
+    const screen = await render(
+      <div className="w-[700px]">{everyPartAndASelectionBarOf23Records({ all: false, ids: [] })}</div>,
+    );
     const root = () => screen.container.firstElementChild!.firstElementChild!;
     const toolbarBox = root().getBoundingClientRect().toJSON() as DOMRect;
 
-    await screen.rerender(<div className="w-[700px]">{selecting({ all: false, ids: [3] })}</div>);
+    await screen.rerender(
+      <div className="w-[700px]">{everyPartAndASelectionBarOf23Records({ all: false, ids: [3] })}</div>,
+    );
     const clear = screen.getByRole('button', { name: 'Clear selection' }).element();
     const chip = screen.getByText('1 selected').element().parentElement!;
     const chipBox = chip.getBoundingClientRect();
@@ -423,9 +428,10 @@ describe('DataToolbar selection bar', () => {
     const during = panel.element().getBoundingClientRect().toJSON() as DOMRect;
     const control = screen.getByRole('button', { name: 'All' });
     const reset = screen.getByRole('button', { name: 'Reset' });
-    // A click on a disabled button does nothing.
-    (control.element() as HTMLButtonElement).click();
-    (reset.element() as HTMLButtonElement).click();
+    const clickThatDoesNothingOnADisabledButton = (button: typeof control) =>
+      (button.element() as HTMLButtonElement).click();
+    clickThatDoesNothingOnADisabledButton(control);
+    clickThatDoesNothingOnADisabledButton(reset);
     const dimmed = [control.element(), reset.element()].map((element) => getComputedStyle(element).opacity);
     const disabled = [control, reset, screen.getByRole('button', { name: 'Close filters' })].map((button) =>
       (button.element() as HTMLButtonElement).matches(':disabled'),
@@ -442,14 +448,14 @@ describe('DataToolbar selection bar', () => {
   });
 
   it('while rows are selected Close filters still collapses the panel and the focus moves to Clear selection; a closed panel stays closed after', async () => {
-    const screen = await render(selecting({ all: false, ids: [] }));
+    const screen = await render(everyPartAndASelectionBarOf23Records({ all: false, ids: [] }));
     await screen.getByRole('button', { name: 'Filters' }).click();
-    await screen.rerender(selecting({ all: false, ids: [3] }));
+    await screen.rerender(everyPartAndASelectionBarOf23Records({ all: false, ids: [3] }));
 
     await screen.getByRole('button', { name: 'Close filters' }).click();
     const whileSelected = screen.getByRole('region', { name: 'Filters' }).query();
     const focused = document.activeElement?.getAttribute('aria-label');
-    await screen.rerender(selecting({ all: false, ids: [] }));
+    await screen.rerender(everyPartAndASelectionBarOf23Records({ all: false, ids: [] }));
 
     expect(whileSelected).toBeNull();
     expect(focused).toBe('Clear selection');

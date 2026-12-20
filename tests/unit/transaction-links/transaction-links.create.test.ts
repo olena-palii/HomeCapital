@@ -190,12 +190,12 @@ describe('TransactionLinkService.create', () => {
     expect(
       services.transactionLinks.create(tx('SILPO'), 'expenses', { original_amount: 1, category_id: groceries.id }),
     ).toEqual({ ok: false, issues: [{ message: 'Transaction is approved' }] });
-    // As approved, it gives the refund its expense, and no commission, which an expense never has.
     expect(ofTargets()).toEqual(before);
-    expect(before).toMatchObject([
+    const asApprovedTheRefundGetsItsExpenseAndTheFeeNoCommissionWhichAnExpenseNeverHas = [
       { label: 'Refund of Expense · Groceries', level: 'sure' },
       { label: null, level: 'unmatched' },
-    ]);
+    ];
+    expect(before).toMatchObject(asApprovedTheRefundGetsItsExpenseAndTheFeeNoCommissionWhichAnExpenseNeverHas);
     unwrap(services.proposals.approve(tx('SILPO back')));
     expect(services.expenses.list({ refund_of_id: [expenseOf('SILPO').id] }).items).toHaveLength(1);
     expect(shown('SILPO')[0]).toBe('pending');

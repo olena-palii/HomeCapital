@@ -114,7 +114,7 @@ describe('ExpenseReportService.categoryHistory', () => {
     ]);
   });
 
-  it('compares selected_year against the previous year for growth_percent when selected_year is given', () => {
+  it('compares selected_year against the previous year for growth_percent, not the latest year without spending, and has none for the first year', () => {
     const services = newReportServices();
     const food = categoryId(services, 'Food');
     const rent = categoryId(services, 'Rent');
@@ -123,7 +123,6 @@ describe('ExpenseReportService.categoryHistory', () => {
     spend(services, food, '2025-03-10', 125);
     spend(services, rent, '2025-03-10', 500);
     spend(services, travel, '2024-03-10', 200);
-    // 2026 has no spending yet; selecting 2025 compares 2025 vs 2024 instead of returning -100%
     const report2025 = unwrap(
       services.reports.categoryHistory({ currency: 'UAH', from: 2024, to: 2026, selected_year: 2025 }),
     );
@@ -134,7 +133,6 @@ describe('ExpenseReportService.categoryHistory', () => {
       Travel: -100,
     });
 
-    // Selecting the first year in range has no previous year -> null growth_percent
     const report2024 = unwrap(
       services.reports.categoryHistory({ currency: 'UAH', from: 2024, to: 2026, selected_year: 2024 }),
     );

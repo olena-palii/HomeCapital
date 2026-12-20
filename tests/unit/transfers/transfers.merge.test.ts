@@ -5,6 +5,18 @@ import { linksSetup } from '../transaction-links/helpers';
 
 const OTHER_SIDE = 'A transfer is merged with a transfer of the other side';
 
+function searchSetup() {
+  const { services, black, white } = setup();
+  const out = addTransfer(services, sent(black.id, { sent_date: '2026-01-10' }));
+  const incoming = (date: string, description: string) =>
+    addTransfer(services, received(white.id, { received_date: date, received_description: description }));
+  const late = incoming('2026-03-01', 'salary');
+  incoming('2026-03-02', 'gift');
+  incoming('2026-01-05', 'salary early');
+  const both = addTransfer(services, { ...sent(black.id, { sent_description: 'salary' }), ...received(white.id) });
+  return { services, out, late, both };
+}
+
 describe('TransferService.candidates', () => {
   it('of an outgoing transfer are the incoming ones up to 10 days after it; of an incoming one the outgoing ones up to 10 days before', () => {
     const { services, black, white } = setup();
@@ -42,7 +54,10 @@ describe('TransferService.candidates', () => {
     const rows = unwrap(services.transfers.candidates(out.id));
     expect(rows.map((row) => row.id)).toEqual([exact, exactLater, near, edge]);
     expect(rows[0]).toMatchObject({ to_account: 'Monobank - White', received_amount: 100, approx_amount: null });
-    // The other way round: what was sent is the received amount or up to 10% above it.
+  });
+
+  it('of an incoming transfer sent the received amount or up to 10% above it', () => {
+    const { services, black, white } = setup();
     const got = addTransfer(services, received(white.id, { received_amount: 95, received_date: '2026-02-20' }));
     const outgoing = (amount: number) =>
       addTransfer(services, sent(black.id, { sent_amount: amount, sent_date: '2026-02-19' })).id;
@@ -53,11 +68,11 @@ describe('TransferService.candidates', () => {
     expect(unwrap(services.transfers.candidates(got.id)).map((row) => row.id)).toEqual([same, more]);
   });
 
-  it('are exactly 10% away too, and never on the account of the transfer in one currency', () => {
+  it('are exactly 10% away too, where the float difference is a bit above, and never on the account of the transfer in one currency', () => {
     const { services, black, white } = setup();
     const out = addTransfer(services, sent(black.id, { sent_amount: 10.3 }));
-    // 10.30 - 9.27 is 1.0300000000000011 as a number.
-    const edge = addTransfer(services, received(white.id, { received_amount: 9.27 })).id;
+    const differenceAboveTenPercentAsAFloat = 9.27;
+    const edge = addTransfer(services, received(white.id, { received_amount: differenceAboveTenPercentAsAFloat })).id;
     addTransfer(services, received(black.id, { received_amount: 10.3 }));
     const koruna = addTransfer(services, received(black.id, { received_amount: 250, received_currency: 'CZK' })).id;
     expect(unwrap(services.transfers.candidates(out.id)).map((row) => row.id)).toEqual([edge]);
@@ -72,17 +87,17 @@ describe('TransferService.candidates', () => {
     const incoming = (values: Record<string, unknown>) => addTransfer(services, received(white.id, values)).id;
     const dollars = (amount: number, date = '2026-03-10') =>
       incoming({ received_amount: amount, received_currency: 'USD', received_date: date });
-    // The same number in another currency is no match: 100 USD is 50 EUR.
-    dollars(100);
+    const hundredUsdIsFiftyEur = dollars(100);
     dollars(179);
-    // A currency without a stored rate cannot be compared.
-    incoming({ received_amount: 100, received_currency: 'PLN' });
+    const zlotyWithoutStoredRate = incoming({ received_amount: 100, received_currency: 'PLN' });
     const above = dollars(218);
     const below = dollars(190);
     const euro = incoming({ received_amount: 98 });
-    // 250 USD is 100 EUR by the rate of its own date.
-    const later = dollars(250, '2026-03-12');
+    const hundredEurByTheRateOfItsOwnDate = dollars(250, '2026-03-12');
+    const later = hundredEurByTheRateOfItsOwnDate;
     const rows = unwrap(services.transfers.candidates(out.id));
+    expect(rows.map((row) => row.id)).not.toContain(hundredUsdIsFiftyEur);
+    expect(rows.map((row) => row.id)).not.toContain(zlotyWithoutStoredRate);
     expect(rows.map((row) => [row.id, row.approx_amount])).toEqual([
       [later, 100],
       [euro, null],
@@ -111,18 +126,14 @@ describe('TransferService.candidates', () => {
   });
 
   it('with search also give matching transfers outside the 10 days; a transfer with both sides has none', () => {
-    const { services, black, white } = setup();
-    const out = addTransfer(services, sent(black.id, { sent_date: '2026-01-10' }));
-    const incoming = (date: string, description: string) =>
-      addTransfer(services, received(white.id, { received_date: date, received_description: description }));
-    const late = incoming('2026-03-01', 'salary');
-    incoming('2026-03-02', 'gift');
-    incoming('2026-01-05', 'salary early');
-    const both = addTransfer(services, { ...sent(black.id, { sent_description: 'salary' }), ...received(white.id) });
+    const { services, out, late, both } = searchSetup();
     expect(unwrap(services.transfers.candidates(out.id))).toEqual([]);
     expect(unwrap(services.transfers.candidates(out.id, 'salary')).map((row) => row.id)).toEqual([late.id]);
     expect(unwrap(services.transfers.candidates(both.id, 'salary'))).toEqual([]);
-    // The text is also looked for in the account, as the tables name it.
+  });
+
+  it('with search also look for the text in the account, as the tables name it', () => {
+    const { services, out } = searchSetup();
     expect(unwrap(services.transfers.candidates(out.id, 'mono')).length).toBe(2);
     expect(unwrap(services.transfers.candidates(out.id, 'bank - whi')).length).toBe(2);
     expect(unwrap(services.transfers.candidates(out.id, 'wallet'))).toEqual([]);
@@ -150,8 +161,8 @@ describe('TransferService.merge', () => {
       });
       expect(services.transfers.get(incoming.id)).toBeNull();
       expect(services.transfers.list().total).toBe(1);
-      // The converted amounts moved with the side.
-      expect(services.transfers.list({ currency: 'EUR' }).items[0]).toMatchObject({ sent_converted: 100 });
+      const convertedAmountsMovedWithTheSide = services.transfers.list({ currency: 'EUR' }).items[0];
+      expect(convertedAmountsMovedWithTheSide).toMatchObject({ sent_converted: 100 });
     }
   });
 
@@ -175,13 +186,17 @@ describe('TransferService.merge', () => {
     expect(pair({ type: 'fx' }, {}).type).toBe('transfer');
     expect(pair({ type: 'fx' }, { received_currency: 'USD' }).type).toBe('fx');
     expect(pair({}, { received_currency: 'USD' }).type).toBe('fx');
-    // Cash on one side only: an ATM transfer, in two currencies too, in either direction.
-    expect(pair({}, {}, wallet.id).type).toBe('atm');
-    expect(pair({ type: 'fx' }, { received_currency: 'USD' }, wallet.id).type).toBe('atm');
-    expect(pair({}, {}, white.id, wallet.id).type).toBe('atm');
-    // Two bank accounts, or two accounts of Cash, are no ATM transfer.
-    expect(pair({ type: 'atm' }, { type: 'atm' }).type).toBe('transfer');
-    expect(pair({ type: 'atm' }, { received_currency: 'USD' }, safe.id, wallet.id).type).toBe('fx');
+    const cashOnOneSideOnlyInEitherDirection = [
+      pair({}, {}, wallet.id),
+      pair({ type: 'fx' }, { received_currency: 'USD' }, wallet.id),
+      pair({}, {}, white.id, wallet.id),
+    ];
+    expect(cashOnOneSideOnlyInEitherDirection.map((merged) => merged.type)).toEqual(['atm', 'atm', 'atm']);
+    const twoBankOrTwoCashAccounts = [
+      pair({ type: 'atm' }, { type: 'atm' }),
+      pair({ type: 'atm' }, { received_currency: 'USD' }, safe.id, wallet.id),
+    ];
+    expect(twoBankOrTwoCashAccounts.map((merged) => merged.type)).toEqual(['transfer', 'fx']);
   });
 
   it('rejects the same side, a transfer with both sides, the transfer itself, an unknown id, and a result that breaks a rule, and changes nothing', () => {

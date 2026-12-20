@@ -6,27 +6,20 @@ import { FieldLabelHidden } from './field-label';
 import { Tooltip } from './Tooltip';
 
 export type FieldProps = {
-  /** The visible label above the field; with it the field fills the width of its place. */
   label?: string;
-  /** Adds `*` after the label. */
   required?: boolean;
-  /** Shown under the field; the border turns `danger-light`. */
   error?: string;
   disabled?: boolean;
-  /** The accessible name of a field without a visible label. */
   'aria-label'?: string;
-  /** What the field is for: the tooltip of an `Info` icon after the label, and the description of the field. */
   info?: string;
 };
 
-/** What a control needs to be tied to its label and its error. */
 export type FieldControlProps = {
   id: string;
   'aria-invalid'?: true;
   'aria-describedby'?: string;
 };
 
-/** Label above, with its info icon, and error under a field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields). */
 export function FieldFrame({
   label,
   required,
@@ -38,10 +31,11 @@ export function FieldFrame({
   const hidden = useContext(FieldLabelHidden);
   const errorId = `${id}-error`;
   const infoId = `${id}-info`;
-  // A field without a label and an error is the control alone, so it fits in a row of other controls.
-  if (!label && !error) return children({ id });
-  // Info belongs to a visible label: a field without one has no place for the icon.
-  const shownInfo = label && !hidden ? info : undefined;
+  const controlAloneFitsInRowOfControls = !label && !error;
+  if (controlAloneFitsInRowOfControls) return children({ id });
+  const infoNeedsVisibleLabel = label && !hidden;
+  const shownInfo = infoNeedsVisibleLabel ? info : undefined;
+
   const describedBy = [shownInfo && infoId, error && errorId].filter(Boolean).join(' ') || undefined;
   return (
     <div className="flex flex-col gap-1">

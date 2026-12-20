@@ -341,7 +341,7 @@ function backend(overrides: Partial<Reports> = {}, extra: ApiStubs = {}) {
 }
 
 describe('IncomesReportPage', () => {
-  it('requests every call for the year period and currency, and renders partial-year KPIs with favorable-up change', async () => {
+  it('requests every call for the year period and currency, and renders partial-year KPIs: Incomes without YTD, a favorable-up green arrow, Monthly Average with the projected full year, and Income Structure', async () => {
     const { summary, monthlySummary, monthlyTimeline, currencyMix, history, categoryHistory } = backend();
     const screen = await render(<IncomesReportPage scope={scope} />);
 
@@ -349,7 +349,6 @@ describe('IncomesReportPage', () => {
     await expect.element(screen.getByText('2025-01-01 – 2025-10-31')).toBeVisible();
     await expect.element(screen.getByText('Jan–Oct · 10 whole months')).toBeVisible();
 
-    // Partial year keeps "Total Incomes" (no YTD prefix), favorable-up green arrow, Monthly Average + projected full year, Income Structure
     await expect.element(screen.getByText('Incomes', { exact: true })).toBeVisible();
     expect(screen.container.textContent).not.toContain('YTD');
     await expect.element(screen.getByText('100,000.00 €').first()).toBeVisible();
@@ -536,7 +535,7 @@ describe('IncomesReportPage', () => {
     await expect.element(categories.getByRole('button', { name: /Dividends/ })).toBeVisible();
   });
 
-  it('Income Breakdown lists all columns with Total row, handles negative rows without share, switches to Monthly Avg, and exports CSV', async () => {
+  describe('Income Breakdown with a negative row', () => {
     const reversal: IncomeSummaryRow = {
       source: 'incomes',
       category_id: 3,
@@ -551,157 +550,218 @@ describe('IncomesReportPage', () => {
       net_income: -500,
       count: 1,
     };
-    const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
-      Promise.resolve({ ok: true, data: { saved: true, path: '/income-breakdown-2025.csv' } }),
-    );
-    backend(
-      {
-        summary: () => Promise.resolve(summaryOf([salary, dividends, reversal])),
-        monthlySummary: () => Promise.resolve(monthlyOf([salary, dividends, reversal])),
-      },
-      { files: { saveCsv } },
-    );
 
-    const screen = await render(<IncomesReportPage scope={scope} />);
-    const breakdown = screen.getByRole('region', { name: 'Income Breakdown' });
-
-    for (const col of ['Category', 'Yearly', 'Share', 'Active', 'Passive', 'Expected Tax', 'Net Income', 'Count']) {
-      await expect.element(breakdown.getByRole('columnheader', { name: col })).toBeVisible();
+    async function renderBreakdown() {
+      const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
+        Promise.resolve({ ok: true, data: { saved: true, path: '/income-breakdown-2025.csv' } }),
+      );
+      backend(
+        {
+          summary: () => Promise.resolve(summaryOf([salary, dividends, reversal])),
+          monthlySummary: () => Promise.resolve(monthlyOf([salary, dividends, reversal])),
+        },
+        { files: { saveCsv } },
+      );
+      const screen = await render(<IncomesReportPage scope={scope} />);
+      const breakdown = screen.getByRole('region', { name: 'Income Breakdown' });
+      return { breakdown, saveCsv };
     }
-    await expect.element(breakdown.getByRole('cell', { name: 'Dividends' })).toBeVisible();
-    await expect.element(breakdown.getByRole('cell', { name: 'Total' })).toBeVisible();
 
-    // Negative row has amount with minus and empty Share cell
-    const negRow = breakdown.element().querySelector('tr[data-row-key="incomes:3"]')!;
-    const negCells = [...negRow.querySelectorAll('td')].map((td) => td.textContent?.trim());
-    expect(negCells[1]).toBe('-500.00 €');
-    expect(negCells[2]).toBe('');
+    it('lists all columns with a Total row', async () => {
+      const { breakdown } = await renderBreakdown();
 
-    // Export CSV saves income-breakdown-2025.csv with empty share for negative row
-    await breakdown.getByRole('button', { name: 'Export CSV' }).click();
-    await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
-    expect(saveCsv.mock.lastCall?.[0]).toBe('income-breakdown-2025.csv');
-    const csvRows = saveCsv.mock.lastCall?.[1] as string[][];
-    const csvNegRow = csvRows.find((r) => r[0] === 'Refunded Bonus');
-    expect(csvNegRow?.[1]).toBe('-500.00');
-    expect(csvNegRow?.[2]).toBe('');
-
-    // Switch to Monthly Avg
-    await breakdown.getByRole('radio', { name: 'Monthly Avg' }).click();
-    await expect.element(breakdown.getByRole('columnheader', { name: 'Monthly Avg' })).toBeVisible();
-    await expect.element(breakdown.getByText('8,000.00 €').first()).toBeVisible();
-  });
-
-  it('expands row drill-down from chart click, caches top incomes, shows tax source and tickers, and opens Data links', async () => {
-    const onOpenData = vi.fn();
-    const { topIncomes } = backend();
-    const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
-    const screen = await render(<IncomesReportPage scope={scope} onOpenData={onOpenData} />);
-    const categories = screen.getByRole('region', { name: 'Incomes by Category' });
-    const breakdown = screen.getByRole('region', { name: 'Income Breakdown' });
-
-    await expect.element(breakdown.getByRole('table')).toBeVisible();
-    // Initial mount fetches overall top 5 + passive top 5
-    expect(topIncomes).toHaveBeenCalledTimes(2);
-
-    // Click Salary in Donut -> expands drill-down with 12 months, expected tax rate 18.0%, and top incomes
-    await categories.getByRole('button', { name: /Salary/ }).click();
-    await expect.element(breakdown.getByText('Monthly Income (2025)')).toBeVisible();
-    await expect.element(breakdown.getByText(/Expected tax rate: 18\.0%/)).toBeVisible();
-    await expect.element(breakdown.getByText('October Payroll')).toBeVisible();
-    await expect.poll(() => scrollSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
-    scrollSpy.mockRestore();
-
-    expect(topIncomes).toHaveBeenCalledTimes(3);
-    expect(topIncomes).toHaveBeenLastCalledWith({
-      from: '2025-01-01',
-      to: '2025-10-31',
-      currency: 'EUR',
-      source: 'incomes',
-      category_id: 1,
-      limit: 5,
+      for (const col of ['Category', 'Yearly', 'Share', 'Active', 'Passive', 'Expected Tax', 'Net Income', 'Count']) {
+        await expect.element(breakdown.getByRole('columnheader', { name: col })).toBeVisible();
+      }
+      await expect.element(breakdown.getByRole('cell', { name: 'Dividends' })).toBeVisible();
+      await expect.element(breakdown.getByRole('cell', { name: 'Total' })).toBeVisible();
     });
 
-    // View in Data -> Incomes
-    await breakdown.getByRole('button', { name: 'View in Data → Incomes' }).click();
-    expect(onOpenData).toHaveBeenCalledWith(
-      { page: 'data/incomes', filters: { category_id: ['1'], sort: { column: 'amount', order: 'desc' } } },
-      { scrollTop: 0 },
-    );
+    it('shows a negative row with a minus amount and an empty Share cell', async () => {
+      const { breakdown } = await renderBreakdown();
 
-    // Close and reopen Salary -> cached, no additional call
-    await breakdown.getByRole('button', { name: 'Close' }).click();
-    await breakdown.getByRole('cell', { name: 'Salary' }).click();
-    await expect.element(breakdown.getByText('October Payroll')).toBeVisible();
-    expect(topIncomes).toHaveBeenCalledTimes(3);
+      await expect.element(breakdown.getByRole('cell', { name: 'Refunded Bonus' })).toBeVisible();
+      const negRow = breakdown.element().querySelector('tr[data-row-key="incomes:3"]')!;
+      const negCells = [...negRow.querySelectorAll('td')].map((td) => td.textContent?.trim());
+      expect(negCells[1]).toBe('-500.00 €');
+      expect(negCells[2]).toBe('');
+    });
 
-    // Row without tax rate says Taxes withheld
-    await breakdown.getByRole('cell', { name: 'Rental' }).click();
-    await expect.element(breakdown.getByText(/Taxes withheld/)).toBeVisible();
+    it('exports income-breakdown-2025.csv with an empty share for the negative row', async () => {
+      const { breakdown, saveCsv } = await renderBreakdown();
 
-    // Dividends row lists largest dividends with ticker and View in Data -> Dividends
-    await breakdown.getByRole('cell', { name: 'Dividends' }).click();
-    await expect.element(breakdown.getByText('Quarterly Dividend')).toBeVisible();
-    await expect.element(breakdown.getByText('VOO')).toBeVisible();
-    await breakdown.getByRole('button', { name: 'View in Data → Dividends' }).click();
-    expect(onOpenData).toHaveBeenCalledWith(
-      { page: 'data/dividends', filters: { sort: { column: 'amount', order: 'desc' } } },
-      { scrollTop: 0 },
-    );
+      await breakdown.getByRole('button', { name: 'Export CSV' }).click();
+      await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
+      expect(saveCsv.mock.lastCall?.[0]).toBe('income-breakdown-2025.csv');
+      const csvRows = saveCsv.mock.lastCall?.[1] as string[][];
+      const csvNegRow = csvRows.find((r) => r[0] === 'Refunded Bonus');
+      expect(csvNegRow?.[1]).toBe('-500.00');
+      expect(csvNegRow?.[2]).toBe('');
+    });
+
+    it('switches to Monthly Avg', async () => {
+      const { breakdown } = await renderBreakdown();
+
+      await breakdown.getByRole('radio', { name: 'Monthly Avg' }).click();
+      await expect.element(breakdown.getByRole('columnheader', { name: 'Monthly Avg' })).toBeVisible();
+      await expect.element(breakdown.getByText('8,000.00 €').first()).toBeVisible();
+    });
   });
 
-  it('Insights tab renders Monthly Income Timeline, Passive Income Spotlight, Currency Mix, and Largest Incomes with deep-links', async () => {
-    const onOpenData = vi.fn();
-    backend();
-    const screen = await render(<IncomesReportPage scope={scope} onOpenData={onOpenData} />);
+  describe('row drill-down of Income Breakdown', () => {
+    async function renderDrilldown() {
+      const onOpenData = vi.fn();
+      const { topIncomes } = backend();
+      const screen = await render(<IncomesReportPage scope={scope} onOpenData={onOpenData} />);
+      const categories = screen.getByRole('region', { name: 'Incomes by Category' });
+      const breakdown = screen.getByRole('region', { name: 'Income Breakdown' });
+      await expect.element(breakdown.getByRole('table')).toBeVisible();
+      return { categories, breakdown, topIncomes, onOpenData };
+    }
 
-    await screen.getByRole('tab', { name: 'Insights' }).click();
+    it('fetches the overall top 5 and the passive top 5 on mount', async () => {
+      const { topIncomes } = await renderDrilldown();
 
-    // Monthly Income Timeline toggles Active / Passive, Net / Tax, Total Only
-    const timeline = screen.getByRole('region', { name: 'Monthly Income Timeline' });
-    await expect.element(timeline.getByText(/Jun \(15,000\.00 €\)/)).toBeVisible();
-    await timeline.getByRole('radio', { name: 'Net / Tax' }).click();
-    await expect.element(timeline.getByText('Net Income', { exact: true })).toBeVisible();
-    await expect.element(timeline.getByText('Expected Tax', { exact: true })).toBeVisible();
-    await timeline.getByRole('radio', { name: 'Total Only' }).click();
-    await expect.element(timeline.getByText('Total', { exact: true })).toBeVisible();
+      expect(topIncomes).toHaveBeenCalledTimes(2);
+    });
 
-    // Click a month bar -> opens Data -> Incomes for that month
-    await expect.poll(() => timeline.element().querySelectorAll('.recharts-bar-rectangle').length).toBeGreaterThan(0);
-    const bar = timeline.element().querySelector('.recharts-bar-rectangle') as SVGElement;
-    bar.dispatchEvent(new MouseEvent('click', { bubbles: true }));
-    await expect.poll(() => onOpenData.mock.calls.length).toBe(1);
-    expect(onOpenData).toHaveBeenCalledWith({ page: 'data/incomes', filters: { month: '1' } }, expect.anything());
+    it('expands Salary from the donut into 12 months, an expected tax rate of 18.0%, and its top incomes', async () => {
+      const scrollSpy = vi.spyOn(HTMLElement.prototype, 'scrollIntoView').mockImplementation(() => {});
+      const { categories, breakdown, topIncomes } = await renderDrilldown();
 
-    // Passive Income Spotlight
-    const spotlight = screen.getByRole('region', { name: 'Passive Income Spotlight' });
-    await expect.element(spotlight.getByText('20,000.00 €')).toBeVisible();
-    await expect.element(spotlight.getByText('20.0% of all incomes')).toBeVisible();
-    await expect.element(spotlight.getByText('Quarterly Dividend')).toBeVisible();
-    await spotlight.getByRole('button', { name: 'View passive in Data → Incomes' }).click();
-    expect(onOpenData).toHaveBeenCalledWith(
-      { page: 'data/incomes', filters: { passive: 'yes', sort: { column: 'amount', order: 'desc' } } },
-      expect.anything(),
-    );
-    await spotlight.getByRole('button', { name: 'View in Data → Dividends' }).click();
-    expect(onOpenData).toHaveBeenCalledWith(
-      { page: 'data/dividends', filters: { sort: { column: 'amount', order: 'desc' } } },
-      expect.anything(),
-    );
+      await categories.getByRole('button', { name: /Salary/ }).click();
+      await expect.element(breakdown.getByText('Monthly Income (2025)')).toBeVisible();
+      await expect.element(breakdown.getByText(/Expected tax rate: 18\.0%/)).toBeVisible();
+      await expect.element(breakdown.getByText('October Payroll')).toBeVisible();
+      await expect.poll(() => scrollSpy.mock.calls.length).toBeGreaterThanOrEqual(1);
+      scrollSpy.mockRestore();
 
-    // Income by Original Currency
-    const mix = screen.getByRole('region', { name: 'Income by Original Currency' });
-    await expect.element(mix.getByText('EUR')).toBeVisible();
-    await mix.getByRole('button', { name: /USD/ }).click();
-    expect(onOpenData).toHaveBeenCalledWith(
-      { page: 'data/incomes', filters: { original_currency: ['USD'] } },
-      expect.anything(),
-    );
+      expect(topIncomes).toHaveBeenCalledTimes(3);
+      expect(topIncomes).toHaveBeenLastCalledWith({
+        from: '2025-01-01',
+        to: '2025-10-31',
+        currency: 'EUR',
+        source: 'incomes',
+        category_id: 1,
+        limit: 5,
+      });
+    });
 
-    // Largest Incomes
-    const top = screen.getByRole('region', { name: 'Largest Incomes' });
-    await expect.element(top.getByText('October Payroll')).toBeVisible();
-    await expect.element(top.getByText('Apartment Rent')).toBeVisible();
+    it('opens Data Incomes of the category, largest first', async () => {
+      const { breakdown, onOpenData } = await renderDrilldown();
+
+      await breakdown.getByRole('cell', { name: 'Salary' }).click();
+      await breakdown.getByRole('button', { name: 'View in Data → Incomes' }).click();
+      expect(onOpenData).toHaveBeenCalledWith(
+        { page: 'data/incomes', filters: { category_id: ['1'], sort: { column: 'amount', order: 'desc' } } },
+        { scrollTop: 0 },
+      );
+    });
+
+    it('reopens a closed row from the cache, without another call', async () => {
+      const { breakdown, topIncomes } = await renderDrilldown();
+
+      await breakdown.getByRole('cell', { name: 'Salary' }).click();
+      await expect.element(breakdown.getByText('October Payroll')).toBeVisible();
+      expect(topIncomes).toHaveBeenCalledTimes(3);
+      await breakdown.getByRole('button', { name: 'Close' }).click();
+      await breakdown.getByRole('cell', { name: 'Salary' }).click();
+      await expect.element(breakdown.getByText('October Payroll')).toBeVisible();
+      expect(topIncomes).toHaveBeenCalledTimes(3);
+    });
+
+    it('says Taxes withheld for a row without a tax rate', async () => {
+      const { breakdown } = await renderDrilldown();
+
+      await breakdown.getByRole('cell', { name: 'Rental' }).click();
+      await expect.element(breakdown.getByText(/Taxes withheld/)).toBeVisible();
+    });
+
+    it('lists the largest dividends with their tickers for the Dividends row, and opens Data Dividends', async () => {
+      const { breakdown, onOpenData } = await renderDrilldown();
+
+      await breakdown.getByRole('cell', { name: 'Dividends' }).click();
+      await expect.element(breakdown.getByText('Quarterly Dividend')).toBeVisible();
+      await expect.element(breakdown.getByText('VOO')).toBeVisible();
+      await breakdown.getByRole('button', { name: 'View in Data → Dividends' }).click();
+      expect(onOpenData).toHaveBeenCalledWith(
+        { page: 'data/dividends', filters: { sort: { column: 'amount', order: 'desc' } } },
+        { scrollTop: 0 },
+      );
+    });
+  });
+
+  describe('Insights tab', () => {
+    async function renderInsights() {
+      const onOpenData = vi.fn();
+      backend();
+      const screen = await render(<IncomesReportPage scope={scope} onOpenData={onOpenData} />);
+      await screen.getByRole('tab', { name: 'Insights' }).click();
+      const timeline = screen.getByRole('region', { name: 'Monthly Income Timeline' });
+      return { screen, timeline, onOpenData };
+    }
+
+    it('toggles Monthly Income Timeline between Active / Passive, Net / Tax, and Total Only', async () => {
+      const { timeline } = await renderInsights();
+
+      await expect.element(timeline.getByText(/Jun \(15,000\.00 €\)/)).toBeVisible();
+      await timeline.getByRole('radio', { name: 'Net / Tax' }).click();
+      await expect.element(timeline.getByText('Net Income', { exact: true })).toBeVisible();
+      await expect.element(timeline.getByText('Expected Tax', { exact: true })).toBeVisible();
+      await timeline.getByRole('radio', { name: 'Total Only' }).click();
+      await expect.element(timeline.getByText('Total', { exact: true })).toBeVisible();
+    });
+
+    it('opens Data Incomes of a month on a click on its bar in Monthly Income Timeline', async () => {
+      const { timeline, onOpenData } = await renderInsights();
+
+      await timeline.getByRole('radio', { name: 'Total Only' }).click();
+      await expect.element(timeline.getByText('Total', { exact: true })).toBeVisible();
+      await expect.poll(() => timeline.element().querySelectorAll('.recharts-bar-rectangle').length).toBeGreaterThan(0);
+      const bar = timeline.element().querySelector('.recharts-bar-rectangle') as SVGElement;
+      bar.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      await expect.poll(() => onOpenData.mock.calls.length).toBe(1);
+      expect(onOpenData).toHaveBeenCalledWith({ page: 'data/incomes', filters: { month: '1' } }, expect.anything());
+    });
+
+    it('renders Passive Income Spotlight with links to passive incomes and to dividends', async () => {
+      const { screen, onOpenData } = await renderInsights();
+
+      const spotlight = screen.getByRole('region', { name: 'Passive Income Spotlight' });
+      await expect.element(spotlight.getByText('20,000.00 €')).toBeVisible();
+      await expect.element(spotlight.getByText('20.0% of all incomes')).toBeVisible();
+      await expect.element(spotlight.getByText('Quarterly Dividend')).toBeVisible();
+      await spotlight.getByRole('button', { name: 'View passive in Data → Incomes' }).click();
+      expect(onOpenData).toHaveBeenCalledWith(
+        { page: 'data/incomes', filters: { passive: 'yes', sort: { column: 'amount', order: 'desc' } } },
+        expect.anything(),
+      );
+      await spotlight.getByRole('button', { name: 'View in Data → Dividends' }).click();
+      expect(onOpenData).toHaveBeenCalledWith(
+        { page: 'data/dividends', filters: { sort: { column: 'amount', order: 'desc' } } },
+        expect.anything(),
+      );
+    });
+
+    it('renders Income by Original Currency, whose currency opens Data Incomes in it', async () => {
+      const { screen, onOpenData } = await renderInsights();
+
+      const mix = screen.getByRole('region', { name: 'Income by Original Currency' });
+      await expect.element(mix.getByText('EUR')).toBeVisible();
+      await mix.getByRole('button', { name: /USD/ }).click();
+      expect(onOpenData).toHaveBeenCalledWith(
+        { page: 'data/incomes', filters: { original_currency: ['USD'] } },
+        expect.anything(),
+      );
+    });
+
+    it('renders Largest Incomes', async () => {
+      const { screen } = await renderInsights();
+
+      const top = screen.getByRole('region', { name: 'Largest Incomes' });
+      await expect.element(top.getByText('October Payroll')).toBeVisible();
+      await expect.element(top.getByText('Apartment Rent')).toBeVisible();
+    });
   });
 
   it('History tab renders Income History toggles and Trends cards with deep-links', async () => {

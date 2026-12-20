@@ -6,15 +6,8 @@ import { FakeRatesClient, NOW } from '../rates/helpers';
 
 export { unwrap };
 
-/** The whole calendar year 2025 in EUR: the period most capital report tests ask for. */
 export const YEAR = { currency: 'EUR', from: '2025-01-01', to: '2025-12-31' };
 
-/**
- * Every service on one in-memory DB without online rates or prices; today is 2026-03-15 unless told otherwise. It has the bank Monobank
- * with the account Black, the broker IBKR with its money account Main, the account Wallet of Cash, the exchange
- * Binance with its money account Euro, the income category Salary, and the expense
- * category Food. Every record is in EUR on 2025-06-10 unless told otherwise; the stock VT trades in EUR.
- */
 export function capitalSetup(now: () => Date = () => NOW) {
   const services = createServices(memoryDb(), new FakeRatesClient(() => undefined), now);
   const bank = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
@@ -28,10 +21,12 @@ export function capitalSetup(now: () => Date = () => NOW) {
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const values = { date: '2025-06-10', original_currency: 'EUR' };
   const hold = accountHolder(services);
-  /** What an account holds from a date on. */
-  const balance = (accountId: number, date: string, amount: number, input: { original_currency?: string } = {}) =>
-    hold(accountId, date, amount, input.original_currency ?? values.original_currency);
-  /** A trade of VT at IBKR. */
+  const holdsFromDateOn = (
+    accountId: number,
+    date: string,
+    amount: number,
+    input: { original_currency?: string } = {},
+  ) => hold(accountId, date, amount, input.original_currency ?? values.original_currency);
   const trade = (operation: 'buy' | 'sell', quantity: number, price: number, input: Record<string, unknown> = {}) => {
     const created = unwrap(
       services.investments.create({
@@ -52,19 +47,15 @@ export function capitalSetup(now: () => Date = () => NOW) {
     trade('buy', quantity, price, input);
   const sell = (quantity: number, price: number, input: Record<string, unknown> = {}) =>
     trade('sell', quantity, price, input);
-  /** Stores a close of a stock, by its ticker. */
   const close = (stock: string, date: string, value: number) =>
     unwrap(services.stockPrices.create({ stock, date, close: value }));
-  /** Sets the values of a stock, by its ticker. */
-  const stock = (ticker: string, input: Record<string, unknown>) => {
+  const setStockValues = (ticker: string, input: Record<string, unknown>) => {
     const found = services.stocks.findByTicker(ticker);
     if (!found) throw new Error(`No stock ${ticker}`);
     return unwrap(services.stocks.update(found.id, input));
   };
-  /** Stores a rate. */
   const rate = (date: string, from: string, to: string, value: number) =>
     unwrap(services.rates.create({ date, from_currency: from, to_currency: to, rate: value }));
-  /** Sets the tax rate of Salary for each given year. */
   const taxRates = (rates: Record<number, number>) =>
     unwrap(
       services.incomeCategories.setTaxes(
@@ -72,13 +63,10 @@ export function capitalSetup(now: () => Date = () => NOW) {
         Object.entries(rates).map(([year, tax_rate]) => ({ year: Number(year), tax_rate })),
       ),
     );
-  /** An income of Salary. */
   const income = (original_amount: number, input: Record<string, unknown> = {}) =>
     unwrap(services.incomes.create({ ...values, original_amount, category_id: salary.id, ...input }));
-  /** A tax paid, not withheld. */
   const tax = (original_amount: number, input: Record<string, unknown> = {}) =>
     unwrap(services.taxes.create({ ...values, original_amount, ...input }));
-  /** An expense of Food, not mandatory. */
   const expense = (original_amount: number, input: Record<string, unknown> = {}) =>
     unwrap(
       services.expenses.create({
@@ -90,8 +78,7 @@ export function capitalSetup(now: () => Date = () => NOW) {
         ...input,
       }),
     );
-  /** Buys BTC at Binance: a crypto investment, which is not part of the capital. */
-  const buyCrypto = (proceeds: number, quantity: number, date = '2025-06-10') =>
+  const buyBtcOutsideTheCapital = (proceeds: number, quantity: number, date = '2025-06-10') =>
     unwrap(
       services.cryptoInvestments.create({
         date,
@@ -113,16 +100,16 @@ export function capitalSetup(now: () => Date = () => NOW) {
     main,
     euro,
     wallet,
-    balance,
+    balance: holdsFromDateOn,
     buy,
     sell,
     close,
-    stock,
+    stock: setStockValues,
     rate,
     taxRates,
     income,
     tax,
     expense,
-    buyCrypto,
+    buyCrypto: buyBtcOutsideTheCapital,
   };
 }

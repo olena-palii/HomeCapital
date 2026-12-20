@@ -6,7 +6,6 @@ export type RunwayValue = {
   months: number;
 };
 
-/** Formats a runway duration as `"2.9 years"`, `"4 years"`, `"5 months"`, `"No end"`, or `"No expenses in the last 12 months"`. */
 export function formatRunway(runway: RunwayValue | null, covered = false): string {
   if (covered) return 'No end';
   if (runway === null) return 'No expenses in the last 12 months';
@@ -15,7 +14,6 @@ export function formatRunway(runway: RunwayValue | null, covered = false): strin
   return `${formatNumber(runway.total_months / 12, 1, 0)} years`;
 }
 
-/** Formats a signed change in runway using the same period rules as {@link formatRunway}, e.g. `"+1 month"`, `"+2.3 years"`, `"-2 months"`. */
 export function formatRunwayDelta(months: number): string {
   const rounded = Math.round(months);
   if (rounded === 0) return '0 months';

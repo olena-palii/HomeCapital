@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { DrizzleRepository, expenses, memoryDb } from '@db';
 import { UNKNOWN_CATEGORY_ID } from '@services';
 
-/** Expenses of 10, 20, 30, and 40, the last one without a description. */
 function setup() {
   const repo = new DrizzleRepository(memoryDb(), expenses);
   const row = (date: string, amount: number, currency: string, description: string | null) => ({
@@ -31,7 +30,6 @@ describe('FilterOptions', () => {
     const january = { ranges: [{ column: 'date' as const, lte: '2026-01-31' }] };
     const czk = { oneOf: [{ column: 'original_currency' as const, values: ['CZK'] }] };
     expect(amounts({ anyOf: [[january, czk]] })).toEqual([10, 40]);
-    // Two groups both hold.
     const cheap = { ranges: [{ column: 'original_amount' as const, lte: 20 }] };
     const tea = { filter: { description: 'tea' } };
     expect(
@@ -41,16 +39,18 @@ describe('FilterOptions', () => {
           [cheap, tea],
         ],
       }),
+      'two groups both hold',
     ).toEqual([10]);
-    // An alternative is its conditions together, and the group goes with the other conditions of the filter.
     const uahFromMarch = {
       filter: { original_currency: 'UAH' },
       ranges: [{ column: 'date' as const, gte: '2026-03-01' }],
     };
-    expect(amounts({ anyOf: [[uahFromMarch, czk]] })).toEqual([30, 40]);
-    expect(amounts({ anyOf: [[uahFromMarch, czk]], filter: { original_currency: 'CZK' } })).toEqual([40]);
-    // A group without alternatives keeps every row.
-    expect(amounts({ anyOf: [[]] })).toEqual([10, 20, 30, 40]);
+    expect(amounts({ anyOf: [[uahFromMarch, czk]] }), 'an alternative is its conditions together').toEqual([30, 40]);
+    expect(
+      amounts({ anyOf: [[uahFromMarch, czk]], filter: { original_currency: 'CZK' } }),
+      'the group goes with the other conditions of the filter',
+    ).toEqual([40]);
+    expect(amounts({ anyOf: [[]] }), 'a group without alternatives keeps every row').toEqual([10, 20, 30, 40]);
   });
 
   it('notNull keeps the rows that have a value in every given column, in an alternative too', () => {

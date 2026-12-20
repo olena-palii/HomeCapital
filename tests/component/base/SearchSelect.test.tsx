@@ -12,8 +12,13 @@ const currencies = [
   { value: 'PLN', label: 'PLN', description: 'Polish Zloty' },
 ];
 
-/** SearchSelect with its own state, reporting every change to `onChange`. */
-function Harness({ initial, onChange = vi.fn() }: { initial?: string; onChange?: (value: string) => void }) {
+function StatefulSearchSelect({
+  initial,
+  onChange = vi.fn(),
+}: {
+  initial?: string;
+  onChange?: (value: string) => void;
+}) {
   const [value, setValue] = useState<string | undefined>(initial);
   return (
     <SearchSelect
@@ -34,7 +39,7 @@ describe('SearchSelect', () => {
   it('shows the chosen label without its description, and lists every option with its description in muted Caption', async () => {
     const screen = await render(
       <div>
-        <Harness initial="EUR" />
+        <StatefulSearchSelect initial="EUR" />
         <span className="font-caption text-text-muted">caption</span>
       </div>,
     );
@@ -59,7 +64,7 @@ describe('SearchSelect', () => {
   });
 
   it('typing in the search field keeps the options whose label or description contains it, ignoring case', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulSearchSelect />);
     await screen.getByRole('combobox', { name: 'Currency' }).click();
     const search = screen.getByRole('textbox', { name: 'Search currency...' });
     const shown = () =>
@@ -98,7 +103,7 @@ describe('SearchSelect', () => {
   });
 
   it('with no match the list shows one muted row "No matches"', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulSearchSelect />);
     await screen.getByRole('combobox', { name: 'Currency' }).click();
 
     await screen.getByRole('textbox', { name: 'Search currency...' }).fill('xyz');
@@ -109,7 +114,7 @@ describe('SearchSelect', () => {
 
   it('opens with the search focused and the first option highlighted; arrows move it, Enter picks it and closes', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness onChange={onChange} />);
+    const screen = await render(<StatefulSearchSelect onChange={onChange} />);
     const trigger = screen.getByRole('combobox', { name: 'Currency' });
     await trigger.click();
     const search = screen.getByRole('textbox', { name: 'Search currency...' });
@@ -132,7 +137,7 @@ describe('SearchSelect', () => {
 
   it('typing highlights the first match, and Esc closes without a change', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial="EUR" onChange={onChange} />);
+    const screen = await render(<StatefulSearchSelect initial="EUR" onChange={onChange} />);
     await screen.getByRole('combobox', { name: 'Currency' }).click();
 
     await userEvent.keyboard('zloty');
@@ -195,9 +200,9 @@ describe('SearchSelect', () => {
     expect(cash.firstElementChild?.getAttribute('aria-hidden')).toBe('true');
     const muted = getComputedStyle(screen.getByText('muted').element()).backgroundColor;
     expect(getComputedStyle(cash).backgroundColor).toBe(muted);
-    // Monobank is highlighted as the first option; once the pointer leaves it, its row is plain.
+    const monobankHighlightedAsFirstOption = mono;
     await userEvent.hover(cash);
-    expect(getComputedStyle(mono).backgroundColor).not.toBe(muted);
+    expect(getComputedStyle(monobankHighlightedAsFirstOption).backgroundColor).not.toBe(muted);
   });
 
   it('an option with its own content shows it in place of its icon and label, keeps its label as its name, and is found by its label', async () => {
@@ -233,7 +238,7 @@ describe('SearchSelect', () => {
   });
 
   it('the open trigger names its list with aria-controls', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<StatefulSearchSelect />);
     const trigger = screen.getByRole('combobox', { name: 'Currency' });
     await expect.element(trigger).not.toHaveAttribute('aria-controls');
 

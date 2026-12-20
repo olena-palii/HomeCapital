@@ -7,7 +7,6 @@ import { fastest } from './timing';
 
 const LIMIT_MS = 200;
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
-/** Every day of the data: about 10 years before the test clock's today, 2026-03-15. */
 const DATES = days('2016-03-15', '2026-03-14');
 const TAX_TYPES = ['tax', 'social', 'medical', 'military', 'unknown'];
 const COUNTRIES = ['UA', 'US', 'PL', 'DE', ''];
@@ -17,17 +16,14 @@ const TRANSFERS = 5_000;
 const YEAR = { currency: 'EUR', from: '2025-01-01', to: '2025-12-31' };
 const ALL_YEARS = { currency: 'EUR', from: 2016, to: 2026, current_period: { from: '2026-01-01', to: '2026-03-14' } };
 
-/** The day of the `n`-th of `count` records spread evenly over the data. */
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 
-/** Runs a report and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
   const { answer, elapsed } = fastest(run);
   expect(elapsed).toBeLessThan(LIMIT_MS);
   return answer;
 }
 
-/** One dataset of about 10 years shared by the tests, one report per test so each reports its own duration. */
 describe('Taxes and fees reports on 10 years of data', () => {
   const { services } = setup();
   const reports = services.taxFeeReports;
@@ -43,7 +39,6 @@ describe('Taxes and fees reports on 10 years of data', () => {
       ]),
     ]);
     unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
-    // Every type and country, one in three withheld and one in seven External.
     taxes.import([
       ['date', 'original_amount', 'original_currency', 'type', 'country', 'withheld', 'external'],
       ...Array.from({ length: TAXES }, (_, n) => [
@@ -56,7 +51,6 @@ describe('Taxes and fees reports on 10 years of data', () => {
         n % 7 === 0 ? 'true' : 'false',
       ]),
     ]);
-    // Bank commissions on Black of Monobank, broker commissions at IBKR, External and unknown ones.
     commissions.import([
       ['date', 'original_amount', 'original_currency', 'type', 'institution', 'account', 'external', 'investment'],
       ...Array.from({ length: COMMISSIONS }, (_, n) => {
@@ -69,7 +63,6 @@ describe('Taxes and fees reports on 10 years of data', () => {
         return [...row, 'unknown', '', '', 'false', 'false'];
       }),
     ]);
-    // Transfers from EUR to USD that lose a little, every second one with an External fee.
     const transferIds = importedIds(transfers, [
       [
         ...['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'],

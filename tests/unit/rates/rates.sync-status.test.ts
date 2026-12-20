@@ -4,7 +4,6 @@ import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from '../expenses/helpers';
 import { newRateService, days, SYNC_NOW, HeldClient } from './helpers';
 
-/** Seeds one row per day for each `FROM-TO` pair over the given dates. */
 function seedPairs(service: RateService, pairs: string[], dates: string[]) {
   const rows = pairs.flatMap((p) => {
     const [from, to] = p.split('-');

@@ -2,15 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { distinctValues, signedRow, VALUE_CHOICE_LIMIT } from '../../../../src/csv';
 import type { AmountSign } from '../../../../src/csv';
 
-/** A statement: money spent with a minus, money received without. */
-const rows = [
+const spentWithMinus = [
   ['Date', 'Amount', 'Kind'],
   ['2026-01-01', '-125.50', 'Card'],
   ['2026-01-02', '300', 'Transfer'],
   ['2026-01-03', '0.00', 'Card'],
 ];
 
-/** The data rows an amount rule lets through, as it leaves them. */
 const signed = (file: string[][], column: number, sign: AmountSign) =>
   file.slice(1).flatMap((row) => {
     const kept = signedRow(row, column, sign);
@@ -19,11 +17,11 @@ const signed = (file: string[][], column: number, sign: AmountSign) =>
 
 describe('signedRow', () => {
   it('with "as-is" keeps every row as it is', () => {
-    expect(signed(rows, 1, 'as-is')).toEqual(rows.slice(1));
+    expect(signed(spentWithMinus, 1, 'as-is')).toEqual(spentWithMinus.slice(1));
   });
 
   it('"negative" keeps the rows whose amount starts with a minus and removes the minus', () => {
-    expect(signed(rows, 1, 'negative')).toEqual([['2026-01-01', '125.50', 'Card']]);
+    expect(signed(spentWithMinus, 1, 'negative')).toEqual([['2026-01-01', '125.50', 'Card']]);
   });
 
   it('an amount is negative when it starts with "-" or "−", spaces aside; "(125.50)" and "125.50-" are not', () => {
@@ -32,8 +30,8 @@ describe('signedRow', () => {
   });
 
   it('"positive" keeps the amounts greater than 0, "non-negative" those and the zero ones, with the sign kept', () => {
-    expect(signed(rows, 1, 'positive')).toEqual([rows[2]]);
-    expect(signed(rows, 1, 'non-negative')).toEqual([rows[2], rows[3]]);
+    expect(signed(spentWithMinus, 1, 'positive')).toEqual([spentWithMinus[2]]);
+    expect(signed(spentWithMinus, 1, 'non-negative')).toEqual([spentWithMinus[2], spentWithMinus[3]]);
   });
 
   it('"non-positive" keeps the negative and the zero amounts and removes the minus; "-0.00" is zero', () => {
@@ -48,7 +46,11 @@ describe('signedRow', () => {
   });
 
   it('"absolute" keeps every row and removes the minus', () => {
-    expect(signed(rows, 1, 'absolute')).toEqual([['2026-01-01', '125.50', 'Card'], rows[2], rows[3]]);
+    expect(signed(spentWithMinus, 1, 'absolute')).toEqual([
+      ['2026-01-01', '125.50', 'Card'],
+      spentWithMinus[2],
+      spentWithMinus[3],
+    ]);
   });
 
   it('an amount cell with no digit passes every amount rule unchanged', () => {

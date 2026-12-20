@@ -14,7 +14,6 @@ const notes = baseTable('notes', {
   data: text('data', { mode: 'json' }).$type<string[]>(),
 });
 
-/** Two tables of the test alone: `switches` has a nullable boolean `on`, `notes` a nullable JSON `data`. */
 function tables() {
   const db = memoryDb();
   for (const columns of [
@@ -26,14 +25,12 @@ function tables() {
         `create table ${columns}, id integer primary key autoincrement, created_at integer not null default (strftime('%s', 'now')), updated_at integer, origin text not null default 'manual')`,
       ),
     );
-  /** How SQLite stores the column of each row: `null` for SQL `NULL`, `text` for the text `null`. */
-  const typesOf = (table: string, column: string) =>
+  const sqliteTypesOf = (table: string, column: string) =>
     db.all<{ type: string }>(sql.raw(`select typeof("${column}") as type from ${table}`)).map(({ type }) => type);
-  return { switches: new DrizzleRepository(db, switches), notes: new DrizzleRepository(db, notes), typesOf };
+  return { switches: new DrizzleRepository(db, switches), notes: new DrizzleRepository(db, notes), sqliteTypesOf };
 }
 
-/** A prepared statement of drizzle writes the null of a boolean as false, and the null of JSON as the text `null`. */
-describe('The prepared writes of DrizzleRepository', () => {
+describe('The prepared writes of DrizzleRepository, as drizzle writes a null boolean as false and a null JSON as the text null', () => {
   it('insertNew and replace refuse a table with a nullable boolean or JSON column, and name the table and the column', () => {
     const { switches, notes } = tables();
     const row = { origin: 'manual', created_at: 1 } as const;
@@ -44,7 +41,7 @@ describe('The prepared writes of DrizzleRepository', () => {
   });
 
   it('upsert refuses to overwrite such a column, and overwrites the others of the table', () => {
-    const { switches, notes, typesOf } = tables();
+    const { switches, notes, sqliteTypesOf } = tables();
     switches.insert([{ name: 'a', on: true }]);
     notes.insert([{ name: 'a', size: 1, data: null }]);
 
@@ -57,11 +54,11 @@ describe('The prepared writes of DrizzleRepository', () => {
       { name: 'b', data: null },
     ]);
     expect([updated, inserted]).toMatchObject([[{ name: 'a', size: 2, data: null }], [{ name: 'b', data: null }]]);
-    expect(typesOf('notes', 'data')).toEqual(['null', 'null']);
+    expect(sqliteTypesOf('notes', 'data')).toEqual(['null', 'null']);
   });
 
   it('insert and update store a null of such a column as NULL', () => {
-    const { switches, notes, typesOf } = tables();
+    const { switches, notes, sqliteTypesOf } = tables();
     switches.insert([
       { name: 'a', on: null },
       { name: 'b', on: true },
@@ -70,14 +67,14 @@ describe('The prepared writes of DrizzleRepository', () => {
       { name: 'a', data: null },
       { name: 'b', data: ['x'] },
     ]);
-    expect([typesOf('switches', 'on'), typesOf('notes', 'data')]).toEqual([
+    expect([sqliteTypesOf('switches', 'on'), sqliteTypesOf('notes', 'data')]).toEqual([
       ['null', 'integer'],
       ['null', 'text'],
     ]);
 
     switches.update({}, { on: null });
     notes.update({}, { data: null });
-    expect([typesOf('switches', 'on'), typesOf('notes', 'data')]).toEqual([
+    expect([sqliteTypesOf('switches', 'on'), sqliteTypesOf('notes', 'data')]).toEqual([
       ['null', 'null'],
       ['null', 'null'],
     ]);

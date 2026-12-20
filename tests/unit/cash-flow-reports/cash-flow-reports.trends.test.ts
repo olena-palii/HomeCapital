@@ -41,19 +41,16 @@ describe('CashFlowReportService.trends', () => {
     expect(byKey.get('liquid_cash')?.points.map((p) => p.amount)).toEqual([2900, 0, 4800]);
   });
 
-  it('computes growth from the first whole year above 0 to the latest whole year, and null without two such years; the current year is partial', () => {
+  function trendsOf2022To2025WithPartial2025() {
     const { reports, income, expense, buy } = newCashFlowServices();
-    // 2022: no records (all 0)
-    // 2023: first whole year with income & expense, no investments
     income(10000, { date: '2023-06-01' });
     expense(4000, { date: '2023-07-01' });
-    // 2024: second whole year with income, expense, and first investment
     income(12500, { date: '2024-06-01' });
     expense(5000, { date: '2024-07-01' });
     buy(2000, { date: '2024-08-01' });
-    // 2025: partial year (excluded from growth)
     income(3000, { date: '2025-02-01' });
-    income(9999, { date: '2025-04-01' }); // after current_period.to
+    const afterCurrentPeriodTo = '2025-04-01';
+    income(9999, { date: afterCurrentPeriodTo });
     buy(1000, { date: '2025-02-15' });
 
     const trends = unwrap(
@@ -64,27 +61,37 @@ describe('CashFlowReportService.trends', () => {
         current_period: { from: '2025-01-01', to: '2025-03-15' },
       }),
     );
-    const byKey = new Map(trends.rows.map((row) => [row.key, row]));
+    return new Map(trends.rows.map((row) => [row.key, row]));
+  }
 
-    // Gross income: 2023 (10000) -> 2024 (12500) = +25%
-    expect(byKey.get('gross_income')?.growth_percent).toBeCloseTo(25);
+  const growthPercent = (from: number, to: number) => ((to - from) / from) * 100;
+
+  it('gross income grows from the first whole year above 0 (2023) to the latest whole year (2024); the current year is partial', () => {
+    const byKey = trendsOf2022To2025WithPartial2025();
+    expect(byKey.get('gross_income')?.growth_percent).toBeCloseTo(growthPercent(10000, 12500));
     expect(byKey.get('gross_income')?.points[3]).toEqual({ year: 2025, amount: 3000, partial: true });
+  });
 
-    // Expenses: 2023 (4000) -> 2024 (5000) = +25%
-    expect(byKey.get('expenses')?.growth_percent).toBeCloseTo(25);
+  it('expenses and net savings grow from 2023 to 2024', () => {
+    const byKey = trendsOf2022To2025WithPartial2025();
+    expect(byKey.get('expenses')?.growth_percent).toBeCloseTo(growthPercent(4000, 5000));
+    expect(byKey.get('net_savings')?.growth_percent).toBeCloseTo(growthPercent(10000 - 4000, 12500 - 5000));
+  });
 
-    // Net savings: 2023 (6000) -> 2024 (7500) = +25%
-    expect(byKey.get('net_savings')?.growth_percent).toBeCloseTo(25);
-
-    // Net invested: only 2024 is a whole year > 0 (2025 is partial) -> null
+  it('net invested has no growth with only one whole year above 0, as the partial current year does not count', () => {
+    const byKey = trendsOf2022To2025WithPartial2025();
     expect(byKey.get('net_invested')?.growth_percent).toBeNull();
     expect(byKey.get('net_invested')?.points[3]).toEqual({ year: 2025, amount: 1000, partial: true });
+  });
 
-    // Taxes & fees: never above 0 -> null
+  it('taxes and fees, never above 0, have no growth', () => {
+    const byKey = trendsOf2022To2025WithPartial2025();
     expect(byKey.get('taxes')?.growth_percent).toBeNull();
     expect(byKey.get('fees')?.growth_percent).toBeNull();
+  });
 
-    // Liquid cash: 2023 (6000) -> 2024 (5500) = -8.333...%
-    expect(byKey.get('liquid_cash')?.growth_percent).toBeCloseTo(((5500 - 6000) / 6000) * 100);
+  it('liquid cash falls from 2023 to 2024', () => {
+    const byKey = trendsOf2022To2025WithPartial2025();
+    expect(byKey.get('liquid_cash')?.growth_percent).toBeCloseTo(growthPercent(6000, 5500));
   });
 });

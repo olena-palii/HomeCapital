@@ -31,13 +31,13 @@ describe('color validation', () => {
   });
 
   it.each([
-    'red',
-    '#fff', // 3-digit shorthand not supported
-    '#2563eb0', // 7 chars
-    'ff0000', // missing #
-    '#GGGGGG', // non-hex
-    '#ff 000', // whitespace
-  ])('rejects invalid color "%s" on add', (bad) => {
+    { bad: 'red', why: 'a name' },
+    { bad: '#fff', why: '3-digit shorthand not supported' },
+    { bad: '#2563eb0', why: '7 chars' },
+    { bad: 'ff0000', why: 'missing #' },
+    { bad: '#GGGGGG', why: 'non-hex' },
+    { bad: '#ff 000', why: 'whitespace' },
+  ])('rejects invalid color "$bad" on add: $why', ({ bad }) => {
     const service = new CategoryService(new DrizzleRepository(memoryDb(), categories));
     const res = service.create({ name: 'X', color: bad });
     expect(res.ok).toBe(false);

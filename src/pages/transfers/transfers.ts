@@ -1,10 +1,8 @@
 import type { AccountChoice, TransferDto, TransferListRow } from '@services';
 import { formatAmount } from '../../format/formatters';
 
-/** The types a transfer can have. */
 export type TransferType = TransferDto['type'];
 
-/** The values of a transfer as its dialog holds them: an empty text is a value not set. */
 export type TransferValues = {
   type: TransferType;
   from_account_id: string;
@@ -19,7 +17,6 @@ export type TransferValues = {
   received_description: string;
 };
 
-/** The values of each side of a transfer, by what they are. */
 export const SIDE_VALUES = {
   from: {
     account: 'from_account_id',
@@ -38,41 +35,35 @@ export const SIDE_VALUES = {
 } as const;
 export type Side = keyof typeof SIDE_VALUES;
 
-/** The type a transfer with both sides is, by its accounts and currencies: ATM, else FX, else Transfer. */
 export function typeOf(
   from: AccountChoice | undefined,
   to: AccountChoice | undefined,
   sentCurrency: string,
   receivedCurrency: string,
 ): TransferType {
-  const cash = [from, to].filter((account) => account?.institution_kind === 'cash').length;
-  if (from && to && cash === 1) return 'atm';
+  const cashSides = [from, to].filter((account) => account?.institution_kind === 'cash').length;
+  if (from && to && cashSides === 1) return 'atm';
   return sentCurrency && receivedCurrency && sentCurrency !== receivedCurrency ? 'fx' : 'transfer';
 }
 
-/**
- * The values of a transfer as the backend takes them: ids and amounts as numbers, an empty value as none. Text that
- * is not a number goes as typed, so the backend names it.
- * @param values - the values of the form, or some of them.
- */
+const numberOrAsTypedForBackendToName = (value: string) => (Number.isNaN(Number(value)) ? value : Number(value));
+
 export function transferInput(values: Partial<TransferValues>): Record<string, unknown> {
   const input: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(values)) {
     if (key === 'type') input[key] = value;
     else if (!value) input[key] = null;
     else if (key.endsWith('_account_id') || key.endsWith('_amount'))
-      input[key] = Number.isNaN(Number(value)) ? value : Number(value);
+      input[key] = numberOrAsTypedForBackendToName(value);
     else input[key] = value;
   }
   return input;
 }
 
-/** The amount of a side with the code of its currency: `2,500.00 CZK`; nothing for a side that does not exist. */
 export function sideAmount(amount: number | null | undefined, currency: string | null | undefined): string | null {
   return amount == null ? null : `${formatAmount(amount)} ${currency ?? ''}`.trim();
 }
 
-/** The amount of the only side of a candidate, with the code of its currency: `2,500.00 CZK`. */
 export function candidateAmount(candidate: TransferListRow): string {
   return (
     sideAmount(candidate.sent_amount, candidate.sent_currency) ??

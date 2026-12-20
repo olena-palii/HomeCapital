@@ -2,10 +2,6 @@ import { describe, expect, it } from 'vitest';
 import { approvalsSetup, unwrap } from '../approvals/helpers';
 import { builtInOf, importRows, wallet } from './helpers';
 
-/**
- * `approvalsSetup` with `auto`, which stores a Sure rule of one description with auto approval, and `allow`, which
- * gives it to a built-in rule.
- */
 function autoSetup() {
   const base = approvalsSetup();
   const auto = (text: string, values: Record<string, unknown> = {}) =>
@@ -156,8 +152,8 @@ describe('ProposalService: approval at the end of an import', () => {
     auto('Streaming');
     const usd = { original_currency: 'USD', account_number: '33334444' };
 
-    // A dividend needs the stock its asset names.
-    const refused = { ...usd, bank_description: 'Dividend', original_amount: 30 };
+    const refusedForNoStockOfItsAsset = { ...usd, bank_description: 'Dividend', original_amount: 30 };
+    const refused = refusedForNoStockOfItsAsset;
     const { auto_approved } = file(xtb, [refused, { ...usd, bank_description: 'Streaming' }]);
 
     expect(auto_approved).toMatchObject({ approved: 1, ignored: 0, failed: 1 });
@@ -186,7 +182,6 @@ describe('ProposalService: linked matches at the end of an import', () => {
   };
   const fee = { ...usd, bank_description: 'Fee', original_amount: -2 };
   const tax = { ...usd, bank_description: 'Tax', original_amount: -1.5, bank_asset: 'AAPL' };
-  /** The values of a rule of Income of Salary. */
   const salaryOf = ({ salary }: ReturnType<typeof autoSetup>) => ({
     results: [{ action: 'create', table: 'incomes', income_category_id: salary.id }],
   });

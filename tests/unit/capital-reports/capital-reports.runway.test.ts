@@ -1,15 +1,14 @@
 import { describe, it, expect } from 'vitest';
 import { capitalSetup, unwrap, YEAR } from './helpers';
 
-/** Expenses of `amount` on the 15th of every month from `from` to `to`, `YYYY-MM`. */
-function monthly(
+function expenseOnThe15thOfEveryMonth(
   expense: ReturnType<typeof capitalSetup>['expense'],
-  from: string,
-  to: string,
+  fromMonth: string,
+  toMonth: string,
   amount: number,
   input: Record<string, unknown> = {},
 ) {
-  for (let month = from; month <= to;) {
+  for (let month = fromMonth; month <= toMonth;) {
     expense(amount, { date: `${month}-15`, ...input });
     const [year, index] = month.split('-').map(Number);
     month = index === 12 ? `${year + 1}-01` : `${year}-${String(index + 1).padStart(2, '0')}`;
@@ -28,7 +27,7 @@ describe('CapitalReportService runway', () => {
       runway_change_months: { net_worth: null, liquid_cash: null },
     });
     expense(9999, { date: '2024-12-31' });
-    monthly(expense, '2025-01', '2025-12', 1000);
+    expenseOnThe15thOfEveryMonth(expense, '2025-01', '2025-12', 1000);
     expense(9999, { date: '2026-01-01' });
     expect(unwrap(reports.summary(YEAR))).toMatchObject({
       monthly_expenses: 1000,
@@ -41,7 +40,7 @@ describe('CapitalReportService runway', () => {
 
   it('the change of the runway against the start is in months', () => {
     const { reports, black, balance, expense } = capitalSetup();
-    monthly(expense, '2024-07', '2025-12', 1000);
+    expenseOnThe15thOfEveryMonth(expense, '2024-07', '2025-12', 1000);
     balance(black.id, '2025-06-30', 10000);
     balance(black.id, '2025-12-31', 13000);
     const summary = unwrap(reports.summary({ ...YEAR, from: '2025-07-01' }));
@@ -51,8 +50,8 @@ describe('CapitalReportService runway', () => {
 
   it('the scenarios are the mandatory expenses only, all expenses, and all expenses plus 30%, each with its runway without the passive income', () => {
     const { reports, black, balance, expense } = capitalSetup();
-    monthly(expense, '2025-01', '2025-12', 500, { mandatory: true });
-    monthly(expense, '2025-01', '2025-12', 500);
+    expenseOnThe15thOfEveryMonth(expense, '2025-01', '2025-12', 500, { mandatory: true });
+    expenseOnThe15thOfEveryMonth(expense, '2025-01', '2025-12', 500);
     balance(black.id, '2025-12-31', 26000);
     const report = unwrap(reports.runwayScenarios(YEAR));
     expect(report).toMatchObject({
@@ -75,8 +74,8 @@ describe('CapitalReportService runway', () => {
   it('the net passive income per month is the passive income of the last 12 whole months less its expected tax, divided by 12; with it a runway is longer by the months gained', () => {
     const { reports, black, balance, expense, income, taxRates } = capitalSetup();
     taxRates({ 2025: 25 });
-    monthly(expense, '2025-01', '2025-12', 500, { mandatory: true });
-    monthly(expense, '2025-01', '2025-12', 500);
+    expenseOnThe15thOfEveryMonth(expense, '2025-01', '2025-12', 500, { mandatory: true });
+    expenseOnThe15thOfEveryMonth(expense, '2025-01', '2025-12', 500);
     income(3600, { passive: true });
     income(9999, { date: '2026-01-10', passive: true });
     balance(black.id, '2025-12-31', 26000);
@@ -98,8 +97,8 @@ describe('CapitalReportService runway', () => {
 
   it('a scenario whose spending the passive income covers is covered and has no runway with it', () => {
     const { reports, black, balance, expense, income } = capitalSetup();
-    monthly(expense, '2025-01', '2025-12', 500, { mandatory: true });
-    monthly(expense, '2025-01', '2025-12', 500);
+    expenseOnThe15thOfEveryMonth(expense, '2025-01', '2025-12', 500, { mandatory: true });
+    expenseOnThe15thOfEveryMonth(expense, '2025-01', '2025-12', 500);
     income(7200, { passive: true });
     balance(black.id, '2025-12-31', 26000);
     const [minimum, baseline] = unwrap(reports.runwayScenarios(YEAR)).scenarios;

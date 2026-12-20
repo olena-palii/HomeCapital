@@ -3,11 +3,6 @@ import { addAccount, addRate } from '../balances/helpers';
 import { builtInOf, builtInSetup, importRows, sideOf, unwrap, wallet } from './helpers';
 import type { RowSide } from './helpers';
 
-/**
- * The setup of the built-in rules with the account Main of the crypto exchanges Binance and OKX and the account
- * Wallet of Cash; `rows` imports rows of Monobank, each of which gives several transactions, and `targets` reads the
- * targets of a proposal by their descriptions.
- */
 function rowsSetup() {
   const setup = builtInSetup();
   const { services, mono, black, proposalOf } = setup;
@@ -19,7 +14,6 @@ function rowsSetup() {
   const okx = exchange('OKX');
   const cash = addAccount(services, { name: 'Wallet' });
   const rows = (...given: RowSide[][]) => importRows(services, mono, given);
-  /** Money out of Black, the first transaction of most rows. */
   const bank = (amount: number, values: Record<string, unknown> = {}): RowSide => ({
     note: 'Bank',
     amount,
@@ -28,7 +22,6 @@ function rowsSetup() {
   });
   const targets = (description: string) =>
     proposalOf(description)?.matches.map((match) => match.target?.bank_description) ?? [];
-  /** The first line of the reason of each match. */
   const lines = (description: string) => proposalOf(description)?.matches.map((match) => match.rules[0].lines[0]) ?? [];
   return { ...setup, binance, okx, cash, rows, bank, targets, lines };
 }
@@ -116,9 +109,9 @@ describe('ProposalService: the sides of a transfer in one row', () => {
     ]);
     expect(shown('Bank')).toEqual(['2 options', 'choice']);
     expect(targets('Bank')).toEqual(['To OKX', 'To Binance']);
-    // Each is within the limit for the bank alone, which is not only theirs.
-    expect(shown('To OKX')).toEqual(['Transfer from Monobank Black', 'suggestion']);
-    expect(shown('To Binance')).toEqual(['Transfer from Monobank Black', 'suggestion']);
+    const eachWithinTheLimitOfTheBankItShares = ['Transfer from Monobank Black', 'suggestion'];
+    expect(shown('To OKX')).toEqual(eachWithinTheLimitOfTheBankItShares);
+    expect(shown('To Binance')).toEqual(eachWithinTheLimitOfTheBankItShares);
   });
 
   it('several sides, all outside the close percent, are a Choice of all of them, the closest amount first', () => {
@@ -146,6 +139,7 @@ describe('ProposalService: the sides of a transfer in one row', () => {
   it('a side in another currency is compared by the stored rate, one whose amount the other side names counts as equal, and one without a rate comes last', () => {
     const { services, binance, okx, rows, bank, shown, targets, lines } = rowsSetup();
     addRate(services, '2026-03-03', 'USD', 'EUR', 0.9);
+    const usdWorth990EurOnePercentLess = 1100;
     const kraken = addAccount(services, {
       institution_id: unwrap(services.institutions.create({ name: 'Kraken', kind: 'exchange' })).id,
       name: 'Main',
@@ -154,7 +148,7 @@ describe('ProposalService: the sides of a transfer in one row', () => {
       [
         bank(-1000, { note: 'Rated' }),
         { note: 'Without a rate', amount: 1000, original_currency: 'GBP', account: okx },
-        { note: 'By the rate', amount: 1100, original_currency: 'USD', account: binance },
+        { note: 'By the rate', amount: usdWorth990EurOnePercentLess, original_currency: 'USD', account: binance },
       ],
       [
         bank(-500, { note: 'Named', bank_counterparty_amount: 12600, bank_counterparty_currency: 'CZK' }),
@@ -168,7 +162,6 @@ describe('ProposalService: the sides of a transfer in one row', () => {
         { note: 'Far', amount: 200, account: kraken },
       ],
     );
-    // 1,100 USD are 990 EUR, 1% less; the pounds have no rate.
     expect(targets('Rated')).toEqual(['By the rate']);
     expect(shown('Rated')).toEqual(['Transfer to Binance Main', 'sure']);
     expect(lines('Rated')).toEqual(['Same row of the statement, amount differs by 1%']);
@@ -201,8 +194,8 @@ describe('ProposalService: the sides of a transfer in one row', () => {
         { note: 'Received', amount: 9, account: binance, original_currency: 'USD' },
       ],
     ]);
-    // The tax is the only money out of another account the row has for the 9 received, and it is of the same amount.
-    expect(shown('Received')).toEqual([null, 'unmatched']);
+    const unmatchedThoughTheTaxIsTheOnlyEqualMoneyOut = [null, 'unmatched'];
+    expect(shown('Received')).toEqual(unmatchedThoughTheTaxIsTheOnlyEqualMoneyOut);
     expect(targets('Dividend')).toEqual(['Moved on']);
     expect(targets('Tax')).toEqual(['Dividend']);
   });
@@ -277,11 +270,11 @@ describe('ProposalService: the sides of a transfer in one row', () => {
     };
     expectPairs();
 
-    // Without the rule of cash the row gives the withdrawal nothing, and it takes the first place of the two.
     const rule = (kind: string, values: Record<string, unknown>) =>
       unwrap(services.rules.update(builtInOf(setup, kind).id, values));
     rule('cash', { enabled: false });
-    expect([targets('ATM'), targets('Bank')]).toEqual([['In'], []]);
+    const withdrawalWithoutItsCashTakesTheFirstPlace = [['In'], []];
+    expect([targets('ATM'), targets('Bank')]).toEqual(withdrawalWithoutItsCashTakesTheFirstPlace);
 
     rule('cash', { enabled: true });
     expectPairs();
@@ -576,17 +569,16 @@ describe('ProposalService: the commission and the tax of a row', () => {
       [null, 'unmatched'],
     ]);
 
-    // Above the limit it is no fee, and may be a side of a transfer.
-    unwrap(services.rules.update(commission, { close_percent: 5 }));
+    const limitTheFeeIsAboveSoItMayBeATransferSide = { close_percent: 5 };
+    unwrap(services.rules.update(commission, limitTheFeeIsAboveSoItMayBeATransferSide));
     expect(shown('Fee')).toEqual(['Transfer to Privat Card', 'sure']);
     expect(shown('In')).toEqual(['Transfer from Monobank Black', 'sure']);
   });
 
-  it('a payment equal to the fee of a row is paired with its real other side: by the time, as the only possible pair, and by the place', () => {
-    const { privat, black, main, okx, mono, file, rows, bank, shown, targets } = rowsSetup();
+  it('a payment equal to the fee of a row is paired with its real other side by the time, though the fee is nearer to it', () => {
+    const { privat, black, mono, file, rows, bank, shown, targets } = rowsSetup();
     const fee = (note: string, amount: number, values = {}): RowSide => ({ note, amount, account: black, ...values });
     const day = (date: string) => ({ date });
-    // By the time: the fee is nearer to the payment than its real other side.
     rows([
       bank(-1000, { note: 'Bank 1', ...day('2026-01-05'), time: '10:00:05' }),
       fee('Fee 1', -10, { ...day('2026-01-05'), time: '10:00:05' }),
@@ -611,8 +603,13 @@ describe('ProposalService: the commission and the tax of a row', () => {
     ]);
     expect([targets('In 1'), targets('Out 1')]).toEqual([['Out 1'], ['In 1']]);
     expect(shown('In 1')).toEqual(['Transfer from Monobank Main', 'sure']);
+    expect(targets('Fee 1')).toEqual(['Bank 1']);
+  });
 
-    // As the only possible pair: without the fee the money received on OKX has one other side.
+  it('a payment equal to the fee of a row is paired with its real other side as the only possible pair, the fee aside', () => {
+    const { privat, black, main, okx, file, rows, bank, targets } = rowsSetup();
+    const fee = (note: string, amount: number, values = {}): RowSide => ({ note, amount, account: black, ...values });
+    const day = (date: string) => ({ date });
     rows(
       [bank(-2000, { note: 'Bank 2', ...day('2026-02-10') }), fee('Fee 2', -20, day('2026-02-10'))],
       [{ note: 'Out 2', amount: -20, account: main, ...day('2026-02-10') }],
@@ -624,8 +621,13 @@ describe('ProposalService: the commission and the tax of a row', () => {
     ]);
     expect([targets('In 2'), targets('Out 2')]).toEqual([['Out 2'], ['In 2']]);
     expect([targets('From OKX'), targets('Out of OKX')]).toEqual([['Out of OKX'], ['From OKX']]);
+    expect(targets('Fee 2')).toEqual(['Bank 2']);
+  });
 
-    // By the place: the fee is stored before an equal payment of its account.
+  it('a payment equal to the fee of a row is paired with its real other side by the place, the fee stored before it', () => {
+    const { privat, black, file, rows, bank, shown, targets } = rowsSetup();
+    const fee = (note: string, amount: number, values = {}): RowSide => ({ note, amount, account: black, ...values });
+    const day = (date: string) => ({ date });
     rows(
       [bank(-3000, { note: 'Bank 3', ...day('2026-03-05') }), fee('Fee 3', -30, day('2026-03-05'))],
       [{ note: 'Out 3', amount: -30, account: black, ...day('2026-03-05') }],
@@ -633,14 +635,12 @@ describe('ProposalService: the commission and the tax of a row', () => {
     file(privat, [{ bank_description: 'In 3', original_amount: 30, account_number: '11112222', date: '2026-03-05' }]);
     expect([targets('In 3'), targets('Out 3')]).toEqual([['Out 3'], ['In 3']]);
     expect(shown('Out 3')).toEqual(['Transfer to Privat Card', 'sure']);
-
-    for (const note of ['Fee 1', 'Fee 2', 'Fee 3']) expect(targets(note)).toEqual([note.replace('Fee', 'Bank')]);
+    expect(targets('Fee 3')).toEqual(['Bank 3']);
   });
 
-  it('two payments equal to the fee of a row are paired with their two other sides by the place, as if the fee was not there', () => {
+  it('two payments equal to the fee of a row, stored after it, are paired with their two other sides by the place, as if the fee was not there', () => {
     const { privat, black, file, rows, bank, shown, targets } = rowsSetup();
     const out = (note: string): RowSide => ({ note, amount: -10, account: black });
-    // The fee is stored before the two payments.
     rows([bank(-1000), out('Fee')]);
     rows([out('Out 1')], [out('Out 2')]);
     const back = (note: string) => ({ bank_description: note, original_amount: 10, account_number: '11112222' });
@@ -682,11 +682,8 @@ describe('ProposalService: the commission and the tax of a row', () => {
     rows([operation({}), { note: 'Fee', amount: -20, account: black }]);
     expect(targets('Fee')).toEqual([]);
 
-    // Commission of transaction finds the operation of the fee by their row, 17 days apart, once it names a commission.
-    rows(
-      [bank(-7, { note: 'Other', date: '2026-02-14' })],
-      [operation({ date: '2026-02-14', bank_commission_amount: 20 })],
-    );
+    const namedCommissionSeventeenDaysFromTheFee = operation({ date: '2026-02-14', bank_commission_amount: 20 });
+    rows([bank(-7, { note: 'Other', date: '2026-02-14' })], [namedCommissionSeventeenDaysFromTheFee]);
 
     expect(targets('Fee')).toEqual(['Operation']);
   });

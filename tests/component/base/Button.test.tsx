@@ -253,8 +253,6 @@ describe('Button success', () => {
       </Button>,
     );
     const button = screen.getByRole('button', { name: 'Sync rates' });
-    // The pointer may still be where an earlier test left it, over the new button.
-    await button.unhover();
     const style = getComputedStyle(button.element());
     const resting = [style.backgroundColor, style.color];
 

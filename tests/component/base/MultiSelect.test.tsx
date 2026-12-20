@@ -14,8 +14,13 @@ const options = [
   { value: 'description' as const, label: 'Description' },
 ];
 
-/** MultiSelect with its own state, reporting every change to `onChange`. */
-function Harness({ initial, onChange = vi.fn() }: { initial: Column[]; onChange?: (values: Column[]) => void }) {
+function StatefulMultiSelect({
+  initial,
+  onChange = vi.fn(),
+}: {
+  initial: Column[];
+  onChange?: (values: Column[]) => void;
+}) {
   const [values, setValues] = useState(initial);
   return (
     <MultiSelect<Column>
@@ -33,25 +38,25 @@ function Harness({ initial, onChange = vi.fn() }: { initial: Column[]; onChange?
 
 describe('MultiSelect', () => {
   it('the trigger shows the all label, the placeholder, the one option label, or "{N} selected"', async () => {
-    const all = await render(<Harness initial={['date', 'amount', 'description']} />);
+    const all = await render(<StatefulMultiSelect initial={['date', 'amount', 'description']} />);
     await expect.element(all.getByRole('button')).toHaveTextContent('All columns');
     await all.unmount();
 
-    const none = await render(<Harness initial={[]} />);
+    const none = await render(<StatefulMultiSelect initial={[]} />);
     await expect.element(none.getByRole('button')).toHaveTextContent('Columns');
     await none.unmount();
 
-    const one = await render(<Harness initial={['amount']} />);
+    const one = await render(<StatefulMultiSelect initial={['amount']} />);
     await expect.element(one.getByRole('button')).toHaveTextContent('Amount');
     await one.unmount();
 
-    const several = await render(<Harness initial={['date', 'description']} />);
+    const several = await render(<StatefulMultiSelect initial={['date', 'description']} />);
     await expect.element(several.getByRole('button')).toHaveTextContent('2 selected');
   });
 
   it('ticking options calls onChange with the values in option order, and the menu stays open', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial={['description']} onChange={onChange} />);
+    const screen = await render(<StatefulMultiSelect initial={['description']} onChange={onChange} />);
 
     await screen.getByRole('button').click();
     await screen.getByRole('menuitemcheckbox', { name: 'Date' }).click();
@@ -64,7 +69,7 @@ describe('MultiSelect', () => {
 
   it('Select all selects every option, and again selects none', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial={['amount']} onChange={onChange} />);
+    const screen = await render(<StatefulMultiSelect initial={['amount']} onChange={onChange} />);
 
     await screen.getByRole('button').click();
     await screen.getByRole('menuitemcheckbox', { name: 'Select all' }).click();
@@ -74,7 +79,7 @@ describe('MultiSelect', () => {
   });
 
   it('Select all shows a dash while only some options are selected', async () => {
-    const screen = await render(<Harness initial={['amount']} />);
+    const screen = await render(<StatefulMultiSelect initial={['amount']} />);
 
     await screen.getByRole('button').click();
 
@@ -100,7 +105,7 @@ describe('MultiSelect', () => {
   });
 
   it('the trigger keeps its width whichever options are ticked', async () => {
-    const screen = await render(<Harness initial={['date', 'amount', 'description']} />);
+    const screen = await render(<StatefulMultiSelect initial={['date', 'amount', 'description']} />);
     const trigger = screen.getByRole('button').element();
     const withAll = trigger.getBoundingClientRect().width;
 
@@ -186,8 +191,8 @@ describe('MultiSelect', () => {
 
     const item = screen.getByRole('menuitemcheckbox', { name: 'Monobank - Black Closed' });
     await expect.element(item.getByTestId('own')).toBeVisible();
-    // The box of the checkbox is the only icon left; Closed still follows.
-    expect(item.element().querySelectorAll('svg').length).toBeLessThanOrEqual(1);
+    const atMostTheCheckboxIcon = 1;
+    expect(item.element().querySelectorAll('svg').length).toBeLessThanOrEqual(atMostTheCheckboxIcon);
     expect(item.element().textContent).toBe('Monobank BlackClosed');
   });
 
@@ -199,7 +204,6 @@ describe('MultiSelect', () => {
         onChange={vi.fn()}
         options={[
           { value: 'long', label: long, description: 'Closed', content: <span>{long} with its icons</span> },
-          // Below the long one, whose tooltip opens above it.
           { value: 'short', label: 'Cash - Wallet', content: <span>Cash Wallet</span> },
         ]}
         placeholder="All accounts"
@@ -225,7 +229,7 @@ describe('MultiSelect', () => {
   it('in a disabled fieldset the trigger is dimmed to 50% and does not open', async () => {
     const screen = await render(
       <fieldset disabled>
-        <Harness initial={['date']} />
+        <StatefulMultiSelect initial={['date']} />
       </fieldset>,
     );
     const trigger = screen.getByRole('button', { name: 'Date' });

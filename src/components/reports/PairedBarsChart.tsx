@@ -14,7 +14,6 @@ export type PairedBarGroup = {
   valueB: number;
   diff: number;
   percent: number | null;
-  /** Which direction of change is favorable for this group, when it differs from that of the chart. */
   favorable?: 'up' | 'down';
 };
 
@@ -23,7 +22,6 @@ export type PairedBarsChartProps = {
   yearB: number;
   groups: PairedBarGroup[];
   currencySymbol: string;
-  /** Which direction of change is favorable: `'up'` (default) or `'down'`, as for expenses. */
   favorable?: 'up' | 'down';
 };
 
@@ -51,23 +49,15 @@ function diffToneClass(diff: number, favorable: 'up' | 'down'): string {
   return good ? 'text-success' : 'text-danger';
 }
 
-/** The color of a mark whose group has none: that of the Other part of the charts. */
 const neutralColor = chartSeriesColors.other;
-/** The least length of an arrow, from the center of the dot to the tip, and the length of its head, in pixels. */
 const minArrow = 24;
 const headLength = 10;
+const marginsForEndDotAndValueB = 'px-14 md:px-16';
 
-/** The year B end of an arrow keeps its place; the dot of year A stands at least `minArrow` before it. */
 function arrowLength(distance: number): string {
   return `max(${distance}%, ${minArrow}px)`;
 }
 
-/**
- * A row per group on one scale, from the least value or zero to the greatest value or zero, with a zero line when the
- * scale crosses zero: a hollow dot at the value of Year A and an arrow from it to the value
- * of Year B, in the color of the group, with the value of Year B at the tip and the difference on the right in the
- * color of its direction. Equal values draw the dot alone.
- */
 export function PairedBarsChart({
   yearA,
   yearB,
@@ -135,8 +125,7 @@ export function PairedBarsChart({
                 <span className="truncate">{group.label}</span>
               </div>
 
-              {/* The margins hold the dot of a short arrow at an end of the scale and the value of Year B. */}
-              <div className="px-14 md:px-16">
+              <div className={marginsForEndDotAndValueB}>
                 <div data-part="plot" className="relative h-6">
                   {crossesZero && (
                     <span

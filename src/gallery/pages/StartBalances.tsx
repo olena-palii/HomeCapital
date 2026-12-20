@@ -9,7 +9,6 @@ const currencies = [
   { code: 'UAH', name: 'Ukrainian Hryvnia' },
 ];
 
-/** The block with its own state. */
 function Block({
   start,
   accountCurrency = null,
@@ -41,7 +40,6 @@ const lines: StartBalanceLine[] = [
   { key: 1, date: '2023-09-14', amount: '-300.5', currency: 'USD' },
 ];
 
-/** The block Start Balances of the account dialog, in each of its states. */
 export function StartBalancesPage() {
   return (
     <Section title="Start balances" className="flex-col items-stretch gap-8">

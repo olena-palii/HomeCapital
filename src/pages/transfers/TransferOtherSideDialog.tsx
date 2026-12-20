@@ -10,13 +10,10 @@ import { AccountLabel } from '../accounts/AccountLabel';
 import { candidateAmount, sideAmount } from './transfers';
 
 export type TransferOtherSideDialogProps = {
-  /** The transfer whose other side the dialog finds, or that it splits. */
   transfer: TransferListRow;
-  /** Called when the dialog closes; `saved` after a merge or a split. */
   onClose: (saved: boolean) => void;
 };
 
-/** The account of a candidate as the tables write it, with the icon of a card and its last four digits. */
 function accountLabel(account: AccountChoice) {
   return (
     <AccountLabel
@@ -31,25 +28,17 @@ function accountLabel(account: AccountChoice) {
   );
 }
 
+const marginCompletingGapUnderValues = 'mt-1';
+
 export type TransferCardProps = {
-  /** The account of the only side of the transfer. */
   account: AccountChoice | null;
-  /** The date of the transfer, `YYYY-MM-DD`. */
   date: string;
-  /** The amount with the code of its currency: `147,820.05 UAH`. */
   amount: string;
-  /** The amount in another currency, written after the amount: `147,820.05 UAH ≈ 3,507.00 USD`. */
   approx?: string | null;
-  /** Shown whole under the values. */
   description?: string | null;
-  /** What stands at the right of the amount: a button, or a text. */
   action: ReactNode;
 };
 
-/**
- * A one-sided transfer as a card: its account and its date, its amount and what the caller puts at the right, and
- * under them its description, whole, when it has one.
- */
 export function TransferCard({ account, date, amount, approx, description, action }: TransferCardProps) {
   return (
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 gap-y-1 rounded-md border border-border bg-surface-muted px-3 py-2">
@@ -59,17 +48,18 @@ export function TransferCard({ account, date, amount, approx, description, actio
       </span>
       <span className="flex min-w-0 flex-wrap items-baseline gap-x-1">
         <span className="font-numeric font-semibold whitespace-nowrap text-heading">{amount}</span>
-        {/* As the last four digits of an account. */}
         {approx && <span className="font-label whitespace-nowrap text-text-muted">≈ {approx}</span>}
       </span>
       {action}
-      {/* 8px under the values: the grid gives 4px, the margin the rest. */}
-      {description && <p className="font-caption col-span-2 mt-1 break-words text-text-muted">{description}</p>}
+      {description && (
+        <p className={classes('font-caption col-span-2 break-words text-text-muted', marginCompletingGapUnderValues)}>
+          {description}
+        </p>
+      )}
     </li>
   );
 }
 
-/** What the card of a one-sided transfer shows of it. */
 const cardOf = (transfer: TransferListRow) => ({
   account: transfer.from ?? transfer.to,
   date: transfer.date,
@@ -77,32 +67,23 @@ const cardOf = (transfer: TransferListRow) => ({
   description: transfer.sent_description ?? transfer.received_description,
 });
 
-/** How long after the last keystroke the candidates are asked for, in ms; as the search of a table. */
-const SEARCH_DELAY = 300;
+const SEARCH_DELAY_MS_AS_TABLE_SEARCH = 300;
 
-/**
- * The other side of a transfer (user-interface.md 5.16). For a transfer with one side, Link Transfer: the transfer
- * itself as a card, a search field, and the one-sided transfers it can be merged with, closest amount first, as a
- * list of such cards, each with Merge. For a transfer with both sides: Split, which makes two one-sided transfers
- * of it.
- */
 export function TransferOtherSideDialog({ transfer, onClose }: TransferOtherSideDialogProps) {
   const both = transfer.outgoing_id !== null && transfer.incoming_id !== null;
   const ownCurrency = transfer.sent_currency ?? transfer.received_currency;
   const [search, setSearch] = useState('');
-  // `undefined` while the candidates load.
   const [candidates, setCandidates] = useState<TransferCandidate[]>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  // The text the candidates are asked for: what is typed, 300 ms after the last keystroke, at once when cleared.
-  const [term, setTerm] = useState('');
+  const [debouncedTerm, setTerm] = useState('');
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const type = (text: string) => {
+  const typeSearch = (text: string) => {
     setSearch(text);
     clearTimeout(timer.current);
     if (text === '') setTerm('');
-    else timer.current = setTimeout(() => setTerm(text), SEARCH_DELAY);
+    else timer.current = setTimeout(() => setTerm(text), SEARCH_DELAY_MS_AS_TABLE_SEARCH);
   };
   useEffect(() => () => clearTimeout(timer.current), []);
 
@@ -110,7 +91,7 @@ export function TransferOtherSideDialog({ transfer, onClose }: TransferOtherSide
     if (both) return;
     let current = true;
     void window.api.transfers
-      .candidates(transfer.id, term)
+      .candidates(transfer.id, debouncedTerm)
       .then((result) => {
         if (!current) return;
         setCandidates(result.ok ? result.data : []);
@@ -124,9 +105,8 @@ export function TransferOtherSideDialog({ transfer, onClose }: TransferOtherSide
     return () => {
       current = false;
     };
-  }, [both, transfer.id, term]);
+  }, [both, transfer.id, debouncedTerm]);
 
-  /** Runs a merge or a split; closes the dialog when it worked, shows why when it did not. */
   const run = async (write: () => Promise<{ ok: boolean; issues?: { message: string }[] }>) => {
     setBusy(true);
     setError(null);
@@ -169,11 +149,6 @@ export function TransferOtherSideDialog({ transfer, onClose }: TransferOtherSide
     <Dialog title="Link Transfer" onClose={() => onClose(false)} busy={busy}>
       <DialogBody>
         <div className="flex flex-col">
-          {/*
-            The transfer the other side is looked for, as a card of the list, so the two are compared at a glance.
-            In a window high enough for it, the search, and a card of the list, it and the search stay in place
-            while the list scrolls under them: they cover the padding of the body above and the gap below.
-          */}
           <div className={classes('flex flex-col gap-4 bg-surface pb-4', PINNED)}>
             <ul aria-label="This transfer" className="flex flex-col">
               <TransferCard
@@ -185,7 +160,7 @@ export function TransferOtherSideDialog({ transfer, onClose }: TransferOtherSide
               label="Search"
               placeholder="Search by date, amount, account, or description..."
               value={search}
-              onChange={type}
+              onChange={typeSearch}
             />
           </div>
           {error && (
@@ -202,7 +177,6 @@ export function TransferOtherSideDialog({ transfer, onClose }: TransferOtherSide
                   {...cardOf(candidate)}
                   approx={sideAmount(candidate.approx_amount, ownCurrency)}
                   action={
-                    // As wide as its text, whatever stands above it.
                     <Button
                       variant="secondary"
                       className="justify-self-end"

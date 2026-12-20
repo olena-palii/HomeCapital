@@ -4,7 +4,6 @@ import { formatAmount } from '../../format/formatters';
 import { classes, focusRing } from '../../styles/classes';
 import type { TransactionStatus } from './TransactionStatusBadge';
 
-/** The record tables that can be created from a transaction. */
 export type LinkTable =
   | 'expenses'
   | 'incomes'
@@ -16,43 +15,28 @@ export type LinkTable =
   | 'crypto_investments'
   | 'debt_records';
 
-/** One record linked to a transaction, as shown in its Records section. */
 export type LinkedRecordItem = {
   table: LinkTable;
   id: number;
-  /** For a transfer side: outgoing or incoming. */
   direction?: 'outgoing' | 'incoming';
-  /** Amount as the record's own table stores it. */
   original_amount: number;
-  /** Signed amount the record contributes to the transaction. */
   adds: number;
   description: string | null;
-  /** Category, type, stock, code of a crypto currency, or the other account of a transfer. */
   label: string;
-  /** Whether a part may be split off it: an expense, an income, or a tax that is not a linked refund. */
   splittable?: boolean;
 };
 
 export type TransactionRecordsSectionProps = {
   status: TransactionStatus;
-  /** Transaction amount, signed (negative for money out, positive for money in). */
   amount: number;
   currency: string;
-  /** Sum of `adds` of the linked records, signed. */
   linked: number;
-  /** `amount - linked`, signed. */
   remainder: number;
-  /** Linked records; `undefined` while loading. */
   records?: LinkedRecordItem[];
-  /** Section heading; defaults to "Linked Records". */
   title?: string;
-  /** Opens the details of the clicked record on its own page. */
   onOpenRecord?: (record: LinkedRecordItem) => void;
-  /** Opens the Edit dialog of the record right from the transaction details. */
   onEditRecord?: (record: LinkedRecordItem) => void;
-  /** Opens the Split dialog of a record that may be split, right from the transaction details. */
   onSplitRecord?: (record: LinkedRecordItem) => void;
-  /** Asks to delete the record right from the transaction details. */
   onDeleteRecord?: (record: LinkedRecordItem) => void;
 };
 
@@ -68,6 +52,8 @@ const tableLabels: Record<LinkTable, string> = {
   debt_records: 'Debt',
 };
 
+const roundsToACent = 0.005;
+
 function recordKindLabel(record: LinkedRecordItem): string {
   const base = tableLabels[record.table];
   if (record.table === 'transfers' && record.direction) {
@@ -76,10 +62,6 @@ function recordKindLabel(record: LinkedRecordItem): string {
   return base;
 }
 
-/**
- * Formats "Linked X of Y CCY" using unsigned magnitudes when the transaction and linked total have the same sign
- * (e.g. `-100.00` of `-105.00 EUR` -> `Linked 100.00 of 105.00 EUR`), and signed values otherwise.
- */
 function linkedSummary(amount: number, linked: number, currency: string): string {
   const sameDirection = (amount <= 0 && linked <= 0) || (amount >= 0 && linked >= 0);
   const shownLinked = sameDirection ? Math.abs(linked) : linked;
@@ -88,30 +70,17 @@ function linkedSummary(amount: number, linked: number, currency: string): string
 }
 
 export type LinkedItemCardProps = {
-  /** Small caption above the label (e.g. "Expense", "Account", "Transaction"). */
   kind: string;
-  /** Primary title of the linked item. */
   label: string;
-  /** Optional secondary detail line. */
   description?: string | null;
-  /** Optional formatted amount shown on the right. */
   amount?: string;
-  /** Card background: `muted` (default, on elevated panel) or `surface` (nested inside a muted section). */
   surface?: 'muted' | 'surface';
-  /** Opens the linked item via an ArrowUpRight icon button on the right. */
   onOpen?: () => void;
-  /** Opens the Edit dialog via a SquarePen icon button on the right. */
   onEdit?: () => void;
-  /** Opens the Split dialog via a Split icon button between Edit and Delete. */
   onSplit?: () => void;
-  /** Asks to delete via a Trash2 icon button on the right. */
   onDelete?: () => void;
 };
 
-/**
- * A compact card for a linked record, transaction, or account: shows its kind, label, optional description and
- * amount, and right-side icon actions (Open with ArrowUpRight, plus optional Edit, Split, and Delete).
- */
 export function LinkedItemCard({
   kind,
   label,
@@ -178,11 +147,6 @@ export function LinkedItemCard({
   );
 }
 
-/**
- * The Records section of a Transaction's details panel: every record linked to the transaction, each with an Open
- * link button (and optional Edit, Split, and Delete buttons), followed by how much of the transaction's amount is
- * linked and what is left.
- */
 export function TransactionRecordsSection({
   status,
   amount,
@@ -196,7 +160,7 @@ export function TransactionRecordsSection({
   onSplitRecord,
   onDeleteRecord,
 }: TransactionRecordsSectionProps) {
-  const hasRemainder = Math.abs(remainder) >= 0.005;
+  const hasRemainder = Math.abs(remainder) >= roundsToACent;
   return (
     <section aria-label={title} className="flex flex-col gap-3 border-t border-border p-5">
       <h3 className="font-overline text-text-muted uppercase">{title}</h3>

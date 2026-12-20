@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { newDividendServices, addDividend, institutionId } from './helpers';
 
-/** The broker IBKR with the account Main, the broker XTB with the account Trade, and Monobank with Black. */
 function setup() {
   const services = newDividendServices();
   const ibkr = institutionId(services);

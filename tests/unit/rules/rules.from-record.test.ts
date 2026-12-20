@@ -3,10 +3,6 @@ import type { RuleCondition, RuleInput, RuleResultInput } from '@services';
 import { builtInSetup, unwrap } from '../proposals/helpers';
 import type { FileRow } from '../proposals/helpers';
 
-/**
- * `builtInSetup` with `one`, which imports one transaction of Monobank on Black and answers its id, and `addRule`,
- * which stores a rule of the user: by default `Taxi`, Description contains one of `bolt`, Expense of Groceries.
- */
 function fromRecordSetup() {
   const base = builtInSetup();
   const { services, mono, groceries } = base;
@@ -26,7 +22,6 @@ function fromRecordSetup() {
   return { ...base, one, addRule };
 }
 
-/** The fields of the rows of `conditionDraft` with what each says. */
 const rowsOf = (drafts: { field: string; operator: string; values: string[]; primary: boolean }[]) =>
   drafts.map(({ field, operator, values, primary }) => [field, operator, values, primary]);
 
@@ -72,7 +67,6 @@ describe('RuleService.conditionDraft', () => {
 });
 
 describe('RuleService.similar', () => {
-  /** The checked rows of a transaction as `similar` takes them, Description by default. */
   const checkedOf = (rows: { field: string; operator: string; values: string[] }[], fields: string[]) =>
     rows
       .filter((row) => fields.includes(row.field))
@@ -130,9 +124,11 @@ describe('RuleService.similar', () => {
       'Taxi',
     ]);
     expect(services.rules.similar(id, checkedOf(rows, ['amount']), result)).toEqual([]);
-    // A value the transaction must not hold is never added to a condition it must hold.
-    const negative = checkedOf(rows, ['description']).map((row) => ({ ...row, operator: 'does not contain' as const }));
-    expect(services.rules.similar(id, negative, result)).toEqual([]);
+    const mustNotHold = checkedOf(rows, ['description']).map((row) => ({
+      ...row,
+      operator: 'does not contain' as const,
+    }));
+    expect(services.rules.similar(id, mustNotHold, result), 'never added to a condition it must hold').toEqual([]);
   });
 
   it('similar of an ignored transaction lists the rules of the user with Ignore', () => {

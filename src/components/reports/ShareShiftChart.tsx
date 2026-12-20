@@ -10,7 +10,6 @@ export type ShareShiftPart = {
   color: string;
   shareA: number;
   shareB: number;
-  /** Shift in percentage points (`shareB - shareA`), or `null`. */
   shift: number | null;
 };
 
@@ -25,7 +24,6 @@ type ShareRow = Record<string, string | number> & {
   label: string;
 };
 
-/** Stacked 100% horizontal bar chart comparing structural shares between Year A and Year B. */
 export function ShareShiftChart({ yearA, yearB, parts }: ShareShiftChartProps) {
   const rowA: ShareRow = { side: 'a', label: String(yearA) };
   const rowB: ShareRow = { side: 'b', label: String(yearB) };

@@ -14,8 +14,7 @@ const options = [
   { value: 'USD' as const, label: 'Dollar', disabled: true },
 ];
 
-/** Select with its own state, reporting every change to `onChange`. */
-function Harness({ initial, onChange }: { initial?: Currency; onChange: (value: Currency) => void }) {
+function StatefulSelect({ initial, onChange }: { initial?: Currency; onChange: (value: Currency) => void }) {
   const [value, setValue] = useState<Currency | undefined>(initial);
   return (
     <Select<Currency>
@@ -30,10 +29,12 @@ function Harness({ initial, onChange }: { initial?: Currency; onChange: (value: 
   );
 }
 
+const openAgainFromTriggerFocusedByEsc = () => userEvent.keyboard('{Enter}');
+
 describe('Select', () => {
   it('picking an option calls onChange with its value, and the trigger shows the picked label', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial="EUR" onChange={onChange} />);
+    const screen = await render(<StatefulSelect initial="EUR" onChange={onChange} />);
 
     await screen.getByRole('combobox').click();
     await screen.getByRole('option', { name: 'Hryvnia' }).click();
@@ -43,7 +44,7 @@ describe('Select', () => {
   });
 
   it('the chosen option is bold in the list, the others are not', async () => {
-    const screen = await render(<Harness initial="EUR" onChange={vi.fn()} />);
+    const screen = await render(<StatefulSelect initial="EUR" onChange={vi.fn()} />);
 
     await screen.getByRole('combobox').click();
 
@@ -53,14 +54,14 @@ describe('Select', () => {
   });
 
   it('the trigger shows the placeholder while there is no value', async () => {
-    const screen = await render(<Harness onChange={vi.fn()} />);
+    const screen = await render(<StatefulSelect onChange={vi.fn()} />);
 
     await expect.element(screen.getByRole('combobox')).toHaveTextContent('Currency');
   });
 
   it('a disabled option cannot be picked', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial="EUR" onChange={onChange} />);
+    const screen = await render(<StatefulSelect initial="EUR" onChange={onChange} />);
 
     await screen.getByRole('combobox').click();
     const dollar = screen.getByRole('option', { name: 'Dollar' });
@@ -72,7 +73,7 @@ describe('Select', () => {
 
   it('arrow keys and Enter pick an option, and Esc closes the list without a change', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial="EUR" onChange={onChange} />);
+    const screen = await render(<StatefulSelect initial="EUR" onChange={onChange} />);
 
     await screen.getByRole('combobox').click();
     await expect.element(screen.getByRole('listbox')).toBeVisible();
@@ -80,8 +81,7 @@ describe('Select', () => {
     await expect.element(screen.getByRole('listbox')).not.toBeInTheDocument();
     expect(onChange).not.toHaveBeenCalled();
 
-    // Esc returned the focus to the trigger: the keyboard opens the list again.
-    await userEvent.keyboard('{Enter}');
+    await openAgainFromTriggerFocusedByEsc();
     await expect.element(screen.getByRole('option', { name: 'Euro' })).toHaveFocus();
     await userEvent.keyboard('{ArrowDown}');
     await expect.element(screen.getByRole('option', { name: 'Hryvnia' })).toHaveFocus();
@@ -93,21 +93,23 @@ describe('Select', () => {
   it('near the bottom of the window the list opens above the trigger', async () => {
     const screen = await render(
       <div style={{ position: 'fixed', bottom: 0 }}>
-        <Harness initial="EUR" onChange={vi.fn()} />
+        <StatefulSelect initial="EUR" onChange={vi.fn()} />
       </div>,
     );
 
-    // While the list is open, Radix hides the rest of the page from the accessibility tree.
-    const trigger = screen.getByRole('combobox').element().getBoundingClientRect();
+    const triggerMeasuredBeforeRadixHidesItFromAccessibilityTree = screen
+      .getByRole('combobox')
+      .element()
+      .getBoundingClientRect();
     await screen.getByRole('combobox').click();
     await expect.element(screen.getByRole('listbox')).toBeVisible();
 
     const list = screen.getByRole('listbox').element().getBoundingClientRect();
-    expect(list.bottom).toBeLessThanOrEqual(trigger.top);
+    expect(list.bottom).toBeLessThanOrEqual(triggerMeasuredBeforeRadixHidesItFromAccessibilityTree.top);
   });
 
   it('the trigger keeps its width whichever option is picked', async () => {
-    const screen = await render(<Harness initial="EUR" onChange={vi.fn()} />);
+    const screen = await render(<StatefulSelect initial="EUR" onChange={vi.fn()} />);
     const width = () => screen.getByRole('combobox').element().getBoundingClientRect().width;
     const withEuro = width();
 

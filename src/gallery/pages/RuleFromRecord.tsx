@@ -22,7 +22,6 @@ const text = [
   'equals',
 ] as const;
 
-/** Invented lists of the form: the fields of a condition, two banks, an account, and two categories. */
 const choices: Partial<RuleChoices> = {
   fields: [
     { value: 'account', label: 'Account', kind: 'choice', operators: ['is one of', 'is not one of'] },
@@ -49,7 +48,6 @@ const choices: Partial<RuleChoices> = {
   incomeCategories: [],
 };
 
-/** The rows of step 1 of `UBER *TRIP PRAGUE`, -12.50 EUR of Revolut. */
 const startRows: RuleFromRecordRow[] = [
   { field: 'description', operator: 'contains', values: ['UBER *TRIP PRAGUE'], primary: true, checked: true },
   { field: 'counterparty', operator: 'contains', values: ['Uber BV'], primary: true, checked: false },
@@ -65,7 +63,6 @@ const startRows: RuleFromRecordRow[] = [
 
 const transport: RuleResultInput = { action: 'create', table: 'expenses', category_id: 7 };
 
-/** The rule Taxi of the user: Description contains one of Bolt, Liftago, Expense of Transport. */
 const taxi = {
   id: 3,
   name: 'Taxi',
@@ -73,7 +70,6 @@ const taxi = {
   conditions: [{ field: 'description', operator: 'contains one of', values: ['Bolt', 'Liftago'] }],
 } as unknown as RuleRow;
 
-/** Step 2 of a new rule from the checked Description. */
 const newRule = (): RuleFormValues => ({
   name: 'UBER *TRIP PRAGUE',
   enabled: true,
@@ -84,7 +80,6 @@ const newRule = (): RuleFormValues => ({
   autoApprove: false,
 });
 
-/** Step 2 of Taxi with the description and the institution added, each marked New. */
 const addedToTaxi = (): RuleFormValues => ({
   name: 'Taxi',
   enabled: true,
@@ -107,7 +102,6 @@ const addedToTaxi = (): RuleFormValues => ({
 const title = 'Make a rule from UBER *TRIP PRAGUE · -12.50 EUR';
 const noop = () => {};
 
-/** Step 1 with its own rows, as the dialog holds them. */
 function StepOne({ more: startMore, similar, onClose }: { more: boolean; similar: boolean; onClose: () => void }) {
   const [rows, setRows] = useState(() =>
     startRows.map((row) => (similar && row.field === 'institution' ? { ...row, checked: true } : row)),
@@ -145,7 +139,6 @@ function StepOne({ more: startMore, similar, onClose }: { more: boolean; similar
   );
 }
 
-/** Step 2: the form of the rule with Back, Cancel, and Save. */
 function StepTwo({ start, onClose }: { start: () => RuleFormValues; onClose: () => void }) {
   const [values, setValues] = useState(start);
   return (
@@ -170,7 +163,6 @@ function StepTwo({ start, onClose }: { start: () => RuleFormValues; onClose: () 
 
 type Shown = 'more' | 'similar' | 'new' | 'added' | null;
 
-/** Make a rule from a record: the toast of New record, the two steps of its dialog, and Make a rule in the details. */
 export function RuleFromRecordPage() {
   const [shown, setShown] = useState<Shown>(null);
   const [toast, setToast] = useState(false);

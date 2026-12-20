@@ -8,14 +8,12 @@ export type DividendStockItem = {
   ticker: string;
   gross: number;
   net: number;
-  /** Share of gross dividends; `null` when below zero. */
   percent: number | null;
 };
 
 export type DividendsSpotlightCardProps = {
   gross: number;
   net: number;
-  /** Net as a percent of gross; `null` when gross is not above 0. */
   netPercent: number | null;
   netMonthlyAverage: number;
   netAnnualized: number | null;
@@ -26,7 +24,6 @@ export type DividendsSpotlightCardProps = {
   onOpenDividends?: () => void;
 };
 
-/** Insights spotlight card for dividends: net and gross totals, monthly pace, and per-stock breakdown. */
 export function DividendsSpotlightCard({
   gross,
   net,

@@ -7,16 +7,13 @@ import { unwrap } from '../helpers';
 import { newExpenseServices, categoryId } from '../expenses/helpers';
 import { newRateService, FakeRatesClient, SYNC_NOW, days } from './helpers';
 
-/** Weekend days of the history 2021-01-01..2021-01-10. */
 const WEEKEND = ['2021-01-02', '2021-01-03', '2021-01-09', '2021-01-10'];
 
-/** A source with rates on working days only. */
 const workingDays = () => new FakeRatesClient((_from, _to, date) => (WEEKEND.includes(date) ? undefined : 1.5));
 
 const DEFAULTS = ['EUR', 'USD', 'UAH', 'CZK'];
 
-/** Seeds one rate per day of every directed default pair over the dates. */
-function seedDefaults(service: RateService, dates: string[]) {
+function seedEveryDirectedDefaultPair(service: RateService, dates: string[]) {
   const rows = DEFAULTS.flatMap((from) =>
     DEFAULTS.filter((to) => to !== from).flatMap((to) => dates.map((d) => [d, from, to, '1'])),
   );
@@ -91,7 +88,7 @@ describe('RateService sync coverage of default pairs', () => {
   it('a pair without coverage is asked only after its rates without a gap from the start, and is synced after', async () => {
     const client = workingDays();
     const service = newRateService(() => SYNC_NOW, client);
-    seedDefaults(service, days('2021-01-01', '2021-01-06'));
+    seedEveryDirectedDefaultPair(service, days('2021-01-01', '2021-01-06'));
     await service.syncAll();
     expect(client.calls).toHaveLength(12);
     expect(new Set(client.calls.map((c) => `${c.from}..${c.to}`))).toEqual(new Set(['2021-01-04..2021-01-10']));
@@ -101,7 +98,7 @@ describe('RateService sync coverage of default pairs', () => {
   it('a pair with a gap and no coverage is asked once from the end of its gapless start, or for the whole period', async () => {
     const gap = workingDays();
     const withGap = newRateService(() => SYNC_NOW, gap);
-    seedDefaults(withGap, [...days('2021-01-01', '2021-01-04'), '2021-01-07']);
+    seedEveryDirectedDefaultPair(withGap, [...days('2021-01-01', '2021-01-04'), '2021-01-07']);
     await withGap.syncAll();
     expect(new Set(gap.calls.map((c) => `${c.from}..${c.to}`))).toEqual(new Set(['2021-01-02..2021-01-10']));
     gap.calls = [];
@@ -110,7 +107,7 @@ describe('RateService sync coverage of default pairs', () => {
 
     const late = workingDays();
     const lateStart = newRateService(() => SYNC_NOW, late);
-    seedDefaults(lateStart, days('2021-01-04', '2021-01-08'));
+    seedEveryDirectedDefaultPair(lateStart, days('2021-01-04', '2021-01-08'));
     await lateStart.syncAll();
     expect(new Set(late.calls.map((c) => `${c.from}..${c.to}`))).toEqual(new Set(['2021-01-01..2021-01-10']));
   });
@@ -135,7 +132,7 @@ describe('RateService sync coverage of default pairs', () => {
   it('a pair with a rate for every day of the period is synced without any request', async () => {
     const client = workingDays();
     const service = newRateService(() => SYNC_NOW, client);
-    seedDefaults(service, days('2021-01-01', '2021-01-10'));
+    seedEveryDirectedDefaultPair(service, days('2021-01-01', '2021-01-10'));
     expect(status(service, 'EUR')).toBe('synced');
     await service.syncAll();
     expect(client.calls).toEqual([]);
@@ -166,7 +163,6 @@ describe('RateService sync coverage of default pairs', () => {
 });
 
 describe('RateService sync coverage of non-default currencies', () => {
-  /** Adds a PLN expense on the date, in the category Food. */
   function addPln(services: ReturnType<typeof newExpenseServices>, date: string) {
     const food = services.categories.list({ search: 'Food' }).items[0]?.id ?? categoryId(services);
     unwrap(services.expenses.create({ date, original_amount: 1, original_currency: 'PLN', category_id: food }));

@@ -11,7 +11,6 @@ export type SubscriptionsSpotlightCardProps = {
   isPartial: boolean;
   mandatory: number;
   nonMandatory: number;
-  /** The share of the mandatory subscriptions; `null` when they are below zero and have none. */
   mandatoryPercent: number | null;
   items: TopRecordItem[];
   currency: string;
@@ -19,7 +18,6 @@ export type SubscriptionsSpotlightCardProps = {
   onOpenSubscriptions?: () => void;
 };
 
-/** Insights spotlight card showing total subscriptions, monthly average, essential/optional mix, and top charges. */
 export function SubscriptionsSpotlightCard({
   total,
   monthlyAverage,
@@ -41,7 +39,6 @@ export function SubscriptionsSpotlightCard({
     );
   }
 
-  // A part below zero has no share, and the other is the whole.
   const mandatoryClamped = mandatoryPercent === null ? null : Math.max(0, Math.min(100, mandatoryPercent));
   const optionalPercent =
     nonMandatory < 0

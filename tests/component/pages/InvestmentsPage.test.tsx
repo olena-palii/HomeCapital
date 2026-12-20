@@ -9,7 +9,6 @@ import type { ApiStubs } from '../fake-api';
 type InvestmentRow = Awaited<ReturnType<Api['investments']['list']>>['items'][number];
 type StockDto = Awaited<ReturnType<Api['stocks']['choices']>>[number];
 
-/** A buy of 2025 of 12 VT at 142.62 USD, converted into EUR at 0.5. */
 const investment = (id: number, fields: Partial<InvestmentRow> = {}): InvestmentRow => ({
   id,
   date: '2025-03-10',
@@ -35,7 +34,6 @@ const investment = (id: number, fields: Partial<InvestmentRow> = {}): Investment
   ...fields,
 });
 
-/** An `investments.list` that answers with these rows and the buy and sell totals in EUR, and records every request. */
 const listStub = (items: InvestmentRow[] = [investment(1)]) =>
   vi.fn<Api['investments']['list']>(() =>
     Promise.resolve({
@@ -51,7 +49,6 @@ const listStub = (items: InvestmentRow[] = [investment(1)]) =>
     }),
   );
 
-/** The brokers of Banks & Brokers, A→Z by name, as `institutions.choices(['broker'])` answers them. */
 const brokerChoices = vi.fn<Api['institutions']['choices']>(() =>
   Promise.resolve(
     [
@@ -75,16 +72,18 @@ const stock = (id: number, ticker: string, fields: Partial<StockDto> = {}): Stoc
   ...fields,
 });
 
-/** Every stock, A→Z by ticker: VT with an asset class and a trading currency, BNDX with neither. */
 const stockChoices = vi.fn<Api['stocks']['choices']>(() =>
   Promise.resolve([stock(2, 'BNDX'), stock(1, 'VT', { asset_class: 'equities', currency: 'USD' })]),
 );
 
-/** An `options` that answers the tickers and the broker ids of the investments. */
 const optionsStub = () =>
   vi.fn<Api['investments']['options']>((column) => Promise.resolve(column === 'stock' ? ['BNDX', 'VT'] : ['3']));
 
-/** Sets `window.api` with one investment, the brokers, the stocks, the options, and these stubs. */
+const currenciesWithOnlyTheCodeAndNameThePageReads = [
+  { code: 'EUR', name: 'Euro' },
+  { code: 'USD', name: 'US Dollar' },
+] as never;
+
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
@@ -97,13 +96,9 @@ const installApi = (stubs: ApiStubs = {}) =>
     institutions: { choices: brokerChoices, ...stubs.institutions },
     stocks: { choices: stockChoices, ...stubs.stocks },
     currencies: {
-      // Only the code and the name are read.
       list: () =>
         Promise.resolve({
-          items: [
-            { code: 'EUR', name: 'Euro' },
-            { code: 'USD', name: 'US Dollar' },
-          ] as never,
+          items: currenciesWithOnlyTheCodeAndNameThePageReads,
           total: 2,
           totalPages: 1,
           page: 1,
@@ -115,19 +110,16 @@ const installApi = (stubs: ApiStubs = {}) =>
     },
   });
 
-/** The page for 2025 in EUR, with converted or original amounts. */
 const page = (converted = true) => (
   <InvestmentsPage scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted }} onWrite={() => {}} />
 );
 
-/** Today's local date as `YYYY-MM-DD`. */
 const today = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
-/** The texts of the column headers of the table. */
 const headers = (table: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>) =>
   table
     .getByRole('columnheader')
@@ -148,7 +140,6 @@ describe('Investments page', () => {
       table.getByText(label, { exact: true }).element().closest('td')?.querySelector('svg');
     expect(badgeIcon('Buy')).not.toBeNull();
 
-    // Broker and Asset Class are shown once ticked in Columns.
     await screen.getByRole('button', { name: 'Default columns' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Broker' }).click();
     await screen.getByRole('menuitemcheckbox', { name: 'Asset Class' }).click();
@@ -158,7 +149,7 @@ describe('Investments page', () => {
     expect(badgeIcon('Equities')).not.toBeNull();
   });
 
-  it('Quantity is as wide as its header, with no room kept for a long number', async () => {
+  it('Quantity is as wide as its header, narrower than a rate column of 14 numeric characters: no room kept for a long number', async () => {
     await browser.viewport(1600, 800);
     installApi();
     const screen = await render(page());
@@ -166,7 +157,6 @@ describe('Investments page', () => {
     await expect.element(table.getByText('Monthly')).toBeVisible();
 
     const width = (name: string) => table.getByRole('columnheader', { name }).element().getBoundingClientRect().width;
-    // A rate column keeps 14 characters of the numeric font, about 150px with its padding; the header takes less.
     expect(width('Quantity')).toBeLessThan(130);
     await browser.viewport(414, 896);
   });
@@ -416,7 +406,6 @@ describe('Investments page fees', () => {
 });
 
 describe('Investments page and the transactions of investments', () => {
-  /** No fees of the investment. */
   const noFees = () => Promise.resolve({ ok: true as const, data: { items: [], percent: null } });
 
   it('the details of a linked investment show the section Transaction', async () => {

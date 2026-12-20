@@ -7,7 +7,6 @@ import { investmentOperations } from './enums';
 import { convertibleTable, convertedTable } from './baseConverted';
 import { transactionOrder } from './transactionOrder';
 
-/** Buys and sales of stocks; `original_amount` is the money paid for a buy or received for a sale, without fees. */
 export const investments = convertibleTable(
   'investments',
   {
@@ -20,7 +19,6 @@ export const investments = convertibleTable(
     operation: text('operation', { enum: investmentOperations }).notNull(),
     quantity: real('quantity').notNull(),
     description: text('description'),
-    /** The transaction the trade was made of; none for a trade typed by hand. */
     transaction_id: integer('transaction_id').references(() => transactions.id),
   },
   (t) => [
@@ -32,11 +30,6 @@ export const investments = convertibleTable(
 
 export const investmentsConverted = convertedTable(investments, 'investments_converted');
 
-/**
- * Investments with their converted amounts, the current asset class of their stock, the price (the amount divided by
- * the quantity, to six decimals), and the price converted: the converted amount divided by the quantity, null when
- * the amount could not be converted.
- */
 export const investmentsView = sqliteView('investments_list').as((qb) =>
   qb
     .select({

@@ -10,11 +10,8 @@ import { WrittenBalancesSection } from './WrittenBalancesSection';
 
 export type BalanceCheckDetailsPanelProps = {
   row: BalanceCheckRow;
-  /** The coverage and the written balances; none while they load. */
   details: BalanceCheckDetails | undefined;
-  /** The selected year; none with all years selected. */
   year?: number;
-  /** Keeps the panel unseen while it loads. */
   waiting?: boolean;
   onAddWritten: () => void;
   onDeleteWritten: (line: WrittenBalanceLine) => void;
@@ -24,7 +21,6 @@ export type BalanceCheckDetailsPanelProps = {
 
 const number = (text: string) => <span className="font-numeric">{text}</span>;
 
-/** Balance Check Details (user-interface.md 5.7): the values of a row, its coverage, and its written balances. */
 export function BalanceCheckDetailsPanel({
   row,
   details,
@@ -66,7 +62,6 @@ export function BalanceCheckDetailsPanel({
     { label: 'Balance', value: number(formatAmount(row.balance)) },
     {
       label: 'Last Transaction',
-      // An empty value as the details panels of the other pages show it.
       value: row.last_transaction ? (
         number(formatDate(row.last_transaction))
       ) : (

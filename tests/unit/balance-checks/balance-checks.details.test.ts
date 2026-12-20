@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { addExchangeAccount, bothSides, checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
 
-/** The setup with the details of a row, in 2025 and EUR. */
 function detailsSetup() {
   const setup = checkSetup();
   const details = (accountId: number, currency = 'EUR') => unwrap(setup.checks.details(accountId, currency, YEAR_2025));

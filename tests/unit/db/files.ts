@@ -5,14 +5,14 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import type { DatabasePaths } from '@db';
 
-/** A migration; `when` is the time of its journal entry, 1_700_000_000_000 plus its index by default. */
+const FIRST_JOURNAL_WHEN = 1_700_000_000_000;
+
 export type Step = { tag: string; sql: string; when?: number };
 
 export const INIT: Step = { tag: '0000_init', sql: 'CREATE TABLE items (id INTEGER PRIMARY KEY)' };
 export const ADD_COLUMN: Step = { tag: '0001_add_column', sql: 'ALTER TABLE items ADD COLUMN name TEXT' };
 export const BAD: Step = { tag: '0002_bad', sql: 'THIS IS NOT SQL' };
 
-/** A temp folder per test, removed after it, with the database `data.db` and the folder `snapshots` in it. */
 export function tempFolder() {
   let dir = '';
   beforeEach(() => {
@@ -27,23 +27,20 @@ export function tempFolder() {
     },
     dbPath: () => path.join(dir, 'data.db'),
     snapshotsFolder: () => path.join(dir, 'snapshots'),
-    /** The database of the temp folder with the migrations of `migrationsFolder`. */
     at: (migrationsFolder: string): DatabasePaths => ({
       dbPath: temp.dbPath(),
       migrationsFolder,
       snapshotsFolder: temp.snapshotsFolder(),
     }),
-    /** Files of the snapshots folder; none when it does not exist. */
     snapshots: () => (fs.existsSync(temp.snapshotsFolder()) ? fs.readdirSync(temp.snapshotsFolder()) : []),
-    /** A migrations folder of the steps, named `name` in the temp folder. */
     migrationsFolder: (name: string, steps: Step[]): string => {
       const folder = path.join(dir, name);
       fs.mkdirSync(path.join(folder, 'meta'), { recursive: true });
-      // The same migration has the same `when` in every folder, as in the journals of two versions.
+      const sameWhenInJournalsOfEveryVersion = (s: Step, idx: number) => s.when ?? FIRST_JOURNAL_WHEN + idx;
       const entries = steps.map((s, idx) => ({
         idx,
         version: '6',
-        when: s.when ?? 1_700_000_000_000 + idx,
+        when: sameWhenInJournalsOfEveryVersion(s, idx),
         tag: s.tag,
         breakpoints: true,
       }));
@@ -58,22 +55,12 @@ export function tempFolder() {
   return temp;
 }
 
-/**
- * Adds rows to the table `items` of a database file.
- * @param file - the database file.
- * @param ids - the ids of the rows.
- */
 export function insertItems(file: string, ...ids: number[]): void {
   const db = new Database(file);
   for (const id of ids) db.prepare('INSERT INTO items (id) VALUES (?)').run(id);
   db.close();
 }
 
-/**
- * The ids of the table `items` of a database file.
- * @param file - the database file.
- * @returns the ids, in order.
- */
 export function itemIds(file: string): number[] {
   const db = new Database(file, { readonly: true });
   try {

@@ -5,7 +5,10 @@ import { Tooltip, useIsTextCut } from '../base';
 import type { LucideIcon } from 'lucide-react';
 import type { CellValue, ColumnKind } from './types';
 
-/** What a cell of a kind shows for its value ([user-interface.md 1.4](../../../docs/user-interface.md#14-value-formats)). */
+const softTintOverSurface = (color: string) => `color-mix(in srgb, ${color} 24%, var(--color-surface))`;
+
+const shadedForTheme = (color: string) => `color-mix(in srgb, ${color}, black var(--badge-icon-shade))`;
+
 export function CellContent({
   kind,
   value,
@@ -44,22 +47,12 @@ export function CellContent({
       <span
         data-badge
         className="inline-flex items-center gap-1.5 rounded-md bg-surface-subtle px-2 py-0.5 text-text"
-        // A badge with a color stands on a soft tint of it: 24% of the color over the surface.
-        style={color ? { backgroundColor: `color-mix(in srgb, ${color} 24%, var(--color-surface))` } : undefined}
+        style={color ? { backgroundColor: softTintOverSurface(color) } : undefined}
       >
-        {/* The color as the backend returns it, such as a category's: a dot, or the icon in that color. */}
         {color && !Icon && (
           <span data-dot aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
         )}
-        {color && Icon && (
-          // Darker in the light theme, so the icon of a light color stands out from the tint.
-          <Icon
-            aria-hidden
-            className="size-4 shrink-0"
-            style={{ color: `color-mix(in srgb, ${color}, black var(--badge-icon-shade))` }}
-          />
-        )}
-        {/* A value of a fixed list, such as the type of a tax, is told by its icon. */}
+        {color && Icon && <Icon aria-hidden className="size-4 shrink-0" style={{ color: shadedForTheme(color) }} />}
         {!color && Icon && <Icon aria-hidden className="size-4 shrink-0 text-text-muted" />}
         <CutText text={String(value)} />
       </span>
@@ -67,7 +60,6 @@ export function CellContent({
   return <CutText text={String(value)} />;
 }
 
-/** Text cut with "..." when it is long, with the whole text in a tooltip. */
 function CutText({ text, className }: { text: string; className?: string }) {
   const cut = cutText(text);
   return (
@@ -77,10 +69,6 @@ function CutText({ text, className }: { text: string; className?: string }) {
   );
 }
 
-/**
- * Text as wide as a long text column (208px of text, 240px with the padding), cut with "..." where it runs out of
- * room, with the whole text in a tooltip; the column keeps its width whatever the text.
- */
 function WidthCutText({ text }: { text: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const cut = useIsTextCut(ref, text);

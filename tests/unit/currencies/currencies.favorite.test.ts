@@ -70,8 +70,7 @@ describe('CurrencyService.unfavorite', () => {
     expect(after.priority).toBeNull();
   });
 
-  it('renumbers remaining defaults to stay dense 1..N-1 when removing a middle default', () => {
-    // seed defaults: EUR=1, USD=2, UAH=3, CZK=4. Remove USD; survivors should be EUR=1, UAH=2, CZK=3.
+  it('renumbers remaining defaults to stay dense 1..N-1 when removing a middle default: USD of the seeded EUR, USD, UAH, CZK', () => {
     const usd = row(service, 'USD');
     const result = service.unfavorite(usd.id);
     expect(result.ok).toBe(true);

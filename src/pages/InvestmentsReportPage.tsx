@@ -95,7 +95,6 @@ type PeriodMeta = {
 
 export type InvestmentsReportPageProps = {
   scope: ReportScope;
-  /** Opens a page of Data with filters; `view` is where the user was, to come back to. */
   onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
 };
@@ -136,7 +135,6 @@ const TREND_META: Record<InvestmentTrendKey, { name: string; color: string; favo
   commissions: { name: 'Commissions', color: chartSeriesColors.trading, favorable: 'down' },
 };
 
-/** Whether a summary has no portfolio value and no period activity. */
 function isSummaryEmpty(s: InvestmentSummaryReport): boolean {
   return (
     s.end.market_value === 0 &&
@@ -150,7 +148,6 @@ function isSummaryEmpty(s: InvestmentSummaryReport): boolean {
   );
 }
 
-/** Converts holdings rows to RankedBars items (positive market value only). */
 function allocationBars(report: HoldingsReport): RankedBarItem[] {
   return report.rows
     .filter((row) => row.market_value > 0)
@@ -164,7 +161,6 @@ function allocationBars(report: HoldingsReport): RankedBarItem[] {
     }));
 }
 
-/** Activity mode series and points for Monthly Investment Timeline. */
 function activityTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport>): {
   series: StackedBarSeries[];
   points: StackedBarPoint[];
@@ -196,7 +192,6 @@ function activityTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport>
   return { series, points };
 }
 
-/** Portfolio mode series and points for Monthly Investment Timeline (12 stacked bars of Basis + Gain/Loss). */
 function portfolioTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport>): {
   series: StackedBarSeries[];
   points: StackedBarPoint[];
@@ -244,7 +239,6 @@ function portfolioTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport
   return { series, points };
 }
 
-/** Dividends mode series and points for Monthly Investment Timeline. */
 function dividendsTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport>): {
   series: StackedBarSeries[];
   points: StackedBarPoint[];
@@ -281,7 +275,6 @@ function dividendsTimelinePoints(timeline: WithCurrency<InvestmentTimelineReport
   return { series, points };
 }
 
-/** Series and points for Portfolio Growth stacked bar chart. */
 function growthChartData(points: InvestmentHistoryPoint[], symbol: string, mode: HistoryMode) {
   const isSplit = mode === 'split';
   const series: StackedBarSeries[] = isSplit
@@ -295,7 +288,6 @@ function growthChartData(points: InvestmentHistoryPoint[], symbol: string, mode:
   const chartPoints: StackedBarPoint[] = points.map((point) => {
     const gain = point.unrealized.gain;
     const isLoss = gain < 0;
-    // In a loss year, stack Market Value + Unrealized Loss so the top of the bar stays at Cost Basis.
     const values: Record<string, number> = isSplit
       ? isLoss
         ? { basis: Math.max(0, point.market_value), gain: 0, loss: Math.abs(gain) }
@@ -340,12 +332,10 @@ function growthChartData(points: InvestmentHistoryPoint[], symbol: string, mode:
   return { series, points: chartPoints };
 }
 
-/** Converts backend `InvestmentTrends` into `CategorySparklineItem[]` with per-card favorable direction. */
 function trendSparklineItems(trends: InvestmentTrends, selectedYear: number): CategorySparklineItem[] {
   return trendItems(trends.rows, (key) => TREND_META[key], selectedYear);
 }
 
-/** What the period bar and its warnings show, from the summary of the open year. */
 function periodMetaOf(summary: InvestmentSummaryReport): PeriodMeta {
   const tickers = (...reasons: InvestmentSummaryReport['missing_prices'][number]['reason'][]) => [
     ...new Set(summary.missing_prices.filter((m) => reasons.includes(m.reason)).map((m) => m.ticker)),
@@ -361,7 +351,6 @@ function periodMetaOf(summary: InvestmentSummaryReport): PeriodMeta {
   };
 }
 
-/** Reports → Investments ([user-interface.md 6.4](../../docs/user-interface.md#64-reports-investments)). */
 export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: InvestmentsReportPageProps) {
   const { year, currency, currencySymbol } = scope;
   const scopeKey = `${year}-${currency}`;
@@ -437,7 +426,6 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
     },
   });
 
-  // Load holdings once per shown group (allocation or table) for the current scope and refresh generation.
   useEffect(() => {
     const groupsToLoad = Array.from(new Set<HoldingGroup>([allocGroup, tableGroup]));
     for (const group of groupsToLoad) {
@@ -474,7 +462,6 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
     }
   }, [allocGroup, tableGroup, loadKey, yearSummary, currency, currencySymbol]);
 
-  // Load all-time breakdown once per shown group for the last day of the period.
   useEffect(() => {
     const group = allTimeGroup;
     if (allTimeStartedRef.current[group] === loadKey) return;
@@ -551,7 +538,6 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
     allTimeByGroup[allTimeGroup],
     anyLoadedAllTime,
   );
-  // All-Time Portfolio Return totals are identical across groups; keep it stable while switching breakdown groups.
   const allTimeSummaryData: ReportData<WithCurrency<InvestmentAllTimeReport>> = useMemo(() => {
     const ready = Object.values(allTimeByGroup).find(
       (entry) => entry?.key === loadKey && entry.state.status === 'ready',
@@ -559,7 +545,6 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
     return ready ? ready.state : allTimeData;
   }, [allTimeByGroup, loadKey, allTimeData]);
 
-  // Scroll to the clicked row after allocation click switches tableGroup and expands it.
   useEffect(() => {
     const key = pendingScrollKey.current;
     if (!key || !selectedRowKey || selectedRowKey !== key) return;

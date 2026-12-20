@@ -16,7 +16,6 @@ export type ComparisonBarProps = {
   extra?: ReactNode;
 };
 
-/** Context strip showing both compared periods and unconverted warnings for each side. */
 export function ComparisonBar({ first, second, onOpenCurrencies, extra }: ComparisonBarProps) {
   const warnings = [first, second].filter((side) => side.unconverted && side.unconverted.count > 0);
   return (

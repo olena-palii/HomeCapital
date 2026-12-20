@@ -4,9 +4,10 @@ import electron from 'vite-plugin-electron/simple';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 
+const WORKTREE_RUN_DATA_AND_LOGS = ['**/.dev-data/**', '**/.dev-logs/**'];
+
 export default defineConfig({
-  // The data and logs of a development run from a git worktree are not source files.
-  server: { watch: { ignored: ['**/.dev-data/**', '**/.dev-logs/**'] } },
+  server: { watch: { ignored: WORKTREE_RUN_DATA_AND_LOGS } },
   plugins: [
     react(),
     tailwindcss(),

@@ -13,8 +13,13 @@ const options = [
   { value: 'PLN' as const, label: 'PLN', description: 'Polish Zloty' },
 ];
 
-/** SearchMultiSelect with its own state, reporting every change to `onChange`. */
-function Harness({ initial, onChange = vi.fn() }: { initial: Code[]; onChange?: (values: Code[]) => void }) {
+function StatefulSearchMultiSelect({
+  initial,
+  onChange = vi.fn(),
+}: {
+  initial: Code[];
+  onChange?: (values: Code[]) => void;
+}) {
   const [values, setValues] = useState(initial);
   return (
     <SearchMultiSelect<Code>
@@ -34,19 +39,19 @@ function Harness({ initial, onChange = vi.fn() }: { initial: Code[]; onChange?: 
 
 describe('SearchMultiSelect', () => {
   it('the trigger shows the placeholder, the one chosen label, "{N} selected", or the all label', async () => {
-    const none = await render(<Harness initial={[]} />);
+    const none = await render(<StatefulSearchMultiSelect initial={[]} />);
     await expect.element(none.getByRole('combobox', { name: 'From' })).toHaveTextContent('All currencies');
     await none.unmount();
 
-    const one = await render(<Harness initial={['USD']} />);
+    const one = await render(<StatefulSearchMultiSelect initial={['USD']} />);
     await expect.element(one.getByRole('combobox', { name: 'From' })).toHaveTextContent('USD');
     await one.unmount();
 
-    const several = await render(<Harness initial={['EUR', 'PLN']} />);
+    const several = await render(<StatefulSearchMultiSelect initial={['EUR', 'PLN']} />);
     await expect.element(several.getByRole('combobox', { name: 'From' })).toHaveTextContent('2 selected');
     await several.unmount();
 
-    const all = await render(<Harness initial={['EUR', 'USD', 'PLN']} />);
+    const all = await render(<StatefulSearchMultiSelect initial={['EUR', 'USD', 'PLN']} />);
     await expect.element(all.getByRole('combobox', { name: 'From' })).toHaveTextContent('All currencies');
   });
 
@@ -80,7 +85,7 @@ describe('SearchMultiSelect', () => {
 
   it('the list shows each option with its description after the label, and a click toggles it in option order', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial={['PLN']} onChange={onChange} />);
+    const screen = await render(<StatefulSearchMultiSelect initial={['PLN']} onChange={onChange} />);
 
     await screen.getByRole('combobox', { name: 'From' }).click();
     const list = screen.getByRole('listbox');
@@ -101,7 +106,7 @@ describe('SearchMultiSelect', () => {
 
   it('typing in the search hides the options whose label and description do not match, ignoring case; chosen ones stay chosen', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial={['EUR']} onChange={onChange} />);
+    const screen = await render(<StatefulSearchMultiSelect initial={['EUR']} onChange={onChange} />);
     await screen.getByRole('combobox', { name: 'From' }).click();
 
     await screen.getByRole('textbox', { name: 'Search currency...' }).fill('DOLL');
@@ -120,7 +125,7 @@ describe('SearchMultiSelect', () => {
 
   it('Select all is shown only while the search is empty, and chooses every option, or none when all are chosen', async () => {
     const onChange = vi.fn();
-    const screen = await render(<Harness initial={['USD']} onChange={onChange} />);
+    const screen = await render(<StatefulSearchMultiSelect initial={['USD']} onChange={onChange} />);
     await screen.getByRole('combobox', { name: 'From' }).click();
     const selectAll = screen.getByRole('option', { name: 'Select all' });
 
@@ -251,7 +256,7 @@ describe('SearchMultiSelect', () => {
   });
 
   it('a search that matches nothing shows "No matches"', async () => {
-    const screen = await render(<Harness initial={[]} />);
+    const screen = await render(<StatefulSearchMultiSelect initial={[]} />);
     await screen.getByRole('combobox', { name: 'From' }).click();
 
     await screen.getByRole('textbox', { name: 'Search currency...' }).fill('xyz');

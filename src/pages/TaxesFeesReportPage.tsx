@@ -77,7 +77,6 @@ type HistoryMode = 'burden' | 'taxType';
 
 export type TaxesFeesReportPageProps = {
   scope: ReportScope;
-  /** Opens a page of Data with filters; `view` is where the user was, to come back to. */
   onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
 };
@@ -112,7 +111,6 @@ const HISTORY_MODE_OPTIONS = [
   { value: 'taxType' as const, label: 'By Tax Type' },
 ];
 
-/** Composition slices for the selected group (positive items only; Taxes Due keeps categories with due > 0). */
 function compositionSlicesOf(
   summary: TaxFeeSummaryReport,
   group: TaxFeeGroup,
@@ -155,7 +153,6 @@ function compositionSlicesOf(
   return { slices, total };
 }
 
-/** Composition section state: empty when the active group has no positive items to chart. */
 function compositionDataOf(
   summary: ReportData<WithCurrency<TaxFeeSummaryReport>>,
   group: TaxFeeGroup,
@@ -173,7 +170,6 @@ function compositionDataOf(
   return summary;
 }
 
-/** Breakdown section state: empty when the active group has no rows. */
 function breakdownDataOf(
   summary: ReportData<WithCurrency<TaxFeeSummaryReport>>,
   group: TaxFeeGroup,
@@ -189,7 +185,6 @@ function breakdownDataOf(
   return summary;
 }
 
-/** Series definition for the Monthly Taxes & Fees Timeline chart. */
 function timelineSeries(mode: TimelineMode, points: TaxFeeTimelineReport['points']): StackedBarSeries[] {
   if (mode === 'burden') {
     return [
@@ -208,7 +203,6 @@ function timelineSeries(mode: TimelineMode, points: TaxFeeTimelineReport['points
   ];
 }
 
-/** Chart points for Monthly Taxes & Fees Timeline. */
 function timelinePoints(timeline: WithCurrency<TaxFeeTimelineReport>, mode: TimelineMode): StackedBarPoint[] {
   const series = timelineSeries(mode, timeline.points);
   return timeline.points.map((point) => {
@@ -240,7 +234,6 @@ function timelinePoints(timeline: WithCurrency<TaxFeeTimelineReport>, mode: Time
   });
 }
 
-/** Series definition for the Taxes & Fees History stacked bar chart. */
 function historySeries(mode: HistoryMode, points: TaxFeeHistoryPoint[]): StackedBarSeries[] {
   if (mode === 'burden') {
     return [
@@ -253,7 +246,6 @@ function historySeries(mode: HistoryMode, points: TaxFeeHistoryPoint[]): Stacked
   return types.map((type) => ({ key: type, name: taxTypeName(type), color: taxTypeColor(type) }));
 }
 
-/** Chart points for Taxes & Fees History, with effective tax rate above whole years and run-rate above partial years. */
 function historyPoints(points: TaxFeeHistoryPoint[], symbol: string, mode: HistoryMode): StackedBarPoint[] {
   const series = historySeries(mode, points);
   return points.map((point) => {
@@ -305,7 +297,6 @@ const TAX_TREND_LABELS: Record<NonNullable<TaxBreakdownRow['type']>, string> = {
   unknown: 'Unknown Taxes',
 };
 
-/** Display name and color for a trend row key. */
 function trendMeta(key: TaxFeeTrendKey): { name: string; color: string } {
   if (key === 'taxes') return { name: 'Total Taxes', color: chartSeriesColors.taxes };
   if (key === 'commissions') return { name: 'Commissions', color: feeTypeColors.banking };
@@ -317,7 +308,6 @@ function trendMeta(key: TaxFeeTrendKey): { name: string; color: string } {
   };
 }
 
-/** Builds sparkline items from `trends`, labeling each card with the years `growth_percent` compares. */
 function sparklineItemsOf(trends: TaxFeeTrends, selectedYear: number): CategorySparklineItem[] {
   return trendItems(trends.rows, trendMeta, selectedYear);
 }
@@ -364,7 +354,6 @@ function toTopHiddenFeeItem(row: TopHiddenFeeRow): TopRecordItem {
   };
 }
 
-/** Bank Commissions Spotlight content combining `bankCommissions` and `topHiddenFees`. */
 type BankSpotlight = WithCurrency<BankCommissionsReport & { topHiddenFees: TopHiddenFeeRow[] }>;
 
 function bankSpotlightOf(
@@ -388,13 +377,11 @@ function bankSpotlightOf(
   return { status: 'loading', previous: { ...prevBank, topHiddenFees: prevHidden } };
 }
 
-/** Country display label: country name when the catalog has it, the code alone otherwise, or `No country` for `null`. */
 function countryLabel(code: string | null, names: ReadonlyMap<string, string>): string {
   if (code === null) return 'No country';
   return names.get(code) ?? code;
 }
 
-/** Reports → Taxes & Fees ([user-interface.md 6.3](../../docs/user-interface.md#63-reports-taxes--fees)). */
 export function TaxesFeesReportPage({ scope, onOpenData, onOpenCurrencies }: TaxesFeesReportPageProps) {
   const { year, currency } = scope;
   const scopeKey = `${year}-${currency}`;

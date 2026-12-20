@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
+import type { MouseEvent } from 'react';
 import { Popover } from 'radix-ui';
 import { classes } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
@@ -6,19 +7,14 @@ import { FieldFrame } from './FieldFrame';
 import { textField } from './field-styles';
 import type { TextInputProps } from './TextInput';
 
-/** A value to offer, with a muted description after it, such as the name of a code; typing finds it by either. */
 export type ComboSuggestion = { value: string; description?: string };
 
 export type ComboInputProps = TextInputProps & {
-  /** Values to offer while typing, such as the names already stored; any other text can be typed too. */
   suggestions: readonly (string | ComboSuggestion)[];
 };
 
-/**
- * One-line text field that offers the suggestions containing the typed text
- * ([user-interface.md 2](../../../docs/user-interface.md#2-components)). Looks like `TextInput`; the list looks
- * like the list of `SearchSelect`.
- */
+const keepFocusInField = (event: Event) => event.preventDefault();
+
 export function ComboInput({
   label,
   required,
@@ -30,16 +26,12 @@ export function ComboInput({
   placeholder,
   suggestions,
 }: ComboInputProps) {
-  // The list opens on a click, on typing, or on the down arrow, never on the focus alone, so a dialog that focuses a
-  // filled field shows no list; it closes on a pick, Esc, or leaving the field.
   const [open, setOpen] = useState(false);
-  // Whether the text was typed since the list opened: an opened list offers every suggestion, a typed text narrows it.
-  const [typed, setTyped] = useState(false);
-  // The suggestion Enter picks; none until an arrow moves to one, so Enter alone completes the form.
-  const [highlight, setHighlight] = useState<number | undefined>(undefined);
+  const [typedSinceOpen, setTyped] = useState(false);
+  const [highlightForEnter, setHighlight] = useState<number | undefined>(undefined);
   const listId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const text = typed ? value.trim().toLowerCase() : '';
+  const text = typedSinceOpen ? value.trim().toLowerCase() : '';
   const shown = suggestions
     .map((suggestion) => (typeof suggestion === 'string' ? { value: suggestion } : suggestion))
     .filter((suggestion) =>
@@ -57,12 +49,14 @@ export function ComboInput({
     onChange(suggestion);
     setOpen(false);
   };
-  // The highlighted suggestion stays in view while the arrows move it through a long list.
+  const pickBeforeBlurClosesList = (event: MouseEvent, suggestion: string) => {
+    event.preventDefault();
+    pick(suggestion);
+  };
   useEffect(() => {
-    if (listed && highlight !== undefined)
-      document.getElementById(optionId(highlight))?.scrollIntoView({ block: 'nearest' });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [listed, highlight]);
+    if (listed && highlightForEnter !== undefined)
+      document.getElementById(`${listId}-${highlightForEnter}`)?.scrollIntoView({ block: 'nearest' });
+  }, [listed, highlightForEnter, listId]);
   return (
     <FieldFrame label={label} required={required} error={error}>
       {(control) => (
@@ -76,7 +70,9 @@ export function ComboInput({
               aria-autocomplete="list"
               aria-expanded={listed}
               aria-controls={listed ? listId : undefined}
-              aria-activedescendant={listed && highlight !== undefined ? optionId(highlight) : undefined}
+              aria-activedescendant={
+                listed && highlightForEnter !== undefined ? optionId(highlightForEnter) : undefined
+              }
               className={textField(error, 'py-1.5')}
               aria-label={name}
               disabled={disabled}
@@ -96,11 +92,19 @@ export function ComboInput({
                   if (!open) {
                     openList();
                     setHighlight(0);
-                  } else setHighlight(highlight === undefined ? 0 : Math.min(highlight + 1, shown.length - 1));
+                  } else
+                    setHighlight(
+                      highlightForEnter === undefined ? 0 : Math.min(highlightForEnter + 1, shown.length - 1),
+                    );
                 } else if (event.key === 'ArrowUp' && listed) {
-                  setHighlight(Math.max((highlight ?? 0) - 1, 0));
-                } else if (event.key === 'Enter' && listed && highlight !== undefined && shown[highlight]) {
-                  pick(shown[highlight].value);
+                  setHighlight(Math.max((highlightForEnter ?? 0) - 1, 0));
+                } else if (
+                  event.key === 'Enter' &&
+                  listed &&
+                  highlightForEnter !== undefined &&
+                  shown[highlightForEnter]
+                ) {
+                  pick(shown[highlightForEnter].value);
                 } else return;
                 event.preventDefault();
               }}
@@ -111,12 +115,11 @@ export function ComboInput({
               align="start"
               sideOffset={popupSpacing.listOffset}
               collisionPadding={popupSpacing.windowPadding}
-              // The focus stays in the field while the list is open.
-              onOpenAutoFocus={(event) => event.preventDefault()}
-              onCloseAutoFocus={(event) => event.preventDefault()}
-              // The field is outside the list: its focus and clicks keep the list open.
+              onOpenAutoFocus={keepFocusInField}
+              onCloseAutoFocus={keepFocusInField}
               onInteractOutside={(event) => {
-                if (event.target === inputRef.current) event.preventDefault();
+                const fieldOutsideListKeepsItOpen = event.target === inputRef.current;
+                if (fieldOutsideListKeepsItOpen) event.preventDefault();
               }}
               className="z-50 max-w-80 min-w-(--radix-popper-anchor-width) rounded-md border border-border bg-surface-elevated shadow-lg"
             >
@@ -126,15 +129,11 @@ export function ComboInput({
                     key={suggestion.value}
                     id={optionId(index)}
                     role="option"
-                    aria-selected={index === highlight}
+                    aria-selected={index === highlightForEnter}
                     aria-label={[suggestion.value, suggestion.description].filter(Boolean).join(' ')}
-                    data-highlighted={index === highlight ? '' : undefined}
+                    data-highlighted={index === highlightForEnter ? '' : undefined}
                     onMouseMove={() => setHighlight(index)}
-                    // Picked before the field loses the focus, which would close the list.
-                    onMouseDown={(event) => {
-                      event.preventDefault();
-                      pick(suggestion.value);
-                    }}
+                    onMouseDown={(event) => pickBeforeBlurClosesList(event, suggestion.value)}
                     className={classes(
                       'font-body flex cursor-pointer items-baseline gap-2 px-3 py-2 text-text select-none',
                       'data-[highlighted]:bg-surface-subtle',

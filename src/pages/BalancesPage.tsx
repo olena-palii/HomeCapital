@@ -34,17 +34,14 @@ import { numberInput } from './shared/operations';
 import { PageTitle } from './shared/PageTitle';
 import type { PageBack } from './shared/PageTitle';
 
-/** The filters of Balance Check. */
 type CheckFilter = AccountFilter & {
   status: AccountStatus[];
   coverage: StatementCoverage[];
   with_difference: boolean;
 };
 
-/** Filters that can be pre-applied when opening the page, such as the account of a report or of related records. */
 export type BalanceInitialFilter = Partial<CheckFilter>;
 
-/** The days of the selected year. */
 export type CheckPeriod = { from: string; to: string };
 
 const noFilters: CheckFilter = {
@@ -55,30 +52,22 @@ const noFilters: CheckFilter = {
   with_difference: false,
 };
 
-/** Page size that lists every row. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const PAGE_SIZE_OF_EVERY_ROW = Number.MAX_SAFE_INTEGER;
 
-/** The number the table knows each account and currency by, the same on every load. */
-const rowIds = new Map<string, number>();
+const stableRowIdsByAccountAndCurrency = new Map<string, number>();
 function rowId(accountId: number, currency: string): number {
   const key = `${accountId} ${currency}`;
-  const id = rowIds.get(key) ?? rowIds.size + 1;
-  rowIds.set(key, id);
+  const id = stableRowIdsByAccountAndCurrency.get(key) ?? stableRowIdsByAccountAndCurrency.size + 1;
+  stableRowIdsByAccountAndCurrency.set(key, id);
   return id;
 }
 
-/**
- * The lists of the account filters. One object for every year, so a new year loads the rows only: the accounts of
- * any year are the same.
- */
-const choices = {
+const choicesOfEveryYear = {
   accounts: () => window.api.accounts.choices(),
-  // The accounts that have a row in any year.
   usedAccounts: async () =>
-    (await window.api.balanceChecks.list({ size: ALL })).items.map((row) => String(row.account_id)),
+    (await window.api.balanceChecks.list({ size: PAGE_SIZE_OF_EVERY_ROW })).items.map((row) => String(row.account_id)),
 };
 
-/** How the rows of the page load, for the days of the selected year, or all of them. */
 function checkConfig(
   period: CheckPeriod | undefined,
 ): ListConfig<CheckRow, CheckFilter, { items: CheckRow[]; total: number }, object, AccountChoices> {
@@ -97,18 +86,16 @@ function checkConfig(
     }),
     columns: checkColumns,
     filters: { defaults: noFilters },
-    choices,
+    choices: choicesOfEveryYear,
   };
 }
 
-/** Today's local date as `YYYY-MM-DD`. */
-function today(): string {
+function todayLocalIsoDate(): string {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 }
 
-/** The errors of a write for the dialog: each under its field, the others at the top. */
 function saveErrors(issues: { field?: string; message: string }[]): SaveErrors {
   const fields: SaveErrors['fields'] = {};
   const others: string[] = [];
@@ -120,19 +107,13 @@ function saveErrors(issues: { field?: string; message: string }[]): SaveErrors {
 }
 
 export type BalancesPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** The days of the selected year; none with all years. */
   period?: CheckPeriod;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
-  /** Optional filters applied when opening the page. */
   initialFilters?: BalanceInitialFilter;
-  /** Shows a back arrow before the title, to the page that deep-linked here. */
   back?: PageBack;
 };
 
-/** Statements → Balance Check (user-interface.md 5.7). */
 export function BalancesPage({ scope, period, onWrite, initialFilters, back }: BalancesPageProps) {
   const from = period?.from;
   const to = period?.to;
@@ -142,7 +123,6 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
   const state = useDataPage(config, scope, openedWith);
   const year = scope.year === 'all' ? undefined : scope.year;
 
-  // Until the first answer or load error only the controls show, so the data appears at once.
   const answered = state.answer !== undefined || state.error;
   const opening = useLoadingIndicator(!answered);
   const onShown = useContext(ReportShownContext);
@@ -151,24 +131,23 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
   }, [answered, opening, onShown]);
 
   const [detailsId, setDetailsId] = useState<number>();
-  // Set by Left or Right with the panel open: the panel shows the first row of the page asked for once it loads.
-  const [openFirst, setOpenFirst] = useState(false);
+  const [openFirstRowOfNextPage, setOpenFirstRowOfNextPage] = useState(false);
   let currentId = detailsId;
-  const among = state.rows.some((row) => row.id === detailsId);
-  if (openFirst && !state.loading) {
-    setOpenFirst(false);
-    if (!among) {
+  const amongRowsShown = state.rows.some((row) => row.id === detailsId);
+  const panelRowLeftTheRowsShown = detailsId !== undefined && !state.loading && !amongRowsShown;
+  if (openFirstRowOfNextPage && !state.loading) {
+    setOpenFirstRowOfNextPage(false);
+    if (!amongRowsShown) {
       currentId = state.rows[0]?.id;
       setDetailsId(currentId);
     }
-  }
-  // A row that left the rows shown takes its panel with it.
-  else if (detailsId !== undefined && !state.loading && !among) {
+  } else if (panelRowLeftTheRowsShown) {
     currentId = undefined;
     setDetailsId(undefined);
   }
   const detailsRow = state.rows.find((row) => row.id === currentId);
   const { loads, shown: panelShown, ready } = usePanelReveal(currentId !== undefined, currentId);
+  const endsLeftOfTheOpenPanel = classes(panelShown && 'pr-(--details-width)');
   const panelRow = useHeldRecord(detailsRow, ready);
   const { data: details } = usePanelLoad(
     currentId,
@@ -189,7 +168,6 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
   const [deleting, setDeleting] = useState<{ row: CheckRow; line: WrittenBalanceLine }>();
   const [exportFailed, setExportFailed] = useState<string>();
 
-  /** After a write: the rows and the details load again, and the header learns of it. */
   const written = () => {
     state.reload();
     links.onWrite?.();
@@ -220,7 +198,6 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
 
   const shownColumns = checkColumns.filter((column) => !state.hidden.includes(column.id));
 
-  /** Saves every matching row with the shown columns. */
   const exportCsv = async () => {
     try {
       const [header, ...rows] = await window.api.balanceChecks.export(state.matching as BalanceCheckListOptions);
@@ -229,7 +206,7 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
       );
       const kept = headers.map((name) => header.indexOf(name));
       const saved = await window.api.files.saveCsv(
-        `balance-check${year === undefined ? '' : `-${year}`}-${today()}.csv`,
+        `balance-check${year === undefined ? '' : `-${year}`}-${todayLocalIsoDate()}.csv`,
         [header, ...rows].map((cells) => kept.map((index) => cells[index])),
       );
       if (!saved.ok) setExportFailed(saved.issues.map((issue) => issue.message).join('\n'));
@@ -238,7 +215,6 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
     }
   };
 
-  /** Opens Statements on the imports of a covered stretch, with every year shown. */
   const openImports = (imports: BalanceCheckStretch['imports']) =>
     links.open({ page: 'data/statements', filters: { import_id: imports.map((file) => String(file.id)) } });
 
@@ -246,7 +222,7 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
     const next = state.page + step;
     if (next < 1 || next > Math.ceil(state.total / state.pageSize)) return;
     state.setPage(next);
-    setOpenFirst(true);
+    setOpenFirstRowOfNextPage(true);
   };
 
   const { filters, setFilters } = state;
@@ -342,8 +318,7 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
           activeId={detailsRow?.id}
           onPageStep={stepPage}
         />
-        {/* Ends left of the open panel, as wide as the panel, so the page of rows stays in sight. */}
-        <div className={classes(panelShown && 'pr-(--details-width)')}>
+        <div className={endsLeftOfTheOpenPanel}>
           <Pagination
             page={state.page}
             pageSize={state.pageSize}
@@ -365,7 +340,7 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
             onOpenImports={openImports}
             onClose={() => {
               setDetailsId(undefined);
-              setOpenFirst(false);
+              setOpenFirstRowOfNextPage(false);
             }}
           />
         </PanelLoadsContext>
@@ -373,7 +348,7 @@ export function BalancesPage({ scope, period, onWrite, initialFilters, back }: B
       {adding && (
         <AddWrittenBalanceDialog
           row={adding}
-          date={today()}
+          date={todayLocalIsoDate()}
           onSave={(values) => add(adding, values)}
           onClose={() => setAdding(undefined)}
         />

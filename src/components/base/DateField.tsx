@@ -13,7 +13,6 @@ import type { TextInputProps } from './TextInput';
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** The arrows of the calendar's month buttons. */
 function CalendarChevron({ orientation }: { orientation?: 'left' | 'right' | 'up' | 'down' }) {
   return orientation === 'left' ? (
     <ChevronLeft className="size-4" aria-hidden />
@@ -22,10 +21,8 @@ function CalendarChevron({ orientation }: { orientation?: 'left' | 'right' | 'up
   );
 }
 
-/** A day as `YYYY-MM-DD`. */
-const textOf = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+const yyyyMmDdOf = (date: Date) => `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
 
-/** Looks of the calendar's parts, in the app's colors and text styles. */
 const calendarClasses = {
   root: 'relative',
   months: 'flex flex-col',
@@ -56,10 +53,6 @@ const calendarClasses = {
   disabled: '[&>button]:pointer-events-none [&>button]:opacity-50',
 };
 
-/**
- * Date field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields): a date typed as
- * `YYYY-MM-DD` with the dashes put in, or picked in the calendar that the button opens.
- */
 export function DateField({ label, required, error, disabled, 'aria-label': name, value, onChange }: TextInputProps) {
   const [open, setOpen] = useState(false);
   const masked = useMask(filterDate, value, onChange);
@@ -67,7 +60,6 @@ export function DateField({ label, required, error, disabled, 'aria-label': name
   return (
     <FieldFrame label={label} required={required} error={error}>
       {(control) => (
-        // The frame draws the field around the text and the button; the focus ring of the text is drawn on it.
         <div
           className={classes(
             'relative flex w-36 items-center gap-2 rounded-md bg-surface px-3 py-1.5',
@@ -103,7 +95,6 @@ export function DateField({ label, required, error, disabled, 'aria-label': name
               </Popover.Trigger>
             </Tooltip>
             <Popover.Portal>
-              {/* The month of the field's date, or of today while the field has no whole date. */}
               <Popover.Content
                 aria-label="Calendar"
                 align="end"
@@ -116,7 +107,7 @@ export function DateField({ label, required, error, disabled, 'aria-label': name
                   selected={selected}
                   defaultMonth={selected}
                   onSelect={(date) => {
-                    if (date) onChange(textOf(date));
+                    if (date) onChange(yyyyMmDdOf(date));
                     setOpen(false);
                   }}
                   weekStartsOn={1}

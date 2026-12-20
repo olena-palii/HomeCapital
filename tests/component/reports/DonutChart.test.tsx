@@ -1,6 +1,7 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
+import type { Locator } from 'vitest/browser';
 import { DonutChart } from '../../../src/components/reports';
 import type { DonutChartProps, DonutSlice } from '../../../src/components/reports';
 import { shownTooltip } from '../tooltip';
@@ -11,27 +12,29 @@ const slices: DonutSlice[] = [
   { key: '3', name: 'Software', color: '#ea580c', amount: 700.67, share: 2.1 },
 ];
 
-/** A DonutChart with defaults for every prop the test does not set. */
 function donut(props: Partial<DonutChartProps> = {}) {
   return <DonutChart slices={slices} total={33231.42} currencySymbol="€" {...props} />;
 }
 
-/** The sectors of the donut, in drawing order. */
-function sectors(container: HTMLElement): SVGPathElement[] {
+function sectorsInDrawingOrder(container: HTMLElement): SVGPathElement[] {
   return [...container.querySelectorAll<SVGPathElement>('.recharts-pie-sector path')];
 }
 
-describe('DonutChart', () => {
-  // The page is shared with the tests before: a mouse left over the place of the donut would open its tooltip.
-  beforeEach(async () => {
-    await page.elementLocator(document.body).hover({ position: { x: 1, y: 1 } });
-  });
+function letElementFromPointFind(element: HTMLElement) {
+  element.style.pointerEvents = 'auto';
+}
 
+async function moveTwiceForRadixToSeeThePointerLeftForGood(target: Locator) {
+  await target.hover();
+  await target.hover({ position: { x: 1, y: 1 } });
+}
+
+describe('DonutChart', () => {
   it('draws one sector per slice and lists each slice name in its legend', async () => {
     const screen = await render(donut());
 
     await expect.element(screen.getByRole('listitem').first()).toBeVisible();
-    expect(sectors(screen.container)).toHaveLength(3);
+    expect(sectorsInDrawingOrder(screen.container)).toHaveLength(3);
     expect(
       screen
         .getByRole('listitem')
@@ -110,9 +113,7 @@ describe('DonutChart', () => {
     await screen.getByText(long).hover();
     await expect.element(await shownTooltip(screen)).toHaveTextContent(long);
 
-    // Radix decides on the next pointer move whether the pointer left for good; a real mouse sends many moves.
-    await screen.getByText('Groceries').hover();
-    await screen.getByText('Groceries').hover({ position: { x: 1, y: 1 } });
+    await moveTwiceForRadixToSeeThePointerLeftForGood(screen.getByText('Groceries'));
     await new Promise((resolve) => setTimeout(resolve, 500));
     await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
   });
@@ -132,7 +133,7 @@ describe('DonutChart', () => {
         mono: true,
       },
     );
-    const hole = sectors(screen.container)[0].closest('svg')!.getBoundingClientRect();
+    const hole = sectorsInDrawingOrder(screen.container)[0].closest('svg')!.getBoundingClientRect();
     const centerBox = center.element().parentElement!.getBoundingClientRect();
     expect(Math.abs(centerBox.left + centerBox.width / 2 - (hole.left + hole.width / 2))).toBeLessThan(2);
     expect(Math.abs(centerBox.top + centerBox.height / 2 - (hole.top + hole.height / 2))).toBeLessThan(2);
@@ -143,7 +144,7 @@ describe('DonutChart', () => {
 
     await expect.element(screen.getByRole('listitem').first()).toBeVisible();
     expect(
-      sectors(screen.container).map((sector) => {
+      sectorsInDrawingOrder(screen.container).map((sector) => {
         const style = getComputedStyle(sector);
         return [style.fill, style.stroke, style.strokeWidth];
       }),
@@ -158,7 +159,7 @@ describe('DonutChart', () => {
     const screen = await render(donut({ slices: [{ ...slices[0], share: 100 }] }));
 
     await expect.element(screen.getByRole('listitem').first()).toBeVisible();
-    expect(getComputedStyle(sectors(screen.container)[0]).strokeWidth).toBe('0px');
+    expect(getComputedStyle(sectorsInDrawingOrder(screen.container)[0]).strokeWidth).toBe('0px');
   });
 
   it('hovering a sector shows its name with a dot, its amount, and its share; leaving the chart hides it', async () => {
@@ -170,7 +171,7 @@ describe('DonutChart', () => {
     );
 
     await expect.element(screen.getByRole('listitem').first()).toBeVisible();
-    await page.elementLocator(sectors(screen.container)[2]).hover();
+    await page.elementLocator(sectorsInDrawingOrder(screen.container)[2]).hover();
     const tooltip = page.getByText('Amount: 700.67 €');
     await expect.element(tooltip).toBeVisible();
     const box = tooltip.element().closest('ul')!.parentElement!;
@@ -186,18 +187,17 @@ describe('DonutChart', () => {
     const center = screen.getByText('33.2k €');
     await expect.element(center).toBeVisible();
 
-    // The tooltip and the center text ignore the pointer, and elementFromPoint skips what ignores it.
     const centerEl = center.element();
-    // Upper left of the hole, on the first slice: the tooltip opens right and down of the pointer, over the center.
-    const svg = sectors(screen.container)[0].closest('svg')!;
+    const svg = sectorsInDrawingOrder(screen.container)[0].closest('svg')!;
     const size = svg.getBoundingClientRect().width;
     const offset = (size * 0.47) / 2 / Math.SQRT2;
-    await page.elementLocator(svg).hover({ position: { x: size / 2 - offset, y: size / 2 - offset } });
+    const upperLeftOfTheHoleOnTheFirstSlice = { x: size / 2 - offset, y: size / 2 - offset };
+    await page.elementLocator(svg).hover({ position: upperLeftOfTheHoleOnTheFirstSlice });
     await expect.element(page.getByText('Amount: 17,280.00 €')).toBeVisible();
 
     const wrapper = screen.container.querySelector<HTMLElement>('.recharts-tooltip-wrapper')!;
-    wrapper.style.pointerEvents = 'auto';
-    centerEl.parentElement!.style.pointerEvents = 'auto';
+    letElementFromPointFind(wrapper);
+    letElementFromPointFind(centerEl.parentElement!);
     const text = centerEl.getBoundingClientRect();
     const box = page.getByText('Amount: 17,280.00 €').element().closest('ul')!.parentElement!.getBoundingClientRect();
     const overlap = {
@@ -216,7 +216,7 @@ describe('DonutChart', () => {
     const place = async (width: number) => {
       const screen = await render(<div style={{ width }}>{donut()}</div>);
       await expect.element(screen.getByRole('listitem').first()).toBeVisible();
-      const donutBox = sectors(screen.container)[0].closest('svg')!.getBoundingClientRect();
+      const donutBox = sectorsInDrawingOrder(screen.container)[0].closest('svg')!.getBoundingClientRect();
       const legendBox = screen.getByRole('list').element().getBoundingClientRect();
       await screen.unmount();
       return legendBox.left >= donutBox.right ? 'side by side' : legendBox.top >= donutBox.bottom ? 'under' : 'other';
@@ -230,34 +230,33 @@ describe('DonutChart', () => {
     ]);
   });
 
-  it('the donut is 180px to 260px across, centered in its column, the center text 11.7px to 18px and inside the hole', async () => {
+  it('the donut is 180px to 260px across, centered in its column, the center text 11.7px to 18px and inside the hole, also where Chromium on Linux rounds each glyph advance up to whole pixels', async () => {
     const measure = async (width: number) => {
       const screen = await render(<div style={{ width }}>{donut({ total: 999990000, currencySymbol: 'Kč' })}</div>);
       const center = screen.getByText('999.99M Kč');
       await expect.element(center).toBeVisible();
-      // Measured in the bundled font, not in a fallback shown while it loads.
-      await document.fonts.ready;
-      const svg = sectors(screen.container)[0].closest('svg')!.getBoundingClientRect();
+      const bundledFontInsteadOfTheFallbackShownWhileItLoads = document.fonts.ready;
+      await bundledFontInsteadOfTheFallbackShownWhileItLoads;
+      const svg = sectorsInDrawingOrder(screen.container)[0].closest('svg')!.getBoundingClientRect();
       const text = center.element().getBoundingClientRect();
       const column = screen.container.firstElementChild!.getBoundingClientRect();
       const font = getComputedStyle(center.element());
       const fontSize = parseFloat(font.fontSize);
-      // Shown when the check fails, so a failure on another system tells what it measured.
-      const details = `text ${text.width.toFixed(1)}x${text.height.toFixed(1)} in ${font.fontSize} ${font.fontFamily}, hole ${(svg.width * 0.45).toFixed(1)}`;
+      const whatWasMeasuredForTheFailureMessage = `text ${text.width.toFixed(1)}x${text.height.toFixed(1)} in ${font.fontSize} ${font.fontFamily}, hole ${(svg.width * 0.45).toFixed(1)}`;
       await screen.unmount();
+      const sideBySide = width >= 640;
+      const gapBetweenTheTwoColumns = 24;
+      const centerOfTheDonutColumn = sideBySide ? (width - gapBetweenTheTwoColumns) / 4 : width / 2;
+      const textCornersInsideTheInnerCircle = Math.hypot(text.width / 2, text.height / 2) <= (svg.width * 0.45) / 2;
       const measured = {
         size: Math.round(svg.width),
         font: Math.round(fontSize * 10) / 10,
-        // Side by side the donut is in the left of two columns 24px apart; stacked, the column is the whole width.
-        centered:
-          Math.abs(svg.left + svg.width / 2 - (column.left + (width >= 640 ? (width - 24) / 4 : width / 2))) < 1,
-        // The text box fits in the hole when its corners are inside the inner circle.
-        fits: Math.hypot(text.width / 2, text.height / 2) <= (svg.width * 0.45) / 2,
+        centered: Math.abs(svg.left + svg.width / 2 - (column.left + centerOfTheDonutColumn)) < 1,
+        fits: textCornersInsideTheInnerCircle,
       };
-      return { measured, details };
+      return { measured, details: whatWasMeasuredForTheFailureMessage };
     };
 
-    // On Linux, Chromium rounds the advance of each glyph to whole pixels, so the text there is a little wider.
     for (const [width, size, fontSize] of [
       [1200, 260, 18],
       [640, 216, 14.5],
@@ -279,7 +278,11 @@ describe('DonutChart', () => {
     await expect.element(screen.getByRole('listitem').first()).toBeVisible();
     await screen.getByText('Groceries').hover();
 
-    expect(sectors(screen.container).map((s) => getComputedStyle(s).fillOpacity)).toEqual(['0.3', '1', '0.3']);
+    expect(sectorsInDrawingOrder(screen.container).map((s) => getComputedStyle(s).fillOpacity)).toEqual([
+      '0.3',
+      '1',
+      '0.3',
+    ]);
     expect(
       screen
         .getByRole('listitem')
@@ -293,7 +296,11 @@ describe('DonutChart', () => {
 
     await screen.getByText('elsewhere').hover();
     expect(centerBox.textContent).toBe('33.2k €100.0%');
-    expect(sectors(screen.container).map((s) => getComputedStyle(s).fillOpacity)).toEqual(['1', '1', '1']);
+    expect(sectorsInDrawingOrder(screen.container).map((s) => getComputedStyle(s).fillOpacity)).toEqual([
+      '1',
+      '1',
+      '1',
+    ]);
     expect(
       screen
         .getByRole('listitem')
@@ -301,7 +308,7 @@ describe('DonutChart', () => {
         .map((li) => getComputedStyle(li).opacity),
     ).toEqual(['1', '1', '1']);
 
-    await page.elementLocator(sectors(screen.container)[2]).hover();
+    await page.elementLocator(sectorsInDrawingOrder(screen.container)[2]).hover();
     expect(centerBox.textContent).toBe('701 €2.1%');
     const legendItems = [...screen.container.querySelectorAll('ul')]
       .find((ul) => ul.textContent?.includes('Bills'))!
@@ -326,7 +333,7 @@ describe('DonutChart', () => {
     await expect.element(screen.getByRole('button', { name: /Other \(2\)/ })).not.toBeInTheDocument();
 
     await otherLabel.click();
-    await page.elementLocator(sectors(screen.container)[3]).click();
+    await page.elementLocator(sectorsInDrawingOrder(screen.container)[3]).click();
     expect(onSelectSlice).not.toHaveBeenCalled();
     await expect.element(screen.getByText('Travel')).not.toBeInTheDocument();
   });
@@ -340,7 +347,7 @@ describe('DonutChart', () => {
     expect(onSelectSlice).toHaveBeenCalledTimes(1);
     expect(onSelectSlice).toHaveBeenCalledWith('1');
 
-    await page.elementLocator(sectors(screen.container)[1]).click();
+    await page.elementLocator(sectorsInDrawingOrder(screen.container)[1]).click();
     expect(onSelectSlice).toHaveBeenCalledTimes(2);
     expect(onSelectSlice).toHaveBeenLastCalledWith('2');
   });

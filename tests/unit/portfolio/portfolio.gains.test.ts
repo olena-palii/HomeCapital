@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { portfolioSetup, unwrap } from './helpers';
 
-/** The example of the design: two buys and a sale of VT in USD, reported in UAH. */
 function designExample() {
   const setup = portfolioSetup();
   const { buy, sell, rate } = setup;

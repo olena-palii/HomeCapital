@@ -6,7 +6,6 @@ import { initLog, log } from '@logger';
 
 let dir: string;
 
-/** Contents of every log file in the folder, in name order. */
 const readLogs = () =>
   fs
     .readdirSync(dir)

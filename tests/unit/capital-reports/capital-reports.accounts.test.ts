@@ -3,11 +3,7 @@ import { CASH_INSTITUTION_ID } from '@services';
 import { importOperations, setStartBalance } from '../account-balances/statements';
 import { capitalSetup, unwrap, YEAR } from './helpers';
 
-/**
- * At the end of 2025: Black holds 500 EUR and 100 USD (90 EUR), the IBKR account Main 300 EUR, the Wallet of Cash
- * 50 EUR, and a balance in PLN has no rate; 2,000 EUR of taxes are due.
- */
-function accountsData() {
+function accountsAtTheEndOf2025WithPlnWithoutRate() {
   const setup = capitalSetup();
   const { black, main, wallet, balance, rate, taxRates, income } = setup;
   rate('2025-12-31', 'USD', 'EUR', 0.9);
@@ -24,7 +20,7 @@ function accountsData() {
 
 describe('CapitalReportService.accounts', () => {
   it('lists every account with a balance on the last day, largest first, with its share, and a multi-currency account with its currencies, their original amounts, and their shares', () => {
-    const { reports, bank, ibkr, black, main, wallet } = accountsData();
+    const { reports, bank, ibkr, black, main, wallet } = accountsAtTheEndOf2025WithPlnWithoutRate();
     const { rows } = unwrap(reports.accounts(YEAR));
     expect(rows.map((row) => [row.account, row.amount, row.currency])).toEqual([
       ['Black', 590, null],
@@ -61,7 +57,7 @@ describe('CapitalReportService.accounts', () => {
   });
 
   it('has the totals of the banks and of the cash, the taxes due, and the total after them', () => {
-    const { reports } = accountsData();
+    const { reports } = accountsAtTheEndOf2025WithPlnWithoutRate();
     const report = unwrap(reports.accounts(YEAR));
     expect(report).toMatchObject({
       as_of: '2025-12-31',

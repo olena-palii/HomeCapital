@@ -79,8 +79,10 @@ describe('FeeService: the hidden fee of a transfer', () => {
     };
     expect(hidden({ original_amount: 5 })).toEqual([20]);
     expect(hidden({ external: true, original_amount: -5 })).toEqual([20]);
-    // 30 USD on the 10th is 15 EUR.
-    expect(hidden({ external: true, original_amount: 30, original_currency: 'USD' })).toEqual([5]);
+    const thirtyUsdOn10thInEur = 30 * 0.5;
+    expect(hidden({ external: true, original_amount: 30, original_currency: 'USD' })).toEqual([
+      20 - thirtyUsdOn10thInEur,
+    ]);
     expect(hidden({ external: true, original_amount: 10, original_currency: 'GBP' })).toEqual([]);
   });
 });

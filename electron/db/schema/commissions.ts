@@ -13,17 +13,12 @@ export const commissions = convertibleTable(
   {
     type: text('type', { enum: commissionTypes }).notNull().default('unknown'),
     investment: integer('investment', { mode: 'boolean' }).notNull().default(false),
-    /** True for a commission charged on a payment or a trade: only such a commission is linked to a record. */
     withheld: integer('withheld', { mode: 'boolean' }).notNull().default(true),
     institution_id: integer('institution_id').references(() => institutions.id),
-    /** The account the money left or reached; null for Unknown. An account that records point at is not deleted. */
     account_id: integer('account_id').references(() => accounts.id),
-    /** True for a commission taken before the money reached any account: it has no account. */
     external: integer('external', { mode: 'boolean' }).notNull().default(false),
     description: text('description'),
-    /** The transaction the record was made of; none for a record typed by hand. */
     transaction_id: integer('transaction_id').references(() => transactions.id),
-    /** The record of this table a refund gives back; a deleted original leaves the refund, linked to nothing. */
     refund_of_id: integer('refund_of_id').references((): AnySQLiteColumn => commissions.id, { onDelete: 'set null' }),
     ...feeRecordColumns(),
   },

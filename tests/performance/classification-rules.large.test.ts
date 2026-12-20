@@ -9,12 +9,10 @@ const HEADER = ['date', 'original_amount', 'original_currency', 'bank_descriptio
 const STORED = scaled(1_000, 10_000);
 const IMPORTED = scaled(100, 1_000);
 const RULES = 300;
-/** The transactions of a selection the tests approve. */
 const SELECTION = scaled(50, 500);
 const SHOPS = 400;
 const DATES = days('2025-01-01', '2026-03-14');
 
-/** `count` card payments in EUR from `first` on, spread over `DATES`, each at one of `SHOPS` shops. */
 function operations(first: number, count: number): string[][] {
   return Array.from({ length: count }, (_, at) => {
     const n = first + at;
@@ -23,13 +21,6 @@ function operations(first: number, count: number): string[][] {
   });
 }
 
-/**
- * A rules file of `RULES` rules: one per shop, description contains its name, an expense of Food, every tenth Sure;
- * every twentieth, from the tenth on, offers three results to choose from instead (Food, Household, Ignore); every
- * twentieth is instead a rule of Ignore of the payments below `-50` at the shop of the rule before it, so the large
- * payments of that shop have several matches; every fortieth of those, from the thirty-ninth on, has priority 10
- * instead and covers the rule of the shop. Every fiftieth rule, from the twenty-fifth on, has priority -10.
- */
 function rulesFile(): string {
   return JSON.stringify(
     Array.from({ length: RULES }, (_, n) =>
@@ -61,10 +52,6 @@ function rulesFile(): string {
   );
 }
 
-/**
- * Stores the rates of every day of the data, as a sync stores them: a record is converted without a search.
- * @param services - the services.
- */
 function storeRates(services: ReturnType<typeof setup>['services']): void {
   const pairs = [
     ['EUR', 'USD'],
@@ -80,17 +67,12 @@ function storeRates(services: ReturnType<typeof setup>['services']): void {
   ]);
 }
 
-/** Milliseconds `run` takes, with what it answers. */
 function timed<T>(run: () => T): { answer: T; elapsed: number } {
   const start = performance.now();
   const answer = run();
   return { answer, elapsed: performance.now() - start };
 }
 
-/**
- * 10,000 pending transactions of one card at 400 shops (1,000 when light), and a rules file of 300 rules. Each test
- * is one request, so each reports its own duration.
- */
 describe(`Classification rules on ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
   unwrap(services.categories.create({ name: 'Food' }));
@@ -218,12 +200,6 @@ describe(`Classification rules on ${count(STORED)} transactions`, () => {
   }, 600_000);
 });
 
-/**
- * 10,000 pending transactions with 300 rules of the user and the five built-in rules enabled: 8,000 card payments,
- * 500 transfers from Black to Savings, each side its own transaction, and 500 trades of XTB, each with its fee of the
- * same row of the statement (a tenth of each when light). A rule of the user makes every trade one side of a
- * transfer, Sure.
- */
 describe(`Built-in rules on ${count(STORED)} transactions`, () => {
   const { services, mono, black } = setup();
   unwrap(services.categories.create({ name: 'Food' }));
@@ -380,7 +356,6 @@ describe(`Built-in rules on ${count(STORED)} transactions`, () => {
     expect(elapsed).toBeLessThan(4_500);
   }, 120_000);
 
-  /** A rule of the payments of one text, or of every one, with auto approval, as its dialog saves it. */
   const approving = (text: string, food = services.categories.choices()[0]) => ({
     name: `Rule ${text}`,
     conditions: [
@@ -419,10 +394,6 @@ describe(`Built-in rules on ${count(STORED)} transactions`, () => {
   }, 120_000);
 });
 
-/**
- * 37,000 transactions of three cards over ten years (a tenth of them when light). Of every 50 rows of a card 5 are sides of transfers with the other
- * cards, 4 are incomes, 1 is a refund, and the rest are purchases.
- */
 describe('The delete of a large statement import with proposals', () => {
   const { services, mono, black } = setup();
   const PER_CARD = scaled([1_300, 1_200, 1_200], [13_000, 12_000, 12_000]);
@@ -434,7 +405,6 @@ describe('The delete of a large statement import with proposals', () => {
   const cards = [black.id, card('26207777'), card('26208888')];
   const imports: number[] = [];
 
-  /** The rows of card `at`: a transfer to the next card and one from the card before it in every 20. */
   function rowsOf(at: number): string[][] {
     return Array.from({ length: PER_CARD[at] }, (_, n) => {
       const ten = Math.floor(n / 10);
@@ -465,14 +435,11 @@ describe('The delete of a large statement import with proposals', () => {
   }, 120_000);
 });
 
-/** 10,000 card payments, each approved as an expense of Food, 1,000 of them within the days of one vacation (a tenth
- * of them when light). */
 describe(`Reviews of Vacations on ${count(STORED)} approved transactions`, () => {
   const { services, mono, black } = setup();
   const food = unwrap(services.categories.create({ name: 'Food' }));
   const vacation = unwrap(services.categories.create({ name: 'Vacation' }));
   const REVIEWS = scaled(100, 1_000);
-  /** The vacation: the first 14 days. */
   const VACATION = 14;
   const pending = { status: ['pending' as const] };
 
@@ -514,7 +481,6 @@ describe(`Reviews of Vacations on ${count(STORED)} approved transactions`, () =>
     );
     expect(answer).toMatchObject({ saved: true, reviews: REVIEWS });
     expect(services.transactions.statusCounts({})).toMatchObject({ pending: REVIEWS, approved: STORED - REVIEWS });
-    // Measured near 75 ms.
     expect(elapsed).toBeLessThan(500);
   }, 120_000);
 
@@ -523,17 +489,11 @@ describe(`Reviews of Vacations on ${count(STORED)} approved transactions`, () =>
     const key = shared.answer.find(({ label }) => label === 'Expense · Vacation')?.key;
     const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(pending, key)));
     expect(answer).toMatchObject({ approved: REVIEWS, left: 0, failed: 0 });
-    // Measured near 30 ms and 1,900 ms.
     expect(shared.elapsed).toBeLessThan(200);
     expect(elapsed).toBeLessThan(5_000);
   }, 120_000);
 });
 
-/**
- * 10,000 approved transactions, and an import of 2,000 of them again with other descriptions: half of them now fit a
- * rule of another result and get a review of the bank, half of them still fit their own rule (a tenth of them when
- * light).
- */
 describe(`Reviews of the bank on ${count(STORED)} approved transactions`, () => {
   const { services, mono, black } = setup();
   const food = unwrap(services.categories.create({ name: 'Food' }));
@@ -573,7 +533,6 @@ describe(`Reviews of the bank on ${count(STORED)} approved transactions`, () => 
     const { answer, elapsed } = timed(() => importInto(services, mono.id, black.id, [HEADER, ...rows]));
     expect(answer).toMatchObject({ imported: 0, changed: CHANGED, reviewed: CHANGED / 2 });
     expect(services.transactions.statusCounts({})).toMatchObject({ pending: CHANGED / 2 });
-    // Measured near 2,200 ms.
     expect(elapsed).toBeLessThan(5_000);
   }, 120_000);
 
@@ -583,7 +542,6 @@ describe(`Reviews of the bank on ${count(STORED)} approved transactions`, () => 
     const { answer, elapsed } = timed(() => unwrap(services.proposals.batchApprove(pending, key)));
     expect(answer).toMatchObject({ approved: CHANGED / 2, left: 0, failed: 0 });
     expect(services.transactions.statusCounts({})).toMatchObject({ pending: 0 });
-    // Measured near 30 ms and 2,100 ms.
     expect(shared.elapsed).toBeLessThan(200);
     expect(elapsed).toBeLessThan(5_000);
   }, 120_000);

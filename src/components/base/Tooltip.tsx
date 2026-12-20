@@ -5,34 +5,29 @@ import { classes, tooltipBox } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 
 export type TooltipProps = {
-  /** What the tooltip shows. */
   content: ReactNode;
-  /** The element that shows the tooltip on hover and when Tab moves the focus to it; it must accept a ref. */
   children: ReactElement;
-  /** Never show the tooltip, for example while a label is not cut. */
   disabled?: boolean;
 };
 
-/** Whether the last thing the user did was press Tab: only then a focused element shows its tooltip. */
-let tabbing = false;
+let lastActionWasTab = false;
 if (typeof window !== 'undefined') {
-  window.addEventListener('keydown', (event) => (tabbing = event.key === 'Tab'), true);
-  window.addEventListener('pointerdown', () => (tabbing = false), true);
+  window.addEventListener('keydown', (event) => (lastActionWasTab = event.key === 'Tab'), true);
+  window.addEventListener('pointerdown', () => (lastActionWasTab = false), true);
 }
 
-/** Tooltip above the element, or below when there is no room ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function Tooltip({ content, children, disabled }: TooltipProps) {
-  // Always controlled: switching `open` between a value and undefined would make Radix warn.
-  const [open, setOpen] = useState(false);
+  const [openAlwaysControlled, setOpen] = useState(false);
   return (
     <RadixTooltip.Provider delayDuration={300}>
-      <RadixTooltip.Root open={open && !disabled} onOpenChange={setOpen}>
+      <RadixTooltip.Root open={openAlwaysControlled && !disabled} onOpenChange={setOpen}>
         <RadixTooltip.Trigger
           asChild
-          // Focus that Tab did not move, such as the focus a closed dialog gives back to its button, shows nothing.
-          // Skip when disabled so wrapping interactive controls (such as Select.Item) never blocks their own onFocus.
           onFocus={(event) => {
-            if (!disabled && !tabbing) event.preventDefault();
+            const wrappedControlKeepsItsOwnOnFocus = disabled;
+            const focusNotMovedByTab = !lastActionWasTab;
+
+            if (!wrappedControlKeepsItsOwnOnFocus && focusNotMovedByTab) event.preventDefault();
           }}
         >
           {children}

@@ -139,8 +139,7 @@ describe('sync:main', SLOW, () => {
 });
 
 describe('sync:main with a migration', SLOW, () => {
-  /** A branch with a release and a migration, on a main that got a migration of the same number. */
-  async function conflict(
+  async function releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber(
     mine = MINE,
     theirs = THEIRS,
     handEdits = '',
@@ -169,7 +168,7 @@ describe('sync:main with a migration', SLOW, () => {
   });
 
   test.each(VERSIONS)('scenario 5a: our migration gets the next number, %s on %s', async (ours, mains, next) => {
-    const { world, sql } = await conflict(MINE, THEIRS, '', [ours, mains]);
+    const { world, sql } = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber(MINE, THEIRS, '', [ours, mains]);
 
     await syncMain(world.context());
 
@@ -237,7 +236,10 @@ describe('sync:main with a migration', SLOW, () => {
     'scenario 5b: our SQL keeps its hand edits under the new number, %s on %s',
     async (ours, mains) => {
       const edits = '\n--> statement-breakpoint\nINSERT INTO `mine` VALUES (1);\n';
-      const { world, sql } = await conflict(MINE, THEIRS, edits, [ours, mains]);
+      const { world, sql } = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber(MINE, THEIRS, edits, [
+        ours,
+        mains,
+      ]);
 
       await syncMain(world.context());
 
@@ -264,7 +266,7 @@ describe('sync:main with a migration', SLOW, () => {
   test.each(VERSIONS)(
     'scenario 5c: both changed one view, so it stops with the difference, %s on %s',
     async (ours, mains) => {
-      const { world } = await conflict(
+      const { world } = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber(
         schema({ view: view('id', 'id > 0') }),
         schema({ view: view('id + 0 as id') }),
         '\n--> statement-breakpoint\nINSERT INTO `notes` VALUES (1);',
@@ -348,7 +350,7 @@ describe('sync:main with a migration', SLOW, () => {
     ['the commit', 'git commit-tree'],
     ['the move of the branch', 'git merge --ff-only'],
   ])('scenario 17: a failure in %s leaves the branch as it was', async (_, step) => {
-    const { world } = await conflict();
+    const { world } = await releaseWithAMigrationOnAMainThatGotOneOfTheSameNumber();
     const before = await world.branch.state();
     world.before.set(step, () => 'disk full');
 

@@ -6,8 +6,7 @@ import type { PriceServices } from './helpers';
 const settled = (services: PriceServices) =>
   vi.waitFor(() => expect(services.stockPrices.syncStatus().syncing).toBe(false));
 
-/** Services whose clock can be moved. */
-function clocked(client: FakePricesClient) {
+function servicesWithMovableClock(client: FakePricesClient) {
   let today = new Date(2026, 2, 15, 12);
   const services = newPriceServices(client, () => today);
   return { services, setToday: (day: number) => (today = new Date(2026, 2, day, 12)) };
@@ -16,7 +15,7 @@ function clocked(client: FakePricesClient) {
 describe('StockPriceService sync coverage', () => {
   it('a second sync asks only for the days not asked yet plus the last 3 asked days', async () => {
     const client = new FakePricesClient();
-    const { services, setToday } = clocked(client);
+    const { services, setToday } = servicesWithMovableClock(client);
     addBuy(services, 'VT', '2026-03-02');
     await services.stockPrices.sync();
     expect(client.calls).toEqual([{ ticker: 'VT', from: '2026-03-02', to: '2026-03-14' }]);
@@ -32,7 +31,7 @@ describe('StockPriceService sync coverage', () => {
 
   it('a day without a close is not asked again', async () => {
     const client = new FakePricesClient((_, date) => (date === '2026-03-08' ? undefined : 100));
-    const { services } = clocked(client);
+    const { services } = servicesWithMovableClock(client);
     addBuy(services, 'VT', '2026-03-06');
     await services.stockPrices.sync();
 

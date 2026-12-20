@@ -59,8 +59,8 @@ describe('TransferService fields', () => {
     expect(issuesOf(services.transfers.create(both('2026-03-09')))).toBe('ok');
     expect(issuesOf(services.transfers.create(both('2026-03-10')))).toBe('ok');
     expect(issuesOf(services.transfers.create(both('2026-03-12')))).toBe('ok');
-    // A date that is not a day of the calendar, or is in the future, is rejected by its own field.
-    expect(issuesOf(services.transfers.create(sent(black.id, { sent_date: '2026-04-01' })))).not.toBe('ok');
+    const futureDateRejectedByItsOwnField = sent(black.id, { sent_date: '2026-04-01' });
+    expect(issuesOf(services.transfers.create(futureDateRejectedByItsOwnField))).not.toBe('ok');
   });
 
   it('the same account on both sides is rejected, and accepted when the two currencies differ', () => {
@@ -101,14 +101,14 @@ describe('TransferService fields', () => {
     expect(typed('fx', sent(black.id))).toBe('ok');
     expect(typed('transfer', received(white.id, koruna))).toBe('ok');
     expect(typed('atm', { ...sent(black.id), ...received(wallet.id, koruna) })).toBe('ok');
-    // A type that is not given is worked out from the currencies.
-    const made = unwrap(services.transfers.create({ ...sent(black.id), ...received(white.id, koruna) }));
-    expect(made.type).toBe('fx');
-    // An update is checked against the transfer as it is after the change.
+    const typeWorkedOutFromTheCurrencies = unwrap(
+      services.transfers.create({ ...sent(black.id), ...received(white.id, koruna) }),
+    );
+    expect(typeWorkedOutFromTheCurrencies.type).toBe('fx');
+    const made = typeWorkedOutFromTheCurrencies;
     const euro = { received_currency: 'EUR', received_amount: 100 };
-    expect(issuesOf(services.transfers.update(made.id, euro))).toEqual([
-      [undefined, 'An FX transfer needs two currencies'],
-    ]);
+    const checkedAsItIsAfterTheChange = issuesOf(services.transfers.update(made.id, euro));
+    expect(checkedAsItIsAfterTheChange).toEqual([[undefined, 'An FX transfer needs two currencies']]);
     expect(issuesOf(services.transfers.update(made.id, { ...euro, type: 'transfer' }))).toBe('ok');
   });
 
@@ -125,8 +125,8 @@ describe('TransferService fields', () => {
     expect(atm({ ...sent(wallet.id), ...received(black.id) })).toBe('ok');
     expect(atm(sent(black.id))).toBe('ok');
     expect(atm(received(wallet.id))).toBe('ok');
-    // Another type moves money between any two accounts.
-    expect(issuesOf(services.transfers.create({ ...sent(wallet.id), ...received(safe.id) }))).toBe('ok');
+    const transferOfAnyTwoAccounts = { ...sent(wallet.id), ...received(safe.id) };
+    expect(issuesOf(services.transfers.create(transferOfAnyTwoAccounts))).toBe('ok');
   });
 });
 

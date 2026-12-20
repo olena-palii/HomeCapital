@@ -3,24 +3,18 @@ import type { RuleInput } from '@services';
 import { builtInSetup, unwrap } from './helpers';
 import type { FileRow } from './helpers';
 
-/**
- * `builtInSetup` with the category Vacation, the result of Vacations, which applies to Groceries from 2026-03-01 to
- * 2026-03-14, and the Sure rule `Shop`: description contains `shop`, Expense of Groceries.
- */
 function vacationsSetup() {
   const base = builtInSetup();
   const { services, groceries, mono } = base;
   const vacation = unwrap(services.categories.create({ name: 'Vacation' }));
   const rule = services.rules.list({ size: 100 }).items.find((each) => each.kind === 'vacation');
   if (!rule) throw new Error('No rule Vacations');
-  /** Changes Vacations. */
   const set = (patch: Record<string, unknown>) => unwrap(services.rules.update(rule.id, patch as never));
   set({
     category_id: vacation.id,
     category_ids: [groceries.id],
     periods: [{ date_from: '2026-03-01', date_to: '2026-03-14' }],
   });
-  /** Stores a rule: by default `Shop`, description contains `shop`, Expense of Groceries, Sure. */
   const addRule = (values: Partial<RuleInput> = {}) =>
     unwrap(
       services.rules.create({
@@ -31,15 +25,12 @@ function vacationsSetup() {
         ...values,
       }),
     );
-  /** Imports rows of Black, each with a description and a date. */
   const rows = (...items: [description: string, date: string, more?: FileRow][]) =>
     base.file(
       mono,
       items.map(([bank_description, date, more]) => ({ bank_description, date, ...more })),
     );
-  /** The labels of the matches of the transaction of this description, in their order. */
   const options = (description: string) => base.proposalOf(description)?.matches.map((match) => match.label);
-  /** Vacations as the list of rules gives it. */
   const listed = () => services.rules.get(rule.id);
   return { ...base, vacation, rule, set, addRule, rows, options, listed };
 }

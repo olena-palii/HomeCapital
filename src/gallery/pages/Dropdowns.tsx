@@ -39,7 +39,6 @@ const categories = [
   { value: 'home' as const, label: 'Household goods, repairs, and everything else for the apartment' },
 ];
 
-/** Asset classes, each with its icon and what it holds; None has neither. */
 const assetClasses = [
   { value: 'none' as const, label: 'None' },
   { value: 'bonds' as const, label: 'Bonds', description: 'Fixed income', icon: ScrollText },
@@ -48,13 +47,11 @@ const assetClasses = [
   { value: 'equities' as const, label: 'Equities', description: 'Shares of companies', icon: ChartPie },
 ];
 
-/** More shared proposals than fit in the window, A to Z. */
 const sharedProposals = [
   ...Array.from({ length: 60 }, (_, n) => `Expense · Category ${String(n + 1).padStart(2, '0')}`),
   'Ignore',
 ];
 
-/** Approve of the selection bar of Reconciliation with its menu. */
 function ApproveMenu({ shared }: { shared: string[] }) {
   return (
     <ActionMenu
@@ -70,7 +67,6 @@ function ApproveMenu({ shared }: { shared: string[] }) {
   );
 }
 
-/** Every currency of the searchable dropdowns, with its name. */
 const namedCurrencies = [
   { value: 'EUR', label: 'EUR', description: 'Euro' },
   { value: 'USD', label: 'USD', description: 'US Dollar' },
@@ -79,7 +75,6 @@ const namedCurrencies = [
   { value: 'CZK', label: 'CZK', description: 'Czech Koruna' },
 ];
 
-/** Institutions with the icons of their kinds, the built-in Cash first, the last with a description. */
 const institutions = [
   { value: '0', label: 'Cash', icon: Banknote },
   { value: '2', label: 'Interactive Brokers', icon: Building2 },
@@ -87,7 +82,6 @@ const institutions = [
   { value: '3', label: 'Old Bank', icon: Landmark, description: 'Closed' },
 ];
 
-/** Single-select, multi-select, and searchable dropdowns. */
 export function DropdownsPage() {
   const [currency, setCurrency] = useState<Currency | undefined>('EUR');
   const [empty, setEmpty] = useState<Currency | undefined>(undefined);
@@ -102,7 +96,6 @@ export function DropdownsPage() {
   const [found, setFound] = useState<string[]>(['1']);
 
   return (
-    // One dropdown per row, each under the name of what it is.
     <Section title="Dropdowns" className="flex-col flex-nowrap items-start gap-6">
       <Example title="Single choice, with a disabled option that has a hint">
         <Select

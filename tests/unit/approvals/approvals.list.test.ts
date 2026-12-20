@@ -7,7 +7,6 @@ const later = () => vi.setSystemTime(Date.now() + 60_000);
 beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T10:00:00Z') }));
 afterEach(() => vi.useRealTimers());
 
-/** The descriptions of the transactions the filters keep, A to Z. */
 const listed = (setup: ApprovalsSetup, filter: object) =>
   setup.services.transactions
     .list({ ...filter, size: 100 })

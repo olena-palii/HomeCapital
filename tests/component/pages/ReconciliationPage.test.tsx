@@ -26,7 +26,6 @@ type ListRequest = {
   size?: number;
 };
 
-/** A transaction of 2025 on the Monobank card Black, 45.00 EUR out. */
 const transaction = (id: number, fields: Partial<TransactionRow> = {}): TransactionRow => ({
   id,
   date: '2025-03-10',
@@ -89,7 +88,6 @@ const transaction = (id: number, fields: Partial<TransactionRow> = {}): Transact
   ...fields,
 });
 
-/** What an undo does: by default it undoes one expense. */
 const undoCounts = (values: Partial<UndoApprovalCounts> = {}): UndoApprovalCounts => ({
   undone: 1,
   restored: 0,
@@ -103,10 +101,6 @@ const undoCounts = (values: Partial<UndoApprovalCounts> = {}): UndoApprovalCount
   ...values,
 });
 
-/**
- * A backend of transactions and their expenses in memory: the status of a transaction is worked out from its
- * expenses, as the view does, and the stubs of the page read and write it.
- */
 function backend(initial: TransactionRow[], linked: Record<number, number[]> = {}) {
   const transactions = initial.map((row) => ({ ...row }));
   let next = 100;
@@ -135,7 +129,6 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
     };
   };
   const rows = () => transactions.map(row);
-  /** The ids of a selection: picked one by one, or the rows of the filter of the page without the unticked ones. */
   const idsOf = (selection: number[] | { status?: TransactionStatus[]; excludeIds?: number[] }) =>
     Array.isArray(selection)
       ? selection
@@ -164,7 +157,6 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
       records: items,
     };
   };
-  /** The history of a transaction: its import, a record per expense, the last one first, and its ignore. */
   const history = (id: number): TransactionHistoryEntry[] => {
     const stored = transactions.find((each) => each.id === id);
     return [
@@ -319,7 +311,6 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
         expenses.push({ id: next++, transaction_id: id, amount: input.original_amount as number, at: clock++ });
         return Promise.resolve({ ok: true as const, data: { id: next - 1 } });
       }) as never,
-      // A part below the amount of the expense is split off it; another one fails on the amount.
       split: vi.fn((_table: string, id: number, input: Record<string, unknown>) => {
         const stored = expenses.find((expense) => expense.id === id) as (typeof expenses)[number];
         const amount = input.original_amount as number;
@@ -375,7 +366,6 @@ function backend(initial: TransactionRow[], linked: Record<number, number[]> = {
   return { list, stubs };
 }
 
-/** The page for 2025 in EUR. */
 const page = () => (
   <ReconciliationPage
     scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
@@ -385,26 +375,21 @@ const page = () => (
 
 type Screen = Awaited<ReturnType<typeof render>>;
 
-/** The details panel of the page. */
 const details = (screen: Screen) => screen.getByRole('complementary', { name: 'Transaction Details' });
 
-/** The table of the page. */
 const table = (screen: Screen) => screen.getByRole('table', { name: 'Reconciliation' });
 
-/** Opens the details of the row of this description. */
 const openRow = async (screen: Screen, description: string) => {
   await table(screen).getByText(description).click();
   await expect.element(details(screen).getByText(description)).toBeVisible();
 };
 
-/** Opens Add Expense from New record of the open details. */
 const addExpense = async (screen: Screen) => {
   await details(screen).getByRole('button', { name: 'New record' }).click();
   await browser.getByRole('menuitem', { name: 'Expense' }).click();
   return screen.getByRole('dialog', { name: 'Add Expense' });
 };
 
-/** Saves Add Expense with the category Food and this amount. */
 const saveExpense = async (screen: Screen, amount: string) => {
   const dialog = await addExpense(screen);
   await dialog.getByRole('textbox', { name: 'Original Amount *' }).fill(amount);
@@ -415,7 +400,7 @@ const saveExpense = async (screen: Screen, amount: string) => {
 };
 
 describe('Reconciliation page', () => {
-  it('the page opens on Pending, oldest first, with the count of every tab', async () => {
+  it('the page opens on Pending, oldest first, with the count of every tab, and asks for no summary since it shows none', async () => {
     const { list } = backend(
       [transaction(1, { date: '2025-03-12' }), transaction(2, { date: '2025-03-01' }), transaction(3)],
       { 3: [45] },
@@ -427,7 +412,6 @@ describe('Reconciliation page', () => {
     await expect.element(screen.getByRole('tab', { name: 'Ignored (0)' })).toBeVisible();
     await expect.element(table(screen).getByText('Payment 2')).toBeVisible();
     expect(list.mock.lastCall?.[0]).toMatchObject({ status: ['pending'], sortBy: 'sequence', sortOrder: 'asc' });
-    // The page shows no summary, so it asks for none.
     expect(list.mock.lastCall?.[0]).toMatchObject({ summary: false });
     const descriptions = table(screen)
       .getByRole('row')
@@ -620,8 +604,7 @@ describe('Reconciliation page', () => {
     await expect.element(screen.getByRole('tab', { name: 'Approved (1)' })).toBeVisible();
   });
 
-  it('Open of the toast shows the tab the transaction went to, with its details', async () => {
-    // With Offer a rule after New record on, the toast offers Make a rule instead.
+  it('with Offer a rule after New record off, so the toast offers Open and not Make a rule, Open shows the tab the transaction went to, with its details', async () => {
     localStorage.setItem('offer-rule-after-new-record', 'off');
     onTestFinished(() => localStorage.removeItem('offer-rule-after-new-record'));
     backend([transaction(1), transaction(2)]);
@@ -885,7 +868,6 @@ describe('Reconciliation page', () => {
     await expect.element(details(screen).getByText('Payment 2', { exact: true })).toBeVisible();
     await expect.element(details(screen).getByText('Food')).toBeVisible();
 
-    // The history of the next one is waited for too.
     const of = stubs.transactionHistory.of.getMockImplementation() as (
       id: number,
     ) => Promise<TransactionHistoryEntry[]>;
@@ -941,10 +923,9 @@ describe('Reconciliation page', () => {
 
     await userEvent.keyboard('{ArrowDown}');
     await new Promise((resolve) => setTimeout(resolve, 50));
-    // The history of the transaction before is asked for again, and answers late.
-    let answerHistory: () => void = () => {};
+    let answerHistoryAskedAgainLate: () => void = () => {};
     stubs.transactionHistory.of.mockImplementation((id: number) =>
-      id === 1 ? new Promise((resolve) => (answerHistory = () => void of(id).then(resolve))) : of(id),
+      id === 1 ? new Promise((resolve) => (answerHistoryAskedAgainLate = () => void of(id).then(resolve))) : of(id),
     );
     await userEvent.keyboard('{ArrowUp}');
     await new Promise((resolve) => setTimeout(resolve, 100));
@@ -952,7 +933,7 @@ describe('Reconciliation page', () => {
     expect(details(screen).getByRole('region', { name: 'History' }).elements()).toHaveLength(1);
     expect(details(screen).getByRole('button', { name: 'Edit Expense Food' }).elements()).toHaveLength(1);
 
-    answerHistory();
+    answerHistoryAskedAgainLate();
     answerRecords();
     await expect.element(details(screen).getByRole('region', { name: 'History' })).toBeVisible();
   });
@@ -1042,8 +1023,8 @@ describe('Reconciliation page', () => {
     answer();
     await expect.element(details(screen).getByText(`Payment ${size + 1}`, { exact: true })).toBeVisible();
     observer.disconnect();
-    // The panel never closed or showed the next transaction before its records.
-    expect(seen.filter((text) => text !== 'Payment 3' && text !== `Payment ${size + 1}`)).toEqual([]);
+    const closedOrShownBeforeItsRecords = seen.filter((text) => text !== 'Payment 3' && text !== `Payment ${size + 1}`);
+    expect(closedOrShownBeforeItsRecords).toEqual([]);
   });
 
   it('the details close when the tab is left empty', async () => {
@@ -1059,7 +1040,6 @@ describe('Reconciliation page', () => {
 });
 
 describe('Reconciliation page and trades', () => {
-  /** The items of New record of the open details. */
   const newRecordOffers = async (screen: Screen) => {
     await details(screen).getByRole('button', { name: 'New record' }).click();
     const items = browser
@@ -1090,15 +1070,10 @@ describe('Reconciliation page and trades', () => {
     await browser.viewport(414, 896);
   });
 
-  /**
-   * The backend with the transaction 1 of 1000.00 USD out on the account Gold of IBKR, and the others given, and what
-   * trades need; a record made of a transaction is kept as the backend keeps an expense. `values` go over those of
-   * the transaction 1.
-   */
   const tradeBackend = (
     others: TransactionRow[] = [],
     linked: Record<number, number[]> = {},
-    values: Partial<TransactionRow> = {},
+    transaction1Values: Partial<TransactionRow> = {},
   ) => {
     const { stubs } = backend(
       [
@@ -1108,7 +1083,7 @@ describe('Reconciliation page and trades', () => {
           account_name: 'Gold',
           original_amount: -1000,
           original_currency: 'USD',
-          ...values,
+          ...transaction1Values,
         }),
         ...others,
       ],
@@ -1156,7 +1131,7 @@ describe('Reconciliation page and trades', () => {
     return api;
   };
 
-  it('Investment opens the Add dialog with the defaults, with Date, Currency, Broker, and Operation disabled', async () => {
+  it('Investment opens the Add dialog with the defaults, with Date, Currency, Broker, and Operation disabled, and its focused new ticker opens no list and is added on Save', async () => {
     tradeBackend();
     const screen = await render(page());
     await openRow(screen, 'Payment 1');
@@ -1180,7 +1155,6 @@ describe('Reconciliation page and trades', () => {
     await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toHaveValue('1000');
     await expect.element(dialog.getByRole('textbox', { name: 'Amount *' })).toBeEnabled();
     await expect.element(dialog.getByRole('combobox', { name: 'Stock Ticker Symbol *' })).toHaveValue('ACME');
-    // The focused stock opens no list; no stock has the ticker, so Save adds it.
     expect(browser.getByRole('listbox').elements()).toEqual([]);
     await expect.element(dialog.getByText('ACME is not in Stocks: Save adds it.')).toBeVisible();
   });
@@ -1321,7 +1295,6 @@ describe('Reconciliation page and the amounts toggle', () => {
 
 type Match = Proposal['matches'][number];
 
-/** A match of a rule: by default Expense of Food, Sure, from the rule 5 `Groceries`. */
 const match = (values: Partial<Match> = {}): Match => ({
   key: 'create|expenses|1',
   action: 'create',
@@ -1333,7 +1306,6 @@ const match = (values: Partial<Match> = {}): Match => ({
   ...values,
 });
 
-/** The match of Ignore of the rule 6 `Zero amount`. */
 const ignoreMatch = match({
   key: 'ignore',
   action: 'ignore',
@@ -1344,7 +1316,6 @@ const ignoreMatch = match({
   rules: [{ id: 6, name: 'Zero amount', lines: ['Amount equals 0'] }],
 });
 
-/** The proposal of a row with these matches, as `transactions.list` gives it: several are a Choice or a Conflict. */
 const proposalOf = (matches: Match[], choice = false): TransactionRow['proposal'] => {
   if (matches.length === 1) {
     const [{ action, table: resultTable, label, level }] = matches;
@@ -1359,17 +1330,16 @@ const proposalOf = (matches: Match[], choice = false): TransactionRow['proposal'
   };
 };
 
-/**
- * The backend of the page with the proposals of the transactions: `of` answers the matches of each, `approve` and
- * `batchApprove` are spies, and `shared` answers none. A row with `none` has no proposal, as a pending transaction with records.
- */
 function proposalsBackend(
-  rows: { row: TransactionRow; matches: Match[]; choice?: boolean; none?: boolean; bank?: Proposal['bank'] }[],
+  rows: { row: TransactionRow; matches: Match[]; choice?: boolean; noProposal?: boolean; bank?: Proposal['bank'] }[],
   approve = vi.fn(),
   linked: Record<number, number[]> = {},
 ) {
   const { stubs, list } = backend(
-    rows.map(({ row, matches, choice, none }) => ({ ...row, proposal: none ? null : proposalOf(matches, choice) })),
+    rows.map(({ row, matches, choice, noProposal }) => ({
+      ...row,
+      proposal: noProposal ? null : proposalOf(matches, choice),
+    })),
     linked,
   );
   const byId = new Map(rows.map(({ row, matches, choice, bank }) => [row.id, { matches, choice, bank }]));
@@ -1390,20 +1360,16 @@ function proposalsBackend(
   return { stubs, list, proposals };
 }
 
-/** The headers of the table. */
 const headers = (screen: Screen) =>
   [...table(screen).element().querySelectorAll('thead th')].map((cell) => cell.textContent).filter(Boolean);
 
-/** A button of the one match in the section Proposal of the details. */
 const proposalButton = (screen: Screen, name: string) =>
   details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name });
 
 const approveButton = (screen: Screen) => proposalButton(screen, 'Approve');
 
-/** Approve of the selection, the first on the page: that of a match is in the details after it. */
 const selectionApprove = (screen: Screen) => screen.getByRole('button', { name: 'Approve' }).first();
 
-/** The labels of the open menu. */
 const menuLabels = () =>
   browser
     .getByRole('menu')
@@ -1411,22 +1377,19 @@ const menuLabels = () =>
     .elements()
     .map((item) => item.textContent);
 
-/** Approves the selection with an item of the menu of Approve: the Sure proposals by default. */
 async function approveSelection(screen: Screen, item = 'Sure proposals') {
   await selectionApprove(screen).click();
   await browser.getByRole('menuitem', { name: item, exact: true }).click();
 }
 
-/** Approves the Sure proposals of the selection by keyboard: the open details cover the selection bar of the test. */
-async function approveSelectionByKeyboard(screen: Screen) {
+async function approveSelectionCoveredByDetails(screen: Screen) {
   (selectionApprove(screen).element() as HTMLElement).focus();
   await userEvent.keyboard('{Enter}');
   await expect.element(browser.getByRole('menuitem', { name: 'Sure proposals' })).toHaveFocus();
   await userEvent.keyboard('{Enter}');
 }
 
-/** Approve makes an expense of the whole amount, so the transaction leaves Pending. */
-function approvesInBackend({ stubs, proposals }: ReturnType<typeof proposalsBackend>) {
+function approveMakesExpenseOfWholeAmount({ stubs, proposals }: ReturnType<typeof proposalsBackend>) {
   const create: Api['transactionLinks']['create'] = stubs.transactionLinks.create;
   proposals.approve.mockImplementation(async (id: number) => {
     await create(id, 'expenses', { original_amount: 45 });
@@ -1438,7 +1401,6 @@ function approvesInBackend({ stubs, proposals }: ReturnType<typeof proposalsBack
   });
 }
 
-/** An answer the test gives when it wants to. */
 function held<T>() {
   let resolve: (value: T) => void = () => {};
   const promise = new Promise<T>((done) => (resolve = done));
@@ -1477,7 +1439,7 @@ describe('Reconciliation page: proposals', () => {
       { row: transaction(2), matches: [match({ level: 'suggestion' })] },
       { row: transaction(3), matches: [match(), ignoreMatch] },
       { row: transaction(4), matches: [] },
-      { row: { ...transaction(5), records: 1 }, matches: [], none: true },
+      { row: { ...transaction(5), records: 1 }, matches: [], noProposal: true },
     ]);
     const screen = await render(page());
     await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
@@ -1544,8 +1506,8 @@ describe('Reconciliation page: proposals', () => {
     approve.mockImplementation(() =>
       Promise.resolve({ ok: true as const, data: { status: 'ignored', approved: 0, approval_id: 7 } }),
     );
-    // The details open the first row left on the tab.
-    await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
+    const firstRowLeftOnTab = details(screen).getByText('Payment 2');
+    await expect.element(firstRowLeftOnTab).toBeVisible();
     await details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' }).click();
     await expect.element(screen.getByRole('status').getByText('Transaction ignored')).toBeVisible();
     expect(approve).toHaveBeenLastCalledWith(2);
@@ -1760,18 +1722,19 @@ describe('Reconciliation page: proposals', () => {
   });
 
   it('a double click on Approve approves the transaction once and opens no New record', async () => {
-    // The first Approve answers only once the second click came; any later one is refused.
-    let answer: (value: Awaited<ReturnType<Api['proposals']['approve']>>) => void = () => {};
+    let answerFirstApproveAfterSecondClick: (
+      value: Awaited<ReturnType<Api['proposals']['approve']>>,
+    ) => void = () => {};
     const approve = vi.fn<Api['proposals']['approve']>();
     approve
-      .mockReturnValueOnce(new Promise((resolve) => (answer = resolve)))
+      .mockReturnValueOnce(new Promise((resolve) => (answerFirstApproveAfterSecondClick = resolve)))
       .mockResolvedValue({ ok: false, issues: [{ message: 'The transaction has no proposal' }] });
     proposalsBackend([{ row: transaction(1), matches: [match()] }], approve);
     const screen = await render(page());
     await openRow(screen, 'Payment 1');
 
     await approveButton(screen).dblClick();
-    answer({ ok: true, data: { status: 'approved', approved: 1, approval_id: 7 } });
+    answerFirstApproveAfterSecondClick({ ok: true, data: { status: 'approved', approved: 1, approval_id: 7 } });
 
     await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
     expect(approve).toHaveBeenCalledTimes(1);
@@ -1794,17 +1757,16 @@ describe('Reconciliation page: proposals', () => {
     await openRow(screen, 'Payment 1');
     const button = approveButton(screen);
     await expect.element(button).toBeEnabled();
-    // The rows load again without Payment 1, and the proposal of Payment 2 takes its time.
-    const next = held<Awaited<ReturnType<typeof proposals.of>>>();
+    const slowProposalOfPayment2 = held<Awaited<ReturnType<typeof proposals.of>>>();
     const loadProposal = proposals.of.getMockImplementation() as typeof proposals.of;
-    proposals.of.mockImplementation((id) => (id === 2 ? next.promise : loadProposal(id)));
+    proposals.of.mockImplementation((id) => (id === 2 ? slowProposalOfPayment2.promise : loadProposal(id)));
 
     await button.click();
     await vi.waitFor(() => expect(proposals.of).toHaveBeenLastCalledWith(2), { interval: 5 });
     expect(details(screen).getByText('Payment 1').query()).not.toBeNull();
     const disabled = (button.element() as HTMLButtonElement).disabled;
     (button.element() as HTMLButtonElement).click();
-    next.resolve(await loadProposal(2));
+    slowProposalOfPayment2.resolve(await loadProposal(2));
 
     await expect.element(details(screen).getByText('Payment 2')).toBeVisible();
     expect(proposals.approve.mock.calls).toEqual([[1]]);
@@ -1826,44 +1788,42 @@ describe('Reconciliation page: proposals', () => {
     const proposal = await proposals.of(1);
     const loadRows = list.getMockImplementation() as typeof list;
 
-    // The rows are asked for before Approve, and answer while it runs.
-    const rowsBefore = held<void>();
-    list.mockImplementationOnce((request) => rowsBefore.promise.then(() => loadRows(request)));
-    // The header is under the open details at this width.
-    (table(screen).getByRole('button', { name: 'Date', exact: true }).element() as HTMLButtonElement).click();
+    const rowsAskedBeforeApprove = held<void>();
+    list.mockImplementationOnce((request) => rowsAskedBeforeApprove.promise.then(() => loadRows(request)));
+    const dateHeaderUnderOpenDetails = table(screen).getByRole('button', { name: 'Date', exact: true }).element();
+    (dateHeaderUnderOpenDetails as HTMLButtonElement).click();
     await button.click();
-    const proposalBefore = held<typeof proposal>();
+    const proposalAskedWhileApproveRuns = held<typeof proposal>();
     proposals.of.mockClear();
-    proposals.of.mockReturnValueOnce(proposalBefore.promise);
-    rowsBefore.resolve();
+    proposals.of.mockReturnValueOnce(proposalAskedWhileApproveRuns.promise);
+    rowsAskedBeforeApprove.resolve();
     await expect.poll(() => proposals.of.mock.calls.length).toBe(1);
     (button.element() as HTMLButtonElement).click();
 
-    // The proposal asked for while Approve ran answers after it, and the rows asked for after Approve are late.
-    const rowsAfter = held<void>();
-    list.mockImplementation((request) => rowsAfter.promise.then(() => loadRows(request)));
+    const lateRowsAskedAfterApprove = held<void>();
+    list.mockImplementation((request) => lateRowsAskedAfterApprove.promise.then(() => loadRows(request)));
     approval.resolve({ ok: true, data: { status: 'approved', approved: 1, approval_id: 7 } });
     await expect.element(screen.getByRole('status').getByText('Transaction approved')).toBeVisible();
-    proposalBefore.resolve(proposal);
+    proposalAskedWhileApproveRuns.resolve(proposal);
     await new Promise((resolve) => setTimeout(resolve, 50));
     await expect.element(button).toBeDisabled();
     (button.element() as HTMLButtonElement).click();
 
     expect(proposals.approve).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('dialog', { name: 'Add Expense' }).query()).toBeNull();
-    rowsAfter.resolve();
+    lateRowsAskedAfterApprove.resolve();
   });
 
   it('Enter on Approve approves transactions with the same match in a row', async () => {
     const fake = proposalsBackend([1, 2, 3].map((id) => ({ row: transaction(id), matches: [match()] })));
-    approvesInBackend(fake);
+    approveMakesExpenseOfWholeAmount(fake);
     const { proposals } = fake;
-    // The proposal arrives after Linked Records, which the panel asks for before it.
     const loadProposal = proposals.of.getMockImplementation() as typeof proposals.of;
-    proposals.of.mockImplementation(async (id) => {
+    const proposalAfterLinkedRecords = async (id: number) => {
       await new Promise((resolve) => setTimeout(resolve, 20));
       return loadProposal(id);
-    });
+    };
+    proposals.of.mockImplementation(proposalAfterLinkedRecords);
     const screen = await render(page());
     await openRow(screen, 'Payment 1');
     await expect.element(approveButton(screen)).toBeEnabled();
@@ -1886,12 +1846,12 @@ describe('Reconciliation page: proposals', () => {
       'Approve of the selection',
       async (screen) => {
         await table(screen).getByRole('checkbox').nth(1).click();
-        await approveSelectionByKeyboard(screen);
+        await approveSelectionCoveredByDetails(screen);
       },
     ],
   ])('after %s Approve and Edit of a match wait for the proposal of the next transaction', async (_name, write) => {
     const fake = proposalsBackend([1, 2].map((id) => ({ row: transaction(id), matches: [match()] })));
-    approvesInBackend(fake);
+    approveMakesExpenseOfWholeAmount(fake);
     const { proposals } = fake;
     const screen = await render(page());
     await openRow(screen, 'Payment 1');
@@ -1957,7 +1917,6 @@ describe('Reconciliation page: proposals', () => {
 
     await expect.element(screen.getByRole('status').getByText('1 approved.')).toBeVisible();
     expect(proposals.batchApprove).toHaveBeenCalledTimes(1);
-    // The next selection can be approved.
     await table(screen).getByRole('checkbox').nth(1).click();
     await expect.element(selectionApprove(screen)).toBeEnabled();
   });
@@ -2066,8 +2025,9 @@ describe('Reconciliation page: Approve for a selection', () => {
   it('the menu shows Sure proposals alone until the shared ones arrive, and those of an earlier selection never show', async () => {
     type Shared = Awaited<ReturnType<Api['proposals']['shared']>>;
     const { proposals } = proposalsBackend([1, 2, 3].map((id) => ({ row: transaction(id), matches: [match()] })));
-    const [first, second, third] = [held<Shared>(), held<Shared>(), held<Shared>()];
-    for (const { promise } of [first, second, third]) proposals.shared.mockReturnValueOnce(promise);
+    const [sharedOfFirst, sharedOfSecond, sharedOfThird] = [held<Shared>(), held<Shared>(), held<Shared>()];
+    for (const { promise } of [sharedOfFirst, sharedOfSecond, sharedOfThird])
+      proposals.shared.mockReturnValueOnce(promise);
     const screen = await render(page());
     await expect.element(table(screen).getByText('Payment 1')).toBeVisible();
     const open = async () => {
@@ -2078,8 +2038,7 @@ describe('Reconciliation page: Approve for a selection', () => {
       await userEvent.keyboard('{Escape}');
       await expect.element(browser.getByRole('menu')).not.toBeInTheDocument();
     };
-    /** Long enough for an answer to show. */
-    const settled = () => new Promise((resolve) => setTimeout(resolve, 100));
+    const longEnoughForAnAnswerToShow = () => new Promise((resolve) => setTimeout(resolve, 100));
 
     await table(screen).getByRole('checkbox').nth(1).click();
     await open();
@@ -2088,21 +2047,19 @@ describe('Reconciliation page: Approve for a selection', () => {
     await open();
     expect(proposals.shared.mock.calls).toEqual([[[1]], [[1, 2]]]);
 
-    // The answer of the first selection arrives while the menu of the second one is open.
-    first.resolve([{ key: 'food', label: 'Expense · Food' }]);
-    await settled();
+    sharedOfFirst.resolve([{ key: 'food', label: 'Expense · Food' }]);
+    await longEnoughForAnAnswerToShow();
     expect(menuLabels()).toEqual(['Sure proposals']);
-    second.resolve([{ key: 'home', label: 'Expense · Home' }]);
+    sharedOfSecond.resolve([{ key: 'home', label: 'Expense · Home' }]);
     await expect.poll(menuLabels).toEqual(['Sure proposals', 'Expense · Home']);
 
-    // The answer of the second selection stays away from the third one.
     await close();
     await table(screen).getByRole('checkbox').nth(1).click();
     await open();
-    await settled();
+    await longEnoughForAnAnswerToShow();
     expect(menuLabels()).toEqual(['Sure proposals']);
-    third.resolve([]);
-    await settled();
+    sharedOfThird.resolve([]);
+    await longEnoughForAnAnswerToShow();
     expect(menuLabels()).toEqual(['Sure proposals']);
   });
 
@@ -2146,20 +2103,19 @@ describe('Reconciliation page: Approve for a selection', () => {
     await openRow(screen, 'Payment 1');
     const loads = list.mock.calls.length;
 
-    await approveSelectionByKeyboard(screen);
+    await approveSelectionCoveredByDetails(screen);
     await expect.element(screen.getByRole('status').getByText('1 approved.')).toBeVisible();
     expect(proposals.batchApprove).toHaveBeenCalledWith([2]);
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(loads);
     await expect.element(table(screen).getByText('Payment 2')).toBeVisible();
 
-    // The details of another transaction would show once its records loaded.
-    await new Promise((resolve) => setTimeout(resolve, 300));
+    const longEnoughForRecordsOfAnotherTransaction = 300;
+    await new Promise((resolve) => setTimeout(resolve, longEnoughForRecordsOfAnotherTransaction));
     await expect.element(details(screen).getByText('Payment 1')).toBeVisible();
     expect(details(screen).getByText('Payment 2').query()).toBeNull();
   });
 });
 
-/** A match of Opposite side of transfer: the other side `+500.00 EUR` of Card of Privat on 4 Mar, pending. */
 const targetMatch = match({
   key: 'builtin|1|9',
   label: 'Transfer to Privat Card',
@@ -2298,7 +2254,6 @@ describe('Reconciliation page: matches with a target', () => {
 });
 
 describe('Reconciliation page: undo of approvals', () => {
-  /** The page on the tab Approved, with Payment 1 and Payment 2 approved. */
   async function approvedTab(setup: (stubs: ReturnType<typeof backend>['stubs']) => void = () => {}) {
     const { stubs, list } = backend([transaction(1), transaction(2)], { 1: [45], 2: [45] });
     setup(stubs);
@@ -2546,16 +2501,16 @@ describe('Reconciliation page: undo of approvals', () => {
 
     await screen.getByRole('group', { name: 'Approval', exact: true }).getByText('Automatic').click();
     await screen.getByRole('textbox', { name: 'Approved From' }).fill('2027-03-10');
-    await screen.getByRole('textbox', { name: 'Approved To' }).fill('2027-03');
+    const monthNotTypedWhole = '2027-03';
+    await screen.getByRole('textbox', { name: 'Approved To' }).fill(monthNotTypedWhole);
     await screen.getByRole('group', { name: 'Rule' }).getByRole('combobox').click();
     await browser.getByRole('option', { name: 'Shops' }).click();
     await userEvent.keyboard('{Escape}');
     const sent = { approval_source: ['auto'], approval_date: { from: '2027-03-10' }, approval_rule_id: [5] };
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ status: ['approved'], ...sent });
-    // A day that is not typed whole is not sent.
     expect(list.mock.lastCall?.[0]).toHaveProperty('approval_date', { from: '2027-03-10' });
-    // Nor is a day no month has, while a whole one sent before it goes.
-    await screen.getByRole('textbox', { name: 'Approved From' }).fill('2027-02-31');
+    const dayNoMonthHas = '2027-02-31';
+    await screen.getByRole('textbox', { name: 'Approved From' }).fill(dayNoMonthHas);
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('approval_date');
     await screen.getByRole('textbox', { name: 'Approved From' }).fill('2027-03-10');
     await screen.getByRole('textbox', { name: 'Approved To' }).fill('2027-03-12');
@@ -2577,7 +2532,7 @@ describe('Reconciliation page: undo of approvals', () => {
       { row: transaction(1), matches: [match()] },
       { row: transaction(2), matches: [match()] },
     ]);
-    approvesInBackend(setup);
+    approveMakesExpenseOfWholeAmount(setup);
     const counts = undoCounts({
       undone: 360,
       restored: 53,
@@ -2610,7 +2565,7 @@ describe('Reconciliation page: undo of approvals', () => {
       { row: transaction(1), matches: [match()] },
       { row: transaction(2), matches: [ignoreMatch] },
     ]);
-    approvesInBackend(setup);
+    approveMakesExpenseOfWholeAmount(setup);
     const screen = await render(page());
     await openRow(screen, 'Payment 1');
     const approve = details(screen).getByRole('region', { name: 'Proposal' }).getByRole('button', { name: 'Approve' });
@@ -2653,16 +2608,15 @@ describe('Reconciliation page: undo of approvals', () => {
 });
 
 describe('Reconciliation page: Make a rule', () => {
-  // The table stays beside the details panel, so another row can be opened with the panel open.
+  const tableBesideDetails = { width: 1600, height: 900 };
   beforeEach(async () => {
-    await browser.viewport(1600, 900);
+    await browser.viewport(tableBesideDetails.width, tableBesideDetails.height);
   });
   afterEach(async () => {
     localStorage.removeItem('offer-rule-after-new-record');
     await browser.viewport(414, 896);
   });
 
-  /** The stubs of the dialog of Make a rule over those of a backend. */
   const withRules = (stubs: ReturnType<typeof backend>['stubs']) =>
     installFakeApi({
       ...stubs,
@@ -2761,8 +2715,7 @@ describe('Reconciliation page: Make a rule', () => {
 });
 
 describe('Reconciliation page: New record of a debt', () => {
-  /** An open debt with an opening transaction, as Debt Repayment offers it. */
-  const listed = (id: number, name: string, direction: 'lent' | 'borrowed', opened = true) => ({
+  const listed = (id: number, name: string, direction: 'lent' | 'borrowed', hasOpening = true) => ({
     id,
     name,
     direction,
@@ -2776,10 +2729,9 @@ describe('Reconciliation page: New record of a debt', () => {
     status: 'open' as const,
     closed_on: null,
     difference: null,
-    opening_transaction_id: opened ? 50 + id : null,
+    opening_transaction_id: hasOpening ? 50 + id : null,
   });
 
-  /** The page with `-45 EUR Payment 1`, whose debt would be Lent, and the debts Anna (Lent), Bank (Borrowed), and Oleh (Borrowed, added by hand). */
   const debtBackend = () => {
     const { stubs } = backend([transaction(1)]);
     const create = vi.fn<Api['transactionLinks']['create']>(() =>
@@ -2849,13 +2801,11 @@ describe('Reconciliation page: New record of a debt', () => {
     await browser.getByRole('menuitem', { name: 'Debt Repayment' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Debt Repayment' });
     await dialog.getByRole('combobox', { name: 'Debt *' }).click();
-    // Money out repays a Borrowed debt; one added by hand takes no repayment.
-    expect(
-      browser
-        .getByRole('option')
-        .elements()
-        .map((option) => option.textContent),
-    ).toEqual(['Bank']);
+    const borrowedDebtsWithAnOpening = browser
+      .getByRole('option')
+      .elements()
+      .map((option) => option.textContent);
+    expect(borrowedDebtsWithAnOpening).toEqual(['Bank']);
     expect(debts.mock.calls[0]?.[0]).toMatchObject({ status: ['open', 'overdue'], no_opening: false });
     await browser.getByRole('option', { name: 'Bank' }).click();
     await expect.element(dialog.getByRole('textbox', { name: 'Original Amount *' })).toHaveValue('45');

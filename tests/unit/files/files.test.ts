@@ -3,7 +3,6 @@ import Papa from 'papaparse';
 import { FileService } from '@services';
 import type { ChooseSavePath, WriteFile } from '@services';
 
-/** A FileService whose dialog answers `path` and whose writes are recorded. */
 function newService(path: string | null = '/home/me/categories.csv') {
   const written: { path: string; text: string }[] = [];
   const bytes: { path: string; data: Uint8Array }[] = [];
@@ -67,9 +66,8 @@ describe('FileService.saveCsv', () => {
 });
 
 describe('FileService.savePng', () => {
-  // The first bytes of every PNG file.
-  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
-  const dataUrl = `data:image/png;base64,${Buffer.from(signature).toString('base64')}`;
+  const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+  const dataUrl = `data:image/png;base64,${Buffer.from(PNG_SIGNATURE).toString('base64')}`;
 
   it('writes the bytes of the PNG data URL to the chosen path, and returns the path', async () => {
     const { service, bytes, choose } = newService('/home/me/expenses.png');
@@ -79,7 +77,7 @@ describe('FileService.savePng', () => {
     expect(result).toEqual({ ok: true, data: { saved: true, path: '/home/me/expenses.png' } });
     expect(choose).toHaveBeenCalledWith('expenses-pie-chart-2025-EUR.png');
     expect(bytes.map(({ path, data }) => ({ path, data: [...data] }))).toEqual([
-      { path: '/home/me/expenses.png', data: signature },
+      { path: '/home/me/expenses.png', data: PNG_SIGNATURE },
     ]);
   });
 

@@ -12,21 +12,18 @@ const temp = tempFolder();
 const { dbPath, snapshotsFolder, at, snapshots } = temp;
 const makeMigrationsFolder = temp.migrationsFolder;
 
-/** Applies the migrations as a version of before `__app_migrations` did: Drizzle alone, on the database itself. */
-function migrateWithoutNames(migrationsFolder: string) {
+function migrateWithDrizzleAloneAsBeforeAppMigrations(migrationsFolder: string) {
   const sqlite = new Database(dbPath());
   migrate(drizzle(sqlite), { migrationsFolder });
   sqlite.close();
 }
 
-/** Adds a row to the table `items` of the database. */
 function insertItem(id: number) {
   const db = new Database(dbPath());
   db.prepare('INSERT INTO items (id) VALUES (?)').run(id);
   db.close();
 }
 
-/** Rows of the table `items` of the database. */
 function rows() {
   const db = new Database(dbPath());
   try {
@@ -36,7 +33,6 @@ function rows() {
   }
 }
 
-/** Columns of the table `items` of the database. */
 function columns() {
   const db = new Database(dbPath());
   try {
@@ -91,8 +87,8 @@ describe('runMigrations', () => {
   it('copies nothing when no migration is pending and every migration is named', () => {
     const folder = makeMigrationsFolder('v1', [INIT]);
     runMigrations(at(folder));
-    // A folder that takes no new file: a copy of the database would fail.
-    fs.chmodSync(temp.dir, 0o500);
+    const folderThatTakesNoNewFileSoACopyWouldFail = 0o500;
+    fs.chmodSync(temp.dir, folderThatTakesNoNewFileSoACopyWouldFail);
     try {
       expect(runMigrations(at(folder))).toEqual({
         success: true,
@@ -147,7 +143,7 @@ describe('runMigrations', () => {
   });
 
   it('records the name of every applied migration, also of the ones applied before the table existed', () => {
-    migrateWithoutNames(makeMigrationsFolder('old', [INIT]));
+    migrateWithDrizzleAloneAsBeforeAppMigrations(makeMigrationsFolder('old', [INIT]));
     runMigrations(at(makeMigrationsFolder('v2', [INIT, ADD_COLUMN])));
 
     expect(runMigrations(at(makeMigrationsFolder('empty', [])))).toEqual({
@@ -162,7 +158,7 @@ describe('runMigrations', () => {
 
   it('names by its date a migration that has no recorded name', () => {
     const dated = { ...ADD_COLUMN, when: new Date(2026, 11, 5, 14, 2).getTime() };
-    migrateWithoutNames(makeMigrationsFolder('newer', [INIT, dated]));
+    migrateWithDrizzleAloneAsBeforeAppMigrations(makeMigrationsFolder('newer', [INIT, dated]));
 
     expect(runMigrations(at(makeMigrationsFolder('v1', [INIT])))).toEqual({
       success: false,
@@ -203,7 +199,6 @@ describe('runMigrations', () => {
 describe('app migrations', () => {
   const appFolder = path.resolve('electron/db/migrations');
 
-  /** A copy of the app's migrations up to and including `lastTag`, as an older version shipped them. */
   function appMigrationsUpTo(lastTag: string): string {
     const journal = JSON.parse(fs.readFileSync(path.join(appFolder, 'meta/_journal.json'), 'utf-8')) as {
       entries: { tag: string }[];
@@ -309,9 +304,8 @@ describe('app migrations', () => {
     ]);
     expect(db.prepare('SELECT type FROM taxes ORDER BY id').all()).toEqual([{ type: 'unknown' }, { type: 'social' }]);
     expect(db.prepare("SELECT name FROM categories WHERE name = 'Rent'").get()).toEqual({ name: 'Rent' });
-    // The converted amounts stay.
     for (const table of ['commissions', 'taxes'])
-      expect(db.prepare(`SELECT source_id, amount FROM ${table}_converted`).all()).toEqual([
+      expect(db.prepare(`SELECT source_id, amount FROM ${table}_converted`).all(), 'converted amounts stay').toEqual([
         { source_id: 1, amount: 1.1 },
       ]);
     db.close();
@@ -359,8 +353,7 @@ describe('app migrations', () => {
     const columns = (db.prepare('PRAGMA table_info(dividends)').all() as { name: string }[]).map((c) => c.name);
     expect(columns).not.toContain('stock');
     expect(columns).not.toContain('category_id');
-    // The converted amounts stay.
-    expect(db.prepare('SELECT source_id, amount FROM dividends_converted').all()).toEqual([
+    expect(db.prepare('SELECT source_id, amount FROM dividends_converted').all(), 'converted amounts stay').toEqual([
       { source_id: 1, amount: 5.5 },
     ]);
     db.close();
@@ -446,8 +439,8 @@ describe('app migrations', () => {
   it('the migration gives stored linked taxes the base of their records, and the others unknown', () => {
     runMigrations(at(appMigrationsUpTo('0034_investment_amounts')));
     const old = new Database(dbPath());
-    // The base comes from the column of the link alone: the records are left out.
-    old.pragma('foreign_keys = OFF');
+    const baseFromTheLinkColumnAloneWithoutTheRecords = 'foreign_keys = OFF';
+    old.pragma(baseFromTheLinkColumnAloneWithoutTheRecords);
     const insert = old.prepare(
       `INSERT INTO taxes (id, date, original_amount, original_currency, withheld, income_id, transfer_id,
         investment_id, crypto_investment_id, dividend_id) VALUES (?, '2026-03-10', 1, 'EUR', 1, ?, ?, ?, ?, ?)`,

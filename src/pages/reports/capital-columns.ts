@@ -53,7 +53,6 @@ function amountTone(value: number, isDeduction = false): 'danger' | null {
   return null;
 }
 
-/** Builds rows, tax-due footer rows, and Total/Net Total row for Accounts & Cash Balances. */
 export function buildCapitalAccountsTable(
   report: CapitalAccountsReport,
   taxesDueByYear: { tax_year: number; due: number }[],
@@ -128,7 +127,6 @@ export function buildCapitalAccountsTable(
   return { rows, footerRows, total };
 }
 
-/** Columns for Accounts & Cash Balances table. */
 export function capitalAccountsColumns(currency: string): ReportColumn<CapitalAccountTableRow>[] {
   return [
     {
@@ -175,7 +173,6 @@ export function capitalAccountsColumns(currency: string): ReportColumn<CapitalAc
   ];
 }
 
-/** Builds rows for the original-currency drill-down of one account. */
 export function buildAccountDrilldownRows(row: CapitalAccountRow): CapitalAccountCurrencyRow[] {
   return row.currencies.map((item) => ({
     key: `${row.account_id}-${item.currency}`,
@@ -187,7 +184,6 @@ export function buildAccountDrilldownRows(row: CapitalAccountRow): CapitalAccoun
   }));
 }
 
-/** Columns for the original-currency drill-down table of an account. */
 export function accountDrilldownColumns(): ReportColumn<CapitalAccountCurrencyRow>[] {
   return [
     {
@@ -211,7 +207,6 @@ export function accountDrilldownColumns(): ReportColumn<CapitalAccountCurrencyRo
   ];
 }
 
-/** Builds rows for Capital Runway Scenarios table and CSV export. */
 export function buildRunwayScenarioRows(report: RunwayScenariosReport, basis: RunwayBasis): RunwayScenarioTableRow[] {
   return report.scenarios.map((scenario) => {
     const withoutPassive = scenario.without_passive[basis];
@@ -230,7 +225,6 @@ export function buildRunwayScenarioRows(report: RunwayScenariosReport, basis: Ru
   });
 }
 
-/** Columns for Capital Runway Scenarios table and CSV export. */
 export function runwayScenarioColumns(currency: string): ReportColumn<RunwayScenarioTableRow>[] {
   return [
     {

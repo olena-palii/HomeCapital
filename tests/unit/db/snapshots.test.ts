@@ -11,7 +11,6 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-/** A database with two recorded migrations; the time is 2026-12-05 14:02. */
 function database() {
   const paths = temp.at(temp.migrationsFolder('v2', [INIT, ADD_COLUMN]));
   runMigrations(paths);

@@ -44,8 +44,10 @@ function stackedBarChart(props: Partial<StackedBarChartProps> = {}) {
   );
 }
 
-/** Clicks the center of a bar path through the chart surface so Playwright never targets the tooltip cursor path. */
-async function clickBar(container: HTMLElement, bar: SVGPathElement) {
+async function clickBarCenterThroughTheSurfaceSoPlaywrightMissesTheRechartsTooltipCursor(
+  container: HTMLElement,
+  bar: SVGPathElement,
+) {
   const surface = container.querySelector<SVGSVGElement>('.recharts-surface')!;
   const surfaceBox = surface.getBoundingClientRect();
   const barBox = bar.getBoundingClientRect();
@@ -143,17 +145,19 @@ describe('StackedBarChart', () => {
     const rects = () => [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')];
     await expect.poll(() => rects()).toHaveLength(4);
 
-    // First bar of first series (Jan)
-    await clickBar(screen.container, rects()[0]);
+    const [janOfFirstSeries, futureFebOfFirstSeries] = rects();
+    await clickBarCenterThroughTheSurfaceSoPlaywrightMissesTheRechartsTooltipCursor(screen.container, janOfFirstSeries);
     expect(onBarClick).toHaveBeenCalledTimes(1);
     expect(onBarClick).toHaveBeenLastCalledWith(withFuturePoints[0]);
 
-    // Second bar of first series (Feb, future)
-    await clickBar(screen.container, rects()[1]);
+    await clickBarCenterThroughTheSurfaceSoPlaywrightMissesTheRechartsTooltipCursor(
+      screen.container,
+      futureFebOfFirstSeries,
+    );
     expect(onBarClick).toHaveBeenCalledTimes(1);
   });
 
-  it('keeps projected run-rate cap and Est. label on top of the stack after switching series', async () => {
+  it('keeps the Est. label above the dashed projected run-rate cap, and the cap on top of the stack, not at the baseline, after switching series', async () => {
     const activePassiveSeries: StackedBarSeries[] = [
       { key: 'active', name: 'Active', color: '#2563eb' },
       { key: 'passive', name: 'Passive', color: '#0891b2' },
@@ -195,7 +199,6 @@ describe('StackedBarChart', () => {
       expect(cap).toBeDefined();
       const capRect = cap.getBoundingClientRect();
       const labelRect = screen.getByText('Est. 25.7k €').element().getBoundingClientRect();
-      // Label sits above the dashed cap, and the cap sits in the upper half of the bar stack (not at the baseline).
       expect(labelRect.bottom).toBeLessThanOrEqual(capRect.top + 4);
       const allRects = [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')].map((p) =>
         p.getBoundingClientRect(),
@@ -221,7 +224,7 @@ describe('StackedBarChart', () => {
     await assertCapOnTop();
   });
 
-  it('with the grouped layout draws the series of a point side by side', async () => {
+  it('with the grouped layout draws the series of a point side by side: Sell right of Buy, on the same baseline', async () => {
     const groupedSeries: StackedBarSeries[] = [
       { key: 'buy', name: 'Buy', color: '#2563eb' },
       { key: 'sell', name: 'Sell', color: '#ea580c' },
@@ -240,7 +243,6 @@ describe('StackedBarChart', () => {
     await expect.poll(() => rects()).toHaveLength(4);
     const janBuy = rects()[0].getBoundingClientRect();
     const janSell = rects()[2].getBoundingClientRect();
-    // Side by side: Sell sits to the right of Buy and shares the same baseline.
     expect(janSell.left).toBeGreaterThanOrEqual(janBuy.right - 1);
     expect(Math.abs(janSell.bottom - janBuy.bottom)).toBeLessThanOrEqual(2);
   });

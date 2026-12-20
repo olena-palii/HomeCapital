@@ -2,13 +2,11 @@ import { describe, it, expect } from 'vitest';
 import type { StatementImportOptions } from '@services';
 import { HEADER, importInto, importSteps, picked, row, setup, stepOf } from './helpers';
 
-/** A file of these rows, dated by the given dates, each described by its number: `1`, `2`, and so on. */
 const dated = (...dates: string[]) => [
   HEADER,
   ...dates.map((date, i) => row({ date, bank_description: String(i + 1), original_amount: String(i + 1) })),
 ];
 
-/** The place of each row in its file, by description. */
 const positions = (services: ReturnType<typeof setup>['services']): Record<string, unknown> =>
   Object.fromEntries(
     picked(services, ['bank_description', 'statement_position']).map((t) => [
