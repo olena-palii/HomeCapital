@@ -8,7 +8,7 @@ export type MessageKind = 'success' | 'warning' | 'error';
 type Look = { box: string; icon: LucideIcon; iconColor: string; textColor: string };
 
 /**
- * The colors and icon of each kind ([user-interface.md 2.2](../../../docs/design/user-interface.md#22-message-boxes)):
+ * The colors and icon of each kind ([user-interface.md 2.2](../../../docs/user-interface.md#22-message-boxes)):
  * a soft background and border in the color of the kind, so a message stands out on the surface of a dialog, and its
  * title and text in the text shade of that color.
  */

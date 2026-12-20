@@ -13,7 +13,7 @@ export type CloseButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'ch
 };
 
 /**
- * The X that closes or clears something ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)):
+ * The X that closes or clears something ([user-interface.md 2](../../../docs/user-interface.md#2-components)):
  * a faint icon that darkens on hover, without a background. Every X of the app is this button.
  */
 export function CloseButton({

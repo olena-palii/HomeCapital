@@ -1,4 +1,4 @@
-// Chart colors (docs/design/user-interface.md 1.1, Chart Colors). Categories are drawn in their own color from the
+// Chart colors (docs/user-interface.md 1.1, Chart Colors). Categories are drawn in their own color from the
 // backend; these are for data without a color of its own. Each is a color of index.css, which the chart colors
 // chosen in Settings (chart-palettes.css) may show less saturated.
 

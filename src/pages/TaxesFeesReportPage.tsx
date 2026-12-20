@@ -394,7 +394,7 @@ function countryLabel(code: string | null, names: ReadonlyMap<string, string>): 
   return names.get(code) ?? code;
 }
 
-/** Reports → Taxes & Fees ([user-interface.md 6.3](../../docs/design/user-interface.md#63-reports-taxes--fees)). */
+/** Reports → Taxes & Fees ([user-interface.md 6.3](../../docs/user-interface.md#63-reports-taxes--fees)). */
 export function TaxesFeesReportPage({ scope, onOpenData, onOpenCurrencies }: TaxesFeesReportPageProps) {
   const { year, currency } = scope;
   const scopeKey = `${year}-${currency}`;

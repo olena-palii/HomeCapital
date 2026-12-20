@@ -120,7 +120,7 @@ export type FeeChooserProps = {
 
 /**
  * The chooser of the stored commissions or taxes to add to a record
- * ([user-interface.md 4.1](../../../docs/design/user-interface.md#fees)): a search, a card per fee with a checkbox,
+ * ([user-interface.md 4.1](../../../docs/user-interface.md#fees)): a search, a card per fee with a checkbox,
  * ticked by a click anywhere on the card, and Add, which takes every ticked one.
  */
 export function FeeChooser({ title, hint, emptyText, choices, onSearch, onAdd, onClose }: FeeChooserProps) {
@@ -285,7 +285,7 @@ export type RecordChooserProps<T extends string> = {
 
 /**
  * The chooser of the record a commission or a tax is for, or of the record a refund gives back
- * ([user-interface.md 4.1](../../../docs/design/user-interface.md#fees)): the fee or the refund as a card, a
+ * ([user-interface.md 4.1](../../../docs/user-interface.md#fees)): the fee or the refund as a card, a
  * search, the tables as a toggle, which keeps the search, and a card per record with Link.
  */
 export function RecordChooser<T extends string>({

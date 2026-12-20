@@ -9,7 +9,7 @@ export type TextInputProps = FieldProps & {
   placeholder?: string;
 };
 
-/** One-line text field of [user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields). */
+/** One-line text field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields). */
 export function TextInput({
   label,
   required,
@@ -38,7 +38,7 @@ export function TextInput({
   );
 }
 
-/** Text area of [user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields): three lines, longer text scrolls. */
+/** Text area of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields): three lines, longer text scrolls. */
 export function TextArea({
   label,
   required,

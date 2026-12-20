@@ -52,7 +52,7 @@ export type SelectProps<V extends string> = Omit<FieldProps, 'className'> & {
 };
 
 /**
- * Single-select dropdown of [user-interface.md 2](../../../docs/design/user-interface.md#2-components). The trigger is
+ * Single-select dropdown of [user-interface.md 2](../../../docs/user-interface.md#2-components). The trigger is
  * as wide as its longest label, up to 240px; a cut label is shown whole in a tooltip.
  */
 export function Select<V extends string>({

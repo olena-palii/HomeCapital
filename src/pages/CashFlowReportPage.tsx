@@ -355,7 +355,7 @@ function trendItemsOf(trends: CashFlowTrends, selectedYear: number): CategorySpa
   return trendItems(trends.rows, (key) => TREND_META[key], selectedYear);
 }
 
-/** Reports → Cash Flow ([user-interface.md 6.5](../../docs/design/user-interface.md#65-reports-cash-flow)). */
+/** Reports → Cash Flow ([user-interface.md 6.5](../../docs/user-interface.md#65-reports-cash-flow)). */
 export function CashFlowReportPage({ scope, onOpenCurrencies }: CashFlowReportPageProps) {
   const { year, currency } = scope;
 

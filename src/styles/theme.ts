@@ -1,4 +1,4 @@
-// The appearance of the app (docs/design/user-interface.md 1.1): which set of color roles of index.css and
+// The appearance of the app (docs/user-interface.md 1.1): which set of color roles of index.css and
 // themes.css, and which chart colors of chart-palettes.css, are in use.
 
 /** The two kinds of theme: each named theme is one or the other. */

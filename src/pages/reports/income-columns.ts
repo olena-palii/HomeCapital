@@ -137,7 +137,7 @@ export type IncomeBreakdownColumnsOptions = {
 };
 
 /**
- * Columns of the unified Income Breakdown table ([user-interface.md 6.2](../../../docs/design/user-interface.md#62-reports-incomes)).
+ * Columns of the unified Income Breakdown table ([user-interface.md 6.2](../../../docs/user-interface.md#62-reports-incomes)).
  */
 export function incomeBreakdownColumns({
   currency,

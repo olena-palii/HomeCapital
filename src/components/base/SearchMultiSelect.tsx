@@ -50,7 +50,7 @@ function selectedLabel(count: number): string {
 }
 
 /**
- * Label of the trigger, as of `MultiSelect` ([user-interface.md 2.1](../../../docs/design/user-interface.md#21-multi-select-dropdown)).
+ * Label of the trigger, as of `MultiSelect` ([user-interface.md 2.1](../../../docs/user-interface.md#21-multi-select-dropdown)).
  * @returns the all label, the placeholder, the one chosen option's label, or "{N} selected".
  */
 function triggerLabel<V extends string>({ value, options, placeholder, allLabel }: SearchMultiSelectProps<V>): string {
@@ -68,7 +68,7 @@ function labelCandidates<V extends string>({ options, placeholder, allLabel }: S
 
 /**
  * Multi-select dropdown with a search field, for a long list such as currencies
- * ([user-interface.md 2.1](../../../docs/design/user-interface.md#21-multi-select-dropdown)). The trigger looks like
+ * ([user-interface.md 2.1](../../../docs/user-interface.md#21-multi-select-dropdown)). The trigger looks like
  * `MultiSelect`; the list searches like `SearchSelect`.
  */
 export function SearchMultiSelect<V extends string>(props: SearchMultiSelectProps<V>) {

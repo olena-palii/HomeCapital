@@ -45,7 +45,7 @@ function partErrors(fieldErrors: SaveErrors['fields'], id: string): Partial<Reco
   );
 }
 
-/** Add / Edit dialog of [user-interface.md 4.2](../../../docs/design/user-interface.md#42-add--edit-dialog). */
+/** Add / Edit dialog of [user-interface.md 4.2](../../../docs/user-interface.md#42-add--edit-dialog). */
 export function RecordDialog<TValues, TChoices = object>({
   title,
   mode = 'add',

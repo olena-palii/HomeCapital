@@ -30,7 +30,7 @@ export type DonutChartProps = {
   onSelectSlice?: (key: string) => void;
 };
 
-/** Donut of amounts with a legend ([user-interface.md 6.1](../../../docs/design/user-interface.md#expenses-by-category-donut-chart)). */
+/** Donut of amounts with a legend ([user-interface.md 6.1](../../../docs/user-interface.md#expenses-by-category-donut-chart)). */
 export function DonutChart({ slices, total, currencySymbol, otherSlices, onSelectSlice }: DonutChartProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 

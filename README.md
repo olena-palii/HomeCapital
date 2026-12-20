@@ -166,11 +166,11 @@ The app is written with AI coding agents ([Claude Code](https://claude.com/claud
 with a design, a plan, tests first, and its docs. The steps are [skills](.claude/skills/) of this repository:
 
 - `grill-me`: interview about an idea until the decisions are clear.
-- `plan`: write a design and a plan, approved before any code ([docs/design](docs/design/),
-  [docs/plans](docs/plans/)).
+- `plan`: write a design and a plan, approved before any code. They are temporary working files of the release, not
+  kept in the repository.
 - `tdd`: build the plan one behavior at a time, a failing test first.
 - `refactor`: clean the code up once the behaviors pass.
-- `document-feature`: write the doc of the feature.
+- `document-feature`: write the doc of the feature, with what lasts of its design and plan.
 - `update-changelog`: add the release to the [changelog](CHANGELOG.md).
 - `pull-request`: open the pull request, check it, and merge it.
 - `backfill-tests`: add tests for behavior that has none.

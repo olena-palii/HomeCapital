@@ -26,7 +26,7 @@ export type FieldControlProps = {
   'aria-describedby'?: string;
 };
 
-/** Label above, with its info icon, and error under a field of [user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields). */
+/** Label above, with its info icon, and error under a field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields). */
 export function FieldFrame({
   label,
   required,

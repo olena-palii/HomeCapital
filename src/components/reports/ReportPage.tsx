@@ -19,7 +19,7 @@ export type ReportPageProps = {
   children: ReactNode;
 };
 
-/** A report or comparison page: its title and its sections ([user-interface.md 4.7](../../../docs/design/user-interface.md#47-report-page)). */
+/** A report or comparison page: its title and its sections ([user-interface.md 4.7](../../../docs/user-interface.md#47-report-page)). */
 export function ReportPage({
   title,
   stale = false,

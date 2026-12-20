@@ -3,7 +3,7 @@ import type { LucideIcon } from 'lucide-react';
 import { StatusBadge } from './StatusBadge';
 import type { StatusKind, StatusVariant } from './StatusBadge';
 
-/** The states a sync badge shows ([user-interface.md 3.2](../../../docs/design/user-interface.md#sync-indicator)). */
+/** The states a sync badge shows ([user-interface.md 3.2](../../../docs/user-interface.md#sync-indicator)). */
 /** `unverified` is of a stock only: the prices source does not know its ticker. */
 export type SyncBadgeState = 'checking' | 'synced' | 'outdated' | 'missing' | 'unverified';
 export type SyncBadgeVariant = 'pill' | 'dot';

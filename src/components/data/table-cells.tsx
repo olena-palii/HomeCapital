@@ -5,7 +5,7 @@ import { Tooltip, useIsTextCut } from '../base';
 import type { LucideIcon } from 'lucide-react';
 import type { CellValue, ColumnKind } from './types';
 
-/** What a cell of a kind shows for its value ([user-interface.md 1.4](../../../docs/design/user-interface.md#14-value-formats)). */
+/** What a cell of a kind shows for its value ([user-interface.md 1.4](../../../docs/user-interface.md#14-value-formats)). */
 export function CellContent({
   kind,
   value,

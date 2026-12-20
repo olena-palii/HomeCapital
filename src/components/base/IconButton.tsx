@@ -11,7 +11,7 @@ export type IconButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'chi
   shortcut?: string;
 };
 
-/** Icon-only button of the header ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** Icon-only button of the header ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function IconButton({ icon: Icon, label, shortcut, className, type = 'button', ...props }: IconButtonProps) {
   const tooltip = shortcut ? (
     <span className="flex items-center gap-2">

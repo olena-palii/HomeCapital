@@ -35,7 +35,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   spinning?: boolean;
 };
 
-/** Button of [user-interface.md 2](../../../docs/design/user-interface.md#2-components). */
+/** Button of [user-interface.md 2](../../../docs/user-interface.md#2-components). */
 export function Button({
   variant,
   size = 'standard',

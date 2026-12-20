@@ -8,7 +8,7 @@ function filled(row: string[]): number {
 
 /**
  * The header row of a file that may start with summary rows above its table
- * ([user-interface.md 4.5](../../docs/design/user-interface.md#file-settings)).
+ * ([user-interface.md 4.5](../../docs/user-interface.md#file-settings)).
  * @param rows - the rows of the file as read.
  * @returns the number, from 1, of the first of the top rows with as many cells as most rows have (of two numbers of
  * cells as common, the larger) and more than half of them filled; 1 when none of the top rows has.

@@ -1,6 +1,6 @@
 # Renderer
 
-The interface of the app: React, styled with Tailwind CSS. What it shows is described in [docs/design/user-interface.md](../docs/design/user-interface.md).
+The interface of the app: React, styled with Tailwind CSS. What it shows is described in [docs/user-interface.md](../docs/user-interface.md).
 
 ## Structure
 

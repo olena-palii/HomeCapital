@@ -61,7 +61,7 @@ function searchGroups<T extends string>(groups: readonly IconGroup<T>[], search:
 }
 
 /**
- * Icon field of [user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields): a button that shows
+ * Icon field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields): a button that shows
  * the chosen icon and opens a grid of every icon, by group.
  */
 export function IconField<T extends string>({

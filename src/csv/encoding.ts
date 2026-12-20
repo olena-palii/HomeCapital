@@ -64,7 +64,7 @@ function centralSigns(central: string, western: string): number {
 }
 
 /**
- * The encoding of a file's bytes ([user-interface.md 4.5](../../docs/design/user-interface.md#file-settings)).
+ * The encoding of a file's bytes ([user-interface.md 4.5](../../docs/user-interface.md#file-settings)).
  * @param bytes - the whole file.
  * @returns UTF-8 when the bytes are UTF-8, otherwise the Windows encoding with the most plausible words in the
  * first 64 KB; a tie goes to 1251, then 1252, then 1250, but between 1252 and 1250 to 1250 when at least a tenth

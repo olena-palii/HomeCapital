@@ -20,7 +20,7 @@ if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => (tabbing = false), true);
 }
 
-/** Tooltip above the element, or below when there is no room ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** Tooltip above the element, or below when there is no room ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function Tooltip({ content, children, disabled }: TooltipProps) {
   // Always controlled: switching `open` between a value and undefined would make Radix warn.
   const [open, setOpen] = useState(false);
