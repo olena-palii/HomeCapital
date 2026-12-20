@@ -1134,7 +1134,7 @@ describe('Transactions page import', () => {
     expect(steps?.[0].amount_includes_commission).toBe(true);
   });
 
-  it('the import sends the steps with the institution, the account of the file, the period, and the format', async () => {
+  it('the import sends the steps with the institution, the account of the file, the period, the format, and the rows of the file', async () => {
     const statementDates = vi.fn<Api['transactions']['statementDates']>(() =>
       Promise.resolve({ dateFormat: 'YYYY-MM-DD', from: '2025-03-01', to: '2025-03-04' }),
     );
@@ -1181,6 +1181,11 @@ describe('Transactions page import', () => {
       format_id: 10,
       time_zone: 'UTC',
       row_order: 'auto',
+      file_rows: [
+        ['Date', 'Amount', 'Description'],
+        ['2025-03-01', '-5', 'Tea'],
+        ['2025-03-04', '20', 'Refund'],
+      ],
     });
   });
 

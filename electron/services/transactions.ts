@@ -115,6 +115,9 @@ const CURRENCY_CELL = '\u0000currency';
 /** Header of the column a statement import adds when no column holds the time: the time of the date cell. */
 const TIME_CELL = '\u0000time';
 
+/** Header of the column a statement import adds, not read, for the number in the file of each row. */
+const POSITION_CELL = '\u0000position';
+
 export const errorCurrencyRequired = 'Currency is required';
 export const errorAccountNumberDigits = 'Account number needs four digits';
 export const errorAccountRequired = 'Account is required';
@@ -510,6 +513,11 @@ export type StatementImportOptions = Omit<ImportOptions, 'columns'> & {
   time_zone?: string;
   /** Which end of the file holds its oldest row. Default `auto`: the earlier of the first and the last date. */
   row_order?: RowOrder;
+  /**
+   * The rows of the file from its header row on, header first, as the file has them; `positions` of a step count
+   * from its first row after the header. With them, the tables of the result hold these rows, not the rows of the steps.
+   */
+  file_rows?: string[][];
 };
 
 /** What one step of a statement import did with its rows. */
@@ -848,6 +856,8 @@ export class TransactionService extends ConvertedService<
         let created: number[] = [];
         const done = this.order.moving((): Result<StatementImportResult> => {
           const results: ImportResult[] = [];
+          /** The rows of the file each step failed, skipped as duplicates, and changed, by their number in the file. */
+          const fileTables: FileTables = { failed: [], duplicates: [], changed: [] };
           const readRows: TransactionInsert[] = [];
           const written: (StatementWrite & { account_id: number })[] = [];
           try {
@@ -858,13 +868,14 @@ export class TransactionService extends ConvertedService<
               const timeFromDate = !keys.includes('time') && dateAt >= 0;
               // The currency of a row: its cell, else the currency of the card that named its account.
               const currencyAt = keys.indexOf('original_currency');
-              const readCells = (row: string[]) => {
+              const readCells = (row: string[], index: number) => {
                 const cells = header.map((_, i) => row[i] ?? '');
                 const time = timeFromDate ? [readTimeAfterDate(row[dateAt] ?? '') ?? ''] : [];
                 const account = accountCell(row, setAt, cardAt, numberAt);
                 const currency =
                   (currencyAt >= 0 ? (row[currencyAt] ?? '').trim() : '') || account.card?.currency || '';
-                return [...cells, account.cell, currency, ...time];
+                const position = options.file_rows ? [String(step.positions?.[index] ?? index + 1)] : [];
+                return [...cells, account.cell, currency, ...time, ...position];
               };
               const mapping = Object.fromEntries(
                 header.map((h, i) => [
@@ -872,7 +883,12 @@ export class TransactionService extends ConvertedService<
                   ROW_ACCOUNT_FIELDS.includes(keys[i]) || keys[i] === 'original_currency' ? '' : keys[i],
                 ]),
               );
-              const added = [ACCOUNT_ID_CELL, CURRENCY_CELL, ...(timeFromDate ? [TIME_CELL] : [])];
+              const added = [
+                ACCOUNT_ID_CELL,
+                CURRENCY_CELL,
+                ...(timeFromDate ? [TIME_CELL] : []),
+                ...(options.file_rows ? [POSITION_CELL] : []),
+              ];
               const addedColumns = {
                 [ACCOUNT_ID_CELL]: 'account_id',
                 [CURRENCY_CELL]: 'original_currency',
@@ -890,6 +906,7 @@ export class TransactionService extends ConvertedService<
                   onDuplicate: 'skip',
                   origin: 'imported',
                 });
+                if (options.file_rows) addFileRows(fileTables, result, header.length + added.indexOf(POSITION_CELL));
                 results.push(withoutAddedColumns(result, header.length, added.length));
               } finally {
                 this.stepPositions = [];
@@ -952,16 +969,20 @@ export class TransactionService extends ConvertedService<
               updated: sum('updated'),
               duplicates: sum('duplicates'),
               failed: sum('failed'),
-              duplicateRows: mergeTables(results.map((result) => result.duplicateRows)),
-              failedRows: mergeTables(
-                results.map((result) => result.failedRows),
-                1,
-              ),
+              ...(options.file_rows
+                ? fileTablesOf(options.file_rows, fileTables)
+                : {
+                    duplicateRows: mergeTables(results.map((result) => result.duplicateRows)),
+                    failedRows: mergeTables(
+                      results.map((result) => result.failedRows),
+                      1,
+                    ),
+                    changedRows: mergeTables(results.map((result) => result.changedRows ?? [])),
+                  }),
               dateFormat,
               numberFormat: results[0]?.numberFormat ?? options.numberFormat ?? DEFAULT_NUMBER_FORMAT,
               created: {},
               changed: sum('changed'),
-              changedRows: mergeTables(results.map((result) => result.changedRows ?? [])),
               statement_import_id: statementImportId,
               steps: results.map((result, index) => ({
                 name: steps[index].name,
@@ -2073,6 +2094,65 @@ function changesOf(keys: string[], stored: TransactionDto, values: Partial<Trans
   const before = stored as Record<string, unknown>;
   const after = values as Record<string, unknown>;
   return Object.fromEntries(keys.map((key) => [key, [before[key] ?? null, after[key]]]));
+}
+
+/** The rows of the file a statement import failed, with their reasons, skipped as duplicates, and changed. */
+type FileTables = {
+  failed: { position: number; error: string }[];
+  duplicates: number[];
+  changed: number[];
+};
+
+/**
+ * Adds the rows of the file one step failed, skipped, and changed to the tables of the import.
+ * @param tables - the tables of the import so far.
+ * @param result - the result of the step, its rows with the number in the file of each.
+ * @param positionAt - the column of that number.
+ */
+function addFileRows(tables: FileTables, result: ImportResult, positionAt: number): void {
+  const position = (cells: string[]) => Number(cells[positionAt]);
+  for (const cells of result.failedRows.slice(1))
+    tables.failed.push({ position: position(cells), error: cells[cells.length - 1] });
+  for (const cells of result.duplicateRows.slice(1)) tables.duplicates.push(position(cells));
+  for (const cells of (result.changedRows ?? []).slice(1)) tables.changed.push(position(cells));
+}
+
+/**
+ * The tables of a statement import as rows of its file: the header of the file, then each row once, in file order.
+ * A failed row ends with an `Error` column; a row two steps failed gives each reason once.
+ * @param fileRows - the rows of the file from its header row on, header first.
+ * @param tables - the rows of the file the steps failed, skipped, and changed.
+ */
+function fileTablesOf(
+  fileRows: string[][],
+  tables: FileTables,
+): Pick<StatementImportResult, 'failedRows' | 'duplicateRows' | 'changedRows'> {
+  const [header = []] = fileRows;
+  const table = (positions: number[]) => {
+    const unique = [...new Set(positions)].sort((a, b) => a - b);
+    return unique.length === 0 ? [] : [header, ...unique.map((position) => fileRows[position] ?? [])];
+  };
+  const errors = new Map<number, string[]>();
+  for (const { position, error } of tables.failed) {
+    const reasons = errors.get(position) ?? [];
+    if (!reasons.includes(error)) reasons.push(error);
+    errors.set(position, reasons);
+  }
+  const failed = [...errors.keys()].sort((a, b) => a - b);
+  return {
+    failedRows:
+      failed.length === 0
+        ? []
+        : [
+            [...header, 'Error'],
+            ...failed.map((position) => [
+              ...header.map((_, i) => fileRows[position]?.[i] ?? ''),
+              (errors.get(position) ?? []).join('; '),
+            ]),
+          ],
+    duplicateRows: table(tables.duplicates),
+    changedRows: table(tables.changed),
+  };
 }
 
 /**

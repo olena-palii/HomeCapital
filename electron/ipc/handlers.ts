@@ -73,7 +73,7 @@ function isLogged(method: string): boolean {
  * Short form of a call's arguments for the log, so an imported file or a long id list never floods it.
  * @param method - called method.
  * @param args - the call's arguments.
- * @returns for `importStatement` and `statementDates`, and the one step of `statementAmounts`, the name, the row count, and the header of each step, and the options; for `importFile`, the length of the text and the options; for `saveCsv`, the file name and the row count,
+ * @returns for `importStatement` and `statementDates`, and the one step of `statementAmounts`, the name, the row count, and the header of each step, and the options with the row count of `file_rows`; for `importFile`, the length of the text and the options; for `saveCsv`, the file name and the row count,
  * never the cells; for `savePng`, the file name and the length of the image data, never the image; for a batch call on an id list, the number of ids (and the patch); otherwise the arguments as JSON.
  */
 function summarizeArgs(method: string, args: unknown[]): string {
@@ -88,7 +88,10 @@ function summarizeArgs(method: string, args: unknown[]): string {
         header,
       }),
     );
-    return `steps=${JSON.stringify(steps)} options=${JSON.stringify(second ?? {})}`;
+    // The rows of the file go by their number, never a cell.
+    const options = { ...((second ?? {}) as Record<string, unknown>) };
+    if (Array.isArray(options.file_rows)) options.file_rows = Math.max(0, options.file_rows.length - 1);
+    return `steps=${JSON.stringify(steps)} options=${JSON.stringify(options)}`;
   }
   if (method === 'importFile')
     return `chars=${typeof first === 'string' ? first.length : 0} options=${JSON.stringify(second ?? {})}`;

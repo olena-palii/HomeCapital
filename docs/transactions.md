@@ -189,6 +189,9 @@ account can be checked against what the institution says, and browse them in one
 - [ ] The period is in the dates of the file: a period that leaves the date of an operation of the file
       outside rejects the import with `Period must include every transaction of the file`.
 - [ ] A row that fails is reported with its reason under the header of the file; the other rows are stored.
+- [ ] The rows with errors, the duplicates, and the changed rows download as the file has them, under its header row:
+      every cell with the sign of the amount it has in the file, without the values set by hand, in file order. A row two steps
+      failed shows once, with each reason once. A file of them, corrected, imports again by the same format.
 - [ ] The import is all or nothing beyond its failed rows: when it is rejected, neither its transactions, its
       statement, nor the accounts it created are kept.
 

@@ -703,7 +703,13 @@ describe('StatementWizard: without a format', () => {
           positions: [1, 2],
         },
       ],
-      { fileName: 'statement.csv', values: {}, timeZone: 'Europe/Kyiv', rowOrder: 'auto' },
+      {
+        fileName: 'statement.csv',
+        rows: southCsv.split('\n').map((line) => line.split(',')),
+        values: {},
+        timeZone: 'Europe/Kyiv',
+        rowOrder: 'auto',
+      },
     );
   });
 });
@@ -843,7 +849,7 @@ describe('StatementWizard: Preview and Result', () => {
     await expect.element(unmatched(dialog)).not.toBeInTheDocument();
   });
 
-  it('the import gets the rows and the columns of every step, the account of the file, and the id of the format', async () => {
+  it('the import gets the rows and the columns of every step, the rows of the file, the account of the file, and the id of the format', async () => {
     const onImport = vi.fn(() => Promise.resolve(outcome()));
     const dialog = await opened(cardCsv, { onImport });
     await dialog.getByRole('textbox', { name: 'Account' }).fill('Black');
@@ -872,6 +878,7 @@ describe('StatementWizard: Preview and Result', () => {
     });
     expect(more).toEqual({
       fileName: 'statement.csv',
+      rows: cardCsv.split('\n').map((line) => line.split(',')),
       values: {},
       account: 'Black',
       formatId: 1,

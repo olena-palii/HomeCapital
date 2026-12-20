@@ -41,8 +41,9 @@ deletes the demo.
 
 ## Install
 
-Download the installer of your system from the releases: `HomeCapital-Mac-<version>-Installer.dmg`,
-`HomeCapital-Windows-<version>-Setup.exe`, or `HomeCapital-Linux-<version>.AppImage`.
+Download the installer of your system from the [releases](https://github.com/olena-palii/HomeCapital/releases):
+`HomeCapital-Mac-<version>-Installer.dmg`, `HomeCapital-Windows-<version>-Setup.exe`, or
+`HomeCapital-Linux-<version>.AppImage`.
 
 The app is not signed. At its first start macOS says that it cannot check the app: open System Settings → Privacy &
 Security, and click Open Anyway next to the message about Home Capital. Windows shows a SmartScreen warning: click
