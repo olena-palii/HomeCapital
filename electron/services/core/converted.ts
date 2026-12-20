@@ -1,6 +1,7 @@
 import type { ColumnConditions, FilterOptions, ListResult, RateMatch, ReadRepository, Repository, SortSpec } from '@db';
 import { log } from '@logger';
 import { ImportService } from './service';
+import { DEFAULT_PAGE_SIZE } from './service';
 import type { DuplicatePolicy, ListOptions, TableSelection, UpdateResult, WriteCounts } from './service';
 import { errorNotFound } from './errors';
 import type { Issue, Result } from './errors';
@@ -328,7 +329,7 @@ export abstract class ConvertedService<
       return { ...result, summary: this.unconvertedSummary(rest as FilterDtoOf<TFields>, currency, result.total) };
     }
     const page = Math.max(1, rest.page ?? 1);
-    const size = Math.max(1, rest.size ?? 20);
+    const size = Math.max(1, rest.size ?? DEFAULT_PAGE_SIZE);
     const filter = this.convertedFilter(rest, currency);
     const { count, summary } = this.listTotals(filter, withSummary);
     const result = this.readRepository.list(

@@ -110,6 +110,8 @@ function manualPatch(patch: Record<string, unknown>): Record<string, unknown> {
   return Object.keys(patch).length > 0 ? { ...patch, origin: 'manual' } : patch;
 }
 
+export const DEFAULT_PAGE_SIZE = 20;
+
 const DUPLICATE: Result<never> = { ok: false, issues: [{ message: errorDuplicate }] };
 
 /** Messages of a failed row, as one cell of the import error table. */
@@ -151,10 +153,10 @@ export abstract class ReadService<
     return this.repository.find({ id } as Partial<TRow>)[0] ?? null;
   }
 
-  /** `page` is 1-based and clamped to `>= 1`; `size` is clamped to `>= 1` (default 20). */
+  /** `page` is 1-based; `page` and `size` are at least 1. */
   list(options: ListOptions<FilterDtoOf<TFields>, TRow> = {}): ListResult<TRow & LabelsOf<TFields>> {
     const page = Math.max(1, options.page ?? 1);
-    const size = Math.max(1, options.size ?? 20);
+    const size = Math.max(1, options.size ?? DEFAULT_PAGE_SIZE);
     const result = this.repository.list({
       ...this.toRepoFilter(options),
       sort: this.toRepoSort(options.sortBy, options.sortOrder),

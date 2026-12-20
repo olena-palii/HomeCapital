@@ -41,7 +41,7 @@ export interface StoredRates {
 }
 
 /** Conversions in one run above which rates are read per currency pair instead of per conversion. */
-const BULK_SIZE = 50;
+const BULK_LOOKUP_THRESHOLD = 50;
 
 /**
  * Keeps one `<source>_converted` table up to date: one row per source row and default currency.
@@ -62,7 +62,7 @@ export class Converter {
    */
   refresh(rows: ConvertibleRow[]): RateChange[] {
     const currencies = this.defaults();
-    const rates = this.rates.storedRates(rows.length * currencies.length > BULK_SIZE);
+    const rates = this.rates.storedRates(rows.length * currencies.length > BULK_LOOKUP_THRESHOLD);
     const lacking: RateChange[] = [];
     for (let i = 0; i < rows.length; i += CHUNK_SIZE) {
       const part = rows.slice(i, i + CHUNK_SIZE);
@@ -86,7 +86,7 @@ export class Converter {
   onDefaultAdded(code: string): void {
     const covered = new Set(this.converted.find({ currency: code }).map((r) => r.source_id));
     const missing = this.source.find({}).filter((r) => !covered.has(r.id));
-    const rates = this.rates.storedRates(missing.length > BULK_SIZE);
+    const rates = this.rates.storedRates(missing.length > BULK_LOOKUP_THRESHOLD);
     this.converted.replace(missing.map((row) => this.convert(rates, row, code)));
   }
 
@@ -162,7 +162,7 @@ export class Converter {
    * rows whose amount or rate match changed.
    */
   private rewrite(rows: ConvertedRow[]): void {
-    const rates = this.rates.storedRates(rows.length > BULK_SIZE);
+    const rates = this.rates.storedRates(rows.length > BULK_LOOKUP_THRESHOLD);
     const changed = rows
       .map((row) => ({ before: row, after: this.convert(rates, { ...row, id: row.source_id }, row.currency) }))
       .filter(({ before, after }) => before.amount !== after.amount || before.rate_match !== after.rate_match);

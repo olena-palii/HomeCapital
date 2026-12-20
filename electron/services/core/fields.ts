@@ -319,7 +319,7 @@ export abstract class NumberField extends Field {
   /**
    * @param name - field name used in error messages.
    * @param lowerBound - adds the lower bound check to a number schema.
-   * @param decimals - the most decimals a value may have; any number, compared to 2 decimals, when not set.
+   * @param decimals - the most decimals a value may have; any number when not set.
    */
   constructor(
     private readonly name: string,
@@ -354,9 +354,9 @@ export abstract class NumberField extends Field {
     return z.preprocess(parseNumber(numberFormat), this.isOptional ? schema.optional() : schema);
   }
 
-  /** Numbers equal to 2 decimals, or to the decimals of the field, are the same: `10.5`, `10.50`, `10.501`. */
+  /** Numbers equal to the decimals of the field, or `DEFAULT_MATCH_DECIMALS`, match: `10.5`, `10.50`, `10.501`. */
   matchKey(value: unknown): unknown {
-    return typeof value === 'number' ? value.toFixed(this.decimals ?? 2) : value;
+    return typeof value === 'number' ? value.toFixed(this.decimals ?? DEFAULT_MATCH_DECIMALS) : value;
   }
 
   exportFormat(value: unknown): string {
@@ -388,6 +388,8 @@ export class NonNegativeNumberField extends NumberField {
     super(name, (schema) => schema.gte(0, errorNonNegative(name)), decimals);
   }
 }
+
+const DEFAULT_MATCH_DECIMALS = 2;
 
 /** The names of the date fields whose check against today is waived while `withoutFutureCheck` runs. */
 const waived = new Set<string>();

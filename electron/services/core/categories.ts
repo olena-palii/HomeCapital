@@ -9,6 +9,8 @@ import type { CreateInputOf, Field, FilterDtoOf } from './fields';
 /** Id of the built-in Unknown category in every category table. */
 export const UNKNOWN_CATEGORY_ID = 0;
 
+const RULE_TABLES = ['rule_results', 'rule_categories'];
+
 const IMMUTABLE: Result<never> = { ok: false, issues: [{ message: errorImmutableCategory }] };
 const BUILT_IN_NAME: Result<never> = { ok: false, issues: [{ field: 'name', message: errorBuiltInCategoryName }] };
 
@@ -28,8 +30,7 @@ export abstract class CategoryServiceBase<
 
   /** A category a result of a rule or the categories of Vacations point at names the rules, not their tables. */
   protected override referencedMessage(referencedBy: string): string {
-    const ofRules = referencedBy === 'rule_results' || referencedBy === 'rule_categories';
-    return super.referencedMessage(ofRules ? 'rules' : referencedBy);
+    return super.referencedMessage(RULE_TABLES.includes(referencedBy) ? 'rules' : referencedBy);
   }
 
   /** A category another service's import adds gets a color of its own, unlike the other categories. */
