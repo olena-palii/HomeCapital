@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import pluralize from 'pluralize';
 import {
+  capitalize,
   errorFormat,
   errorDateBefore,
   errorFutureDate,
@@ -709,10 +710,6 @@ export class ForeignIdField<
   toRepoOneOf(input: TFilter[] | undefined): TFilter[] | undefined {
     return input && input.length > 0 ? input : undefined;
   }
-}
-
-export function capitalize(text: string): string {
-  return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 /**
