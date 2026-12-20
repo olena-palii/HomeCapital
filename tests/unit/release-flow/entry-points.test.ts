@@ -44,6 +44,8 @@ describe('the commands of package.json', SLOW, () => {
     expect(scripts).toMatchObject({
       'sync:main': `${cli} sync`,
       'check:release': `${cli} check`,
+      // The hook of a checkout older than check:full still runs check:all, which is the release check now.
+      'check:all': `${cli} check`,
       'check:full': `${cli} full`,
       'pr:ready': `${cli} ready`,
       'pr:merge': `${cli} merge`,
