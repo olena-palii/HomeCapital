@@ -6,6 +6,7 @@ import {
   baseOptionsSql,
   baseProposalsSql,
   linkedCandidatesSql,
+  replacing,
   reviewedOptions,
 } from './schema/proposalCandidates';
 import type { countingCandidatesView } from './schema/proposalCandidates';
@@ -45,7 +46,7 @@ const VIEW_SELECTS_OVER_SCOPE_CANDIDATES_ALONE = [
   `bo as (${baseOptionsSql('bc', 'temp.scope_candidates')})`,
   `bp as (${baseProposalsSql('bo')})`,
   `lc as (${linkedCandidatesSql('bc', 'bp', 'temp.scope_candidates')})`,
-  reviewedOptions('lc', 'temp.scope_candidates', '(select id from temp.scope_ids)').replace(/^with /, ''),
+  replacing(reviewedOptions('lc', 'temp.scope_candidates', '(select id from temp.scope_ids)'), /^with /, ''),
 ].join(', ');
 
 const STORED_OPTION_COLUMNS = `candidate_id, transaction_id, rule_id, with_rule_id, position, key, action, "table", kind, label, level, target_id, target_debt_id, priority, options`;

@@ -61,18 +61,10 @@ export class AccountBalanceService {
     private readonly rates: RateService,
   ) {}
 
-  on(day: string, currency: string): AccountBalances {
-    return this.onDays([day], currency)[0];
-  }
-
   onDays(days: string[], currency: string): AccountBalances[] {
     const sorted = [...new Set(days)].sort((a, b) => a.localeCompare(b));
     const rates = this.rates.storedRates(true);
     return this.heldOnDays(sorted).map((held, index) => convertBalances(held, sorted[index], currency, rates));
-  }
-
-  held(day: string): HeldBalance[] {
-    return this.heldOnDays([day])[0];
   }
 
   heldOnDays(distinctDaysOldestFirst: string[]): HeldBalance[][] {

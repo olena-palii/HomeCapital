@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import {
   builtInRuleKinds,
+  columnsNamed,
   commissionTypes,
   debtDirections,
   ruleActions,
@@ -447,7 +448,8 @@ export type RuleListOptions = Omit<
   kind?: ('builtin' | 'custom')[];
 };
 
-const namesCounts = (selection: object): boolean => /"(pending|conflicts)"/.test(JSON.stringify(selection));
+const namesCounts = (options: object): boolean =>
+  columnsNamed(options).some((column) => column === 'pending' || column === 'conflicts');
 
 const NAME_SORT: SortSpec<RuleRecord>[] = [{ column: 'name', order: 'asc', alphanumeric: true }];
 
@@ -471,7 +473,7 @@ export class RuleStore implements Repository<RuleRow, RuleInsert> {
   }
 
   private selected(selection: Selection<RuleRow>): RuleRecord[] {
-    if (namesCounts(selection)) return this.view.export({ selection, sort: [] });
+    if (namesCounts({ selection })) return this.view.export({ selection, sort: [] });
     return this.plain.export({ selection: selection as Selection<RuleRecord>, sort: [] });
   }
 

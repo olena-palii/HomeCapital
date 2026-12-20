@@ -103,10 +103,6 @@ export function errorDuplicateExportColumn(column: string): string {
   return `Duplicate export column: ${column}`;
 }
 
-export function errorRateNotFound(from: string, to: string, date: string): string {
-  return `No rate for ${from} to ${to} on ${date}`;
-}
-
 export function errorReferenced(table: string, referencedBy: string): string {
   return `${capitalize(table)} with related ${referencedBy} cannot be deleted.\nPlease delete or reassign the ${referencedBy} first.`;
 }

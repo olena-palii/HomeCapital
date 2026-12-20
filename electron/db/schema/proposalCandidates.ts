@@ -153,13 +153,21 @@ const BANK_REVIEW_TRANSACTIONS = `(select transaction_id from transaction_review
 
 export const REVIEWED_OPTIONS = 1000;
 
+export function replacing(text: string, from: string | RegExp, to: string): string {
+  const replaced = text.replace(from, to);
+  if (replaced === text) throw new Error(`SQL to replace not found: ${String(from)}`);
+  return replaced;
+}
+
 export const reviewedOptions = (source: string, candidates = 'proposal_candidates', scope?: string) => {
   const inScope = (column: string) => (scope ? ` and ${column} in ${scope}` : '');
-  const counted = countingOptions(source, candidates).replace(
+  const counted = replacing(
+    countingOptions(source, candidates),
     'count(*) over (partition by transaction_id, rule_id) as options from ranked where priority = top',
     `case when transaction_id in ${BANK_REVIEW_TRANSACTIONS} then ${REVIEWED_OPTIONS} else count(*) over (partition by transaction_id, rule_id) end as options from ranked where priority = top${inScope('transaction_id')}`,
   );
-  const vacation = REVIEW_OPTIONS.replace(
+  const vacation = replacing(
+    REVIEW_OPTIONS,
     '2 as options',
     `case when v.transaction_id in ${BANK_REVIEW_TRANSACTIONS} then ${REVIEWED_OPTIONS} else 2 end as options`,
   );

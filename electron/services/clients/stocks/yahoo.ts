@@ -25,6 +25,8 @@ const responseSchema = z.object({
   }),
 });
 
+const HTTP_NOT_FOUND = 404;
+
 export class YahooClient implements StockPricesClient {
   async fetchCloses(ticker: string, from: string, to: string): Promise<{ currency: string; closes: FetchedClose[] }> {
     const fromInEveryTimeZone = utcMidnightEpochSeconds(from) - DAY_SECONDS;
@@ -36,7 +38,7 @@ export class YahooClient implements StockPricesClient {
     });
     const url = `${YAHOO_CHART_URL}/${encodeURIComponent(ticker)}?${params.toString()}`;
     const body = await httpGet(url, { schema: responseSchema }).catch((err: unknown) => {
-      if (isUnknownTickerAnswer(err, url)) {
+      if (isUnknownTickerAnswer(err)) {
         throw new StockNotFound(ticker);
       }
       throw err;
@@ -55,8 +57,10 @@ export class YahooClient implements StockPricesClient {
   }
 }
 
-function isUnknownTickerAnswer(err: unknown, url: string): boolean {
-  return err instanceof ClientError && err.kind === 'client' && err.message.startsWith(`HTTP 404 ${url}`);
+function isUnknownTickerAnswer(err: unknown): boolean {
+  return (
+    err instanceof ClientError && (err.kind === 'client' || err.kind === 'cooldown') && err.status === HTTP_NOT_FOUND
+  );
 }
 
 function utcMidnightEpochSeconds(date: string): number {

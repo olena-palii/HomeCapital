@@ -760,11 +760,12 @@ export abstract class ConvertedService<
   protected keepsConverted = false;
 
   protected writing<T>(patch: Record<string, unknown>, run: () => T): T {
+    const outer = this.keepsConverted;
     this.keepsConverted = !CONVERTED_FROM.some((key) => patch[key] !== undefined);
     try {
       return run();
     } finally {
-      this.keepsConverted = false;
+      this.keepsConverted = outer;
     }
   }
 }

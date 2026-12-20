@@ -21,7 +21,7 @@ describe('FeeService.linkedTaxes and linkedCharges', () => {
     tax({ date: '2026-03-12', original_amount: -5, refund_of_id: kept.id });
     commission({ original_amount: 7, external: true, income_id: paid.id });
     tax({ original_amount: 3, income_id: other.id });
-    const result = services.fees.linkedTaxes('incomes', [paid.id, plain.id], 'EUR');
+    const result = services.fees.linkedCharges('incomes', [paid.id, plain.id], 'EUR', 'taxes');
     expect([...result.taxes]).toEqual([[paid.id, 20]]);
     expect(result.unconverted).toEqual({ count: 0, currencies: [] });
   });
@@ -31,7 +31,8 @@ describe('FeeService.linkedTaxes and linkedCharges', () => {
     const paid = dividend();
     tax({ original_amount: 15, dividend_id: paid.id });
     tax({ original_amount: 5, original_currency: 'GBP', dividend_id: paid.id });
-    expect(services.fees.linkedTaxes('dividends', [paid.id], 'EUR')).toEqual({
+    const { taxes, unconverted } = services.fees.linkedCharges('dividends', [paid.id], 'EUR', 'taxes');
+    expect({ taxes, unconverted }).toEqual({
       taxes: new Map([[paid.id, 15]]),
       unconverted: { count: 1, currencies: ['GBP'] },
     });
@@ -49,7 +50,7 @@ describe('FeeService.linkedTaxes and linkedCharges', () => {
     expect([...result.taxes]).toEqual([[paid.id, 26]]);
     expect(result.unconverted).toEqual({ count: 1, currencies: ['GBP'] });
     expect(services.fees.externalAdjustments('incomes', [paid.id], 'EUR').unconverted.count).toBe(1);
-    expect(services.fees.linkedTaxes('incomes', [paid.id], 'EUR').unconverted.count).toBe(1);
+    expect(services.fees.linkedCharges('incomes', [paid.id], 'EUR', 'taxes').unconverted.count).toBe(1);
   });
 
   it('linkedCharges names, by record, the original currency of every fee linked to it without a rate, an External tax once', () => {

@@ -66,6 +66,14 @@ describe('YahooClient', () => {
     expect(url.searchParams.get('interval')).toBe('1d');
   });
 
+  it('the same unknown ticker asked again during the cooldown of its answer is still StockNotFound', async () => {
+    stub(404, { chart: { result: null, error: { code: 'Not Found' } } });
+    const client = new YahooClient();
+    await client.fetchCloses('NOPE', '2025-03-10', '2025-03-12').catch(() => undefined);
+    const again = await client.fetchCloses('NOPE', '2025-03-10', '2025-03-12').catch((e: unknown) => e);
+    expect(again).toBeInstanceOf(StockNotFound);
+  });
+
   it('a failure of the source is a client error of its kind', async () => {
     stub(503, {});
     const err = await expectClientError(new YahooClient().fetchCloses('VT', '2025-03-10', '2025-03-12'));

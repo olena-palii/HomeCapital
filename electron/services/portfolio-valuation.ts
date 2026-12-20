@@ -1,3 +1,4 @@
+import { investmentOperations } from '@db';
 import type { AssetClass, ReadRepository } from '@db';
 import { addDays, monthEnd } from './core';
 import type { DateRange, RateLookup, UnconvertedSummary } from './core';
@@ -305,7 +306,7 @@ class Run {
       },
       sort: [
         { column: 'date', order: 'asc' },
-        { column: 'operation', order: 'asc' },
+        { column: 'operation', order: 'asc', rank: investmentOperations },
         { column: 'id', order: 'asc' },
       ],
     });

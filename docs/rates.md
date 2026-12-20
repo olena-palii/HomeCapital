@@ -217,8 +217,6 @@ entered or imported by mistake, which a sync never changes.
       pairs of a default currency are fetched over the whole period, and
       a currency that is not default gets the rates its records lack. A
       currency that needs no rates gets none.
-- [ ] A day whose rate the source did not have less than an hour ago is
-      asked for again.
 - [ ] A resync asked for while a sync runs fetches the pairs of the
       currency after that sync ends.
 - [ ] The currency is syncing from the resync until its download ends.

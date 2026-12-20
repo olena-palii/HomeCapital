@@ -6,7 +6,6 @@ import type { SettingsPage } from './components/settings';
 import { ReportShownContext } from './components/reports';
 import { DemoBar, DemoGenerating, DemoWelcome } from './layout/DemoBar';
 import { Header } from './layout/Header';
-import { Placeholder } from './layout/Placeholder';
 import { CategoriesPage } from './pages/CategoriesPage';
 import { IncomeCategoriesPage } from './pages/IncomeCategoriesPage';
 import { AccountsPage } from './pages/AccountsPage';
@@ -660,7 +659,7 @@ function Page({
       />
     );
   }
-  return <Placeholder title={findMenuItem(page).title} />;
+  return null;
 }
 
 function symbolOf(selection: Selection, currency: string): string {

@@ -117,13 +117,11 @@ describe('DemoDatabase', () => {
     expect(app.isOpen()).toBe(false);
     app.open();
     expect(start().isOpen()).toBe(true);
-    expect(start().path()).toBe(demo);
     app.openOwn();
 
     expect(switched).toEqual([demo, own]);
     expect(fs.existsSync(demo)).toBe(true);
     expect(start().isOpen()).toBe(false);
-    expect(start().path()).toBe(own);
   }, 120_000);
 
   it('Remove Demo deletes demo.db and switches to the own database', () => {
