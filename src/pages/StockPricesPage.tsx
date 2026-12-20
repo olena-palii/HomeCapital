@@ -128,8 +128,8 @@ const config: DataPageConfig<PriceRow, PriceFilter, PriceValues, PriceListPage, 
     {
       id: 'date',
       label: 'Date',
-      // Read when the dialog opens its first time: the day before the page was loaded.
-      defaultValue: yesterdayDate(),
+      defaultValue: '',
+      initialValue: () => yesterdayDate(),
       render: (control) => <DateField label="Date" required {...control} />,
     },
     {
