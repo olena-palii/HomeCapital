@@ -3,7 +3,6 @@ import { releaseOf } from './changelog';
 import { reasonOf, Stop, type Context } from './context';
 import { commitOf, fetchMain, fileAt, git, releaseBranch, requireClean } from './git';
 import { latestGate, pullRequest, requirePullRequest, type PullRequest } from './github';
-import { runLocalChecks } from './local-checks';
 import { push } from './ready';
 import { syncMain } from './sync';
 import { readVersion } from './version';
@@ -19,8 +18,8 @@ const LOOKS_TO_END = 120;
 /**
  * Squash-merges the pull request of the branch. It must be ready.
  *
- * When main moved, it is brought in, everything is checked again, and the gate runs again, without asking; when main
- * moves meanwhile, that starts over. Only the commit that was checked is merged.
+ * When main moved, it is brought in, the release is checked again, and the pushed commit goes through the gate again,
+ * without asking; when main moves meanwhile, that starts over. Only the commit the gate passed is merged.
  */
 export async function mergePullRequest(ctx: Context): Promise<void> {
   const branch = await releaseBranch(ctx);
@@ -37,7 +36,6 @@ export async function mergePullRequest(ctx: Context): Promise<void> {
     if (problems.length > 0) throw new Stop(problems.join('\n'));
 
     if (head !== pushed) {
-      await runLocalChecks(ctx);
       // A push starts the gate, so it waits until main has been looked at again.
       if ((await fetchMain(ctx)) !== main) continue;
       await push(ctx, head, branch);

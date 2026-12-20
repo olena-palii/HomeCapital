@@ -1,0 +1,50 @@
+name: Dependencies
+description: Sets up Node and node_modules, from the cache that cache.yml fills on main when it has them.
+
+inputs:
+  electron:
+    description: Whether the Electron binary is needed, to run the app.
+    default: 'false'
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Node
+      uses: actions/setup-node@v7
+      with:
+        node-version-file: .nvmrc
+        cache: npm
+    # The key of the dependency cache: the lock file without the version of the app, which changes in every PR.
+    # cache.yml computes the same key.
+    - name: Dependencies key
+      id: deps
+      shell: bash
+      run: |
+        key=$(node -e '
+          const fs = require("fs");
+          const lock = JSON.parse(fs.readFileSync("package-lock.json"));
+          delete lock.version;
+          if (lock.packages?.[""]) delete lock.packages[""].version;
+          const hash = require("crypto").createHash("sha256");
+          hash.update(fs.readFileSync(".nvmrc")).update(JSON.stringify(lock));
+          console.log(hash.digest("hex"));')
+        echo "key=$key" >> "$GITHUB_OUTPUT"
+    # The cache is only read here; cache.yml fills it on main, where every PR can read it
+    - name: Restore node_modules
+      id: modules
+      uses: actions/cache/restore@v6
+      with:
+        path: node_modules
+        key: modules-${{ runner.os }}-${{ steps.deps.outputs.key }}
+    # The cache has no Electron binary, so a fresh install does not download it either
+    - name: Install dependencies
+      if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+      shell: bash
+      run: npm ci
+      env:
+        ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+    # The install script of electron downloads the binary
+    - name: Electron binary
+      if: ${{ inputs.electron == 'true' }}
+      shell: bash
+      run: npm rebuild electron

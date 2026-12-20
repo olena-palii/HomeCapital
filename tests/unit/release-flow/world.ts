@@ -219,16 +219,30 @@ export class GitHub {
         ? this.late.sha
         : await this.remote.git('rev-parse', `refs/heads/${this.branch}`);
     const gate = this.gate(headRefOid);
-    const run = { __typename: 'CheckRun', name: 'Quality gate', detailsUrl: 'https://gate.example/1' };
-    const started = { startedAt: '2026-12-13T10:00:00Z' };
+    const workflow = { __typename: 'CheckRun', workflowName: 'Quality gate', detailsUrl: 'https://gate.example/1' };
+    const job = (name: string) => ({ ...workflow, name, startedAt: '2026-12-13T10:00:00Z' });
     const statusCheckRollup: object[] = [
-      // Every push to a draft leaves a skipped run on its commit.
-      { ...run, status: 'COMPLETED', conclusion: 'SKIPPED', startedAt: '2026-12-13T09:00:00Z' },
+      // Every push to a draft leaves skipped jobs on its commit.
+      {
+        ...workflow,
+        name: 'Quality gate',
+        status: 'COMPLETED',
+        conclusion: 'SKIPPED',
+        startedAt: '2026-12-13T09:00:00Z',
+      },
     ];
     if (!this.pr!.isDraft && gate === 'pending') {
-      statusCheckRollup.push({ ...run, ...started, status: 'IN_PROGRESS', conclusion: '' });
+      // The last job is not there yet while one before it runs.
+      statusCheckRollup.push(
+        { ...job('Checks'), status: 'COMPLETED', conclusion: 'SUCCESS' },
+        { ...job('E2E'), status: 'IN_PROGRESS', conclusion: '' },
+      );
     } else if (!this.pr!.isDraft && gate !== 'none') {
-      statusCheckRollup.push({ ...run, ...started, status: 'COMPLETED', conclusion: gate });
+      statusCheckRollup.push(
+        { ...job('Checks'), status: 'COMPLETED', conclusion: gate },
+        { ...job('E2E'), status: 'COMPLETED', conclusion: 'SUCCESS' },
+        { ...job('Quality gate'), status: 'COMPLETED', conclusion: gate },
+      );
     }
     return { ...this.pr, headRefOid, statusCheckRollup };
   }
@@ -405,7 +419,7 @@ export class World {
     return gate;
   }
 
-  /** The local checks that ran, in order. */
+  /** The npm scripts that ran, in order: the release commands run none, the Quality gate checks the code. */
   get checks(): string[] {
     return this.calls.filter((call) => call.startsWith('npm '));
   }

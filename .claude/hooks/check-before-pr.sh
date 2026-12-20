@@ -1,9 +1,13 @@
 #!/usr/bin/env bash
-# PreToolUse hook. `gh pr ready` and `gh pr merge` are blocked: `npm run pr:ready` and `npm run pr:merge` bring main in
-# and check everything first. Before a pull request is created, and before a push to a branch whose pull request is
-# ready, it runs the release check and every local check (`npm run check:all`), and blocks the command when one fails:
-# CI runs only a part of them. It also checks that the description of a pull request that is created or edited is the
-# changelog section of the version.
+# PreToolUse hook of Claude Code; git commands typed by hand do not go through it. `gh pr ready` and `gh pr merge` are
+# blocked: `npm run pr:ready` and `npm run pr:merge` bring main in and check the release first. Before a pull request
+# is created, and before a push to a branch whose pull request is ready, it runs the release check
+# (`npm run check:release`) and blocks the command when it fails. It also checks that the description of a pull
+# request that is created or edited is the changelog section of the version.
+#
+# Lint, types, and circular dependencies are checked, with caches, before each commit (check-before-commit.sh). The
+# Quality gate on GitHub runs every check without caches, the tests, the build, and e2e included, on a pull request
+# that is ready; a pull request is merged only when it passed. `npm run check:full` runs them all here.
 
 input=$(cat)
 cmd=$(jq -r '.tool_input.command // ""' <<< "$input")
@@ -73,14 +77,14 @@ if [ -n "$creating" ]; then
     exit 2
   fi
   # Its version is preliminary: only `npm run pr:ready` gives it the one on top of main.
-  check=(npm run --silent check:all -- --preliminary)
+  check=(npm run --silent check:release -- --preliminary)
 elif [ -n "$pushing" ]; then
-  # A push is checked only when the pull request of the branch is open and ready: the Quality gate runs on it then,
-  # without the tests. A branch without a pull request, or with a draft, is pushed as is.
+  # A push is checked only when the pull request of the branch is open and ready: the Quality gate runs on it then.
+  # A branch without a pull request, or with a draft, is pushed as is.
   if [ "$(gh pr view --json state,isDraft --jq '.state + " " + (.isDraft | tostring)' 2> /dev/null)" != "OPEN false" ]; then
     exit 0
   fi
-  check=(npm run --silent check:all)
+  check=(npm run --silent check:release)
 else
   exit 0
 fi

@@ -3,7 +3,6 @@ import { releaseOf } from './changelog';
 import { Stop, type Context } from './context';
 import { fetchMain, fileAt, git, isAncestor, releaseBranch, requireClean } from './git';
 import { gh, pullRequest, requirePullRequest, type PullRequest } from './github';
-import { runLocalChecks } from './local-checks';
 import { syncMain } from './sync';
 import { readVersion } from './version';
 
@@ -12,8 +11,9 @@ const LOOK_EVERY_MS = 2_000;
 const LOOKS_FOR_COMMIT = 30;
 
 /**
- * Marks the pull request of the branch ready: brings main in, checks everything, pushes, and takes the title and the
- * description from the changelog. A stop on the way leaves the pull request a draft, and nothing is pushed.
+ * Marks the pull request of the branch ready: brings main in, checks the release, pushes, and takes the title and the
+ * description from the changelog. A stop on the way leaves the pull request a draft, and nothing is pushed. The code
+ * is checked by the Quality gate, which starts when the pull request is ready.
  */
 export async function markReady(ctx: Context): Promise<void> {
   const branch = await releaseBranch(ctx);
@@ -31,7 +31,6 @@ export async function markReady(ctx: Context): Promise<void> {
   const { main, head } = await syncMain(ctx);
   const problems = await releaseProblems(ctx, main);
   if (problems.length > 0) throw new Stop(`${problems.join('\n')}\nPull request #${pr.number} stays a draft.`);
-  await runLocalChecks(ctx);
 
   if (pr.headRefOid !== head) {
     await push(ctx, head, branch);

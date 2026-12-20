@@ -42,12 +42,16 @@ export async function requirePullRequest(ctx: Context, branch: string): Promise<
   return pr;
 }
 
-/** The name of the job in `.github/workflows/ci.yml`. */
+/**
+ * The name of the workflow in `.github/workflows/ci.yml`, and of its last job, the required check: it ends after the
+ * other jobs of the workflow and says whether they all passed.
+ */
 const GATE = 'Quality gate';
 
 /** A run of a job, as `gh` gives it. */
 type CheckRun = {
   name?: string;
+  workflowName?: string;
   status?: string;
   conclusion?: string;
   startedAt?: string;
@@ -68,13 +72,15 @@ export async function latestGate(ctx: Context, number: number, commit: string): 
     statusCheckRollup: CheckRun[] | null;
   };
   if (headRefOid !== commit) return { state: 'absent' };
-  // A push to a draft leaves a skipped run on its commit, and a newer run cancels the one before it.
-  const runs = (statusCheckRollup ?? []).filter(
-    ({ name, conclusion }) => name === GATE && conclusion !== 'SKIPPED' && conclusion !== 'CANCELLED',
+  // A push to a draft leaves skipped jobs on its commit, and a newer run cancels the one before it.
+  const jobs = (statusCheckRollup ?? []).filter(
+    ({ workflowName, conclusion }) => workflowName === GATE && conclusion !== 'SKIPPED' && conclusion !== 'CANCELLED',
   );
-  if (runs.length === 0) return { state: 'absent' };
-  if (runs.some(({ status }) => status !== 'COMPLETED')) return { state: 'running' };
-  const [last] = runs.sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
+  if (jobs.length === 0) return { state: 'absent' };
+  // The last job shows up only when the ones before it have ended.
+  const gates = jobs.filter(({ name }) => name === GATE);
+  if (gates.length === 0 || jobs.some(({ status }) => status !== 'COMPLETED')) return { state: 'running' };
+  const [last] = gates.sort((a, b) => (b.startedAt ?? '').localeCompare(a.startedAt ?? ''));
   return last.conclusion === 'SUCCESS'
     ? { state: 'green' }
     : { state: 'red', conclusion: last.conclusion ?? 'no result', url: last.detailsUrl ?? '' };

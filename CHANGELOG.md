@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.2] - 2026-12-20 - Checks on GitHub
+
+### Changed
+
+- The Quality gate on GitHub runs every check, tests, build, and e2e included.
+- Only fast cached checks run before a commit; `npm run check:full` runs the rest locally.
+
 ## [1.0.1] - 2026-12-20 - Statement Downloads
 
 ### Changed
