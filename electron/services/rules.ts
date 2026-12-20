@@ -513,8 +513,8 @@ export class RuleStore implements Repository<RuleRow, RuleInsert> {
     return this.view.years(column);
   }
 
-  distinct<K extends keyof RuleRow>(columns: readonly K[]): Pick<RuleRow, K>[] {
-    return this.view.distinct(columns);
+  distinct<K extends keyof RuleRow>(columns: readonly K[], options?: FilterOptions<RuleRow>): Pick<RuleRow, K>[] {
+    return this.view.distinct(columns, options);
   }
 
   insert(rows: RuleInsert[]): InsertResult<RuleRow, RuleInsert> {

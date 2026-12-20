@@ -157,9 +157,12 @@ export class DrizzleReadRepository<T extends ReadSource> implements ReadReposito
       .map((r) => Number(r.year));
   }
 
-  distinct<K extends keyof InferSelectModel<T>>(columns: readonly K[]): Pick<InferSelectModel<T>, K>[] {
+  distinct<K extends keyof InferSelectModel<T>>(
+    columns: readonly K[],
+    options: FilterOptions<InferSelectModel<T>> = {},
+  ): Pick<InferSelectModel<T>, K>[] {
     const fields = Object.fromEntries(columns.map((c) => [c, this.dbColumns[c as string] as SQLiteColumn]));
-    return this.db.selectDistinct(fields).from(this.dbTable).all();
+    return this.db.selectDistinct(fields).from(this.dbTable).where(this.query.whereFromFilter(options)).all();
   }
 
   private countRows(where: SQL | undefined): number {

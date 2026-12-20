@@ -5,8 +5,6 @@ import { importInto, setup } from '../unit/transactions/helpers';
 import { count, scaled } from './scale';
 import { fastest } from './timing';
 
-const FIRST_RECORD_LIMIT_MS_WHILE_ITS_SLOWNESS_IS_UNEXPLAINED = 3_000;
-
 const HEADER = ['date', 'time', 'original_amount', 'original_currency', 'bank_description', 'bank_transaction_id'];
 const STORED = scaled(10_000, 50_000);
 const LINKED = scaled(2_000, 10_000);
@@ -138,14 +136,14 @@ describe(`Reconciliation on ${count(STORED)} transactions`, () => {
     expect(elapsed).toBeLessThan(500);
   });
 
-  it('makes a record of one pending transaction: measured near 1,500 ms against 10 ms for the next one, cause not found', () => {
+  it('makes a record of one pending transaction', () => {
     const id = ids[STORED - 1];
     const { elapsed } = timed(() => {
       const defaults = unwrap(services.transactionLinks.defaults(id, 'expenses'));
       unwrap(services.transactionLinks.create(id, 'expenses', { ...defaults, category_id: food.id }));
     });
     expect(services.transactions.list({ id: [id], currency: 'EUR' }).items[0].status).toBe('approved');
-    expect(elapsed).toBeLessThan(FIRST_RECORD_LIMIT_MS_WHILE_ITS_SLOWNESS_IS_UNEXPLAINED);
+    expect(elapsed).toBeLessThan(200);
   });
 
   it(`undoes ${count(2 * PAIRS)} approvals of purchases and their refunds in one request`, () => {
