@@ -361,7 +361,7 @@ function periodMetaOf(summary: InvestmentSummaryReport): PeriodMeta {
   };
 }
 
-/** Reports → Investments ([user-interface.md 6.4](../../docs/design/user-interface.md#64-reports-investments)). */
+/** Reports → Investments ([user-interface.md 6.4](../../docs/user-interface.md#64-reports-investments)). */
 export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: InvestmentsReportPageProps) {
   const { year, currency, currencySymbol } = scope;
   const scopeKey = `${year}-${currency}`;

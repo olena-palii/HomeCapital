@@ -10,7 +10,7 @@ export type ToggleButtonProps = {
   icon?: ReactNode;
 };
 
-/** A button that stays pressed or not, such as a legend button of a chart ([user-interface.md 6.1](../../../docs/design/user-interface.md#expense-history-line-chart)). */
+/** A button that stays pressed or not, such as a legend button of a chart ([user-interface.md 6.1](../../../docs/user-interface.md#expense-history-line-chart)). */
 export function ToggleButton({ pressed, onPressedChange, children, icon }: ToggleButtonProps) {
   return (
     <Toggle.Root

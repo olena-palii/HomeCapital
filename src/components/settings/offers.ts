@@ -1,4 +1,4 @@
-// The offers of the app the user may turn off (docs/design/user-interface.md 3.5), kept on the computer as the
+// The offers of the app the user may turn off (docs/user-interface.md 3.5), kept on the computer as the
 // appearance is, not in the database.
 
 /** The key of Offer a rule after New record in the storage of the page, kept after the app closes. */

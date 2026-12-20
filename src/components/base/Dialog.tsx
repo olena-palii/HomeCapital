@@ -49,7 +49,7 @@ export type DialogFrameProps = {
 
 /**
  * The window shared by `Dialog` and `AlertDialog`: overlay, focus, Esc, and clicks outside
- * ([user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame)); open while rendered.
+ * ([user-interface.md 2.3](../../../docs/user-interface.md#23-dialog-frame)); open while rendered.
  */
 export function DialogFrame({ onClose, busy = false, size = 'standard', header, children }: DialogFrameProps) {
   const formRef = useRef<HTMLFormElement>(null);
@@ -112,7 +112,7 @@ export function DialogClose({ busy = false, className }: { busy?: boolean; class
 export const DialogTitle = RadixDialog.Title;
 
 /**
- * Dialog frame of [user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame): open while
+ * Dialog frame of [user-interface.md 2.3](../../../docs/user-interface.md#23-dialog-frame): open while
  * rendered.
  */
 export function Dialog({ title, onClose, busy = false, size, children }: DialogProps) {

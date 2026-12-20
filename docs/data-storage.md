@@ -189,7 +189,7 @@ the user each time.
 **Workflow.**
 
 1. User opens Settings → Backups, chooses a folder, and turns on Back up on a schedule
-   ([User interface](design/user-interface.md#35-settings)).
+   ([User interface](user-interface.md#35-settings)).
 2. The app makes the first backup at once.
 3. At its start and every hour while it runs, the app makes a backup when one is due, and deletes the scheduled
    backups beyond Keep.

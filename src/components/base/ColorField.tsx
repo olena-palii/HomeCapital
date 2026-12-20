@@ -14,7 +14,7 @@ export type ColorFieldProps = Omit<FieldProps, 'error'> & {
 };
 
 /**
- * Color field of [user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields): a swatch that opens
+ * Color field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields): a swatch that opens
  * the system color picker, with the hex code next to it, and optionally a dice button before it for a random color.
  */
 export function ColorField({

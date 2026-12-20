@@ -44,7 +44,7 @@ const tabTones: Record<TabTone | 'default', string> = {
     'text-text-muted opacity-80 hover:opacity-100 data-[state=active]:border-border-strong data-[state=active]:text-text data-[state=active]:opacity-100',
 };
 
-/** Row of tabs above the content of the active one ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** Row of tabs above the content of the active one ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function Tabs<V extends string>({
   label,
   value,

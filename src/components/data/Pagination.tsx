@@ -24,7 +24,7 @@ const sizer = 'font-numeric invisible col-start-1 row-start-1 before:content-[at
 /** A count as the pagination row shows it, with grouped digits. */
 const count = (value: number) => formatNumber(value, 0);
 
-/** Pagination row under a data table ([user-interface.md 4.1](../../../docs/design/user-interface.md#pagination)). */
+/** Pagination row under a data table ([user-interface.md 4.1](../../../docs/user-interface.md#pagination)). */
 export function Pagination({ page, pageSize, total, onPageChange, onPageSizeChange }: PaginationProps) {
   const pageCount = Math.ceil(total / pageSize);
   const first = (page - 1) * pageSize + 1;

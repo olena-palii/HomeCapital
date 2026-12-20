@@ -1,4 +1,4 @@
-/** How values are shown to the user (docs/design/user-interface.md 1.4). The only place display formats are set. */
+/** How values are shown to the user (docs/user-interface.md 1.4). The only place display formats are set. */
 export const formatConfigs = {
   /** Day.js pattern. */
   date: 'YYYY-MM-DD',

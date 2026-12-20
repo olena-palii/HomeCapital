@@ -57,7 +57,7 @@ const calendarClasses = {
 };
 
 /**
- * Date field of [user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields): a date typed as
+ * Date field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields): a date typed as
  * `YYYY-MM-DD` with the dashes put in, or picked in the calendar that the button opens.
  */
 export function DateField({ label, required, error, disabled, 'aria-label': name, value, onChange }: TextInputProps) {

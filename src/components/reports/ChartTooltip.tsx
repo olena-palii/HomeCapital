@@ -16,7 +16,7 @@ export type ChartTooltipProps = {
   rows: ChartTooltipRow[];
 };
 
-/** The tooltip of every chart ([user-interface.md 4.7](../../../docs/design/user-interface.md#chart-tooltip)). */
+/** The tooltip of every chart ([user-interface.md 4.7](../../../docs/user-interface.md#chart-tooltip)). */
 export function ChartTooltip({ title, titleColor, rows }: ChartTooltipProps) {
   return (
     <div className={tooltipBox}>

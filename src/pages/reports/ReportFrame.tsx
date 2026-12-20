@@ -33,7 +33,7 @@ export type ReportFrameProps<V extends string> = {
 };
 
 /**
- * The frame every report page has ([user-interface.md 4.7](../../../docs/design/user-interface.md#47-report-page)):
+ * The frame every report page has ([user-interface.md 4.7](../../../docs/user-interface.md#47-report-page)):
  * the title, the period bar, the tabs, and the sections of the open tab or its empty state.
  */
 export function ReportFrame<V extends string>({

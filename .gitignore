@@ -43,3 +43,7 @@ playwright-results
 
 # Claude Code browser preview
 .claude/launch.json
+
+# Designs and plans: temporary working files of a feature, never committed
+docs/design/
+docs/plans/

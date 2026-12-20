@@ -28,7 +28,7 @@ function startValue<TValues, TChoices>(
   return typeof value === 'function' ? (value as (choices: Partial<TChoices>) => unknown)(choices) : value;
 }
 
-/** Bulk Update dialog of [user-interface.md 4.3](../../../docs/design/user-interface.md#43-bulk-update). */
+/** Bulk Update dialog of [user-interface.md 4.3](../../../docs/user-interface.md#43-bulk-update). */
 export function BulkUpdateDialog<TValues, TChoices = object>({
   count,
   fields,

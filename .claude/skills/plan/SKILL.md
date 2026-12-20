@@ -1,11 +1,13 @@
 ---
 name: plan
-description: Turn an aligned idea into a persisted design and work plan for this project. Use after grill-me reaches consensus, or when the user asks to "plan", "design", or "write a plan for X". Writes design and plan docs, then offers to hand off to tdd. Do NOT trigger for pure refactors, bug fixes in UI, or documentation updates.
+description: Turn an aligned idea into a temporary design and work plan for this project. Use after grill-me reaches consensus, or when the user asks to "plan", "design", or "write a plan for X". Writes design and plan docs, then offers to hand off to tdd. Do NOT trigger for pure refactors, bug fixes in UI, or documentation updates.
 ---
 
 # Plan
 
-Turn idea into two committed artifacts: design doc (architecture, expected behavior), plan doc (the work plan step-by-step).
+Turn idea into two working files: design doc (architecture, expected behavior), plan doc (the work plan step-by-step).
+
+Both are temporary. `docs/design/` and `docs/plans/` are ignored by git: the files live in the worktree of the feature, are never committed, linked or reviewed in a pull request, and go away with the worktree. What lasts goes into the feature docs (`docs/*.md`) through `document-feature` when the feature is done.
 
 ## Before starting
 
@@ -45,9 +47,9 @@ Apply these lenses while drafting:
 
 Show the design draft (path + contents) and ask to confirm. Apply edits they request; loop until they approve.
 
-On approval, set `Status: Approved (YYYY-MM-DD)` in design file and commit. Do not create plan before this.
+On approval, set `Status: Approved (YYYY-MM-DD)` in design file. Do not commit it. Do not create plan before this.
 
-**Definition of done:** design doc has `Status: Approved` and is committed.
+**Definition of done:** design doc has `Status: Approved`.
 
 ## 3. Plan doc
 
@@ -71,12 +73,12 @@ Keep behaviors small. If a line reads like "implement the whole feature", split 
 
 Show the plan draft (path + contents) and ask to confirm. Apply edits they request; loop until they approve.
 
-On approval, set `Status: Approved (YYYY-MM-DD)` in plan file and commit.
+On approval, set `Status: Approved (YYYY-MM-DD)` in plan file. Do not commit it.
 
-**Definition of done:** plan doc has `Status: Approved` and is committed.
+**Definition of done:** plan doc has `Status: Approved`.
 
 ## Checklist before finishing
 
-- [ ] Design doc committed with `Status: Approved`
-- [ ] Plan doc committed with `Status: Approved`
+- [ ] Design doc has `Status: Approved`, in `docs/design/`, not committed
+- [ ] Plan doc has `Status: Approved`, in `docs/plans/`, not committed
 - [ ] User asked whether to hand off to `tdd`

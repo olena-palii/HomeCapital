@@ -36,7 +36,7 @@ const lightChartOptions = chartPaletteOptions('light');
 const darkChartOptions = chartPaletteOptions('dark');
 
 /**
- * Application settings of [user-interface.md 3.5](../../../docs/design/user-interface.md#35-settings): a menu of
+ * Application settings of [user-interface.md 3.5](../../../docs/user-interface.md#35-settings): a menu of
  * pages on the left, the page chosen on the right. A change applies at once, so the dialog has no buttons of its own.
  */
 export function SettingsDialog({

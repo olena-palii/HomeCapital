@@ -16,7 +16,7 @@ export type ComboInputProps = TextInputProps & {
 
 /**
  * One-line text field that offers the suggestions containing the typed text
- * ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). Looks like `TextInput`; the list looks
+ * ([user-interface.md 2](../../../docs/user-interface.md#2-components)). Looks like `TextInput`; the list looks
  * like the list of `SearchSelect`.
  */
 export function ComboInput({

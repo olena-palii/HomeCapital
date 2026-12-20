@@ -8,17 +8,15 @@ import { fileURLToPath } from 'node:url';
 export type BrokenLink = { file: string; line: number; link: string; problem: 'no such file' | 'no such heading' };
 
 /**
- * The docs whose links are checked, relative to the root: the READMEs, the changelog, and every doc but the designs of
- * the releases (`docs/design/design-*.md`) and `docs/plans`.
+ * The docs whose links are checked, relative to the root: the READMEs, the changelog, and every doc but the temporary
+ * designs and plans (`docs/design`, `docs/plans`), which git ignores.
  */
 export function docFiles(root: string): string[] {
   const docs = fs
     .readdirSync(path.join(root, 'docs'), { recursive: true, encoding: 'utf8' })
     .map((file) => path.join('docs', file).split(path.sep).join('/'))
     .filter((file) => file.endsWith('.md'))
-    // The designs of the releases and the plans keep their decisions as they were made; user-interface.md describes
-    // the interface as it is.
-    .filter((file) => !/^docs\/plans\//.test(file) && !/^docs\/design\/design-/.test(file));
+    .filter((file) => !/^docs\/(plans|design)\//.test(file));
   return ['README.md', 'CHANGELOG.md', 'electron/README.md', 'src/README.md', ...docs.sort()].filter((file) =>
     fs.existsSync(path.join(root, file)),
   );

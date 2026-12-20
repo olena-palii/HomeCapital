@@ -35,7 +35,7 @@ const itemClass = classes(
   focusRingInside,
 );
 
-/** Row of joined buttons with a single or a multiple choice ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** Row of joined buttons with a single or a multiple choice ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function ToggleGroup<V extends string>(props: ToggleGroupProps<V>) {
   const { label, required, stretch, iconOnly } = props;
   const labelHidden = useContext(FieldLabelHidden);

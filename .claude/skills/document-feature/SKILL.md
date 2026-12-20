@@ -7,6 +7,8 @@ description: Document business logic. Use when adding or changing business logic
 
 After implementing or modifying business logic, create or update the feature's doc at `docs/<feature-slug>.md`.
 
+When the feature is done, move what lasts from its temporary design and plan (`docs/design/`, `docs/plans/`, ignored by git) into `docs/*.md`: the behavior, the rules, the decisions a later change needs to know. Do not link, copy or commit the temporary files; they go away with the worktree.
+
 Prefer updating an existing doc over creating a new one. When creating a new doc, add it to the **Documentation** section index in `README.md`.
 
 ## Pick a template

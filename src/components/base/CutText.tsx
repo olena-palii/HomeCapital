@@ -12,7 +12,7 @@ export type CutTextProps = {
 
 /**
  * A text on one line, cut with "..." where its place ends, and then shown whole as text in a tooltip
- * ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)): a value of the details panel, the
+ * ([user-interface.md 2](../../../docs/user-interface.md#2-components)): a value of the details panel, the
  * account of a card.
  */
 export function CutText({ children, className }: CutTextProps) {

@@ -9,7 +9,7 @@ Tests should verify behavior through public interfaces, not implementation detai
 
 ## Before starting
 
-- [ ] Plan file (`docs/plans/plan-*.md`) handed in → its **Behaviors to test** list = backlog. Implement in order.
+- [ ] Plan file (`docs/plans/plan-*.md`, temporary and ignored by git, design in `docs/design/`) handed in → its **Behaviors to test** list = backlog. Implement in order. Read them from the worktree; never commit them.
 - [ ] If no plan and task non-trivial → ask for `plan` skill first.
 
 Do not start otherwise.
@@ -49,3 +49,4 @@ After all behaviors are in and all tests pass refactor using `refactor` skill.
 
 - [ ] All planned behaviors have tests
 - [ ] `npm test && npm run build && npm run test:e2e` all green
+- [ ] Lasting knowledge of the design is in the feature docs (`document-feature`), not only in the temporary files

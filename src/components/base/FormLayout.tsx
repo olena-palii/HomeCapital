@@ -5,7 +5,7 @@ export type FormLayoutProps = {
   children: ReactNode;
 };
 
-/** Fields one under another, 16px apart ([user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields)). */
+/** Fields one under another, 16px apart ([user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields)). */
 export function FormStack({ children }: FormLayoutProps) {
   return <div className="flex flex-col gap-4">{children}</div>;
 }

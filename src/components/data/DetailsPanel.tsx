@@ -87,7 +87,7 @@ export type DetailsPanelProps = {
 const overlaySelector = '[role="dialog"], [role="menu"], [role="listbox"]';
 
 /**
- * Details panel of a record ([user-interface.md 4.1](../../../docs/design/user-interface.md#details-panel)): lies
+ * Details panel of a record ([user-interface.md 4.1](../../../docs/user-interface.md#details-panel)): lies
  * over the right side of the working area, from the header to the bottom of the window, and shows the values of the
  * record and the records that point at it.
  */

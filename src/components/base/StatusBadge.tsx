@@ -25,7 +25,7 @@ export type StatusBadgeProps = {
   className?: string;
 };
 
-/** Solid colors of each kind, and a darker hover for a clickable badge ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** Solid colors of each kind, and a darker hover for a clickable badge ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 const solidLooks: Record<StatusKind, { badge: string; hover: string }> = {
   success: { badge: 'bg-success text-on-primary', hover: 'hover:bg-success-strong' },
   warning: { badge: 'bg-warning-light text-on-warning', hover: 'hover:bg-warning-medium' },
@@ -63,7 +63,7 @@ const dotLooks: Record<StatusKind, { halo: string; dot: string }> = {
   neutral: { halo: 'bg-neutral-halo', dot: 'bg-border-strong' },
 };
 
-/** A pill or dot+label indicator that names a status in its color ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** A pill or dot+label indicator that names a status in its color ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function StatusBadge({
   kind,
   icon: Icon,

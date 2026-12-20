@@ -47,7 +47,7 @@ const frequencies: { value: BackupFrequency; label: string }[] = [
 const shownTime = (iso: string) => formatDateTimeSeconds(Date.parse(iso) / 1000);
 
 /**
- * The page Backups of the settings ([user-interface.md 3.5](../../../docs/design/user-interface.md#35-settings)): the
+ * The page Backups of the settings ([user-interface.md 3.5](../../../docs/user-interface.md#35-settings)): the
  * schedule of the backups into a folder, and how the last ones went.
  */
 export function BackupsPage({ state, refusal, onChange, onChooseFolder, onRunNow, paused = false }: BackupsProps) {
