@@ -152,7 +152,7 @@ function valueOf<TRow>(column: Column<TRow>, row: TRow): CellValue {
 }
 
 /**
- * Data table of [user-interface.md 4.1](../../../docs/design/user-interface.md#table-layout): one page of rows
+ * Data table of [user-interface.md 4.1](../../../docs/user-interface.md#table-layout): one page of rows
  * sorted and cut by the backend, with sort headers, row selection, and an edit column.
  */
 export function DataTable<TRow extends { id: number }>({

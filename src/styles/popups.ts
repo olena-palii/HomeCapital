@@ -1,6 +1,6 @@
 /**
  * Placement of popups (dropdown lists, tooltips) in px, set here once for every popup
- * ([user-interface.md 1.3](../../docs/design/user-interface.md#spacing)).
+ * ([user-interface.md 1.3](../../docs/user-interface.md#spacing)).
  */
 export const popupSpacing = {
   /** Field to its dropdown list: XS. */

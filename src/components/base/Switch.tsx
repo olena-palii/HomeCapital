@@ -16,7 +16,7 @@ export type SwitchProps = {
   className?: string;
 };
 
-/** Compact pill toggle switch ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** Compact pill toggle switch ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function Switch({ checked, onChange, label, 'aria-label': name, tooltip, disabled, className }: SwitchProps) {
   const id = useId();
   const control = (

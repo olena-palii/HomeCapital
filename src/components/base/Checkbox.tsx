@@ -16,7 +16,7 @@ export type CheckboxProps = {
   className?: string;
 };
 
-/** Checkbox with a label that also toggles it ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** Checkbox with a label that also toggles it ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function Checkbox({ checked, onChange, label, 'aria-label': name, disabled, className }: CheckboxProps) {
   const id = useId();
   return (

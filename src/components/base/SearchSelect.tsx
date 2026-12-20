@@ -37,7 +37,7 @@ export type SearchSelectProps = Omit<FieldProps, 'className'> & {
 
 /**
  * Single-select dropdown with a search field, for a long list such as every currency
- * ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). The trigger looks like `Select`.
+ * ([user-interface.md 2](../../../docs/user-interface.md#2-components)). The trigger looks like `Select`.
  */
 export function SearchSelect({
   label: fieldLabel,

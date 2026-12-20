@@ -14,7 +14,7 @@ export type ResyncDialogProps = {
 };
 
 /**
- * Resync of [user-interface.md 4.4](../../../docs/design/user-interface.md#resync): the confirmation of deleting
+ * Resync of [user-interface.md 4.4](../../../docs/user-interface.md#resync): the confirmation of deleting
  * stored data and downloading it again. It is rendered only while it is open, so a refusal of one opening is not
  * shown in the next.
  */

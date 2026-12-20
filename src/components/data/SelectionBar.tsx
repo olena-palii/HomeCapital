@@ -12,7 +12,7 @@ export type SelectionBarProps = {
   actions?: ReactNode;
 };
 
-/** The bar in place of the toolbar while rows are selected ([user-interface.md 4.1](../../../docs/design/user-interface.md#selection-bar)). */
+/** The bar in place of the toolbar while rows are selected ([user-interface.md 4.1](../../../docs/user-interface.md#selection-bar)). */
 export function SelectionBar({ count, all = false, onClear, actions }: SelectionBarProps) {
   const label = all ? `All ${formatNumber(count, 0)} selected` : `${formatNumber(count, 0)} selected`;
   return (

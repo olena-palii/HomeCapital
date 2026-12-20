@@ -1,5 +1,5 @@
 /*
- * Named themes (docs/design/user-interface.md 1.1), set by styles/theme.ts as data-theme + data-theme-name.
+ * Named themes (docs/user-interface.md 1.1), set by styles/theme.ts as data-theme + data-theme-name.
  * Each theme sits on top of the light or dark semantic base of index.css (accent, link, danger, success, warning, info),
  * so a theme only declares its neutral scale, elevation, focus ring, and optional overlay tint.
  */

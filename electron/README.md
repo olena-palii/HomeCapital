@@ -210,4 +210,4 @@ electron/
 - Services are built only by `createServices` (`services/services.ts`), one set per database: converted services subscribe to rate and default-currency changes in their constructors. `main.ts`, `loadSeeds`, and test helpers use it.
 - The renderer reaches a service method only when it is listed in `methods` (`ipc/contract.ts`); each gets the channel `service:method`. Listed methods take and return plain data only: primitives, arrays, and objects without methods.
 - Every IPC handler rejects calls whose sender frame is not the app's own page; the window never navigates to another page or opens new windows.
-- User actions are logged once, in `registerHandlers`, never inside services (contract in `docs/design/design-2026-10-12-12-49-logging.md`).
+- User actions are logged once, in `registerHandlers`, never inside services (what is recorded: [Logging](../docs/logger.md#launch-log)).

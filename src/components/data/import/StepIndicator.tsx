@@ -16,7 +16,7 @@ const circles: Record<StepState, string> = {
   future: 'border border-border text-text-muted',
 };
 
-/** The steps of the statement wizard and of its step view ([user-interface.md 4.5](../../../../docs/design/user-interface.md#45-csv-import-wizard)). */
+/** The steps of the statement wizard and of its step view ([user-interface.md 4.5](../../../../docs/user-interface.md#45-csv-import-wizard)). */
 export function StepIndicator({ steps }: StepIndicatorProps) {
   return (
     // In the narrowest window the dialog is a little narrower than the steps with their names: the steps stand closer

@@ -11,7 +11,7 @@ export type ProgressBarProps = {
   className?: string;
 };
 
-/** A thin bar of how much of a whole is reached, with its percent after it ([user-interface.md 2](../../../docs/design/user-interface.md#2-components)). */
+/** A thin bar of how much of a whole is reached, with its percent after it ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function ProgressBar({ value, label, 'aria-label': ariaLabel, className }: ProgressBarProps) {
   const width = Math.max(0, Math.min(100, value));
   return (

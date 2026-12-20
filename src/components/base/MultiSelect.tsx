@@ -62,7 +62,7 @@ export type MultiSelectPreset = {
 };
 
 /**
- * Label of the trigger ([user-interface.md 2.1](../../../docs/design/user-interface.md#21-multi-select-dropdown)).
+ * Label of the trigger ([user-interface.md 2.1](../../../docs/user-interface.md#21-multi-select-dropdown)).
  * @returns the all label, the placeholder, the one chosen option's label, or "{N} selected".
  */
 function triggerLabel<V extends string>({ value, options, placeholder, allLabel, label }: MultiSelectProps<V>): string {
@@ -90,7 +90,7 @@ function labelCandidates<V extends string>({ options, placeholder, allLabel, lab
 }
 
 /**
- * Multi-select dropdown with Select all ([user-interface.md 2.1](../../../docs/design/user-interface.md#21-multi-select-dropdown)).
+ * Multi-select dropdown with Select all ([user-interface.md 2.1](../../../docs/user-interface.md#21-multi-select-dropdown)).
  * The trigger is as wide as its longest possible label, up to 240px; a cut label is shown whole in a tooltip.
  */
 export function MultiSelect<V extends string>(props: MultiSelectProps<V>) {

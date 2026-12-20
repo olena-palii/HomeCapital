@@ -95,7 +95,7 @@ function SideCard({
 }
 
 /**
- * Add / Edit of a transfer ([user-interface.md 5.16](../../docs/design/user-interface.md#516-transfers)): which sides
+ * Add / Edit of a transfer ([user-interface.md 5.16](../../docs/user-interface.md#516-transfers)): which sides
  * are known, the type, a card of what was sent and a card of what was received. What was received follows what was
  * sent until it is changed, and the type follows the accounts and the currencies.
  */

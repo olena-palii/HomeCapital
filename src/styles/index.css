@@ -20,7 +20,7 @@
   font-display: block;
 }
 
-/* Color roles of the light base (Snow, docs/design/user-interface.md 1.1). Named themes sit on top in themes.css. */
+/* Color roles of the light base (Snow, docs/user-interface.md 1.1). Named themes sit on top in themes.css. */
 @theme {
   --color-surface: #ffffff;
   --color-surface-muted: #f9fafb;
@@ -93,7 +93,7 @@
   --font-mono: 'JetBrains Mono', monospace;
 }
 
-/* Text styles (docs/design/user-interface.md 1.2). No color: it is set where the style is used. */
+/* Text styles (docs/user-interface.md 1.2). No color: it is set where the style is used. */
 @utility font-display {
   @apply text-2xl font-semibold;
 }
@@ -134,7 +134,7 @@
     --color-accent-base: #3b6ee0;
     --color-danger-base: #d63631;
     --color-success-base: #1f9d55;
-    /* Vivid, the chart colors the others sit on (docs/design/user-interface.md 1.1, Chart Colors). */
+    /* Vivid, the chart colors the others sit on (docs/user-interface.md 1.1, Chart Colors). */
     --chart-blue: #2563eb;
     --chart-red: #dc2626;
     --chart-green: #16a34a;
@@ -156,7 +156,7 @@
     --details-width: clamp(360px, 32vw, 400px);
   }
   /*
-   * Color roles of the dark base (Night, docs/design/user-interface.md 1.1), set by styles/theme.ts.
+   * Color roles of the dark base (Night, docs/user-interface.md 1.1), set by styles/theme.ts.
    * Named dark themes sit on top in themes.css; a role not listed here keeps its light value.
    */
   :root[data-theme='dark'] {

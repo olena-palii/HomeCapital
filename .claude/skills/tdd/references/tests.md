@@ -68,7 +68,7 @@ await expect.element(await shown(dialog.getByText('Import Successful!'))).toBeVi
 
 ### Look
 
-A look is tested only when `docs/design/user-interface.md` states it, in the test of the component that owns it.
+A look is tested only when `docs/user-interface.md` states it, in the test of the component that owns it.
 
 - Assert the result in the browser: `getComputedStyle` and `getBoundingClientRect`. Never assert class names; the class of a `lucide-*` icon is the one exception, since nothing else tells icons apart.
 - Test what a state changes (hover, focus, disabled, pressed, error, loading) and what data decides (a status color, a category color, a cut text). These are behavior that only a style shows.

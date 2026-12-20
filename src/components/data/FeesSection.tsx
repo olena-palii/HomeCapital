@@ -36,7 +36,7 @@ export type FeesSectionProps = {
 };
 
 /**
- * The fees of a record in its details panel ([user-interface.md 4.1](../../../docs/design/user-interface.md#fees)):
+ * The fees of a record in its details panel ([user-interface.md 4.1](../../../docs/user-interface.md#fees)):
  * the commissions, the taxes, and the hidden fee it was charged, each in its own currency, with the buttons that add
  * a stored commission or tax and remove one. The refunds of a record are listed the same way, under their own
  * title and without the buttons that add.

@@ -14,7 +14,7 @@ export type FilterPanelProps = {
   disabled?: boolean;
 };
 
-/** The filter panel under the toolbar ([user-interface.md 4.1](../../../docs/design/user-interface.md#filter-panel)). */
+/** The filter panel under the toolbar ([user-interface.md 4.1](../../../docs/user-interface.md#filter-panel)). */
 export function FilterPanel({ id, children, changed, onReset, onClose, disabled = false }: FilterPanelProps) {
   return (
     <div

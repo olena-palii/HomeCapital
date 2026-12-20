@@ -15,7 +15,7 @@ export type ConfirmDeleteDialogProps = {
   onClose: () => void;
 };
 
-/** Confirm Deletion of [user-interface.md 4.4](../../../docs/design/user-interface.md#confirm-deletion). */
+/** Confirm Deletion of [user-interface.md 4.4](../../../docs/user-interface.md#confirm-deletion). */
 export function ConfirmDeleteDialog({ count, name, note, onDelete, onClose }: ConfirmDeleteDialogProps) {
   const { saving, message, save } = useSave(async () => {
     const error = await onDelete();
@@ -63,7 +63,7 @@ export type CannotDeleteDialogProps = {
   onClose: () => void;
 };
 
-/** Cannot Delete of [user-interface.md 4.4](../../../docs/design/user-interface.md#cannot-delete). */
+/** Cannot Delete of [user-interface.md 4.4](../../../docs/user-interface.md#cannot-delete). */
 export function CannotDeleteDialog({ recordName, names, reasons, onClose }: CannotDeleteDialogProps) {
   return (
     <AlertDialog

@@ -56,7 +56,7 @@ export type DataToolbarProps<TRow> = {
 };
 
 /**
- * Toolbar of a data page ([user-interface.md 4.1](../../../docs/design/user-interface.md#toolbar)): Filters, Columns,
+ * Toolbar of a data page ([user-interface.md 4.1](../../../docs/user-interface.md#toolbar)): Filters, Columns,
  * and Search with the filter panel under them, or the selection bar in their place while rows are selected.
  */
 export function DataToolbar<TRow>({ toolbar, selectionToolbar }: DataToolbarProps<TRow>) {

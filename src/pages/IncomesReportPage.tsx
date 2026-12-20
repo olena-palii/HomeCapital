@@ -429,7 +429,7 @@ function sparklineItemsOf(
   return rowItems;
 }
 
-/** Reports → Incomes ([user-interface.md 6.2](../../docs/design/user-interface.md#62-reports-incomes)). */
+/** Reports → Incomes ([user-interface.md 6.2](../../docs/user-interface.md#62-reports-incomes)). */
 export function IncomesReportPage({ scope, onOpenData, onOpenCurrencies }: IncomesReportPageProps) {
   const { year, currency } = scope;
   const scopeKey = `${year}-${currency}`;

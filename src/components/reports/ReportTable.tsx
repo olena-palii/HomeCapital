@@ -96,7 +96,7 @@ function shown<Row>(column: ReportColumn<Row>, value: string | number | null, cu
  */
 const stuck = (index: number, background: string) => index === 0 && classes('sticky left-0', background);
 
-/** A table of a report section with a Total row ([user-interface.md 4.7](../../../docs/design/user-interface.md#47-report-page)). */
+/** A table of a report section with a Total row ([user-interface.md 4.7](../../../docs/user-interface.md#47-report-page)). */
 export function ReportTable<Row>({
   columns,
   rows,

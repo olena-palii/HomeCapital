@@ -16,7 +16,7 @@ export type SearchFieldProps = {
 /** Typing waits this long for the next keystroke before the search is sent. */
 const searchDelay = 300;
 
-/** Search field of a data page toolbar ([user-interface.md 4.1](../../../docs/design/user-interface.md#toolbar)). */
+/** Search field of a data page toolbar ([user-interface.md 4.1](../../../docs/user-interface.md#toolbar)). */
 export function SearchField({ value, onChange, className }: SearchFieldProps) {
   const [text, setText] = useState(value);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);

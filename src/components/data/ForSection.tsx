@@ -21,7 +21,7 @@ export type ForSectionProps = {
 
 /**
  * The record another record is for, in its details panel
- * ([user-interface.md 4.1](../../../docs/design/user-interface.md#fees)): the record a commission or a tax was
+ * ([user-interface.md 4.1](../../../docs/user-interface.md#fees)): the record a commission or a tax was
  * charged on, or the record a refund gives back. The linked record is a card with a button that unlinks it;
  * without one the section has Link, which opens the chooser of records.
  */

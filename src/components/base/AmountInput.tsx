@@ -10,7 +10,7 @@ export type AmountInputProps = TextInputProps & {
 };
 
 /**
- * Amount field of [user-interface.md 2.5](../../../docs/design/user-interface.md#25-form-fields): keeps only digits
+ * Amount field of [user-interface.md 2.5](../../../docs/user-interface.md#25-form-fields): keeps only digits
  * and one decimal point, and a leading minus when `signed`.
  */
 export function AmountInput({

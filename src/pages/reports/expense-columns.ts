@@ -87,7 +87,7 @@ export type ExpenseBreakdownColumnsOptions = {
 };
 
 /**
- * Columns of the unified Expense Breakdown table ([user-interface.md 6.1](../../../docs/design/user-interface.md#61-reports-expenses)).
+ * Columns of the unified Expense Breakdown table ([user-interface.md 6.1](../../../docs/user-interface.md#61-reports-expenses)).
  */
 export function expenseBreakdownColumns({
   currency,

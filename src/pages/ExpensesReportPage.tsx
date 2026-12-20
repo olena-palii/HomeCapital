@@ -450,7 +450,7 @@ function sparklineItemsOf(
   return categoryItems;
 }
 
-/** Reports → Expenses ([user-interface.md 6.1](../../docs/design/user-interface.md#61-reports-expenses)). */
+/** Reports → Expenses ([user-interface.md 6.1](../../docs/user-interface.md#61-reports-expenses)). */
 export function ExpensesReportPage({ scope, onOpenData, onOpenCurrencies }: ExpensesReportPageProps) {
   const { year, currency } = scope;
   const scopeKey = `${year}-${currency}`;

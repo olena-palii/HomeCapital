@@ -33,7 +33,7 @@ export type AlertDialogProps = {
 };
 
 /**
- * A dialog that warns or tells what went wrong ([user-interface.md 2.3](../../../docs/design/user-interface.md#23-dialog-frame)):
+ * A dialog that warns or tells what went wrong ([user-interface.md 2.3](../../../docs/user-interface.md#23-dialog-frame)):
  * a large icon in a circle on the left, the title and the content beside it, X at the top right, and the buttons
  * under a line. The same window as `Dialog`.
  */
