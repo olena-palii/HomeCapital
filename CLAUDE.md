@@ -13,6 +13,4 @@ Desktop app for tracking and analyzing personal finances.
 
 ## Comments
 
-- No comments in code. The reason goes into a name, a type, a constant, a test, or `docs/`.
-- A tool directive (`eslint-disable`, `@ts-expect-error`) states its reason.
-- The `code/no-comments` lint rule enforces this.
+- No comments in code.
