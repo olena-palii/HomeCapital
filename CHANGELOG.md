@@ -5,11 +5,18 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.0.3] - 2026-12-20 - Comments in Services Core
+## [1.0.4] - 2026-12-20 - Comments in Services Core
 
 ### Changed
 
 - The services core and the clients explain themselves through names instead of restating comments.
+
+## [1.0.3] - 2026-12-20 - Faster Quality Gate
+
+### Changed
+
+- The Quality gate runs its checks in parallel jobs, tests and e2e in shards.
+- The Quality gate unpacks node_modules and Chromium from caches saved on main.
 
 ## [1.0.2] - 2026-12-20 - Checks on GitHub
 

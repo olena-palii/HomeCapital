@@ -1,51 +1,60 @@
 name: Cache
 
-# Fills the dependency cache of the Quality gate. A cache saved on main is read by every PR; one saved in a PR is
-# read by that PR only. Run it on main after the dependencies change, or when no PR ran for a week: GitHub removes a
-# cache that was not read for 7 days.
+# Saves node_modules and Chromium for Playwright on main, by the key of .github/actions/dependencies. A PR reads the
+# caches of main, not those of other PRs, so they are made here. Nothing starts it on a schedule or after a merge: the
+# first job of the Quality gate starts it when main has no caches for the key of the PR, and waits for it. Each run
+# also deletes the caches nothing will read again.
 on:
   workflow_dispatch:
 
+# PRs that ask at the same time wait for one run; a run that finds the caches saved only cleans up
 concurrency:
   group: cache
   cancel-in-progress: false
 
 permissions:
   contents: read
+  # Deleting caches
+  actions: write
+  # The cleanup keeps the caches of open PRs
+  pull-requests: read
 
 jobs:
   cache:
-    name: Fill cache
+    name: Save caches
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v7
-      - name: Set up Node
-        uses: actions/setup-node@v7
+      - name: Save missing caches
+        uses: ./.github/actions/dependencies
         with:
-          node-version-file: .nvmrc
-      # Must match the key and install of .github/actions/dependencies
-      - name: Dependencies key
-        id: deps
-        run: |
-          key=$(node -e '
-            const fs = require("fs");
-            const lock = JSON.parse(fs.readFileSync("package-lock.json"));
-            delete lock.version;
-            if (lock.packages?.[""]) delete lock.packages[""].version;
-            const hash = require("crypto").createHash("sha256");
-            hash.update(fs.readFileSync(".nvmrc")).update(JSON.stringify(lock));
-            console.log(hash.digest("hex"));')
-          echo "key=$key" >> "$GITHUB_OUTPUT"
-      - name: Restore node_modules
-        id: modules
-        uses: actions/cache@v6
-        with:
-          path: node_modules
-          key: modules-${{ runner.os }}-${{ steps.deps.outputs.key }}
-      - name: Install dependencies
-        run: npm ci
-        if: ${{ steps.modules.outputs.cache-hit != 'true' }}
+          browsers: true
+          save: true
+      # Caches of closed and merged PRs and of other branches: nothing reads them again. On main it keeps the 4
+      # newest of each kind, so a PR on a recent lock file still finds its own.
+      - name: Delete caches nothing will read
         env:
-          ELECTRON_SKIP_BINARY_DOWNLOAD: 1
+          GH_TOKEN: ${{ github.token }}
+          KEEP_ON_MAIN: 4
+        run: |
+          open=$(gh pr list --state open --limit 200 --json number -q '.[].number')
+          caches=$(gh cache list --limit 1000 --sort created_at --order desc --json id,key,ref)
+          stale=$(jq -r --arg open "$open" --argjson keep "$KEEP_ON_MAIN" '
+            ($open | split("\n") | map(select(. != ""))) as $open
+            | (map(select(.ref == "refs/heads/main" and (.key | test("^(modules|playwright)-"))))
+               | group_by(.key | capture("^(?<kind>modules|playwright)-").kind)
+               | map(.[$keep:]) | flatten | map(.id)) as $old_on_main
+            | .[]
+            | select(
+                ((.ref | test("^refs/pull/")) and ((.ref | capture("^refs/pull/(?<n>[0-9]+)/").n) as $n | ($open | index($n) | not)))
+                or ((.ref | startswith("refs/heads/")) and .ref != "refs/heads/main")
+                or (.id as $id | $old_on_main | index($id))
+              )
+            | "\(.id)\t\(.ref)\t\(.key)"' <<<"$caches")
+          if [ -z "$stale" ]; then echo "No caches to delete."; exit 0; fi
+          while IFS=$'\t' read -r id ref key; do
+            echo "Deleting $key ($ref)"
+            gh cache delete "$id"
+          done <<<"$stale"

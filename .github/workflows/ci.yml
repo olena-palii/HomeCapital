@@ -4,8 +4,8 @@ run-name: >-
     && format('PR #{0}: {1} to {2}', github.event.pull_request.number, github.head_ref, github.base_ref)
     || format('Manual run: {0}', github.ref_name) }}
 
-# Every check runs here without caches; before a commit only fast cached ones run. The last job, Quality gate, is the
-# required check, so it keeps that name.
+# Every check runs here; before a commit only fast cached ones run. The jobs run in parallel and unpack the caches of
+# cache.yml. The last job, Quality gate, is the required check, so it keeps that name.
 
 on:
   pull_request:
@@ -25,6 +25,11 @@ jobs:
   changes:
     name: Changed areas
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+      # To read the caches of main and start cache.yml when they are missing
+      actions: write
     outputs:
       code: ${{ steps.changes.outputs.code }}
     steps:
@@ -62,14 +67,65 @@ jobs:
           done <<< "$files"
           echo "code=$code" >> "$GITHUB_OUTPUT"
           echo "Code checks: $code"
+      - name: Dependencies of main
+        id: deps
+        run: |
+          git fetch --quiet --depth=1 origin main
+          key=$(node .github/actions/dependencies/key.mjs)
+          main=$(node .github/actions/dependencies/key.mjs FETCH_HEAD)
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          echo "same=$([ "$key" = "$main" ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      # A PR on the dependencies of main reads the caches of main. When main has none for its key, as after 7 days
+      # unused or after a merge that changed the dependencies, this starts cache.yml or waits for the run that is
+      # making them, at most 10 minutes. It never fails: without the caches, the next step saves them for this PR.
+      - name: Make sure main has the caches
+        id: main
+        if: ${{ steps.deps.outputs.same == 'true' }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MODULES: modules-${{ runner.os }}-${{ steps.deps.outputs.key }}
+          BROWSERS: playwright-${{ runner.os }}-${{ steps.deps.outputs.key }}
+        run: |
+          saved() {
+            gh cache list --ref refs/heads/main --key "$1" --json key -q ".[] | select(.key == \"$1\") | .key" | grep -q .
+          }
+          ready() { saved "$MODULES" && saved "$BROWSERS" && echo "ready=true" >> "$GITHUB_OUTPUT"; }
+          running() {
+            gh run list --workflow cache.yml --json status -q '[.[] | select(.status != "completed")] | length' 2>/dev/null \
+              || echo 0
+          }
+          if ready; then echo "main has the caches."; exit 0; fi
+          if [ "$(running)" = 0 ]; then
+            if ! gh workflow run cache.yml --ref main; then
+              echo "::warning::Could not start cache.yml; this PR saves its own caches."
+              exit 0
+            fi
+            echo "Started cache.yml on main."
+            sleep 10
+          else
+            echo "cache.yml is already running; waiting for it."
+          fi
+          # A run that ends without the caches stops the wait at once
+          for _ in $(seq 40); do
+            if ready; then echo "main has the caches."; exit 0; fi
+            if [ "$(running)" = 0 ]; then break; fi
+            sleep 15
+          done
+          if ready; then echo "main has the caches."; exit 0; fi
+          echo "::warning::main has no caches for this key; this PR saves its own."
+      # A PR that changes the dependencies cannot use the caches of main, and main may not get them in time: it saves
+      # its own once, for its jobs and its later pushes, and cache.yml deletes them once it is closed
+      - name: Save the caches of this PR
+        if: ${{ steps.main.outputs.ready != 'true' }}
+        uses: ./.github/actions/dependencies
+        with:
+          browsers: true
+          save: true
 
-  checks:
-    name: Checks
+  static:
+    name: Static checks
     needs: changes
     runs-on: ubuntu-latest
-    env:
-      # `npm test` rebuilds every package, which would download Electron, and nothing here runs it
-      ELECTRON_SKIP_BINARY_DOWNLOAD: 1
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -95,21 +151,60 @@ jobs:
       - name: Circular dependencies
         if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
         run: npm run check:circular
-      - name: Install Chromium for component tests
-        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-        run: npx playwright install --with-deps chromium
-      - name: Unit and component tests
-        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-        run: npm test
-      - name: Seed tests
-        if: ${{ !cancelled() && needs.changes.outputs.code == 'true' }}
-        run: npm run test:seed
 
-  e2e:
-    name: E2E
+  # The projects of vitest.config.ts, the slow ones in shards. vitest is run without `npm test`, whose `npm rebuild`
+  # is for a machine that ran `npm run rebuild`: these node_modules are built for Node.
+  tests:
+    name: Tests (${{ matrix.name }})
     needs: changes
     if: ${{ needs.changes.outputs.code == 'true' }}
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: unit 1/4
+            run: npx vitest run --project unit --shard=1/4
+          - name: unit 2/4
+            run: npx vitest run --project unit --shard=2/4
+          - name: unit 3/4
+            run: npx vitest run --project unit --shard=3/4
+          - name: unit 4/4
+            run: npx vitest run --project unit --shard=4/4
+          - name: demo
+            run: npx vitest run --project demo
+          - name: release flow and seed
+            run: npx vitest run --project release-flow && npm run test:seed
+          - name: component 1/3
+            run: npx vitest run --project component --shard=1/3
+            browsers: true
+          - name: component 2/3
+            run: npx vitest run --project component --shard=2/3
+            browsers: true
+          - name: component 3/3
+            run: npx vitest run --project component --shard=3/3
+            browsers: true
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+      - name: Dependencies
+        uses: ./.github/actions/dependencies
+        with:
+          browsers: ${{ matrix.browsers || false }}
+      - name: Tests
+        run: ${{ matrix.run }}
+
+  # Each test starts its own app on a fresh data folder, so the shards and workers share nothing. The tests are in one
+  # file, which Playwright splits only when they run fully parallel.
+  e2e:
+    name: E2E (${{ matrix.shard }}/2)
+    needs: changes
+    if: ${{ needs.changes.outputs.code == 'true' }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2]
     steps:
       - name: Checkout
         uses: actions/checkout@v7
@@ -123,35 +218,39 @@ jobs:
         run: |
           sudo chown root:root node_modules/electron/dist/chrome-sandbox
           sudo chmod 4755 node_modules/electron/dist/chrome-sandbox
-      # e2e runs the app from the project folder, so the installers of `npm run build` are left to release.yml
+      # e2e runs the app from the project folder, so the installers of `npm run build` are left to release.yml. Types
+      # are checked by Static checks.
       - name: Compile the app
-        run: npx tsc && npx vite build
+        run: npx vite build
       - name: Rebuild better-sqlite3 for Electron
         run: npm run rebuild
       - name: E2E tests
-        run: xvfb-run --auto-servernum npm run test:e2e
+        run: xvfb-run --auto-servernum npm run test:e2e -- --fully-parallel --shard=${{ matrix.shard }}/2 --workers=2
       - name: Upload Playwright report
         if: ${{ failure() }}
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.shard }}
           path: playwright-report
           retention-days: 3
 
   gate:
     name: Quality gate
-    needs: [changes, checks, e2e]
+    needs: [changes, static, tests, e2e]
     if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
-      # E2E is skipped only when the PR touches no code
+      # Tests and E2E are skipped only when the PR touches no code
       - name: Every job passed
         env:
           CHANGES: ${{ needs.changes.result }}
-          CHECKS: ${{ needs.checks.result }}
+          STATIC: ${{ needs.static.result }}
+          TESTS: ${{ needs.tests.result }}
           E2E: ${{ needs.e2e.result }}
           CODE: ${{ needs.changes.outputs.code }}
         run: |
-          echo "Changed areas: $CHANGES, Checks: $CHECKS, E2E: $E2E"
-          if [ "$CHANGES" != success ] || [ "$CHECKS" != success ]; then exit 1; fi
-          if [ "$E2E" != success ] && ! { [ "$E2E" = skipped ] && [ "$CODE" = false ]; }; then exit 1; fi
+          echo "Changed areas: $CHANGES, Static checks: $STATIC, Tests: $TESTS, E2E: $E2E"
+          if [ "$CHANGES" != success ] || [ "$STATIC" != success ]; then exit 1; fi
+          for result in "$TESTS" "$E2E"; do
+            if [ "$result" != success ] && ! { [ "$result" = skipped ] && [ "$CODE" = false ]; }; then exit 1; fi
+          done
