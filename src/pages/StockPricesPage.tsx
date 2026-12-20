@@ -105,7 +105,8 @@ const config: DataPageConfig<PriceRow, PriceFilter, PriceValues, PriceListPage, 
     {
       id: 'date',
       label: 'Date',
-      defaultValue: latestPublishedCloseDate(),
+      defaultValue: '',
+      initialValue: () => latestPublishedCloseDate(),
       render: (control) => <DateField label="Date" required {...control} />,
     },
     {
