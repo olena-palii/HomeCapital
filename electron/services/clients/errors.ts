@@ -5,6 +5,7 @@ export class ClientError extends Error {
     readonly kind: ClientErrorKind,
     message: string,
     readonly throttleWaitMs?: number,
+    readonly status?: number,
   ) {
     super(message);
     this.name = 'ClientError';

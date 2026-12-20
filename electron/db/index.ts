@@ -3,6 +3,7 @@ export * from './connection';
 export * from './drizzle';
 export * from './split-repository';
 export * from './repository';
+export * from './columns-named';
 export * from './migrator';
 export * from './snapshots';
 export * from './backup';

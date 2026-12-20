@@ -101,4 +101,18 @@ describe('CapitalReportService.accounts', () => {
     const { rows } = unwrap(reports.accounts(YEAR));
     expect(rows[0].currencies.map((currency) => currency.date)).toEqual(['2025-08-09']);
   });
+
+  it('accounts of equal amount go by institution name, then account name', () => {
+    const { reports, services, black, main, wallet, euro, balance } = capitalSetup();
+    const second = unwrap(services.accounts.create({ institution_id: black.institution_id, name: 'Alpha' }));
+    for (const id of [black.id, main.id, wallet.id, euro.id, second.id]) balance(id, '2025-12-31', 100);
+    const { rows } = unwrap(reports.accounts(YEAR));
+    expect(rows.map((row) => `${row.institution}/${row.account}`)).toEqual([
+      'Binance/Euro',
+      'Cash/Wallet',
+      'Interactive Brokers/Main',
+      'Monobank/Alpha',
+      'Monobank/Black',
+    ]);
+  });
 });

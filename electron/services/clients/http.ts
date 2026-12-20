@@ -31,8 +31,9 @@ async function httpRequest(url: string, init: RequestInit | undefined, options: 
   if (res.status === HTTP_TOO_MANY_REQUESTS) {
     throw new ClientError('throttled', `HTTP ${HTTP_TOO_MANY_REQUESTS} ${url}`, parseThrottleWaitMs(res));
   }
-  if (res.status > HTTP_INTERNAL_SERVER_ERROR) throw new ClientError('server', `HTTP ${res.status} ${url}`);
-  if (!res.ok) throw new ClientError('client', `HTTP ${res.status} ${url}`);
+  if (res.status > HTTP_INTERNAL_SERVER_ERROR)
+    throw new ClientError('server', `HTTP ${res.status} ${url}`, undefined, res.status);
+  if (!res.ok) throw new ClientError('client', `HTTP ${res.status} ${url}`, undefined, res.status);
   if (!json) return res;
   const text = await res.text();
   let body: unknown;

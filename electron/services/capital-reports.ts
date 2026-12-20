@@ -281,7 +281,14 @@ export class CapitalReportService {
     const base = positiveSum(accountsInBalanceOrder.map((account) => account.amount));
     const rows = accountsInBalanceOrder
       .map((account) => ({ ...account, percent: shareOf(account.amount, base) }))
-      .sort((a, b) => b.amount - a.amount);
+      .sort(
+        (a, b) =>
+          b.amount - a.amount ||
+          a.institution.localeCompare(b.institution) ||
+          a.institution_id - b.institution_id ||
+          a.account.localeCompare(b.account) ||
+          a.account_id - b.account_id,
+      );
     return {
       ok: true,
       data: {

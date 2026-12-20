@@ -268,13 +268,21 @@ export const REVIEWED_OPTIONS = 1000;
  * @param candidates - the table or the common table expression of the candidates, read for those of Vacations.
  * @param scope - a list of the transactions whose options are given; every one when not given.
  */
+export function replacing(text: string, from: string | RegExp, to: string): string {
+  const replaced = text.replace(from, to);
+  if (replaced === text) throw new Error(`SQL to replace not found: ${String(from)}`);
+  return replaced;
+}
+
 export const reviewedOptions = (source: string, candidates = 'proposal_candidates', scope?: string) => {
   const of = (column: string) => (scope ? ` and ${column} in ${scope}` : '');
-  const counted = countingOptions(source, candidates).replace(
+  const counted = replacing(
+    countingOptions(source, candidates),
     'count(*) over (partition by transaction_id, rule_id) as options from ranked where priority = top',
     `case when transaction_id in ${BANK} then ${REVIEWED_OPTIONS} else count(*) over (partition by transaction_id, rule_id) end as options from ranked where priority = top${of('transaction_id')}`,
   );
-  const vacation = REVIEW_OPTIONS.replace(
+  const vacation = replacing(
+    REVIEW_OPTIONS,
     '2 as options',
     `case when v.transaction_id in ${BANK} then ${REVIEWED_OPTIONS} else 2 end as options`,
   );

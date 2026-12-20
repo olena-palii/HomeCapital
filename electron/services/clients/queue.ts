@@ -109,7 +109,7 @@ export class RequestQueue {
     const cooldown = byPriority.find((c) => c && this.now() < c.until);
     if (!cooldown) return;
     const message = `On cooldown until ${dayjs(cooldown.until).format('HH:mm:ss')} after an earlier failure: ${cooldown.error?.message}`;
-    throw new ClientError('cooldown', message);
+    throw new ClientError('cooldown', message, undefined, cooldown.error?.status);
   }
 }
 

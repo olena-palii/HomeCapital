@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import { proposalOf, rowOrders } from '@db';
+import { columnsNamed, proposalOf, rowOrders } from '@db';
 import type { ProposalOption, ProposalOptions, ReviewReason } from '@db';
 import type {
   ApprovalSource,
@@ -396,21 +396,24 @@ function withoutProposals(
   full: ReadRepository<TransactionViewRow>,
   plain: ReadRepository<TransactionPlainRow>,
 ): ReadRepository<TransactionViewRow> {
-  const from = (...args: unknown[]) =>
-    (JSON.stringify(args).includes('"proposal_') ? full : plain) as unknown as ReadRepository<TransactionViewRow>;
+  const by = (columns: readonly PropertyKey[]) =>
+    (columns.some((column) => (PROPOSAL_COLUMNS as readonly PropertyKey[]).includes(column))
+      ? full
+      : plain) as unknown as ReadRepository<TransactionViewRow>;
+  const from = (options: unknown) => by(columnsNamed(options));
   return {
     name: full.name,
     columns: full.columns,
-    find: (filter) => from(filter).find(filter),
+    find: (filter) => by(Object.keys(filter)).find(filter),
     list: (options, total) => from(options).list(options, total),
     export: (options) => from(options).export(options),
     sum: (options) => from(options).sum(options),
     totals: (options) => from(options).totals(options),
     filled: (options) => from(options).filled(options),
-    min: (column) => from(column).min(column),
-    max: (column) => from(column).max(column),
-    years: (column) => from(column).years(column),
-    distinct: (columns) => from(columns).distinct(columns),
+    min: (column) => by([column]).min(column),
+    max: (column) => by([column]).max(column),
+    years: (column) => by([column]).years(column),
+    distinct: (columns) => by(columns).distinct(columns),
   };
 }
 
