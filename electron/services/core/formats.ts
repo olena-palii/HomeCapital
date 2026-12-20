@@ -181,7 +181,8 @@ function generateDateFormats(): string[] {
 /**
  * Picks the date format that reads most of the values, provided it reads more than half of them.
  * Ties go to the higher score: dates in ascending or descending order, then (each worth the same) no date after
- * `today`, earliest year 2020 or later, years spanning at most 5, then an earlier (more popular) format.
+ * `today`, earliest year `EARLIEST_LIKELY_YEAR` or later, years spanning at most `MAX_LIKELY_YEAR_SPAN`, then an
+ * earlier (more popular) format.
  * @param values - cells of one date column; empty cells are skipped.
  * @param today - local calendar date `YYYY-MM-DD`.
  * @returns the best format, or the default when none reads more than half.
@@ -270,30 +271,36 @@ function parseIfMostFit<F, T>(
   return parsed.length >= min ? parsed : undefined;
 }
 
+/** Earlier formats in `DATE_FORMATS` are more popular: the first gets this score, each later one 1 less. */
+const POPULARITY_SCORE = 50;
+/** Dates in order outweigh the other three signs together. */
+const ORDER_SCORE = 400;
+const SIGN_SCORE = 100;
+const EARLIEST_LIKELY_YEAR = 2020;
+const MAX_LIKELY_YEAR_SPAN = 5;
+
 /**
- * Tie-break score of a date format. Order outweighs all the other signs together.
- * @param dates - values the format read.
- * @param index - position of the format in `DATE_FORMATS`; earlier is more popular.
+ * Tie-break score of a date format; higher wins.
+ * @param index - position of the format in `DATE_FORMATS`.
  * @param today - local calendar date `YYYY-MM-DD`.
- * @returns the score; higher wins.
  */
 function dateScore(dates: dayjs.Dayjs[], index: number, today: string): number {
-  let score = Math.max(0, 50 - index);
+  let score = Math.max(0, POPULARITY_SCORE - index);
   const asc = dates.every((d, i) => i === 0 || !d.isBefore(dates[i - 1]));
   const desc = dates.every((d, i) => i === 0 || !d.isAfter(dates[i - 1]));
-  if (asc || desc) score += 400;
-  if (dates.every((d) => d.format('YYYY-MM-DD') <= today)) score += 100;
+  if (asc || desc) score += ORDER_SCORE;
+  if (dates.every((d) => d.format('YYYY-MM-DD') <= today)) score += SIGN_SCORE;
   const years = dates.map((d) => d.year());
   const minYear = Math.min(...years);
-  if (minYear >= 2020) score += 100;
-  if (Math.max(...years) - minYear <= 5) score += 100;
+  if (minYear >= EARLIEST_LIKELY_YEAR) score += SIGN_SCORE;
+  if (Math.max(...years) - minYear <= MAX_LIKELY_YEAR_SPAN) score += SIGN_SCORE;
   return score;
 }
 
 /** Half of the guessing sample: values taken from the start and from the end of a column. */
 const SAMPLE_HALF = 500;
 
-/** Unique non-empty trimmed values in order of first appearance; above 1000, the first 500 and the last 500. */
+/** Unique non-empty trimmed values in order of first appearance; of many, those at the start and at the end. */
 function sample(values: string[]): string[] {
   const unique = [...new Set(values.map((v) => v.trim()).filter(Boolean))];
   if (unique.length <= SAMPLE_HALF * 2) return unique;

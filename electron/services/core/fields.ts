@@ -32,12 +32,17 @@ import { booleanTypes } from './enums';
 
 type YesNoAll = 'yes' | 'no' | 'all';
 
+/**
+ * A field filters by value when it declares `filterInput`, which is a type only and never set: the filter DTO takes
+ * that type under the field's key.
+ */
 type ValueFilters<F extends Record<string, Field>> = {
   [K in keyof F as F[K] extends { filterInput: unknown } ? K : never]?: F[K] extends { filterInput: infer T }
     ? T
     : never;
 };
 
+/** A field that declares `rangeFilter` adds the filters `<key>_from` and `<key>_to`. */
 type RangeFilters<F extends Record<string, Field>> = {
   [K in keyof F & string as F[K] extends { rangeFilter: true } ? `${K}_from` | `${K}_to` : never]?: string;
 };
@@ -189,7 +194,6 @@ export abstract class Field {
 }
 
 export class StringField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key: stored values to keep. */
   declare readonly filterInput: string[];
 
   /**
@@ -225,7 +229,6 @@ export class StringField extends Field {
 }
 
 export class BooleanField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: YesNoAll;
 
   constructor(name: string) {
@@ -265,7 +268,6 @@ export class ColorField extends Field {
 }
 
 export class EnumField<T extends string> extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: T[];
   readonly values: readonly T[];
   private asStored = false;
@@ -412,7 +414,6 @@ export function withoutFutureCheck<T>(names: readonly string[], run: () => T): T
  * Calendar date stored as `YYYY-MM-DD` text. Rejects other formats and impossible dates (e.g. `2026-02-30`).
  */
 export class DateField extends Field {
-  /** Type-only: adds `<key>_from` / `<key>_to` range filters to the filter DTO. */
   declare readonly rangeFilter: true;
 
   isNoFuture = false;
@@ -517,7 +518,6 @@ function isCalendarDate(value: string): boolean {
  * Filters by any of the given codes, case-insensitive.
  */
 export class CurrencyCodeField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: string[];
 
   /**
@@ -548,7 +548,6 @@ export class CurrencyCodeField extends Field {
 
 /** Code of a catalog row (country, broker): trimmed and upper-cased; a code not in the catalog is rejected. */
 export class CatalogCodeField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: string[];
 
   /** @param name - field name used in error messages. */
@@ -576,7 +575,6 @@ const TICKER = /^[A-Z0-9]{1,6}([.-][A-Z0-9]{1,4})?$/;
 
 /** Stock ticker: trimmed and upper-cased; sorts as stored. */
 export class TickerField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: string[];
 
   /** @param name - field name used in error messages. */
@@ -621,7 +619,7 @@ export class ForeignIdField<
   TFilter = number,
   TIconKey = undefined,
 > extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key; `TFilter` adds `null` where rows may point at nothing. */
+  /** `TFilter` adds `null` where rows may point at nothing. */
   declare readonly filterInput: TFilter[];
   isAutoCreate = false;
   /** Id an import row gets when its cell is blank; `undefined` when the cell is required. */
@@ -728,7 +726,6 @@ export function textMatchKey(value: unknown): string {
  * refund. It is set through create and update only; a file never has it.
  */
 export class RecordIdField extends Field {
-  /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: number[];
   override isImported = false;
 
