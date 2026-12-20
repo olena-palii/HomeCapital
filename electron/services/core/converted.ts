@@ -125,6 +125,8 @@ export interface RatesSource extends StoredRates {
 
 export type LackingRate = RateChange & { match: Exclude<RateMatch, 'exact'> };
 
+const LACKING_MATCHES: readonly LackingRate['match'][] = ['nearest', 'cross', 'missing'];
+
 export interface RecordsSource {
   earliestDate(): string | null;
   rateMatches(): { currency: string; match: RateMatch }[];
@@ -158,7 +160,7 @@ export abstract class ConvertedService<
   constructor(
     repository: Repository<TRow, TInsert>,
     protected readonly readRepository: ReadRepository<TRow & ConvertedColumns>,
-    convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
+    private readonly convertedRepository: Repository<ConvertedRow, ConvertedInsert>,
     private readonly rates: RatesSource,
     private readonly defaultCurrencies: DefaultCurrencies,
     now?: () => Date,
@@ -177,13 +179,21 @@ export abstract class ConvertedService<
   }
 
   lackingRates(): LackingRate[] {
-    const defaults = new Set(this.defaultCurrencies.defaultCodes());
-    return (['nearest', 'cross', 'missing'] as const).flatMap((match) =>
-      this.readRepository
-        .find({ rate_match: match } as Partial<TRow & ConvertedColumns>)
-        .filter((row) => defaults.has(row.currency))
-        .map((row) => ({ date: row.date, from: row.original_currency, to: row.currency, match })),
-    );
+    const defaults = this.defaultCurrencies.defaultCodes();
+    return this.convertedRepository
+      .distinct(['date', 'original_currency', 'currency', 'rate_match'], {
+        oneOf: [
+          { column: 'rate_match', values: LACKING_MATCHES },
+          { column: 'currency', values: defaults },
+        ],
+      })
+      .sort((a, b) => defaults.indexOf(a.currency) - defaults.indexOf(b.currency))
+      .map((row) => ({
+        date: row.date,
+        from: row.original_currency,
+        to: row.currency,
+        match: row.rate_match as LackingRate['match'],
+      }));
   }
 
   rateMatches(): { currency: string; match: RateMatch }[] {
