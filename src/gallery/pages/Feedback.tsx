@@ -16,7 +16,6 @@ import {
 import type { StatusKind, StatusVariant } from '../../components/base';
 import { Example, Section } from '../chrome';
 
-/** Every kind of status badge with an icon of its own. */
 const statusKinds = [
   { kind: 'success' as StatusKind, icon: CircleCheckBig, label: 'Success' },
   { kind: 'warning' as StatusKind, icon: TriangleAlert, label: 'Warning' },
@@ -41,7 +40,6 @@ const statusLooks: readonly {
   { key: 'dot', title: 'Dot + label', variant: 'dot' },
 ];
 
-/** StatusBadge and SyncBadge in every state, full, compact, and dot. */
 export function BadgesPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -112,7 +110,6 @@ export function BadgesPage() {
   );
 }
 
-/** Success, warning, and error message boxes, with and without a title. */
 export function MessagesPage() {
   return (
     <Section title="Message boxes">
@@ -134,7 +131,6 @@ export function MessagesPage() {
   );
 }
 
-/** Tooltips, spinners, and empty states. */
 export function IndicatorsPage() {
   return (
     <div className="flex flex-col gap-8">
@@ -177,13 +173,11 @@ export function IndicatorsPage() {
   );
 }
 
-/** Refresh pill and toast notification inside the Feedback group. */
 export function RefreshPillPage() {
   const [toastOpen, setToastOpen] = useState(false);
   return (
     <div className="flex flex-col gap-8">
       <Section title="Refresh pill">
-        {/* Scrolls like the working area, with its 24px bottom padding: the pill stays on that padding. */}
         <div className="h-64 w-full max-w-xl overflow-y-auto rounded-lg border border-border bg-surface px-6 pt-6 pb-6">
           <div className="flex min-h-full flex-col">
             <div className="flex flex-col gap-2">

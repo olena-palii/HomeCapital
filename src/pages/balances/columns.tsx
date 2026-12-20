@@ -3,10 +3,8 @@ import type { Column } from '../../components/data';
 import { KindIcon } from '../accounts/KindIcon';
 import { CoverageBadge, DifferenceValue, RowAccount } from './check';
 
-/** A row of the table: the row of the backend with the number the table knows it by. */
 export type CheckRow = BalanceCheckRow & { id: number };
 
-/** The columns of the table. */
 export const checkColumns: Column<CheckRow>[] = [
   {
     id: 'institution',
@@ -29,7 +27,6 @@ export const checkColumns: Column<CheckRow>[] = [
     sortable: true,
     sortBy: 'account_name',
     value: (row) => row.account_name,
-    // Everything that names the account, so an exported file tells the accounts apart.
     exportColumns: [
       { id: 'account', header: 'Account Name' },
       { id: 'account_number', header: 'Account Number' },

@@ -12,16 +12,14 @@ type StatementRow = Awaited<ReturnType<Api['statementImports']['list']>>['items'
 type StatementDetails = NonNullable<Awaited<ReturnType<Api['statementImports']['get']>>>;
 type InstitutionChoice = Awaited<ReturnType<Api['institutions']['choices']>>[number];
 
-/** The time of an import: 2026-03-31 18:40 local. */
-const IMPORTED = new Date(2026, 2, 31, 18, 40).getTime() / 1000;
+const IMPORTED_2026_03_31_18_40_LOCAL = new Date(2026, 2, 31, 18, 40).getTime() / 1000;
 
-/** An import of march.csv of Monobank for the card Black, which created 3 transactions and changed 1. */
 const statement = (id: number, fields: Partial<StatementRow> = {}): StatementRow => ({
   id,
-  created_at: IMPORTED,
+  created_at: IMPORTED_2026_03_31_18_40_LOCAL,
   updated_at: null,
   origin: 'imported',
-  imported_at: IMPORTED,
+  imported_at: IMPORTED_2026_03_31_18_40_LOCAL,
   file_name: 'march.csv',
   institution_id: 1,
   institution_name: 'Monobank',
@@ -46,8 +44,7 @@ const institution = (id: number, name: string): InstitutionChoice => ({
   origin: 'manual',
 });
 
-/** The details of an import of two accounts. */
-const details = (row: StatementRow): StatementDetails => ({
+const detailsOfTwoAccounts = (row: StatementRow): StatementDetails => ({
   ...row,
   accounts: 2,
   account: null,
@@ -80,7 +77,6 @@ const listOf = (items: StatementRow[]) =>
     Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
   );
 
-/** Sets `window.api` with one import, two institutions, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
@@ -92,18 +88,16 @@ const installApi = (stubs: ApiStubs = {}) =>
           { table: 'transactions', operation: 'created', count: 3, currencies: [] },
           { table: 'transactions', operation: 'changed', count: 1, currencies: [] },
         ]),
-      get: (id: number) => Promise.resolve(details(statement(id))),
+      get: (id: number) => Promise.resolve(detailsOfTwoAccounts(statement(id))),
       ...stubs.statementImports,
     },
   });
 
-/** The page for 2026. */
 const page = () => (
   <StatementsPage scope={{ year: 2026, currency: 'EUR', currencySymbol: '€', converted: true }} onWrite={() => {}} />
 );
 
-/** Opens the details of the import of march.csv. */
-async function openDetails(screen: Awaited<ReturnType<typeof render>>) {
+async function openDetailsOfMarchCsv(screen: Awaited<ReturnType<typeof render>>) {
   await screen.getByRole('table', { name: 'Statements' }).getByText('march.csv').click();
   return screen.getByRole('complementary', { name: 'Statement Details' });
 }
@@ -167,7 +161,7 @@ describe('Statements page', () => {
   it('the details show the accounts of the file, each with its period and counts', async () => {
     installApi();
     const screen = await render(page());
-    const panel = await openDetails(screen);
+    const panel = await openDetailsOfMarchCsv(screen);
     const accounts = panel.getByRole('region', { name: 'Accounts' });
     await expect.element(accounts.getByText('Monobank - White •• 5678')).toBeVisible();
     expect(
@@ -197,7 +191,7 @@ describe('Statements page', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     expect(panel.elements()).toHaveLength(0);
 
-    answer(details(statement(1)));
+    answer(detailsOfTwoAccounts(statement(1)));
     await expect.element(panel).toBeVisible();
     expect(panel.getByRole('region', { name: 'Accounts' }).getByRole('listitem').elements()).toHaveLength(2);
   });
@@ -209,20 +203,20 @@ describe('Statements page', () => {
         list: listOf([statement(1), statement(2, { file_name: 'april.csv' })]),
         get: (id: number) =>
           id === 1
-            ? Promise.resolve(details(statement(1)))
+            ? Promise.resolve(detailsOfTwoAccounts(statement(1)))
             : new Promise((resolve) => {
                 answerApril = resolve;
               }),
       },
     });
     const screen = await render(page());
-    const panel = await openDetails(screen);
+    const panel = await openDetailsOfMarchCsv(screen);
     const accounts = panel.getByRole('region', { name: 'Accounts' });
     await expect.element(accounts.getByText('Monobank - White •• 5678')).toBeVisible();
 
     await userEvent.keyboard('{ArrowDown}');
     await expect.element(accounts.getByText('Monobank - White •• 5678')).toBeVisible();
-    const april = details(statement(2));
+    const april = detailsOfTwoAccounts(statement(2));
     answerApril({ ...april, statements: [{ ...april.statements[0], account: 'Wise - EUR' }] });
     await expect.element(accounts.getByText('Wise - EUR')).toBeVisible();
     expect(accounts.getByText('Monobank - White •• 5678').elements()).toHaveLength(0);
@@ -242,7 +236,7 @@ describe('Statements page', () => {
       },
     });
     const screen = await render(page());
-    const panel = await openDetails(screen);
+    const panel = await openDetailsOfMarchCsv(screen);
     const related = panel.getByRole('region', { name: 'Related Records' });
     await expect.element(related.getByRole('button', { name: '3 transactions created' })).toBeVisible();
 
@@ -261,7 +255,7 @@ describe('Statements page', () => {
         list: listOf([statement(1), statement(2, { file_name: 'april.csv' })]),
         get: (id: number) =>
           id === 1
-            ? Promise.resolve(details(statement(1)))
+            ? Promise.resolve(detailsOfTwoAccounts(statement(1)))
             : new Promise((resolve) => {
                 answerAccounts = resolve;
               }),
@@ -275,7 +269,7 @@ describe('Statements page', () => {
     });
     const open = vi.fn();
     const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
-    const panel = await openDetails(screen);
+    const panel = await openDetailsOfMarchCsv(screen);
     await expect.element(panel.getByRole('button', { name: '3 transactions created' })).toBeVisible();
 
     await userEvent.keyboard('{ArrowDown}');
@@ -285,7 +279,7 @@ describe('Statements page', () => {
     expect(screen.getByRole('dialog', { name: 'Edit Period' }).elements()).toHaveLength(0);
     expect(open).not.toHaveBeenCalled();
 
-    answerAccounts(details(statement(2)));
+    answerAccounts(detailsOfTwoAccounts(statement(2)));
     answerRelations([{ table: 'transactions', operation: 'created', count: 5, currencies: [] }]);
     await panel.getByRole('button', { name: '5 transactions created' }).click();
     expect(open).toHaveBeenCalledTimes(1);
@@ -298,10 +292,10 @@ describe('Statements page', () => {
         ok: false,
         issues: [{ field: 'period', message: 'Period must include every transaction the statement created' }],
       })
-      .mockResolvedValueOnce({ ok: true, data: details(statement(1)) });
+      .mockResolvedValueOnce({ ok: true, data: detailsOfTwoAccounts(statement(1)) });
     installApi({ statementImports: { updatePeriod } });
     const screen = await render(page());
-    const panel = await openDetails(screen);
+    const panel = await openDetailsOfMarchCsv(screen);
     await panel.getByRole('button', { name: 'Edit period' }).first().click();
     const dialog = screen.getByRole('dialog', { name: 'Edit Period' });
     const from = dialog.getByRole('textbox', { name: /^Statement From/ });
@@ -322,7 +316,7 @@ describe('Statements page', () => {
     installApi();
     const open = vi.fn();
     const screen = await render(<PageLinksContext value={{ open }}>{page()}</PageLinksContext>);
-    const panel = await openDetails(screen);
+    const panel = await openDetailsOfMarchCsv(screen);
     await panel.getByRole('button', { name: '3 transactions created' }).click();
     await panel.getByRole('button', { name: '1 transaction changed' }).click();
     expect(open.mock.calls.map(([target]: unknown[]) => target)).toEqual([

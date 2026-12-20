@@ -32,8 +32,6 @@ import {
 import type { LucideIcon } from 'lucide-react';
 import type { PageType } from './years';
 
-// The menu of user-interface.md 3.3.
-
 export type MenuTab = 'data' | 'reports';
 
 export type PageId =
@@ -73,15 +71,12 @@ export type PageId =
 
 export type MenuItem = {
   id: PageId;
-  /** Name in the menu. */
   label: string;
-  /** Title of the page (user-interface.md 3.1, Page titles). */
   title: string;
   icon: LucideIcon;
 };
 
 export type MenuSection = {
-  /** Written in normal case; the Overline style shows it in capitals. */
   title: string;
   items: MenuItem[];
 };
@@ -109,7 +104,6 @@ export const menu: Record<MenuTab, MenuSection[]> = {
       title: 'Earnings',
       items: [
         dataItem('data/incomes', 'Incomes', Wallet),
-        // Named in the menu like the expense categories; the title tells them apart.
         { id: 'data/income-categories', label: 'Categories', title: 'Income Categories', icon: Tag },
       ],
     },
@@ -168,13 +162,8 @@ export const menu: Record<MenuTab, MenuSection[]> = {
   ],
 };
 
-/** The page the app opens on. */
 export const startPage: PageId = 'data/transactions';
 
-/**
- * The menu item of a page.
- * @param id - the page.
- */
 export function findMenuItem(id: PageId): MenuItem {
   const item = Object.values(menu)
     .flatMap((sections) => sections.flatMap((section) => section.items))
@@ -183,20 +172,12 @@ export function findMenuItem(id: PageId): MenuItem {
   return item;
 }
 
-/**
- * The type of a page, which decides its year filter (user-interface.md 3.4).
- * @param id - the page.
- */
 export function pageTypeOf(id: PageId): PageType {
   if (id.startsWith('reports/')) return 'report';
   if (id.startsWith('comparison/')) return 'comparison';
   return 'data';
 }
 
-/**
- * The sidebar tab whose menu holds a page.
- * @param id - the page.
- */
 export function tabOf(id: PageId): MenuTab {
   return pageTypeOf(id) === 'data' ? 'data' : 'reports';
 }

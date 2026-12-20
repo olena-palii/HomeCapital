@@ -6,7 +6,6 @@ import type { SaveErrors } from '../../components/data';
 import type { DataPageConfig, ListPage } from '../data/useDataPage';
 import { lockedNotice, lockFields } from '../data/locked';
 
-/** The config of the page of a table of records, as the dialogs of a record made of a transaction use it. */
 export type LinkConfig = DataPageConfig<
   { id: number },
   object,
@@ -17,36 +16,20 @@ export type LinkConfig = DataPageConfig<
 >;
 
 export type LinkedRecordDialogProps = {
-  /** The config of the page of the table, whose `create` makes the record of the transaction or the part split off. */
   config: LinkConfig;
-  /** Split: Add of a part of the record, with its values and the amount empty, saved by Split. */
   mode: 'add' | 'edit' | 'split';
-  /** "Add Expense", "Edit Transfer", "Split Expense". */
   title: string;
-  /** Add: the values `transactionLinks.defaults` gives; Edit and Split: the record as its list gives it. */
   record: Record<string, unknown>;
-  /** The ids of the values that follow the transaction, disabled. */
   locked: readonly string[];
-  /** What the notice above the form says of them. */
   notice: string;
-  /** Why the record was not made without the dialog, shown above the form: a refusal of Approve of a proposal. */
   message?: string;
-  /** Called after a save; the dialog is closed by the caller. */
   onSaved: () => void;
   onClose: () => void;
 };
 
-/** The values of the form of a table that hold numbers as text. */
-const textValue = (value: unknown) => (typeof value === 'number' || typeof value === 'string' ? String(value) : '');
+const numberAsFormText = (value: unknown) =>
+  typeof value === 'number' || typeof value === 'string' ? String(value) : '';
 
-/**
- * The values a new record of a table starts with in its dialog: the values of its fields, then those the backend
- * gives, as the form holds them. A record of a page with refunds holds its amount without the minus and the checkbox
- * of a refund for it.
- * @param config - the config of the page.
- * @param choices - the loaded lists.
- * @param defaults - what `transactionLinks.defaults` gives.
- */
 function initialValues(
   config: LinkConfig,
   choices: Record<string, unknown>,
@@ -59,18 +42,20 @@ function initialValues(
   const given = Object.fromEntries(
     Object.entries(defaults)
       .filter(([key]) => ids.includes(key))
-      .map(([key, value]) => [key, key === 'original_currency' || key === 'date' ? value : textValue(value)]),
+      .map(([key, value]) => [key, key === 'original_currency' || key === 'date' ? value : numberAsFormText(value)]),
   );
   const amount = defaults.original_amount;
-  const refund = ids.includes('refund') && typeof amount === 'number';
+  const heldWithoutMinusAndRefundCheckbox = ids.includes('refund') && typeof amount === 'number';
   return {
     ...fields,
     ...given,
-    ...(refund && { original_amount: textValue(Math.abs(amount)), refund: amount < 0 }),
+    ...(heldWithoutMinusAndRefundCheckbox && {
+      original_amount: numberAsFormText(Math.abs(amount)),
+      refund: amount < 0,
+    }),
   };
 }
 
-/** The issues of a failed write by field, and the rest as one message. */
 async function saveErrors(write: () => Promise<Result<unknown>>): Promise<SaveErrors | null> {
   let result: Result<unknown>;
   try {
@@ -88,10 +73,6 @@ async function saveErrors(write: () => Promise<Result<unknown>>): Promise<SaveEr
   return { fields, message: others.length > 0 ? others.join('\n') : null };
 }
 
-/**
- * The Add, Edit, or Split dialog of a record made of a transaction: the dialog of its table, with the values that
- * follow the transaction disabled under the notice of locked fields. It opens once the lists of the table are loaded.
- */
 export function LinkedRecordDialog({
   config,
   mode,
@@ -143,7 +124,6 @@ export function LinkedRecordDialog({
     return errors;
   };
   return (
-    // Only the tables of a list of fields are split: the dialog of a transfer is never one of a split.
     config.dialog?.({
       mode: mode === 'edit' ? 'edit' : 'add',
       initial,

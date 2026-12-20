@@ -80,9 +80,9 @@ describe('AccountService: numbers', () => {
     expect(unwrap(services.accounts.update(savings.id, { account_number: '4711223345/2010' })).account_number).toBe(
       '4711223345/2010',
     );
-    // An account keeps its own number.
     const main = services.accounts.list({ search: 'Main' }).items[0];
-    expect(unwrap(services.accounts.update(main.id, { account_number: '4711223344/0800' })).account_number).toBe(
+    const ownNumberAgain = '4711223344/0800';
+    expect(unwrap(services.accounts.update(main.id, { account_number: ownNumberAgain })).account_number).toBe(
       '4711223344/0800',
     );
   });
@@ -98,9 +98,9 @@ describe('AccountService: numbers', () => {
     expect(
       services.accounts.create({ institution_id: mono.id, name: 'Other', iban: 'ua441234560000000012345600 05' }),
     ).toEqual(used('ua441234560000000012345600 05'));
-    // An account number and an IBAN are not compared with each other.
+    const accountNumberLikeTheIban = 'UA441234560000000012345600 05';
     expect(
-      addAccount(services, { institution_id: mono.id, name: 'Other', account_number: 'UA441234560000000012345600 05' })
+      addAccount(services, { institution_id: mono.id, name: 'Other', account_number: accountNumberLikeTheIban })
         .account_number,
     ).toBe('UA441234560000000012345600 05');
   });

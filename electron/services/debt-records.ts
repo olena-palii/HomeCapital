@@ -34,13 +34,11 @@ export type DebtRecordDto = InferSelectModel<typeof debtRecords>;
 export type DebtRecordInsert = InferInsertModel<typeof debtRecords>;
 export type DebtRecordListRow = DebtRecordDto & ConvertedColumns;
 
-/** Why an opening of a debt is not of the sign of its direction. */
 export const errorOpeningSign = (direction: DebtDirection) =>
   direction === 'lent' ? 'A lent debt opens with money out' : 'A borrowed debt opens with money in';
 
 export const errorHasRepayments = 'Debt has repayments';
 
-/** Why a repayment of a debt is not of the sign that repays it. */
 export const errorRepaymentSign = (direction: DebtDirection) =>
   direction === 'lent' ? 'A lent debt is repaid with money in' : 'A borrowed debt is repaid with money out';
 
@@ -57,38 +55,27 @@ const fields = (currencyCodes: readonly string[], accounts: AccountService, now:
 
 type Fields = ReturnType<typeof fields>;
 
-/** What a new debt of an opening takes besides the values of its transaction. */
 export type OpeningValues = {
   name?: unknown;
   direction?: unknown;
   to_repay?: unknown;
   deadline?: unknown;
-  /** Of a result Debt of a rule: the Deadline is the date of the transaction plus these days. */
   deadline_days?: unknown;
 };
 
-/** What `make` knows of the transaction of a new record. */
 export type RecordTransactionValues = {
-  /** Whether the money came in: the transaction is above zero. */
   moneyIn: boolean;
-  /** The description the bank gave the transaction; null without one. */
   bankDescription: string | null;
 };
 
-/** A date `YYYY-MM-DD` some days later. */
-function addDays(date: string, days: number): string {
+function isoDatePlusDays(date: string, days: number): string {
   const day = new Date(`${date}T00:00:00Z`);
   day.setUTCDate(day.getUTCDate() + days);
   return day.toISOString().slice(0, 10);
 }
 
-/** Page size that lists every row of a small table. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
-/**
- * The records of debts made of transactions: the opening of a debt, which opens it through `DebtService`, and its
- * repayments. Written only through `TransactionLinkService`.
- */
 export class DebtRecordService extends AccountRecordService<DebtRecordDto, DebtRecordInsert, Fields> {
   protected readonly recordsName = 'Debt records';
   protected fields: Fields;
@@ -111,25 +98,14 @@ export class DebtRecordService extends AccountRecordService<DebtRecordDto, DebtR
     now?: () => Date,
   ) {
     super(repository, readRepository, convertedRepository, rates, currencies, now);
-    // The records of a debt go with it.
-    debts.onDeleting((ids) => {
-      const records = this.repository.export({ selection: { oneOf: [{ column: 'debt_id', values: ids }] }, sort: [] });
-      if (records.length > 0) this.batchDelete(records.map((record) => record.id));
-    });
+    debts.onDeleting((ids) => this.deleteRecordsOfDebts(ids));
     this.fields = fields(
-      currencies.list({ size: ALL }).items.map((c) => c.code),
+      currencies.list({ size: ALL_ROWS }).items.map((c) => c.code),
       accounts,
       this.now,
     );
   }
 
-  /**
-   * Makes a record of a transaction: an opening opens its debt first, in the same database transaction. Not listed
-   * in `methods`: `TransactionLinkService` calls it.
-   * @param values - the values of the record, with those of its transaction, and of an opening those of its debt.
-   * @param transaction - what the record takes from its transaction.
-   * @returns the record, or why it was not made: nothing is written then.
-   */
   make(values: Record<string, unknown> & OpeningValues, transaction: RecordTransactionValues): Result<DebtRecordDto> {
     if (values.kind !== 'opening') {
       const issues = this.repaymentIssues(values.debt_id, transaction.moneyIn);
@@ -153,14 +129,15 @@ export class DebtRecordService extends AccountRecordService<DebtRecordDto, DebtR
         start: values.date,
         deadline:
           values.deadline ??
-          (typeof values.deadline_days === 'number' ? addDays(String(values.date), values.deadline_days) : null),
+          (typeof values.deadline_days === 'number'
+            ? isoDatePlusDays(String(values.date), values.deadline_days)
+            : null),
       });
       if (!debt.ok) return debt;
       return this.create({ ...values, debt_id: debt.data.id });
     });
   }
 
-  /** What is left of the debt changed: `DebtService` tells it. */
   protected override afterWrite(rows: DebtRecordDto[]): void {
     super.afterWrite(rows);
     this.debts.written();
@@ -171,11 +148,6 @@ export class DebtRecordService extends AccountRecordService<DebtRecordDto, DebtR
     this.debts.written();
   }
 
-  /**
-   * Deletes a debt record. The delete of an opening deletes its debt, and is refused while the debt has a repayment.
-   * @param id - the record.
-   * @returns how many were deleted, or why the opening stays.
-   */
   override delete(id: number): Result<DeleteResult> {
     const record = this.get(id);
     if (record?.kind !== 'opening') return super.delete(id);
@@ -188,19 +160,19 @@ export class DebtRecordService extends AccountRecordService<DebtRecordDto, DebtR
     });
   }
 
-  /**
-   * What names a debt record in the records of its transaction: the name of its debt.
-   * @param id - the record.
-   */
   labelOf(id: number): string {
     const record = this.get(id);
     return (record && this.debts.get(record.debt_id)?.name) ?? '';
   }
 
-  /**
-   * Why a repayment of a debt is refused: an unknown debt, one without an opening, a closed one, or money of the
-   * sign that does not repay it.
-   */
+  private deleteRecordsOfDebts(debtIds: number[]): void {
+    const records = this.repository.export({
+      selection: { oneOf: [{ column: 'debt_id', values: debtIds }] },
+      sort: [],
+    });
+    if (records.length > 0) this.batchDelete(records.map((record) => record.id));
+  }
+
   private repaymentIssues(debtId: unknown, moneyIn: boolean): Issue[] {
     const debt = typeof debtId === 'number' ? this.debts.get(debtId) : undefined;
     const issue = (message: string): Issue[] => [{ field: 'debt_id', message }];
@@ -211,7 +183,6 @@ export class DebtRecordService extends AccountRecordService<DebtRecordDto, DebtR
     return [];
   }
 
-  /** Why an opening of a direction is not of the sign of its transaction. */
   private openingIssues(direction: DebtDirection, moneyIn: boolean): Issue[] {
     if (!debtDirections.includes(direction)) return [{ field: 'direction', message: 'Direction is required' }];
     if ((direction === 'borrowed') === moneyIn) return [];

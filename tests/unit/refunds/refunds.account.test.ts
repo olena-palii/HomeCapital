@@ -44,25 +44,32 @@ describe('RefundService.link and the accounts of both records', () => {
     const xtb = unwrap(services.institutions.create({ name: 'XTB', code: 'XTB', kind: 'broker' }));
     const main = unwrap(services.accounts.create({ institution_id: broker.id, name: 'Main' }));
     const trade = unwrap(services.accounts.create({ institution_id: xtb.id, name: 'Trade' }));
-    // A commission charged on a card of a bank, given back to an account of a broker.
-    const charged = add.commissions({ type: 'banking', account_id: black.id });
-    const refunded = add.commissions({ original_amount: -5, account_id: main.id });
-    unwrap(services.refunds.link('commissions', refunded.id, charged.id));
-    expect(services.commissions.get(refunded.id)).toMatchObject({
-      refund_of_id: charged.id,
+    const chargedOnBankCard = add.commissions({ type: 'banking', account_id: black.id });
+    const givenBackToBrokerAccount = add.commissions({ original_amount: -5, account_id: main.id });
+    unwrap(services.refunds.link('commissions', givenBackToBrokerAccount.id, chargedOnBankCard.id));
+    expect(services.commissions.get(givenBackToBrokerAccount.id)).toMatchObject({
+      refund_of_id: chargedOnBankCard.id,
       type: 'banking',
       account_id: main.id,
       institution_id: broker.id,
     });
-    expect(services.commissions.get(charged.id)).toMatchObject({ account_id: black.id, institution_id: mono.id });
-    // A reversal without an account follows the broker of its dividend; one with an account keeps its own.
+    expect(services.commissions.get(chargedOnBankCard.id)).toMatchObject({
+      account_id: black.id,
+      institution_id: mono.id,
+    });
     const paid = add.dividends({ account_id: main.id });
-    const reversed = add.dividends({ original_amount: -5, broker_id: xtb.id, account_id: trade.id });
-    unwrap(services.refunds.link('dividends', reversed.id, paid.id));
-    expect(services.dividends.get(reversed.id)).toMatchObject({ broker_id: xtb.id, account_id: trade.id });
-    const plain = add.dividends({ original_amount: -5, broker_id: xtb.id });
-    unwrap(services.refunds.link('dividends', plain.id, paid.id));
-    expect(services.dividends.get(plain.id)).toMatchObject({ broker_id: broker.id, account_id: main.id });
+    const reversalWithOwnAccount = add.dividends({ original_amount: -5, broker_id: xtb.id, account_id: trade.id });
+    unwrap(services.refunds.link('dividends', reversalWithOwnAccount.id, paid.id));
+    expect(services.dividends.get(reversalWithOwnAccount.id)).toMatchObject({
+      broker_id: xtb.id,
+      account_id: trade.id,
+    });
+    const reversalWithoutAccount = add.dividends({ original_amount: -5, broker_id: xtb.id });
+    unwrap(services.refunds.link('dividends', reversalWithoutAccount.id, paid.id));
+    expect(services.dividends.get(reversalWithoutAccount.id)).toMatchObject({
+      broker_id: broker.id,
+      account_id: main.id,
+    });
   });
 
   it('a bulk update of the account of a linked refund gives it the institution of the account, and checks the account', () => {
@@ -80,23 +87,32 @@ describe('RefundService.link and the accounts of both records', () => {
       account_id: main.id,
       institution_id: broker.id,
     });
-    // A refund of a Broker commission is a Broker commission: it takes an account of a broker only.
     const ofBroker = add.commissions({ type: 'broker', account_id: main.id });
-    const back = add.commissions({ original_amount: -5 });
-    unwrap(services.refunds.link('commissions', back.id, ofBroker.id));
-    expect(services.commissions.batchUpdate([back.id], { account_id: black.id })).toMatchObject({
+    const refundOfBrokerCommission = add.commissions({ original_amount: -5 });
+    unwrap(services.refunds.link('commissions', refundOfBrokerCommission.id, ofBroker.id));
+    expect(services.commissions.batchUpdate([refundOfBrokerCommission.id], { account_id: black.id })).toMatchObject({
       ok: false,
       issues: [{ message: 'Institution must be a broker' }],
     });
-    expect(services.commissions.get(back.id)).toMatchObject({ account_id: main.id, institution_id: broker.id });
-    // The broker of a reversal goes with its account, also in bulk.
+    expect(services.commissions.get(refundOfBrokerCommission.id)).toMatchObject({
+      account_id: main.id,
+      institution_id: broker.id,
+    });
     const xtb = unwrap(services.institutions.create({ name: 'XTB', code: 'XTB', kind: 'broker' }));
     const trade = unwrap(services.accounts.create({ institution_id: xtb.id, name: 'Trade' }));
     const paid = add.dividends({ account_id: main.id });
-    const reversed = add.dividends({ original_amount: -5 });
-    unwrap(services.refunds.link('dividends', reversed.id, paid.id));
-    unwrap(services.dividends.batchUpdate([reversed.id], { broker_id: xtb.id, account_id: trade.id }));
-    expect(services.dividends.get(reversed.id)).toMatchObject({ broker_id: xtb.id, account_id: trade.id });
+    const reversalMovedWithItsAccountInBulk = add.dividends({ original_amount: -5 });
+    unwrap(services.refunds.link('dividends', reversalMovedWithItsAccountInBulk.id, paid.id));
+    unwrap(
+      services.dividends.batchUpdate([reversalMovedWithItsAccountInBulk.id], {
+        broker_id: xtb.id,
+        account_id: trade.id,
+      }),
+    );
+    expect(services.dividends.get(reversalMovedWithItsAccountInBulk.id)).toMatchObject({
+      broker_id: xtb.id,
+      account_id: trade.id,
+    });
     expect(services.dividends.get(paid.id)).toMatchObject({ broker_id: broker.id, account_id: main.id });
   });
 
@@ -135,7 +151,7 @@ describe('RefundService.link and the accounts of both records', () => {
     expect(services.dividends.get(reversed)).toMatchObject({ account_id: null, broker_id: broker.id });
   });
 
-  it('a commission does not become Broker while a refund of it is on an account of no broker', () => {
+  it('a commission does not become Broker while a refund of it is on an account of no broker, unless the same update moves the refund to an account of a broker', () => {
     const { services, add, broker, black } = refundsSetup();
     const main = unwrap(services.accounts.create({ institution_id: broker.id, name: 'Main' }));
     const charged = add.commissions({ type: 'unknown' });
@@ -151,26 +167,28 @@ describe('RefundService.link and the accounts of both records', () => {
     expect(services.commissions.batchUpdate([charged.id, refunded.id], { type: 'broker' })).toEqual(rejected);
     expect(services.commissions.get(charged.id)?.type).toBe('unknown');
     expect(services.commissions.get(refunded.id)).toMatchObject({ type: 'unknown', account_id: black.id });
-    // The same update may move the refund to an account of a broker; a refund without an account follows freely.
     expect(
       unwrap(services.commissions.batchUpdate([charged.id, refunded.id], { type: 'broker', account_id: main.id })),
     ).toMatchObject({ updated: 2 });
     expect(services.commissions.get(refunded.id)).toMatchObject({ type: 'broker', account_id: main.id });
-    const plain = add.commissions({ type: 'unknown' });
-    const loose = add.commissions({ original_amount: -5 });
-    unwrap(services.refunds.link('commissions', loose.id, plain.id));
-    expect(unwrap(services.commissions.update(plain.id, { type: 'broker' }))).toMatchObject({ type: 'broker' });
-    expect(services.commissions.get(loose.id)?.type).toBe('broker');
+    const originalOfRefundWithoutAccount = add.commissions({ type: 'unknown' });
+    const refundWithoutAccountFollowsFreely = add.commissions({ original_amount: -5 });
+    unwrap(
+      services.refunds.link('commissions', refundWithoutAccountFollowsFreely.id, originalOfRefundWithoutAccount.id),
+    );
+    expect(unwrap(services.commissions.update(originalOfRefundWithoutAccount.id, { type: 'broker' }))).toMatchObject({
+      type: 'broker',
+    });
+    expect(services.commissions.get(refundWithoutAccountFollowsFreely.id)?.type).toBe('broker');
   });
 
-  it('a bulk update to Broker is rejected when the refund keeps its account for its currency', () => {
+  it('a bulk update to Broker is rejected when the refund keeps its account for its currency: an account in USD skips the refund in EUR', () => {
     const { services, add, broker, black } = refundsSetup();
     const dollars = unwrap(services.accounts.create({ institution_id: broker.id, name: 'Dollars', currency: 'USD' }));
     const charged = add.commissions({ type: 'unknown', original_currency: 'USD' });
     const refunded = add.commissions({ original_amount: -5, original_currency: 'EUR', account_id: black.id });
     unwrap(services.refunds.link('commissions', refunded.id, charged.id));
     unwrap(services.commissions.update(charged.id, { account_id: null }));
-    // The refund in EUR is skipped by an account in USD: it stays on the card of the bank.
     expect(
       services.commissions.batchUpdate([charged.id, refunded.id], { type: 'broker', account_id: dollars.id }),
     ).toEqual({

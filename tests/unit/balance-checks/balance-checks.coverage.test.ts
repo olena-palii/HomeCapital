@@ -2,10 +2,8 @@ import { describe, it, expect } from 'vitest';
 import type { DateRange } from '@services/core/periods';
 import { addExchangeAccount, bothSides, checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
 
-/** The setup with the coverage of the accounts, as their rows tell it. */
 function coverageSetup() {
   const setup = checkSetup();
-  /** The coverage of the first row of an account, in 2025 unless told otherwise; all years without a period. */
   const coverage = (accountId: number, period: DateRange | undefined = YEAR_2025) =>
     setup.rows({ period, account_id: [accountId] })[0].coverage;
   const allYears = (accountId: number) => setup.rows({ account_id: [accountId] })[0].coverage;
@@ -20,10 +18,9 @@ describe('BalanceCheckService coverage', () => {
     expect(coverage(black.id)).toBe('covered');
   });
 
-  it('a month without operations inside the period of a statement is covered', () => {
+  it('a month without operations inside the period of a statement is covered: the only operation is on January 1', () => {
     const { black, start, coverage, cover } = coverageSetup();
     start(black.id, '2025-01-01', 0);
-    // The only operation is on January 1.
     cover(black.id, '2025-01-01', '2025-12-31');
     expect(coverage(black.id)).toBe('covered');
   });
@@ -94,15 +91,14 @@ describe('BalanceCheckService coverage', () => {
     expect(allYears(black.id)).toBe('covered');
     cover(wallet.id, '2025-05-01', '2026-03-14');
     expect(allYears(wallet.id)).toBe('partly');
-    // A transaction of an own file has no statement.
-    const own = account({ name: 'Own' });
+    const ownFileWithoutStatement = account({ name: 'Own' });
     expect(
       services.transactions.import([
         ['date', 'institution', 'account', 'original_amount', 'original_currency'],
         ['2025-05-01', 'Monobank', 'Own', '10', 'EUR'],
       ]),
     ).toMatchObject({ imported: 1 });
-    expect(allYears(own.id)).toBe('none');
+    expect(allYears(ownFileWithoutStatement.id)).toBe('none');
     const noted = account({ name: 'Noted' });
     written(noted.id, '2025-05-01', 1);
     expect(allYears(noted.id)).toBeNull();
@@ -159,8 +155,8 @@ describe('BalanceCheckService coverage', () => {
     const spot = addExchangeAccount(services);
     bothSides(services, black.id, spot.id, '2025-02-01', '2025-12-31');
     cover(spot.id, '2025-05-01', '2025-06-30');
-    // The account starts with its own statement, on May 1, and its days after June are a gap.
-    expect(coverage(spot.id)).toBe('partly');
+    const startsOnItsOwnStatementWithAGapAfterJune = 'partly';
+    expect(coverage(spot.id)).toBe(startsOnItsOwnStatementWithAGapAfterJune);
     unwrap(services.accounts.update(spot.id, { status: 'closed' }));
     expect(coverage(spot.id)).toBe('covered');
     expect(rows({ period: YEAR_2025, coverage: ['covered'] }).map((row) => row.account_id)).toContain(spot.id);

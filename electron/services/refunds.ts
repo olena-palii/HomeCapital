@@ -11,17 +11,13 @@ import type { StockService } from './stocks';
 import { EXTERNAL } from './record-accounts';
 import type { TaxService } from './taxes';
 
-/** The tables whose records may be refunds: money that came back, linked to the record it gives back. */
 export const REFUND_TABLES = ['expenses', 'incomes', 'dividends', 'commissions', 'taxes'] as const;
 export type RefundTable = (typeof REFUND_TABLES)[number];
 
-/** The tables whose records may be External: taken before the money reached any account. */
 const EXTERNAL_TABLES: readonly RefundTable[] = ['commissions', 'taxes'];
 
-/** Why a record takes no original: it gives nothing back. */
 const NOT_A_REFUND: Issue = { message: 'Only a record with an amount below zero is linked to an original' };
 
-/** The services of the tables with refunds. */
 export type RefundServices = {
   expenses: ExpenseService;
   incomes: IncomeService;
@@ -30,14 +26,12 @@ export type RefundServices = {
   taxes: TaxService;
 };
 
-/** What names the records of the tables with refunds. */
 export type RefundLabels = {
   categories: CategoryService;
   incomeCategories: IncomeCategoryService;
   stocks: StockService;
 };
 
-/** A record of a table with refunds, as far as its refunds go. */
 type RefundRow = {
   id: number;
   date: string;
@@ -45,13 +39,10 @@ type RefundRow = {
   original_currency: string;
   description: string | null;
   refund_of_id: number | null;
-  /** The account of the record; none for the account Unknown. */
   account_id: number | null;
-  /** The transaction the record was made of; none for a record typed by hand. */
   transaction_id: number | null;
 };
 
-/** What every table with refunds does the same way, whatever its own columns. */
 type RefundRows = {
   get(id: number): RefundRow | null;
   update(id: number, patch: { refund_of_id?: number | null; account_id?: number }): Result<unknown>;
@@ -59,41 +50,28 @@ type RefundRows = {
   selectedIds(selection: object): number[];
 };
 
-/** A refund of an original, as the details of the original list it. */
 export type RefundItem = Pick<RefundRow, 'id' | 'date' | 'original_amount' | 'original_currency' | 'description'>;
 
-/** The record a refund gives back, as the details of the refund show it. */
 export type RefundOriginal = RefundItem & {
-  /** What names the record on its page: the category of an expense or an income, the stock of a dividend, the type of a commission or a tax. */
   label: string;
-  /** True for a tax or a commission taken before the money reached any account; left out by any other record. */
   external?: true;
 };
 
-/** A record a refund may be linked to, with what is left of it after the refunds it already has. */
 export type RefundCandidate = RefundOriginal & { remainder: number };
 
-/** Both ends of the link of a record: the original of a refund, or the refunds of an original. */
 export type RecordRefunds = {
-  /** The record this one gives back; none for a record that is not a linked refund. */
   original: RefundOriginal | null;
-  /** The refunds of this record, by date. */
   items: RefundItem[];
-  /** How much of the record its refunds give back, 0-100 and more; null when it cannot be worked out. */
   percent: number | null;
 };
 
-/** Page size that lists every row of a small table. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
-/** The most records a search of candidates reads, newest first, and the most it gives. */
 const CANDIDATES_READ = 1000;
 const CANDIDATES_LIMIT = 100;
 
-/** Amounts are compared to the cent. */
-const cents = (amount: number) => Math.round(amount * 100);
+const toCents = (amount: number) => Math.round(amount * 100);
 
-/** A row as its refunds and its original are shown. */
 const itemOf = ({ id, date, original_amount, original_currency, description }: RefundRow): RefundItem => ({
   id,
   date,
@@ -102,49 +80,30 @@ const itemOf = ({ id, date, original_amount, original_currency, description }: R
   description,
 });
 
-/**
- * The link of a refund to its original: the record of the same table it gives back. The rules of the link and the
- * values a refund mirrors live in the service of each table; this is the one place that works across the tables.
- */
 export class RefundService {
   constructor(
     private readonly services: RefundServices,
     private readonly labels: RefundLabels,
   ) {}
 
-  /** The service of a table, as far as its refunds go. */
   private rows(table: RefundTable): RefundRows {
     return this.services[table];
   }
 
-  /**
-   * Points a refund at its original, in place of the one it had; the refund takes the mirrored values of it. When
-   * one of the two has no account, it takes the account of the other, unless its own rules keep it from that
-   * account; two records with accounts keep them.
-   * @param table - the table of both records.
-   * @param refundId - the id of the refund.
-   * @param originalId - the id of the record it gives back.
-   * @returns nothing, or why the two are not linked.
-   */
   link(table: RefundTable, refundId: number, originalId: number): Result<void> {
     const rows = this.rows(table);
     const result = rows.update(refundId, { refund_of_id: originalId });
     if (!result.ok) return result;
     const [refund, original] = [rows.get(refundId), rows.get(originalId)];
-    // A record that cannot take the account, for its currency or its broker, stays without one.
-    if (refund && original && refund.account_id === null && original.account_id !== null)
-      rows.update(refundId, { account_id: original.account_id });
-    else if (refund && original && original.account_id === null && refund.account_id !== null)
-      rows.update(originalId, { account_id: refund.account_id });
+    if (refund && original) {
+      if (refund.account_id === null && original.account_id !== null)
+        rows.update(refundId, { account_id: original.account_id });
+      else if (original.account_id === null && refund.account_id !== null)
+        rows.update(originalId, { account_id: refund.account_id });
+    }
     return { ok: true, data: undefined };
   }
 
-  /**
-   * Leaves refunds linked to nothing; they keep their last values.
-   * @param table - the table of the refunds.
-   * @param refundIds - the ids of the refunds.
-   * @returns how many were written, or the not found issue of an id.
-   */
   unlink(table: RefundTable, refundIds: number[]): Result<number> {
     const rows = this.rows(table);
     const missing = refundIds.find((id) => rows.get(id) === null);
@@ -156,19 +115,12 @@ export class RefundService {
     return { ok: true, data: refundIds.length };
   }
 
-  /**
-   * Both ends of the link of a record.
-   * @param table - the table of the record.
-   * @param id - the id of the record.
-   * @returns the original of a linked refund, the refunds of an original by date, and the percent they give back:
-   * none without refunds, with a refund in another currency, and for an original of nothing. Or the not found issue.
-   */
   of(table: RefundTable, id: number): Result<RecordRefunds> {
     const rows = this.rows(table);
     const row = rows.get(id);
     if (!row) return { ok: false, issues: [{ message: errorNotFound(id) }] };
     const stored = row.refund_of_id === null ? null : rows.get(row.refund_of_id);
-    const refunds = rows.list({ refund_of_id: [id], sortBy: 'date', sortOrder: 'asc', size: ALL }).items;
+    const refunds = rows.list({ refund_of_id: [id], sortBy: 'date', sortOrder: 'asc', size: ALL_ROWS }).items;
     const comparable =
       refunds.length > 0 &&
       row.original_amount !== 0 &&
@@ -184,62 +136,45 @@ export class RefundService {
     };
   }
 
-  /**
-   * The refunds of records that were made of transactions. Not listed in `methods`.
-   * @param table - the table of the records.
-   * @param ids - the records.
-   * @returns each refund with its original and its transaction.
-   */
   refundsOf(table: RefundTable, ids: number[]): { id: number; of: number; transaction_id: number }[] {
     if (ids.length === 0) return [];
     return this.rows(table)
-      .list({ refund_of_id: ids, transaction: true, size: ALL })
+      .list({ refund_of_id: ids, transaction: true, size: ALL_ROWS })
       .items.flatMap(({ id, refund_of_id: of, transaction_id }) =>
         of === null || transaction_id === null ? [] : [{ id, of, transaction_id }],
       );
   }
 
-  /**
-   * The records a refund may be linked to: of its table, not refunds, in its currency, dated no later than it.
-   * Without a search, only those whose remainder, the amount less the refunds already linked, is not below the
-   * refund, and for a refund with an account only those on that account, without one, or External. With a search, the matching
-   * records of any amount and any account. The exact remainder first, then newest first.
-   * @param table - the table of the refund.
-   * @param refundId - the id of the refund.
-   * @param search - text to find the records by.
-   * @returns the records, 100 at most, or why the record takes no original.
-   */
   candidates(table: RefundTable, refundId: number, search?: string): Result<RefundCandidate[]> {
     const rows = this.rows(table);
     const refund = rows.get(refundId);
     if (!refund) return { ok: false, issues: [{ message: errorNotFound(refundId) }] };
     if (!(refund.original_amount < 0)) return { ok: false, issues: [NOT_A_REFUND] };
     const term = search?.trim();
-    // A refund that reached an account may give back what was taken before the money reached any.
-    const outside = EXTERNAL_TABLES.includes(table) ? [EXTERNAL] : [];
+    const takenBeforeAnyAccount = EXTERNAL_TABLES.includes(table) ? [EXTERNAL] : [];
     const found = rows.list({
       refund: false,
       original_currency: [refund.original_currency],
       date_to: refund.date,
       search: term || undefined,
-      ...(!term && refund.account_id !== null && { account_id: [refund.account_id, null, ...outside] }),
+      ...(!term && refund.account_id !== null && { account_id: [refund.account_id, null, ...takenBeforeAnyAccount] }),
       size: CANDIDATES_READ,
     }).items;
     const taken = new Map<number, number>();
-    const linked = found.length === 0 ? [] : rows.list({ refund_of_id: found.map((row) => row.id), size: ALL }).items;
+    const linked =
+      found.length === 0 ? [] : rows.list({ refund_of_id: found.map((row) => row.id), size: ALL_ROWS }).items;
     for (const other of linked) {
       if (other.id === refundId || other.refund_of_id === null) continue;
-      // A refund in another currency gives back nothing that is counted in the currency of its original.
       if (other.original_currency !== refund.original_currency) continue;
       taken.set(other.refund_of_id, (taken.get(other.refund_of_id) ?? 0) - other.original_amount);
     }
-    const wanted = cents(-refund.original_amount);
+    const wanted = toCents(-refund.original_amount);
     const left = (row: RefundRow) => row.original_amount - (taken.get(row.id) ?? 0);
     const kept = found
-      .filter((row) => term || cents(left(row)) >= wanted)
+      .filter((row) => term || toCents(left(row)) >= wanted)
       .sort(
         (a, b) =>
-          Number(cents(left(b)) === wanted) - Number(cents(left(a)) === wanted) ||
+          Number(toCents(left(b)) === wanted) - Number(toCents(left(a)) === wanted) ||
           b.date.localeCompare(a.date) ||
           b.id - a.id,
       )
@@ -248,12 +183,6 @@ export class RefundService {
     return { ok: true, data: kept.map((row, index) => ({ ...described[index], remainder: left(row) })) };
   }
 
-  /**
-   * Rows with what names them on their page.
-   * @param table - the table of the rows.
-   * @param rows - the rows.
-   * @returns per row, what the details of a refund show of its original.
-   */
   private described(table: RefundTable, rows: RefundRow[]): RefundOriginal[] {
     const { categories, incomeCategories, stocks } = this.labels;
     const names = {

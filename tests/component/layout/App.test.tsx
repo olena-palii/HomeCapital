@@ -7,32 +7,38 @@ import type { SyncStatus } from '@services';
 import type { Api, BackupScheduleState } from '@ipc/contract';
 import { shownTooltip } from '../tooltip';
 import { shown } from '../wait';
+import { step } from '../step';
+import { defaultTestViewport, viewportOfOpeningAppWindow } from '../viewport';
 
-/** The menu item of a page, inside its section. */
 const menuItem = (screen: Awaited<ReturnType<typeof render>>, section: string, item: string) =>
   screen.getByRole('region', { name: section }).getByRole('button', { name: item });
 
-/** Opens Data → Expenses from the menu: the app opens on Transactions. */
-const openExpenses = async (screen: Awaited<ReturnType<typeof render>>) => {
+const openExpensesAsAppOpensOnTransactions = async (screen: Awaited<ReturnType<typeof render>>) => {
   await menuItem(screen, 'Expenses', 'Expenses').click();
   await expect.element(screen.getByRole('main').getByRole('table', { name: 'Expenses' })).toBeVisible();
 };
 
-/** The answer of a list with no rows. */
+const chooseAccountByHandAsTheFormAsks = async (screen: Awaited<ReturnType<typeof render>>) => {
+  await screen.getByRole('dialog').getByRole('combobox', { name: 'Account *' }).click();
+  await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
+};
+
+const PAST_LEAST_TIME_OF_CHECKING_MS = 500;
+
+const waitForSearchAppliedAfterPauseOnPage1 = (list: { mock: { lastCall?: unknown[] } }) =>
+  expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Category', page: 1 });
+
+const clickWithoutPlaywrightScrollIntoViewSoScrollTopStaysExact = (locator: { element(): Element }) =>
+  (locator.element() as HTMLElement).click();
+
 const emptyList = () => ({ items: [], total: 0, totalPages: 0, page: 1, size: 10 });
 
-/** Title of the page the working area shows. */
 const pageTitle = (screen: Awaited<ReturnType<typeof render>>) =>
   screen.getByRole('main').getByRole('heading', { level: 1 });
 
-// The size the app window opens at (user-interface.md 3.1), so the header has the room it has in the app.
-beforeEach(async () => {
-  await page.viewport(1280, 800);
-});
+beforeEach(viewportOfOpeningAppWindow);
 
-afterEach(async () => {
-  await page.viewport(414, 896);
-});
+afterEach(defaultTestViewport);
 
 describe('application window', () => {
   beforeEach(() => {
@@ -471,7 +477,7 @@ describe('application window', () => {
 
   it('switching to the Reports tab shows the REPORTS and COMPARISON sections and keeps the open page', async () => {
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
 
     await screen.getByRole('tab', { name: 'Reports' }).click();
 
@@ -535,25 +541,23 @@ describe('application window', () => {
       delete document.documentElement.dataset.charts;
     });
 
-    /** Opens Settings from the header. */
     const openSettings = async (screen: Awaited<ReturnType<typeof render>>) => {
       await screen.getByRole('banner').getByRole('button', { name: 'Settings' }).click();
       return screen.getByRole('dialog', { name: 'Settings' });
     };
-    /** The Light theme and the Dark theme sections of Settings. */
     const lightTheme = (settings: Awaited<ReturnType<typeof openSettings>>) =>
       settings.getByRole('region', { name: 'Light theme' });
     const darkTheme = (settings: Awaited<ReturnType<typeof openSettings>>) =>
       settings.getByRole('region', { name: 'Dark theme' });
-    // Read from the page itself: an open dialog hides the header from roles.
-    const headerBackground = () => getComputedStyle(document.querySelector('header')!).backgroundColor;
+    const headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles = () =>
+      getComputedStyle(document.querySelector('header')!).backgroundColor;
     const paper = 'rgb(252, 251, 248)';
     const ash = 'rgb(39, 39, 39)';
 
     it('Theme Dark shows the app in Ash and Theme Light in Paper, the themes chosen by default', async () => {
       localStorage.setItem('theme', 'light');
       const screen = await render(<App />);
-      expect(headerBackground()).toBe(paper);
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe(paper);
 
       const settings = await openSettings(screen);
       const appearance = settings.getByRole('region', { name: 'General' });
@@ -561,10 +565,10 @@ describe('application window', () => {
       await expect.element(darkTheme(settings).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Ash');
 
       await appearance.getByRole('radio', { name: 'Dark' }).click();
-      expect(headerBackground()).toBe(ash);
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe(ash);
 
       await appearance.getByRole('radio', { name: 'Light' }).click();
-      expect(headerBackground()).toBe(paper);
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe(paper);
     });
 
     it('Settings open on Appearance, the page chosen in their menu', async () => {
@@ -583,15 +587,15 @@ describe('application window', () => {
 
       await lightTheme(settings).getByRole('combobox', { name: 'Theme' }).click();
       await screen.getByRole('option', { name: 'Snow' }).click();
-      expect(headerBackground()).toBe('rgb(255, 255, 255)');
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe('rgb(255, 255, 255)');
 
-      // The app is light, so the dark theme chosen shows only once the app is dark.
       await darkTheme(settings).getByRole('combobox', { name: 'Theme' }).click();
       await screen.getByRole('option', { name: 'Dusk' }).click();
-      expect(headerBackground()).toBe('rgb(255, 255, 255)');
+      const lightAppStillShowsSnow = 'rgb(255, 255, 255)';
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe(lightAppStillShowsSnow);
 
       await settings.getByRole('radio', { name: 'Dark' }).click();
-      expect(headerBackground()).toBe('rgb(24, 28, 36)');
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe('rgb(24, 28, 36)');
     });
 
     it('the column of the app mark is dark in a light theme and light in a dark one', async () => {
@@ -616,7 +620,7 @@ describe('application window', () => {
       await first.unmount();
 
       const second = await render(<App />);
-      expect(headerBackground()).toBe('rgb(29, 27, 25)');
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe('rgb(29, 27, 25)');
       const again = await openSettings(second);
       await expect.element(again.getByRole('radio', { name: 'Dark' })).toBeChecked();
       await expect.element(darkTheme(again).getByRole('combobox', { name: 'Theme' })).toHaveTextContent('Ink');
@@ -638,10 +642,10 @@ describe('application window', () => {
       await first.getByRole('option', { name: 'Vivid' }).click();
       expect(blue()).toBe('#2563eb');
 
-      // The app is light, so the chart colors of the dark theme show only once the app is dark.
       await darkCharts.click();
       await first.getByRole('option', { name: 'Pastel' }).click();
-      expect(blue()).toBe('#2563eb');
+      const lightAppStillShowsVividBlue = '#2563eb';
+      expect(blue()).toBe(lightAppStillShowsVividBlue);
 
       await settings.getByRole('radio', { name: 'Dark' }).click();
       expect(blue()).toBe('#8fa8dc');
@@ -661,7 +665,7 @@ describe('application window', () => {
     it('without a chosen theme the app follows the system: Paper when it is light, Night when it is dark', async () => {
       const dark = window.matchMedia('(prefers-color-scheme: dark)').matches;
       const screen = await render(<App />);
-      expect(headerBackground()).toBe(dark ? ash : paper);
+      expect(headerBackgroundFromDomAsOpenDialogHidesHeaderFromRoles()).toBe(dark ? ash : paper);
 
       const settings = await openSettings(screen);
       await expect.element(settings.getByRole('radio', { name: 'System' })).toBeChecked();
@@ -719,10 +723,9 @@ describe('application window', () => {
   it('opening another page scrolls the working area back to the top', async () => {
     const screen = await render(<App />);
     const main = screen.getByRole('main').element();
-    // Content taller than the working area, so that it can scroll.
-    const tall = document.createElement('div');
-    tall.style.height = '3000px';
-    main.append(tall);
+    const tallerThanWorkingArea = document.createElement('div');
+    tallerThanWorkingArea.style.height = '3000px';
+    main.append(tallerThanWorkingArea);
     main.scrollTop = 500;
     expect(main.scrollTop).toBe(500);
 
@@ -743,16 +746,14 @@ describe('application window', () => {
     await page.viewport(800, 400);
     const screen = await render(<App />);
     const tabs = screen.getByRole('tablist').element();
-    // The scrolling list of sections inside the tab panel.
-    const menu = screen.getByRole('tabpanel').element().firstElementChild as HTMLElement;
+    const scrollingSectionListInTabPanel = screen.getByRole('tabpanel').element().firstElementChild as HTMLElement;
 
-    menu.scrollTop = 200;
-    expect(menu.scrollTop).toBeGreaterThan(0);
+    scrollingSectionListInTabPanel.scrollTop = 200;
+    expect(scrollingSectionListInTabPanel.scrollTop).toBeGreaterThan(0);
     expect(tabs.getBoundingClientRect().top).toBe(screen.getByRole('banner').element().getBoundingClientRect().bottom);
   });
 
-  // The test browser draws scroll bars over the content, so this checks that the room for a scroll bar is reserved.
-  it('the working area keeps room for its scroll bar, so a page does not move when another page is longer', async () => {
+  it('the working area reserves room for its scroll bar (the test browser draws scroll bars over the content), so a page does not move when another page is longer', async () => {
     const screen = await render(<App />);
 
     expect(getComputedStyle(screen.getByRole('main').element()).scrollbarGutter).toBe('stable');
@@ -763,21 +764,24 @@ describe('application window', () => {
     const ringOffset = () => getComputedStyle(document.activeElement!).outlineOffset;
 
     await expect.element(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('EUR');
-    await userEvent.tab(); // Hide menu
-    await userEvent.tab(); // Previous year
-    await userEvent.tab(); // Year
-    await userEvent.tab(); // Next year
-    await userEvent.tab(); // Currency
-    await userEvent.tab(); // amounts toggle
-    await userEvent.tab(); // sync indicator
-    await userEvent.tab(); // settings
+    const headerControlsBeforeTabs = [
+      'Hide menu',
+      'Previous year',
+      'Year',
+      'Next year',
+      'Currency',
+      'amounts toggle',
+      'sync indicator',
+      'settings',
+    ];
+    for (let i = 0; i < headerControlsBeforeTabs.length; i++) await userEvent.tab();
     await userEvent.tab();
     await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveFocus();
     expect(ringOffset()).toBe('-2px');
 
-    // The first item of the menu, in the Statements section above Expenses.
     await userEvent.tab();
-    await expect.element(menuItem(screen, 'Statements', 'Transactions')).toHaveFocus();
+    const firstMenuItemInStatementsAboveExpenses = menuItem(screen, 'Statements', 'Transactions');
+    await expect.element(firstMenuItemInStatementsAboveExpenses).toHaveFocus();
     expect(ringOffset()).toBe('-2px');
   });
 });
@@ -938,7 +942,7 @@ describe('year and currency selection', () => {
     );
     installShellApi({ expenseReports: { summary } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
 
@@ -960,7 +964,7 @@ describe('year and currency selection', () => {
     );
     installShellApi({ categories: { list } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
 
     await menuItem(screen, 'Expenses', 'Categories').click();
@@ -981,7 +985,7 @@ describe('year and currency selection', () => {
       transactions: { list, statusCounts: () => Promise.resolve({ pending: 0, approved: 0, ignored: 0 }) },
     });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     list.mockImplementation(() => new Promise((resolve) => (answer = () => resolve(emptyList()))));
     const calls = list.mock.calls.length;
@@ -992,9 +996,11 @@ describe('year and currency selection', () => {
     await new Promise((resolve) => setTimeout(resolve, 100));
     await expect.element(table).toBeVisible();
     answer();
-    // The page left goes at the first rows, well before the 1,000 ms it stays at most.
-    await expect.element(pageTitle(screen), { timeout: 500 }).toHaveTextContent('Reconciliation');
-    await expect.element(table, { timeout: 500 }).not.toBeInTheDocument();
+    const wellBeforeTheMostTheLeftPageStaysMs = 500;
+    await expect
+      .element(pageTitle(screen), { timeout: wellBeforeTheMostTheLeftPageStaysMs })
+      .toHaveTextContent('Reconciliation');
+    await expect.element(table, { timeout: wellBeforeTheMostTheLeftPageStaysMs }).not.toBeInTheDocument();
   });
 
   it('a data page opened from a report keeps the report in sight until its first rows arrive', async () => {
@@ -1060,7 +1066,7 @@ describe('year and currency selection', () => {
       cashFlowReports: { summary: cashFlow },
     });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
     await screen.getByRole('tab', { name: 'Reports' }).click();
@@ -1071,9 +1077,8 @@ describe('year and currency selection', () => {
 
     await expect.poll(() => cashFlow).toHaveBeenCalled();
     expect(pageTitle(screen).element().textContent).toBe('Expenses');
-    // The reports left before they loaded are gone: their answers show nothing.
-    answers.expenses();
-    answers.incomes();
+    const answersOfReportsLeftBeforeTheyLoaded = [answers.expenses, answers.incomes];
+    for (const answerShowingNothing of answersOfReportsLeftBeforeTheyLoaded) answerShowingNothing();
     await new Promise((resolve) => setTimeout(resolve, 50));
     expect(pageTitle(screen).element().textContent).toBe('Expenses');
     await expect.element(table).toBeVisible();
@@ -1117,7 +1122,7 @@ describe('year and currency selection', () => {
     );
     installShellApi({ comparisonReports: { cashFlow } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
 
@@ -1307,7 +1312,6 @@ describe('year and currency selection', () => {
   });
 });
 
-/** Sync status of the given default currencies, all synced, where `withoutRates` have no rates yet. */
 const statusWithoutRates = (codes: string[], withoutRates: string[]): SyncStatus => ({
   syncing: false,
   currencies: syncedStatus(codes).currencies.map((c) => ({ ...c, noRates: withoutRates.includes(c.code) })),
@@ -1356,11 +1360,9 @@ describe('currency selection', () => {
   });
 });
 
-/** Lines of the open tooltip, as shown. */
 const tooltipLines = (screen: Awaited<ReturnType<typeof render>>) =>
   (screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n');
 
-/** The sync indicator: the badge button in the header, named by the text of its state. */
 const syncBadge = (screen: Awaited<ReturnType<typeof render>>) =>
   screen
     .getByRole('banner')
@@ -1532,12 +1534,11 @@ describe('sync indicator', () => {
     });
     const screen = await render(<App />);
     const header = screen.getByRole('banner');
-    /** The right edge of Currency, which a wider or narrower badge would move; Year moves with it. */
-    const currencyEdge = () =>
+    const currencyRightEdgeMovedByBadgeWidth = () =>
       header.getByRole('combobox', { name: 'Currency' }).element().getBoundingClientRect().right;
     const edgeIn = async (label: string) => {
       await expect.element(await shown(header.getByRole('button', { name: label }))).toBeVisible();
-      return currencyEdge();
+      return currencyRightEdgeMovedByBadgeWidth();
     };
 
     const edges = [await edgeIn('Checking...')];
@@ -1574,7 +1575,6 @@ describe('sync indicator', () => {
 });
 
 describe('startup', () => {
-  /** A call that has not returned yet. */
   const pending = () => new Promise<never>(() => {});
 
   it('until the data loads, Year and Currency are disabled without a value', async () => {
@@ -1627,7 +1627,7 @@ describe('startup', () => {
     installShellApi({ years: { list: () => Promise.reject(new Error('The database file is damaged.')) } });
     const screen = await render(<App />);
     await expect.element(screen.getByRole('main').getByText('Could not load the app data')).toBeVisible();
-    await new Promise((resolve) => setTimeout(resolve, 500)); // past the least time of Checking
+    await new Promise((resolve) => setTimeout(resolve, PAST_LEAST_TIME_OF_CHECKING_MS));
 
     await screen.getByRole('banner').getByRole('button', { name: 'Checking...' }).hover();
     await expect.element(await shownTooltip(screen)).toBeVisible();
@@ -1636,8 +1636,7 @@ describe('startup', () => {
 });
 
 describe('Data → Categories', () => {
-  /** A `categories.list` over 25 categories "Category 1" to "Category 25", cut into the page asked for. */
-  const pagedList = () =>
+  const pagedListOf25Categories = () =>
     vi.fn((options?: Parameters<Api['categories']['list']>[0]) => {
       const size = options?.size ?? 10;
       const page = options?.page ?? 1;
@@ -1657,7 +1656,7 @@ describe('Data → Categories', () => {
     });
 
   it('a change of the year does not reload Categories and keeps its selection and page', async () => {
-    const list = pagedList();
+    const list = pagedListOf25Categories();
     installShellApi({ categories: { list } });
     const screen = await render(<App />);
     await menuItem(screen, 'Expenses', 'Categories').click();
@@ -1676,13 +1675,12 @@ describe('Data → Categories', () => {
   });
 
   it('leaving Categories and opening it again starts from the defaults', async () => {
-    const list = pagedList();
+    const list = pagedListOf25Categories();
     installShellApi({ categories: { list } });
     const screen = await render(<App />);
     await menuItem(screen, 'Expenses', 'Categories').click();
     await screen.getByRole('textbox', { name: 'Search' }).fill('Category');
-    // The search applies after a pause and returns to page 1, so the page changes only once it did.
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ search: 'Category', page: 1 });
+    await waitForSearchAppliedAfterPauseOnPage1(list);
     await screen.getByRole('button', { name: 'Next page' }).click();
     await expect.element(screen.getByText('11-20 of 25')).toBeVisible();
 
@@ -1703,13 +1701,11 @@ describe('Data → Categories', () => {
   });
 });
 
-/**
- * Currency stubs over a list kept in memory, as the backend keeps them: `list` answers the default currencies in their
- * order, then the others; `defaultCodes` and the changes read and write the same list.
- * @param defaults - the default currencies in their order.
- * @param others - the other currencies.
- */
-function currencyStore(defaults: string[], others: string[]) {
+function listRecordingRequestsWhileStoreAnswersEveryRow(store: ReturnType<typeof currencyStoreDefaultsFirstAsBackend>) {
+  return vi.fn<(request?: object) => ReturnType<typeof store.list>>(store.list);
+}
+
+function currencyStoreDefaultsFirstAsBackend(defaults: string[], others: string[]) {
   const codes = [...defaults, ...others];
   let order = [...defaults];
   const row = (code: string) => {
@@ -1759,7 +1755,6 @@ function currencyStore(defaults: string[], others: string[]) {
   };
 }
 
-/** The options of the open Currency dropdown, in their order. */
 const currencyOptions = (screen: Awaited<ReturnType<typeof render>>) =>
   screen
     .getByRole('option')
@@ -1768,7 +1763,7 @@ const currencyOptions = (screen: Awaited<ReturnType<typeof render>>) =>
 
 describe('Currencies page and the header', () => {
   it('after a move on Currencies, the header currency list shows the new order', async () => {
-    const store = currencyStore(['EUR', 'USD', 'UAH'], ['GBP']);
+    const store = currencyStoreDefaultsFirstAsBackend(['EUR', 'USD', 'UAH'], ['GBP']);
     installShellApi({
       currencies: store,
       rates: { syncStatus: () => Promise.resolve(syncedStatus(['EUR', 'USD', 'UAH', 'GBP'])) },
@@ -1785,7 +1780,7 @@ describe('Currencies page and the header', () => {
   });
 
   it('after removing the selected header currency from the defaults, the header selects the first enabled one', async () => {
-    const store = currencyStore(['EUR', 'USD', 'UAH'], ['GBP']);
+    const store = currencyStoreDefaultsFirstAsBackend(['EUR', 'USD', 'UAH'], ['GBP']);
     installShellApi({ currencies: store });
     const screen = await render(<App />);
     await expect.element(screen.getByRole('combobox', { name: 'Currency' })).toHaveTextContent('EUR');
@@ -1798,7 +1793,7 @@ describe('Currencies page and the header', () => {
   });
 
   it('after adding a currency, it appears at the end of the header list', async () => {
-    const store = currencyStore(['EUR', 'USD', 'UAH'], ['GBP']);
+    const store = currencyStoreDefaultsFirstAsBackend(['EUR', 'USD', 'UAH'], ['GBP']);
     installShellApi({
       currencies: store,
       rates: { syncStatus: () => Promise.resolve(syncedStatus(['EUR', 'USD', 'UAH', 'GBP'])) },
@@ -1818,9 +1813,8 @@ describe('Currencies page and the header', () => {
   });
 
   it('the year filter is shown on Currencies, and changing it does not ask currencies.list again', async () => {
-    const store = currencyStore(['EUR', 'USD', 'UAH'], ['GBP']);
-    // Records the requests; the store answers every row whatever they ask.
-    const list = vi.fn<(request?: object) => ReturnType<typeof store.list>>(store.list);
+    const store = currencyStoreDefaultsFirstAsBackend(['EUR', 'USD', 'UAH'], ['GBP']);
+    const list = listRecordingRequestsWhileStoreAnswersEveryRow(store);
     installShellApi({ currencies: { ...store, list } });
     const screen = await render(<App />);
     await menuItem(screen, 'Rates', 'Currencies').click();
@@ -1835,9 +1829,8 @@ describe('Currencies page and the header', () => {
   });
 
   it('leaving Currencies and opening it again starts from the defaults', async () => {
-    const store = currencyStore(['EUR', 'USD', 'UAH'], ['GBP']);
-    // Records the requests; the store answers every row whatever they ask.
-    const list = vi.fn<(request?: object) => ReturnType<typeof store.list>>(store.list);
+    const store = currencyStoreDefaultsFirstAsBackend(['EUR', 'USD', 'UAH'], ['GBP']);
+    const list = listRecordingRequestsWhileStoreAnswersEveryRow(store);
     installShellApi({ currencies: { ...store, list } });
     const screen = await render(<App />);
     await menuItem(screen, 'Rates', 'Currencies').click();
@@ -1856,7 +1849,7 @@ describe('Currencies page and the header', () => {
   });
 
   it('Currencies shows the header sync status and follows sync events in the header and in its rows', async () => {
-    const store = currencyStore(['EUR', 'USD'], []);
+    const store = currencyStoreDefaultsFirstAsBackend(['EUR', 'USD'], []);
     let status: SyncStatus = syncedStatus(['EUR', 'USD']);
     const api = installShellApi({ currencies: store, rates: { syncStatus: () => Promise.resolve(status) } });
     const screen = await render(<App />);
@@ -1916,7 +1909,7 @@ describe('Data → Expenses', () => {
     installShellApi({ expenses: { list } });
 
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
 
     await expect.element(screen.getByRole('table', { name: 'Expenses' })).toBeVisible();
     expect(list).toHaveBeenLastCalledWith(
@@ -1930,7 +1923,7 @@ describe('Data → Expenses', () => {
     );
     installShellApi({ expenses: { list } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     await expect.element(screen.getByRole('table', { name: 'Expenses' })).toBeVisible();
 
     await screen.getByRole('combobox', { name: 'Year' }).click();
@@ -1954,12 +1947,10 @@ describe('Data → Expenses', () => {
     const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installShellApi({ years: { list: years }, expenses: { create } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
 
-    // The form asks for the account to be chosen by hand.
-    await screen.getByRole('dialog').getByRole('combobox', { name: 'Account *' }).click();
-    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
+    await chooseAccountByHandAsTheFormAsks(screen);
     await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
 
     await expect.poll(() => years.mock.calls.length).toBe(2);
@@ -1969,25 +1960,22 @@ describe('Data → Expenses', () => {
 
   it("after a write on Expenses the header's sync status loads again", async () => {
     const codes = ['EUR', 'USD', 'UAH'];
-    // The written record was the last one of PLN, whose rates were missing.
-    const missing: SyncStatus = {
+    const missingUntilWrittenRecordWasLastOfPln: SyncStatus = {
       syncing: false,
       currencies: [...syncedStatus(codes).currencies, { code: 'PLN', status: 'missing', syncing: false }],
     };
     const syncStatus = vi
       .fn<Api['rates']['syncStatus']>()
-      .mockResolvedValueOnce(missing)
+      .mockResolvedValueOnce(missingUntilWrittenRecordWasLastOfPln)
       .mockResolvedValue(syncedStatus(codes));
     const create = vi.fn<Api['expenses']['create']>(() => Promise.resolve({ ok: true as const, data: {} as never }));
     installShellApi({ rates: { syncStatus }, expenses: { create } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     await expect.element(syncBadge(screen)).toHaveAccessibleName('Missing rates');
     await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
 
-    // The form asks for the account to be chosen by hand.
-    await screen.getByRole('dialog').getByRole('combobox', { name: 'Account *' }).click();
-    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
+    await chooseAccountByHandAsTheFormAsks(screen);
     await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
 
     await expect.element(syncBadge(screen)).toHaveAccessibleName('Synced rates');
@@ -2006,7 +1994,7 @@ describe('Data → Expenses', () => {
     );
     installShellApi({ expenses: { list } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     await expect.element(screen.getByText('1,250.00 €')).toBeVisible();
 
     await screen.getByRole('combobox', { name: 'Currency' }).click();
@@ -2045,7 +2033,7 @@ describe('Data → Expenses', () => {
     );
     installShellApi({ expenses: { list } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const table = screen.getByRole('table', { name: 'Expenses' });
     await expect.element(table.getByText('300.00')).toBeVisible();
     await expect.element(table.getByText('UAH')).toBeVisible();
@@ -2130,7 +2118,6 @@ describe('Data → Rates', () => {
 });
 
 describe('header on a narrow window', () => {
-  /** Widths of the Year and Currency dropdowns. */
   const dropdownWidths = (screen: Awaited<ReturnType<typeof render>>) =>
     ['Year', 'Currency'].map((name) => screen.getByRole('combobox', { name }).element().getBoundingClientRect().width);
 
@@ -2306,52 +2293,63 @@ describe('Reports → Expenses deep-linking', () => {
     });
     const screen = await render(<App />);
 
-    // Open Reports → Expenses and switch to 2024
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Expenses').click();
-    await screen.getByRole('combobox', { name: 'Year' }).click();
-    await screen.getByRole('option', { name: '2024' }).click();
+    await step('Open Reports → Expenses and switch to 2024', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Expenses').click();
+      await screen.getByRole('combobox', { name: 'Year' }).click();
+      await screen.getByRole('option', { name: '2024' }).click();
+    });
 
-    // Expand Bills in Expense Breakdown and click View in Data → Expenses
-    const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
-    await expect.element(breakdown.getByRole('cell', { name: 'Bills' })).toBeVisible();
-    await breakdown.getByRole('cell', { name: 'Bills' }).click();
-    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+    await step('Expand Bills in Expense Breakdown and click View in Data → Expenses', async () => {
+      const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
+      await expect.element(breakdown.getByRole('cell', { name: 'Bills' })).toBeVisible();
+      await breakdown.getByRole('cell', { name: 'Bills' }).click();
+      await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+    });
 
-    // Opens Data → Expenses on year 2024 with category_id: [1], sorted by amount descending, and filter panel open
-    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
-    await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
-    await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
-    await expect.element(screen.getByRole('button', { name: 'Reset' })).toBeVisible();
-    // The rows are in the order of the report, by the converted amount, which the table does not show while the
-    // amounts are as entered: Amount has no arrow until they are converted.
-    const sorted = {
-      date_from: '2024-01-01',
-      date_to: '2024-12-31',
-      category_id: [1],
-      sortBy: 'amount',
-      sortOrder: 'desc',
-    };
-    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject(sorted);
-    const amount = screen.getByRole('columnheader', { name: 'Amount' });
-    await expect.element(amount).not.toHaveAttribute('aria-sort');
-    await screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' }).click();
-    await expect.element(amount).toHaveAttribute('aria-sort', 'descending');
-    expect(list.mock.lastCall?.[0]).toMatchObject(sorted);
+    await step(
+      'Opens Data → Expenses on year 2024 with category_id: [1], sorted by amount descending, and filter panel open',
+      async () => {
+        await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+        await expect.element(screen.getByRole('tab', { name: 'Data' })).toHaveAttribute('aria-selected', 'true');
+        await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
+        await expect.element(screen.getByRole('button', { name: 'Reset' })).toBeVisible();
+      },
+    );
 
-    // Leaving and returning via the sidebar clears the deep-linked filter and sort
-    await menuItem(screen, 'Expenses', 'Categories').click();
-    await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
-    await menuItem(screen, 'Expenses', 'Expenses').click();
-    await expect
-      .poll(() => list.mock.lastCall?.[0])
-      .toMatchObject({
-        date_from: '2024-01-01',
-        date_to: '2024-12-31',
-        category_id: [],
-        sortBy: 'date',
-        sortOrder: 'desc',
-      });
+    await step(
+      'the rows follow the report by the converted amount, so Amount has no arrow until the amounts are converted',
+      async () => {
+        const sorted = {
+          date_from: '2024-01-01',
+          date_to: '2024-12-31',
+          category_id: [1],
+          sortBy: 'amount',
+          sortOrder: 'desc',
+        };
+        await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject(sorted);
+        const amount = screen.getByRole('columnheader', { name: 'Amount' });
+        await expect.element(amount).not.toHaveAttribute('aria-sort');
+        await screen.getByRole('banner').getByRole('button', { name: 'Convert to EUR' }).click();
+        await expect.element(amount).toHaveAttribute('aria-sort', 'descending');
+        expect(list.mock.lastCall?.[0]).toMatchObject(sorted);
+      },
+    );
+
+    await step('Leaving and returning via the sidebar clears the deep-linked filter and sort', async () => {
+      await menuItem(screen, 'Expenses', 'Categories').click();
+      await expect.element(pageTitle(screen)).toHaveTextContent('Categories');
+      await menuItem(screen, 'Expenses', 'Expenses').click();
+      await expect
+        .poll(() => list.mock.lastCall?.[0])
+        .toMatchObject({
+          date_from: '2024-01-01',
+          date_to: '2024-12-31',
+          category_id: [],
+          sortBy: 'date',
+          sortOrder: 'desc',
+        });
+    });
   });
 
   it('Back on Data → Expenses returns one step to the report as it was left, supports Alt+ArrowLeft, and disappears after a write', async () => {
@@ -2365,87 +2363,102 @@ describe('Reports → Expenses deep-linking', () => {
       expenseReports: { summary },
     });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const back = screen.getByRole('button', { name: 'Back to Expenses Report' });
-
-    // Opened from the menu, Data → Expenses has no way back
-    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
-    await expect.element(back).not.toBeInTheDocument();
-
-    // Reports → Expenses on 2024, Ranked Bars, Monthly Avg, Bills expanded
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Expenses').click();
-    await screen.getByRole('combobox', { name: 'Year' }).click();
-    await screen.getByRole('option', { name: '2024' }).click();
     const categories = screen.getByRole('region', { name: 'Expenses by Category' });
     const breakdown = screen.getByRole('region', { name: 'Expense Breakdown' });
-    await categories.getByRole('radio', { name: 'Ranked Bars' }).click();
-    await breakdown.getByRole('radio', { name: 'Monthly Avg' }).click();
-    await breakdown.getByRole('cell', { name: 'Bills' }).click();
-    const reportNodeBefore = categories.element();
-    const mainEl = screen.getByRole('main').element();
-    const deepLinkBtn = breakdown.getByRole('button', { name: 'View in Data → Expenses' });
-    await expect.element(deepLinkBtn).toBeVisible();
-    mainEl.scrollTop = 42;
-    const expectedScrollTop = mainEl.scrollTop;
-    const callsBeforeDeepLink = summary.mock.calls.length;
-    // Dispatch click without Playwright's pre-click scrollIntoView so we can assert exact scrollTop preservation.
-    (deepLinkBtn.element() as HTMLElement).click();
+    let reportNodeBefore: Element | undefined;
+    let mainEl: Element = document.body;
+    let expectedScrollTop = 0;
+    let callsBeforeDeepLink = 0;
 
-    // On Data → Expenses, searching and changing the year do not change where Back leads
-    await expect.element(back).toBeVisible();
-    await screen.getByRole('combobox', { name: 'Year' }).click();
-    await screen.getByRole('option', { name: 'All' }).click();
-    await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('All');
-    await back.click();
+    await step('Opened from the menu, Data → Expenses has no way back', async () => {
+      await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+      await expect.element(back).not.toBeInTheDocument();
+    });
 
-    // Back on the exact same report DOM instance, as it was left, without remounting or refetching
-    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
-    await expect.element(screen.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true');
-    await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
-    await expect.element(categories.getByRole('radio', { name: 'Ranked Bars' })).toBeChecked();
-    await expect.element(breakdown.getByRole('radio', { name: 'Monthly Avg' })).toBeChecked();
-    await expect.element(breakdown.getByText('Monthly Spending (2024)')).toBeVisible();
-    expect(categories.element()).toBe(reportNodeBefore);
-    expect(mainEl.scrollTop).toBe(expectedScrollTop);
-    expect(summary.mock.calls.length).toBe(callsBeforeDeepLink);
+    await step('Reports → Expenses on 2024, Ranked Bars, Monthly Avg, Bills expanded', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Expenses').click();
+      await screen.getByRole('combobox', { name: 'Year' }).click();
+      await screen.getByRole('option', { name: '2024' }).click();
+      await categories.getByRole('radio', { name: 'Ranked Bars' }).click();
+      await breakdown.getByRole('radio', { name: 'Monthly Avg' }).click();
+      await breakdown.getByRole('cell', { name: 'Bills' }).click();
+      reportNodeBefore = categories.element();
+      mainEl = screen.getByRole('main').element();
+      const deepLinkBtn = breakdown.getByRole('button', { name: 'View in Data → Expenses' });
+      await expect.element(deepLinkBtn).toBeVisible();
+      mainEl.scrollTop = 42;
+      expectedScrollTop = mainEl.scrollTop;
+      callsBeforeDeepLink = summary.mock.calls.length;
+      clickWithoutPlaywrightScrollIntoViewSoScrollTopStaysExact(deepLinkBtn);
+    });
 
-    // Keyboard shortcut Alt+ArrowLeft is ignored inside inputs/dialogs, and triggers Back outside them
-    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
-    await expect.element(back).toBeVisible();
-    const searchBox = screen.getByRole('textbox', { name: 'Search' });
-    await searchBox.click();
-    await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
-    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
-    (searchBox.element() as HTMLElement).blur();
-    await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
-    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+    await step('On Data → Expenses, searching and changing the year do not change where Back leads', async () => {
+      await expect.element(back).toBeVisible();
+      await screen.getByRole('combobox', { name: 'Year' }).click();
+      await screen.getByRole('option', { name: 'All' }).click();
+      await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('All');
+      await back.click();
+    });
 
-    // Modifying expenses (Add / Edit / Delete / Import) removes the back button
-    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
-    await expect.element(back).toBeVisible();
-    await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
-    // The form asks for the account to be chosen by hand.
-    await screen.getByRole('dialog').getByRole('combobox', { name: 'Account *' }).click();
-    await screen.getByRole('option', { name: 'Unknown', exact: true }).click();
-    await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
-    await expect.element(back).not.toBeInTheDocument();
+    await step(
+      'Back on the exact same report DOM instance, as it was left, without remounting or refetching',
+      async () => {
+        await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+        await expect.element(screen.getByRole('tab', { name: 'Reports' })).toHaveAttribute('aria-selected', 'true');
+        await expect.element(screen.getByRole('combobox', { name: 'Year' })).toHaveTextContent('2024');
+        await expect.element(categories.getByRole('radio', { name: 'Ranked Bars' })).toBeChecked();
+        await expect.element(breakdown.getByRole('radio', { name: 'Monthly Avg' })).toBeChecked();
+        await expect.element(breakdown.getByText('Monthly Spending (2024)')).toBeVisible();
+        expect(categories.element()).toBe(reportNodeBefore);
+        expect(mainEl.scrollTop).toBe(expectedScrollTop);
+        expect(summary.mock.calls.length).toBe(callsBeforeDeepLink);
+      },
+    );
 
-    // Only one step: a deep-link again, then the menu, forgets the way back
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Expenses').click();
-    await breakdown.getByRole('cell', { name: 'Bills' }).click();
-    await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
-    await expect.element(back).toBeVisible();
-    await menuItem(screen, 'Expenses', 'Categories').click();
-    await menuItem(screen, 'Expenses', 'Expenses').click();
-    await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
-    await expect.element(back).not.toBeInTheDocument();
+    await step(
+      'Keyboard shortcut Alt+ArrowLeft is ignored inside inputs/dialogs, and triggers Back outside them',
+      async () => {
+        await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+        await expect.element(back).toBeVisible();
+        const searchBox = screen.getByRole('textbox', { name: 'Search' });
+        await searchBox.click();
+        await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+        await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+        (searchBox.element() as HTMLElement).blur();
+        await userEvent.keyboard('{Alt>}{ArrowLeft}{/Alt}');
+        await expect.element(pageTitle(screen)).toHaveTextContent('Expenses Report');
+      },
+    );
 
-    // Opened from the menu again, the report starts from its defaults
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Expenses').click();
-    await expect.element(categories.getByRole('radio', { name: 'Donut' })).toBeChecked();
+    await step('Modifying expenses (Add / Edit / Delete / Import) removes the back button', async () => {
+      await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+      await expect.element(back).toBeVisible();
+      await screen.getByRole('main').getByRole('button', { name: 'Add' }).click();
+      await chooseAccountByHandAsTheFormAsks(screen);
+      await screen.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+      await expect.element(back).not.toBeInTheDocument();
+    });
+
+    await step('Only one step: a deep-link again, then the menu, forgets the way back', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Expenses').click();
+      await breakdown.getByRole('cell', { name: 'Bills' }).click();
+      await breakdown.getByRole('button', { name: 'View in Data → Expenses' }).click();
+      await expect.element(back).toBeVisible();
+      await menuItem(screen, 'Expenses', 'Categories').click();
+      await menuItem(screen, 'Expenses', 'Expenses').click();
+      await expect.element(pageTitle(screen)).toHaveTextContent('Expenses');
+      await expect.element(back).not.toBeInTheDocument();
+    });
+
+    await step('Opened from the menu again, the report starts from its defaults', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Expenses').click();
+      await expect.element(categories.getByRole('radio', { name: 'Donut' })).toBeChecked();
+    });
   });
 
   it('deep-linking from the unconverted FX warning opens Data → Currencies', async () => {
@@ -2507,8 +2520,8 @@ describe('relation links of a details panel', () => {
     await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('All');
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ category_id: [7] });
     expect((list.mock.lastCall?.[0] as { year?: number } | undefined)?.year).toBeUndefined();
-    // The filter panel is open on the applied filter.
-    await expect.element(screen.getByRole('main').getByRole('region', { name: 'Filters' })).toBeVisible();
+    const filterPanelOnAppliedFilter = screen.getByRole('main').getByRole('region', { name: 'Filters' });
+    await expect.element(filterPanelOnAppliedFilter).toBeVisible();
     await expect.element(screen.getByRole('complementary')).not.toBeInTheDocument();
 
     await menuItem(screen, 'Expenses', 'Categories').click();
@@ -2630,20 +2643,20 @@ describe('relation links of a details panel', () => {
       await screen.getByRole('button', { name: '1 expense (EUR)' }).click();
       await expect.element(screen.getByRole('button', { name: 'Back to Categories' })).toBeVisible();
     };
-    // The kept Categories page is in the document, out of sight, only while Back is shown.
-    const keptTables = () => document.querySelectorAll('table[aria-label="Categories"]').length;
+    const keptCategoriesTablesOutOfSightWhileBackShows = () =>
+      document.querySelectorAll('table[aria-label="Categories"]').length;
 
     await openLink();
-    expect(keptTables()).toBe(1);
+    expect(keptCategoriesTablesOutOfSightWhileBackShows()).toBe(1);
     await screen.getByRole('table', { name: 'Expenses' }).getByRole('button', { name: 'Delete' }).click();
     await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
     await expect.element(screen.getByRole('button', { name: 'Back to Categories' })).not.toBeInTheDocument();
-    expect(keptTables()).toBe(0);
+    expect(keptCategoriesTablesOutOfSightWhileBackShows()).toBe(0);
 
     await openLink();
     await menuItem(screen, 'Expenses', 'Expenses').click();
     await expect.element(screen.getByRole('button', { name: 'Back to Categories' })).not.toBeInTheDocument();
-    expect(keptTables()).toBe(0);
+    expect(keptCategoriesTablesOutOfSightWhileBackShows()).toBe(0);
   });
 });
 
@@ -2857,30 +2870,33 @@ describe('Incomes report navigation and way back', () => {
     });
     const screen = await render(<App />);
 
-    // Link to Dividends -> Data -> Dividends with Back to Incomes Report
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Incomes').click();
-    await screen.getByRole('cell', { name: 'Dividends' }).click();
-    await screen.getByRole('button', { name: 'View in Data → Dividends' }).click();
+    await step('Link to Dividends -> Data -> Dividends with Back to Incomes Report', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Incomes').click();
+      await screen.getByRole('cell', { name: 'Dividends' }).click();
+      await screen.getByRole('button', { name: 'View in Data → Dividends' }).click();
 
-    await expect.element(pageTitle(screen)).toHaveTextContent('Dividends');
-    await expect.poll(() => dividendsList.mock.calls.length).toBeGreaterThanOrEqual(1);
-    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).toBeVisible();
+      await expect.element(pageTitle(screen)).toHaveTextContent('Dividends');
+      await expect.poll(() => dividendsList.mock.calls.length).toBeGreaterThanOrEqual(1);
+      await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).toBeVisible();
+    });
 
-    // Opening another page forgets the way back
-    await menuItem(screen, 'Expenses', 'Expenses').click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
+    await step('Opening another page forgets the way back', async () => {
+      await menuItem(screen, 'Expenses', 'Expenses').click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
+    });
 
-    // A write on Data -> Incomes forgets the way back
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Incomes').click();
-    await screen.getByRole('cell', { name: 'Salary' }).click();
-    await screen.getByRole('button', { name: 'View in Data → Incomes' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).toBeVisible();
+    await step('A write on Data -> Incomes forgets the way back', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Incomes').click();
+      await screen.getByRole('cell', { name: 'Salary' }).click();
+      await screen.getByRole('button', { name: 'View in Data → Incomes' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).toBeVisible();
 
-    await screen.getByRole('table', { name: 'Incomes' }).getByRole('button', { name: 'Delete' }).click();
-    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
+      await screen.getByRole('table', { name: 'Incomes' }).getByRole('button', { name: 'Delete' }).click();
+      await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Incomes Report' })).not.toBeInTheDocument();
+    });
   });
 
   it('Reports lists Cash Flow first, and opening it shows Cash Flow Report with Report Period bar and Overview, Monthly Breakdown, History tabs', async () => {
@@ -3096,26 +3112,28 @@ describe('Reports → Taxes & Fees', () => {
     });
     const screen = await render(<App />);
 
-    // Open Taxes from report, then navigate elsewhere -> forgets way back
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Taxes & Fees').click();
-    await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
-    await screen.getByRole('button', { name: 'View in Data → Taxes' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).toBeVisible();
+    await step('Open Taxes from report, then navigate elsewhere -> forgets way back', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Taxes & Fees').click();
+      await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
+      await screen.getByRole('button', { name: 'View in Data → Taxes' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).toBeVisible();
 
-    await menuItem(screen, 'Expenses', 'Expenses').click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).not.toBeInTheDocument();
+      await menuItem(screen, 'Expenses', 'Expenses').click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).not.toBeInTheDocument();
+    });
 
-    // Open Taxes from report, then delete a record -> forgets way back
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Taxes & Fees').click();
-    await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
-    await screen.getByRole('button', { name: 'View in Data → Taxes' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).toBeVisible();
+    await step('Open Taxes from report, then delete a record -> forgets way back', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Taxes & Fees').click();
+      await screen.getByRole('cell', { name: 'Tax', exact: true }).click();
+      await screen.getByRole('button', { name: 'View in Data → Taxes' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).toBeVisible();
 
-    await screen.getByRole('table', { name: 'Taxes' }).getByRole('button', { name: 'Delete' }).click();
-    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).not.toBeInTheDocument();
+      await screen.getByRole('table', { name: 'Taxes' }).getByRole('button', { name: 'Delete' }).click();
+      await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Taxes & Fees Report' })).not.toBeInTheDocument();
+    });
   });
 });
 
@@ -3480,28 +3498,33 @@ describe('Investments Report navigation and Back to Investments Report', () => {
     await expect.poll(() => commissionsList.mock.calls.length).toBeGreaterThanOrEqual(0);
     await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
 
-    // Back restores Insights tab, year, currency, and scroll position
-    await screen.getByRole('button', { name: 'Back to Investments Report' }).click();
-    await expect.element(pageTitle(screen)).toHaveTextContent('Investments Report');
-    await expect.element(screen.getByRole('tab', { name: 'Insights' })).toHaveAttribute('aria-selected', 'true');
-    await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
-    await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+    await step('Back restores Insights tab, year, currency, and scroll position', async () => {
+      await screen.getByRole('button', { name: 'Back to Investments Report' }).click();
+      await expect.element(pageTitle(screen)).toHaveTextContent('Investments Report');
+      await expect.element(screen.getByRole('tab', { name: 'Insights' })).toHaveAttribute('aria-selected', 'true');
+      await expect
+        .element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' }))
+        .toHaveTextContent('2025');
+      await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+    });
 
-    // Other navigation forgets the way back
-    await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
-    await menuItem(screen, 'Expenses', 'Expenses').click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).not.toBeInTheDocument();
+    await step('Other navigation forgets the way back', async () => {
+      await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
+      await menuItem(screen, 'Expenses', 'Expenses').click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).not.toBeInTheDocument();
+    });
 
-    // A write on the opened page forgets the way back
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Investments').click();
-    await screen.getByRole('tab', { name: 'Insights' }).click();
-    await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
-    await screen.getByRole('table', { name: 'Commissions' }).getByRole('button', { name: 'Delete' }).click();
-    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).not.toBeInTheDocument();
+    await step('A write on the opened page forgets the way back', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Investments').click();
+      await screen.getByRole('tab', { name: 'Insights' }).click();
+      await screen.getByRole('button', { name: 'View in Data → Commissions' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).toBeVisible();
+      await screen.getByRole('table', { name: 'Commissions' }).getByRole('button', { name: 'Delete' }).click();
+      await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Investments Report' })).not.toBeInTheDocument();
+    });
   });
 });
 
@@ -3733,7 +3756,7 @@ describe('Capital Report navigation and Back to Capital Report', () => {
     );
     capitalReportStubs({ capitalReports: { summary } });
     const screen = await render(<App />);
-    await openExpenses(screen);
+    await openExpensesAsAppOpensOnTransactions(screen);
     const table = screen.getByRole('main').getByRole('table', { name: 'Expenses' });
     await expect.element(table).toBeVisible();
 
@@ -3807,34 +3830,38 @@ describe('Capital Report navigation and Back to Capital Report', () => {
     expect(list.mock.calls.find(([request]) => request?.page)?.[0]).toMatchObject({ account_id: [1] });
     await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
 
-    // Back restores Overview tab, year, currency, and scroll position
-    await screen.getByRole('button', { name: 'Back to Capital Report' }).click();
-    await expect.element(pageTitle(screen)).toHaveTextContent('Capital Report');
-    await expect.element(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
-    await expect.element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' })).toHaveTextContent('2025');
-    await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+    await step('Back restores Overview tab, year, currency, and scroll position', async () => {
+      await screen.getByRole('button', { name: 'Back to Capital Report' }).click();
+      await expect.element(pageTitle(screen)).toHaveTextContent('Capital Report');
+      await expect.element(screen.getByRole('tab', { name: 'Overview' })).toHaveAttribute('aria-selected', 'true');
+      await expect
+        .element(screen.getByRole('banner').getByRole('combobox', { name: 'Year' }))
+        .toHaveTextContent('2025');
+      await expect.poll(() => screen.getByRole('main').element().scrollTop).toBe(savedScrollTop);
+    });
 
-    // Other navigation forgets the way back
-    await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
-    await menuItem(screen, 'Expenses', 'Expenses').click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
+    await step('Other navigation forgets the way back', async () => {
+      await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
+      await menuItem(screen, 'Expenses', 'Expenses').click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
+    });
 
-    // A write on Balances forgets the way back
-    await screen.getByRole('tab', { name: 'Reports' }).click();
-    await menuItem(screen, 'Reports', 'Capital').click();
-    await screen.getByText('Monobank').first().click();
-    await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
-    await screen.getByRole('table', { name: 'Balance Check' }).getByText('Main').click();
-    await screen.getByRole('button', { name: /^Delete written balance/ }).click();
-    await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
-    await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
+    await step('A write on Balances forgets the way back', async () => {
+      await screen.getByRole('tab', { name: 'Reports' }).click();
+      await menuItem(screen, 'Reports', 'Capital').click();
+      await screen.getByText('Monobank').first().click();
+      await screen.getByRole('button', { name: 'View in Data → Balance Check' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).toBeVisible();
+      await screen.getByRole('table', { name: 'Balance Check' }).getByText('Main').click();
+      await screen.getByRole('button', { name: /^Delete written balance/ }).click();
+      await screen.getByRole('dialog', { name: 'Confirm Deletion' }).getByRole('button', { name: 'Delete' }).click();
+      await expect.element(screen.getByRole('button', { name: 'Back to Capital Report' })).not.toBeInTheDocument();
+    });
   });
 });
 
-/** A schedule that is on, with the last attempt given. */
-const scheduleWith = (last_attempt: BackupScheduleState['last_attempt']): BackupScheduleState => ({
+const scheduleOnWithLastAttempt = (last_attempt: BackupScheduleState['last_attempt']): BackupScheduleState => ({
   enabled: true,
   folder: '/Volumes/Backup Disk/Home Capital',
   frequency: 'daily',
@@ -3846,10 +3873,9 @@ const scheduleWith = (last_attempt: BackupScheduleState['last_attempt']): Backup
 describe('App, Back up now', () => {
   const at = new Date(2026, 11, 17, 9, 12, 34).toISOString();
 
-  /** The app with Settings open on Backups, whose Back up now answers `answer`. */
-  async function backUpNow(answer: Awaited<ReturnType<Api['backups']['runNow']>>) {
+  async function backUpNowFromSettingsAnswering(answer: Awaited<ReturnType<Api['backups']['runNow']>>) {
     const runNow = vi.fn<Api['backups']['runNow']>(() => Promise.resolve(answer));
-    const api = installShellApi({ backups: { state: () => Promise.resolve(scheduleWith(null)), runNow } });
+    const api = installShellApi({ backups: { state: () => Promise.resolve(scheduleOnWithLastAttempt(null)), runNow } });
     const screen = await render(<App />);
     await screen.getByRole('banner').getByRole('button', { name: 'Settings' }).click();
     const settings = screen.getByRole('dialog', { name: 'Settings' });
@@ -3862,18 +3888,21 @@ describe('App, Back up now', () => {
     settings.getByRole('status', { name: 'Result of Back up now' });
 
   it('shows the backup it created next to the button, with no toast', async () => {
-    const { screen, settings } = await backUpNow({ ok: true, data: scheduleWith({ at, ok: true, message: null }) });
+    const { screen, settings } = await backUpNowFromSettingsAnswering({
+      ok: true,
+      data: scheduleOnWithLastAttempt({ at, ok: true, message: null }),
+    });
 
     await expect.element(result(settings), { timeout: 3000 }).toHaveTextContent('Backup created at 09:12:34');
     expect(screen.getByText(/^Backup created:/).elements()).toHaveLength(0);
   });
 
   it('shows a failure next to the button and in Status, and no toast while Settings are open', async () => {
-    const failed = scheduleWith({ at, ok: false, message: 'folder not found' });
-    const { api, screen, settings } = await backUpNow({ ok: true, data: failed });
+    const failed = scheduleOnWithLastAttempt({ at, ok: false, message: 'folder not found' });
+    const { api, screen, settings } = await backUpNowFromSettingsAnswering({ ok: true, data: failed });
 
-    // The main process tells the failure of Back up now as it tells a scheduled one.
-    api.emitBackupFailed('folder not found');
+    const mainTellsFailureOfBackUpNowAsOfScheduledOne = (message: string) => api.emitBackupFailed(message);
+    mainTellsFailureOfBackUpNowAsOfScheduledOne('folder not found');
 
     await expect.element(result(settings), { timeout: 3000 }).toHaveTextContent('Failed: folder not found');
     await expect

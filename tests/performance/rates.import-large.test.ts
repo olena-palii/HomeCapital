@@ -9,7 +9,6 @@ const PAIRS = [
   ['UAH', 'EUR'],
 ];
 
-/** 4 pairs over 5,000 days ending before the test clock's today: 20,000 rows. */
 function rows(rate = '1.5'): string[][] {
   return days('2012-01-01', '2026-03-14')
     .slice(-5000)

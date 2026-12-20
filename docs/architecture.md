@@ -39,7 +39,7 @@ An arrow is a dependency:
 - **Dashed dark gray**: an ordinary import. It says that at least one file of a folder imports the other folder, not how many.
 - **`[...]`**: several relationships drawn as one; the interactive view lists them.
 
-Left out of the model: `src/gallery` (a development tool), `src/styles` (used by every component), `electron/config.ts`, and what `main.ts` does with Electron itself (the window, the save dialog, the logs folder).
+Left out of the model: `src/gallery` (a development tool), `src/styles` (used by every component), and what `main.ts` does with Electron itself (the window, the save dialog, the logs folder).
 
 ## Containers
 

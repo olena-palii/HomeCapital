@@ -1,17 +1,12 @@
 import { Pencil } from 'lucide-react';
 import { StatusBadge, Tooltip } from '../base';
 
-/** Who took a transaction out of Pending. */
 export type ApprovalSource = 'manual' | 'auto';
 
 const sourceNames: Record<ApprovalSource, string> = { manual: 'Manual', auto: 'Automatic' };
 
 const editedHint = 'The record was edited after the approval';
 
-/**
- * Who approved a transaction, and whether the user edited its record after it: a pencil in a cell of a table, the
- * badge Edited in the details.
- */
 export function ApprovalSourceLabel({
   source,
   edited,
@@ -19,7 +14,6 @@ export function ApprovalSourceLabel({
 }: {
   source: ApprovalSource;
   edited: boolean;
-  /** For a cell of a table. */
   compact?: boolean;
 }) {
   return (

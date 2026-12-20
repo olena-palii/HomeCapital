@@ -10,27 +10,19 @@ import { ColorDot } from './ColorDot';
 export type DonutSlice = {
   key: string;
   name: string;
-  /** Every slice has a color; the page gives "Other" `chartSeriesColors.other`. */
   color: string;
   amount: number;
-  /** Percentage of the total, 0–100. */
   share: number;
 };
 
 export type DonutChartProps = {
-  /** In the order to draw, largest first, as the backend returns them. */
   slices: DonutSlice[];
-  /** Total of every slice, from the backend. */
   total: number;
-  /** Currency symbol for the center and the tooltip amounts, for example `€`. */
   currencySymbol: string;
-  /** Hidden categories folded into the "Other" slice, largest first. */
   otherSlices?: DonutSlice[];
-  /** Called when a non-Other slice or legend item is clicked. */
   onSelectSlice?: (key: string) => void;
 };
 
-/** Donut of amounts with a legend ([user-interface.md 6.1](../../../docs/user-interface.md#expenses-by-category-donut-chart)). */
 export function DonutChart({ slices, total, currencySymbol, otherSlices, onSelectSlice }: DonutChartProps) {
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
 
@@ -50,8 +42,6 @@ export function DonutChart({ slices, total, currencySymbol, otherSlices, onSelec
         <div className="flex w-full justify-center">
           <div className="@container relative aspect-square w-[70%] max-w-65 min-w-45">
             <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center">
-              {/* Drawn before the chart, so the tooltip covers it. About 11.7px on the smallest donut (180px) to 18px on the
-                  largest (260px), so the longest text fits the hole also where glyph advances are rounded to whole pixels. */}
               <span className="font-numeric text-[clamp(11px,calc(7.875cqw-2.475px),18px)] whitespace-nowrap text-text">
                 {withSymbol(formatCompactAmount(hoveredSlice ? hoveredSlice.amount : total), currencySymbol)}
               </span>
@@ -158,7 +148,6 @@ export function DonutChart({ slices, total, currencySymbol, otherSlices, onSelec
   );
 }
 
-/** A legend name, cut with "..." where it runs out of room, with the whole name in a tooltip. */
 function LegendName({ name }: { name: string }) {
   const ref = useRef<HTMLSpanElement>(null);
   const cut = useIsTextCut(ref, name);

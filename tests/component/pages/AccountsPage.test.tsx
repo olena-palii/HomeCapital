@@ -11,7 +11,6 @@ import { shownTooltip } from '../tooltip';
 
 type AccountRow = Awaited<ReturnType<Api['accounts']['list']>>['items'][number];
 
-/** A stored multi-currency account Black of Monobank, as the list answers it. */
 const account = (id: number, fields: Partial<AccountRow> = {}): AccountRow => ({
   id,
   institution_id: 1,
@@ -30,13 +29,11 @@ const account = (id: number, fields: Partial<AccountRow> = {}): AccountRow => ({
   ...fields,
 });
 
-/** An `accounts.list` that answers with these rows and records every request. */
 const listStub = (items: AccountRow[]) =>
   vi.fn<Api['accounts']['list']>(() =>
     Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
   );
 
-/** Every institution, as `institutions.choices()` answers: Cash first, then A→Z. */
 const institutionChoices = () =>
   Promise.resolve(
     [
@@ -46,7 +43,6 @@ const institutionChoices = () =>
     ].map((i) => ({ ...i, created_at: 0, updated_at: 0, origin: 'preloaded' as const })),
   );
 
-/** Every currency of the backend: EUR and USD. */
 const currencyApi = {
   list: () =>
     Promise.resolve({
@@ -70,10 +66,8 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD']),
 };
 
-/** A `balanceChecks.gaps` that answers with these gaps and records every request. */
 const gapsStub = (gaps: AccountGaps[] = []) => vi.fn<Api['balanceChecks']['gaps']>(() => Promise.resolve(gaps));
 
-/** The fake API of the page: these `accounts` methods, Cash and Monobank, EUR and USD, and these gaps. */
 const installApi = (methods: Partial<Api['accounts']>, gaps = gapsStub()) =>
   installFakeApi({
     currencies: currencyApi,
@@ -84,7 +78,7 @@ const installApi = (methods: Partial<Api['accounts']>, gaps = gapsStub()) =>
   });
 
 describe('Accounts page', () => {
-  it('the table shows Number shortened, and Account Number and IBAN hidden until ticked', async () => {
+  it('the table shows Number shortened, and Account Number and IBAN hidden until ticked; a long IBAN is cut with ... like any long text', async () => {
     installApi({
       list: listStub([
         account(1, { name: 'Main', account_number: '4711223344/2010', currency: 'CZK' }),
@@ -122,13 +116,12 @@ describe('Accounts page', () => {
       .poll(headers)
       .toEqual(['Institution', 'Name', 'Number', 'Account Number', 'IBAN', 'Currency', 'Status']);
     expect(main.element().textContent).toContain('4711223344/2010');
-    // A long IBAN is cut with "..." as any long text, whole in its tooltip.
     expect(uah.element().textContent).toContain('UA44 1234 5600 0000 0012 3456 ...');
   });
 });
 
 describe('Accounts page Add', () => {
-  it('Add and Edit have Account Number and IBAN, not shown for Cash, and show the service message under the field', async () => {
+  it('Add and Edit have Account Number and IBAN, each on a row of its own as an IBAN is long, not shown for Cash, and show the service message under the field', async () => {
     const create = vi.fn<Api['accounts']['create']>((input) =>
       Promise.resolve(
         (input as { iban?: string }).iban === 'nonsense'
@@ -152,7 +145,6 @@ describe('Accounts page Add', () => {
     const iban = dialog.getByRole('textbox', { name: 'IBAN' });
     await expect.element(number).toHaveAttribute('placeholder', 'Enter account number');
     await expect.element(iban).toHaveAttribute('placeholder', 'Enter IBAN');
-    // Each number has a row of its own: an IBAN is long.
     expect(iban.element().getBoundingClientRect().top).toBeGreaterThan(number.element().getBoundingClientRect().bottom);
 
     await dialog.getByRole('combobox', { name: 'Institution *' }).click();
@@ -443,7 +435,6 @@ describe('Accounts page Start Balances', () => {
   const EUR = { date: '2023-06-01', amount: 1200, currency: 'EUR' };
   const USD = { date: '2023-09-14', amount: -300.5, currency: 'USD' };
 
-  /** Opens Add and fills the institution and the name. */
   async function openAdd(screen: Awaited<ReturnType<typeof render>>) {
     await screen.getByRole('button', { name: 'Add' }).click();
     const dialog = screen.getByRole('dialog', { name: 'Add Account' });
@@ -470,7 +461,7 @@ describe('Accounts page Start Balances', () => {
     await expect.element(block.getByText('No start balances')).toBeVisible();
   });
 
-  it('Add sends the filled rows with the account and leaves out a blank row', async () => {
+  it('Add sends the filled rows with the account, one below zero, and leaves out a blank row', async () => {
     const create = vi.fn<Api['accounts']['create']>(saved);
     installApi({ create });
     const screen = await render(<AccountsPage />);
@@ -485,7 +476,6 @@ describe('Accounts page Start Balances', () => {
     await first.getByRole('textbox', { name: 'Amount *' }).fill('1200');
     await first.getByRole('combobox', { name: 'Currency *' }).click();
     await screen.getByRole('option', { name: 'EUR EUR' }).click();
-    // The second row stays blank; the third is below zero.
     const third = block.getByRole('group', { name: 'Start balance 3' });
     await third.getByRole('textbox', { name: 'Date *' }).fill('2023-09-14');
     await third.getByRole('textbox', { name: 'Amount *' }).fill('-300,5');
@@ -545,7 +535,7 @@ describe('Accounts page Start Balances', () => {
     expect(update.mock.lastCall?.[1]).toMatchObject({ start_balances: [USD] });
   });
 
-  it('an issue of a row is shown under its field', async () => {
+  it('an issue of a row is shown under its field only, not at the top of the dialog', async () => {
     const update = vi.fn<Api['accounts']['update']>(() =>
       Promise.resolve({
         ok: false as const,
@@ -560,7 +550,6 @@ describe('Accounts page Start Balances', () => {
 
     const second = dialog.getByRole('group', { name: 'Start balance 2' });
     await expect.element(second.getByText('Duplicate currency: EUR')).toBeVisible();
-    // Said under the field only, not at the top of the dialog.
     expect(dialog.getByText('Duplicate currency: EUR').elements()).toHaveLength(1);
     await second.getByRole('textbox', { name: 'Amount *' }).fill('5');
     await expect.element(dialog.getByText('Duplicate currency: EUR')).not.toBeInTheDocument();

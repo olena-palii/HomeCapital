@@ -26,9 +26,9 @@ describe('TransferService.export', () => {
         ...['', '100', 'EUR'],
       ],
     ]);
-    // Without a currency the converted columns are empty.
-    const plain = unwrap(services.transfers.export({}, ['sent_amount', 'sent_converted', 'currency']));
-    expect(plain[1]).toEqual(['30', '', '']);
+    const withoutCurrency = unwrap(services.transfers.export({}, ['sent_amount', 'sent_converted', 'currency']));
+    const convertedColumnsEmpty = ['30', '', ''];
+    expect(withoutCurrency[1]).toEqual(convertedColumnsEmpty);
   });
 
   it('a transfer is exported with type Transfer and Fx', () => {

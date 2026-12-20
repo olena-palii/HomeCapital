@@ -60,13 +60,13 @@ describe('InvestmentReportService.trends', () => {
       }),
     );
     const byKey = new Map(trends.rows.map((row) => [row.key, row]));
-    // 2023 -> 2024 (2025 is partial, 2022 is 0)
-    expect(byKey.get('market_value')?.growth_percent).toBeCloseTo(150);
-    expect(byKey.get('cost_basis')?.growth_percent).toBeCloseTo(100);
-    // Only 2024 is a whole year above 0 (2025 is partial)
-    expect(byKey.get('dividends')?.growth_percent).toBeNull();
-    // 2 -> 5 (+150%)
-    expect(byKey.get('commissions')?.growth_percent).toBeCloseTo(150);
+    const growthPercent = (from: number, to: number) => ((to - from) / from) * 100;
+    const [marketValue2023, marketValue2024] = [10 * 120, 20 * 150];
+    expect(byKey.get('market_value')?.growth_percent).toBeCloseTo(growthPercent(marketValue2023, marketValue2024));
+    expect(byKey.get('cost_basis')?.growth_percent).toBeCloseTo(growthPercent(1000, 2000));
+    const dividendsAbove0OnlyIn2024 = byKey.get('dividends');
+    expect(dividendsAbove0OnlyIn2024?.growth_percent).toBeNull();
+    expect(byKey.get('commissions')?.growth_percent).toBeCloseTo(growthPercent(2, 5));
     expect(byKey.get('market_value')?.points[3]).toEqual({ year: 2025, amount: 4000, partial: true });
     expect(byKey.get('dividends')?.points[3]).toEqual({ year: 2025, amount: 60, partial: true });
   });

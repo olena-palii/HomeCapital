@@ -14,10 +14,9 @@ function status(services: ReturnType<typeof createServices>, code: string) {
 describe('startServices', () => {
   it('fetches the rates that records written before the app was closed still lack', async () => {
     const db = memoryDb();
-    // The app was closed before the rates arrived: the request never got an answer.
-    const closed = new FakeRatesClient();
-    closed.failFor = () => new ClientError('unreachable', 'closed');
-    const before = createServices(db, closed, now);
+    const closedBeforeTheRatesArrived = new FakeRatesClient();
+    closedBeforeTheRatesArrived.failFor = () => new ClientError('unreachable', 'closed');
+    const before = createServices(db, closedBeforeTheRatesArrived, now);
     const category = unwrap(before.categories.create({ name: 'Food' })).id;
     unwrap(
       before.expenses.create({

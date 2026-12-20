@@ -12,29 +12,21 @@ import type { Column } from '../../../src/components/data';
 import type { DataPageConfig, DataScope, ImportDialogProps, ListPage } from '../../../src/pages/data/useDataPage';
 import { shown } from '../wait';
 
-/** A record of the test page. */
 type Row = { id: number; name: string };
-/** The panel's filters of the test page. */
 type Filter = { kind: string };
 type Values = { name: string };
 
 const row = (id: number, name: string): Row => ({ id, name });
 
-/** A `list` that answers with these rows and records every request. */
 const listStub = (items: Row[], total = items.length) =>
   vi.fn<(request: object) => Promise<ListPage<Row>>>(() => Promise.resolve({ items, total }));
 
-/** The tables the dialog of the test page saves. */
 const duplicateRows = [['Name'], ['Apple']];
 const failedRows = [
   ['Name', 'Error'],
   ['', 'Name is required'],
 ];
 
-/**
- * The import dialog of the test page: it lists its fields as given, Report import says an import ran, and the
- * downloads save a table.
- */
 const importDialog = ({ fields, onImported, onDownload, onClose }: ImportDialogProps<object>) => (
   <div role="dialog" aria-label="Import things">
     <ul>
@@ -57,20 +49,17 @@ const importDialog = ({ fields, onImported, onDownload, onClose }: ImportDialogP
   </div>
 );
 
-/** Opens the import dialog of the test page. */
 async function openImport(screen: Awaited<ReturnType<typeof render>>) {
   await screen.getByRole('button', { name: 'Import CSV' }).click();
   return screen.getByRole('dialog', { name: 'Import things' });
 }
 
-/** Opens the import dialog, reports an import, and closes the dialog. */
 async function runImport(screen: Awaited<ReturnType<typeof render>>) {
   const dialog = await openImport(screen);
   await dialog.getByRole('button', { name: 'Report import' }).click();
   await dialog.getByRole('button', { name: 'Close' }).click();
 }
 
-/** The test page's config; `TChoices` are the lists its filters and fields choose from. */
 type TestConfig<TChoices extends object = object> = DataPageConfig<
   Row,
   Filter,
@@ -80,7 +69,6 @@ type TestConfig<TChoices extends object = object> = DataPageConfig<
   TChoices
 >;
 
-/** A data page with one column and one field; writes succeed. */
 function testConfig<TChoices extends object = object>(
   overrides: Partial<TestConfig<TChoices>> = {},
 ): TestConfig<TChoices> {
@@ -107,16 +95,15 @@ function testConfig<TChoices extends object = object>(
 
 const scope: DataScope = { year: 2025, currency: 'EUR', currencySymbol: '€', converted: true };
 
-/** The test page's backend filter: the panel's kind and the header's year and currency. */
 const query = (filters: Filter, s: Omit<DataScope, 'converted'> | undefined) => ({
   ...filters,
   year: s?.year,
   currency: s?.currency,
 });
 
-// The page listens for data changes through `window.api`; a test that saves or downloads stubs more.
+const apiThePageListensOnForDataChanges = () => installFakeApi({});
 beforeEach(() => {
-  installFakeApi({});
+  apiThePageListensOnForDataChanges();
 });
 
 describe('DataPage scope', () => {
@@ -366,7 +353,6 @@ describe('DataPage scope', () => {
   });
 });
 
-/** A `list` with a summary, answering each call with the next of these answers; the last one repeats. */
 const summaryList = (...answers: { totalAmount: number; unconverted: number; total: number }[]) => {
   let call = 0;
   return vi.fn<(request: object) => Promise<ListPage<Row>>>(() => {
@@ -585,12 +571,12 @@ describe('DataPage total', () => {
     for (const name of ['Filters', 'Default columns'])
       await expect.element(screen.getByRole('button', { name })).toBeVisible();
     await expect.element(screen.getByRole('textbox', { name: 'Search' })).toBeVisible();
-    // Hidden elements are out of the accessibility tree, so they are found by their text and tag.
-    for (const hidden of [
+    const outOfAccessibilityTreeSoFoundByTextAndTag = [
       screen.getByText('Total things').element(),
       screen.getByText('No things yet').element(),
       document.querySelector('table')!,
-    ])
+    ];
+    for (const hidden of outOfAccessibilityTreeSoFoundByTextAndTag)
       expect(getComputedStyle(hidden).visibility).toBe('hidden');
     const spinner = screen.getByRole('status', { name: 'Loading' }).first();
     await expect.element(await shown(spinner)).toBeVisible();
@@ -672,10 +658,8 @@ describe('DataPage total', () => {
   });
 });
 
-/** The lists the test page chooses from. */
 type Choices = { colors: string[]; sizes: string[] };
 
-/** Choices that answer with these lists and record their calls. */
 const choicesStub = (colors = ['red', 'blue'], sizes = ['S', 'M']) => ({
   colors: vi.fn(() => Promise.resolve(colors)),
   sizes: vi.fn(() => Promise.resolve(sizes)),
@@ -921,14 +905,12 @@ describe('DataPage import', () => {
   });
 });
 
-/** Today's local date as `YYYY-MM-DD`, as file names have it. */
-const today = () => {
+const todayLocalDate = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`;
 };
 
-/** A `files.saveCsv` that saves, recording each call. */
 const savedStub = () =>
   vi.fn<Api['files']['saveCsv']>(() =>
     Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/tmp/things.csv' } }),
@@ -943,7 +925,7 @@ describe('DataPage file names', () => {
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
 
-    await expect.poll(() => saveCsv.mock.lastCall?.[0]).toBe(`things-2025-${today()}.csv`);
+    await expect.poll(() => saveCsv.mock.lastCall?.[0]).toBe(`things-2025-${todayLocalDate()}.csv`);
   });
 
   it('with All, the export file is {page}-{today}.csv', async () => {
@@ -954,7 +936,7 @@ describe('DataPage file names', () => {
 
     await screen.getByRole('button', { name: 'Export CSV' }).click();
 
-    await expect.poll(() => saveCsv.mock.lastCall?.[0]).toBe(`things-${today()}.csv`);
+    await expect.poll(() => saveCsv.mock.lastCall?.[0]).toBe(`things-${todayLocalDate()}.csv`);
   });
 
   it('Download Duplicates and Download Errors of a page with a scope and a selected year have no year', async () => {
@@ -969,13 +951,12 @@ describe('DataPage file names', () => {
     await expect
       .poll(() => saveCsv.mock.calls)
       .toEqual([
-        [`things-duplicates-${today()}.csv`, duplicateRows],
-        [`things-errors-${today()}.csv`, failedRows],
+        [`things-duplicates-${todayLocalDate()}.csv`, duplicateRows],
+        [`things-errors-${todayLocalDate()}.csv`, failedRows],
       ]);
   });
 });
 
-/** A column that shows a converted value, empty here, and the row's name as its original. */
 const convertedColumn: Column<Row> = {
   id: 'converted',
   header: 'Converted',
@@ -1124,7 +1105,6 @@ describe('DataPage original amounts', () => {
   });
 });
 
-/** A `list` over 25 rows "Thing 1" to "Thing 25", cut into the page asked for. */
 const pagedStub = () =>
   vi.fn(
     (request: {
@@ -1142,7 +1122,6 @@ const pagedStub = () =>
     },
   );
 
-/** Two-column config for column visibility and export column tests. */
 const twoColConfig = (overrides: Partial<TestConfig> = {}) =>
   testConfig({
     columns: [
@@ -1651,9 +1630,9 @@ describe('DataPage details panel', () => {
   );
   const details = { title: 'Thing Details', relations };
 
-  // Wide enough for the 400px panel to leave the table in reach, as the app window does.
+  const appWindowWithPanelBesideTable = { width: 1280, height: 800 };
   beforeEach(async () => {
-    await page.viewport(1280, 800);
+    await page.viewport(appWindowWithPanelBesideTable.width, appWindowWithPanelBesideTable.height);
   });
   afterEach(async () => {
     await page.viewport(414, 896);
@@ -1915,9 +1894,11 @@ describe('DataPage details panel', () => {
     expect([value('Note').textContent, value('Blank').textContent]).toEqual(['\u2014', '\u2014']);
     expect(getComputedStyle(value('Note').firstElementChild!.firstElementChild!).color).toBe('rgb(136, 144, 156)');
     expect(value('Color').querySelector('[role="img"]')?.getAttribute('aria-label')).toBe('#16a34a');
-    // The code of a color is written as in the Add / Edit dialog.
-    const code = getComputedStyle(panel.getByText('#16a34a').element());
-    expect([code.fontFamily.includes('Mono'), code.color]).toEqual([true, 'rgb(75, 85, 99)']);
+    const codeAsInAddEditDialog = getComputedStyle(panel.getByText('#16a34a').element());
+    expect([codeAsInAddEditDialog.fontFamily.includes('Mono'), codeAsInAddEditDialog.color]).toEqual([
+      true,
+      'rgb(75, 85, 99)',
+    ]);
   });
 
   it('every page has the panel, titled by its record name, without Related Records when nothing can point at its records', async () => {
@@ -1945,7 +1926,7 @@ describe('DataPage details panel', () => {
     expect(screen.getByRole('dialog').elements()).toHaveLength(0);
   });
 
-  it('with the panel open, Right and Left open the next and the previous page with the details of its first record, and stop at the ends', async () => {
+  it('with the panel open, Right and Left open the next and the previous page with the details of its first record, stop at the ends, and change nothing without the panel', async () => {
     const all = Array.from({ length: 25 }, (_, index) => row(index + 1, `Thing ${index + 1}`));
     const list = vi.fn((request: object) => {
       const { page: asked = 1, size = 10 } = request as { page?: number; size?: number };
@@ -1955,7 +1936,6 @@ describe('DataPage details panel', () => {
     const panel = screen.getByRole('complementary', { name: 'Thing Details' });
     const shown = () => panel.element().querySelector('dd')?.textContent;
 
-    // Without the panel the arrows change nothing.
     await expect.element(screen.getByRole('cell', { name: 'Thing 3', exact: true })).toBeVisible();
     await userEvent.keyboard('{ArrowRight}');
     await screen.getByRole('cell', { name: 'Thing 3', exact: true }).click();
@@ -1967,7 +1947,6 @@ describe('DataPage details panel', () => {
     await expect.poll(() => document.activeElement).toBe(screen.getByRole('row').nth(1).element());
     await userEvent.keyboard('{ArrowRight}');
     await expect.poll(shown).toBe('Thing 21');
-    // The last page: nothing more to open.
     await userEvent.keyboard('{ArrowRight}');
     await userEvent.keyboard('{ArrowLeft}');
     await expect.poll(shown).toBe('Thing 11');
@@ -2017,7 +1996,7 @@ describe('DataPage details panel', () => {
     expect(lastPage()).toBe(before);
   });
 
-  it('an amount and its currency are the original ones in the panel, under their own names, whatever the table shows', async () => {
+  it('an amount and its currency are the original ones in the panel, under their own names, whatever the table shows, the amount in the font of the table and the currency not', async () => {
     type Money = Row & { amount: number | null; currency: string; original_amount: number; original_currency: string };
     const money: Money[] = [
       { id: 1, name: 'Lunch', amount: 6.5, currency: 'EUR', original_amount: 300, original_currency: 'UAH' },
@@ -2053,7 +2032,6 @@ describe('DataPage details panel', () => {
       ['Original Amount', '300.00'],
       ['Original Currency', 'UAH'],
     ]);
-    // A number is in the font of the table; a text is not.
     const font = (text: string) => getComputedStyle(panel.getByText(text).element()).fontFamily;
     expect([font('300.00'), font('300.00') === font('UAH')]).toEqual([
       getComputedStyle(screen.getByRole('cell', { name: '6.50' }).element()).fontFamily,
@@ -2075,11 +2053,11 @@ describe('DataPage details panel', () => {
       defaultValue: '',
       render: (control: { values: ThingValues }) => shown(control.values) && <span>{id}</span>,
     });
+    const onlyAFruitHasACode = (values: ThingValues) => values.kind === 'fruit';
     const config = testConfig({
       list: listStub(things),
       columns: [text('note', 'Note'), text('code', 'Code'), text('kind', 'Kind'), text('name', 'Name')],
-      // Only a fruit has a code.
-      fields: [field('kind'), field('name'), field('code', (values) => values.kind === 'fruit')] as never,
+      fields: [field('kind'), field('name'), field('code', onlyAFruitHasACode)] as never,
     });
     const screen = await render(<DataPage config={config} />);
     const panel = screen.getByRole('complementary', { name: 'Thing Details' });
@@ -2092,7 +2070,7 @@ describe('DataPage details panel', () => {
     expect(names()).toEqual(['Kind', 'Name', 'Note']);
   });
 
-  it('Edit in the panel opens the Edit dialog; after the save the panel shows the row and its relations again, and Delete in the panel deletes the row, which closes it', async () => {
+  it('Edit in the panel opens the Edit dialog; after the save the panel shows the row and its relations again, and Delete in the panel asks by the name of the row and deletes it, which closes the panel', async () => {
     const list = listStub([row(1, 'Apple')]);
     relations.mockClear();
     const screen = await render(<DataPage config={testConfig({ list, columns, details })} />);
@@ -2109,7 +2087,6 @@ describe('DataPage details panel', () => {
     await expect.poll(() => relations.mock.calls.length).toBe(2);
 
     list.mockImplementation(() => Promise.resolve({ items: [], total: 0 }));
-    // Delete in the panel asks first, by the name of the row; the deleted row takes the panel with it.
     await panel.getByRole('button', { name: 'Delete' }).click();
     const confirm = screen.getByRole('dialog', { name: 'Confirm Deletion' });
     await expect.element(confirm.getByText('Edited')).toBeVisible();

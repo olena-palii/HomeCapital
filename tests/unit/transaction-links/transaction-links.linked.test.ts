@@ -5,7 +5,6 @@ import { builtInSetup, unwrap } from '../proposals/helpers';
 
 type Setup = ReturnType<typeof builtInSetup>;
 
-/** Makes a record of a table of the whole amount of a transaction with these values. */
 function recordOf(
   { services }: Setup,
   id: number,
@@ -16,7 +15,6 @@ function recordOf(
   return unwrap(services.transactionLinks.create(id, table, { ...defaults, ...values }));
 }
 
-/** `-500.00 EUR Out` of Black on 3 Mar, and `+500.00 EUR In` of Card of Privat on 4 Mar. */
 function transferOf(setup: Setup, values: Record<string, string | number> = {}) {
   setup.file(setup.mono, [{ bank_description: 'Out', original_amount: -500 }]);
   setup.file(setup.privat, [
@@ -24,7 +22,6 @@ function transferOf(setup: Setup, values: Record<string, string | number> = {}) 
   ]);
 }
 
-/** Everything stored of the transfers, the expenses, the commissions, and the taxes. */
 function written({ services }: Setup) {
   return [
     services.transfers.list({ size: 100 }).total,

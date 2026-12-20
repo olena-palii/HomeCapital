@@ -11,10 +11,9 @@ describe('TransactionLinkService and the six tables', () => {
     expect(services.dividends.get(id)).toMatchObject({ broker_id: ibkr.id, account_id: gold.id });
   });
 
-  it('a record of each of the six tables is made and listed among the records of its transaction', () => {
+  it('a record of each of the six tables is made and listed among the records of its transaction, oldest first even within one second', () => {
     const { services, food, salary, main, tx, link } = linksSetup();
     const salaryTx = tx('Salary');
-    // Made oldest first in the order they are listed, whether or not a second passes between them.
     link('Salary', 'expenses', { original_amount: 10, category_id: food.id });
     link('Salary', 'incomes', { original_amount: 1000, category_id: salary.id });
     link('Salary', 'taxes', { original_amount: 150, withheld: true, type: 'tax' });

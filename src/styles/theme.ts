@@ -1,7 +1,3 @@
-// The appearance of the app (docs/user-interface.md 1.1): which set of color roles of index.css and
-// themes.css, and which chart colors of chart-palettes.css, are in use.
-
-/** The two kinds of theme: each named theme is one or the other. */
 export type Theme = 'light' | 'dark';
 
 export const themeModes = [
@@ -10,13 +6,10 @@ export const themeModes = [
   { value: 'dark', label: 'Dark' },
 ] as const;
 
-/** Which kind of theme the app shows: that of the system, or always one of the two. */
 export type ThemeMode = (typeof themeModes)[number]['value'];
 
-/** Three representative preview colors for a theme: surface, muted surface, and action/accent. */
-export type ThemeSwatch = readonly [string, string, string];
+export type ThemeSwatch = readonly [surface: string, mutedSurface: string, accent: string];
 
-/** The light themes, the default one first. */
 export const lightThemes = [
   { value: 'paper', label: 'Paper', swatch: ['#fcfbf8', '#eeebe4', '#2f2b26'] },
   { value: 'snow', label: 'Snow', swatch: ['#ffffff', '#f3f4f6', '#1f2937'] },
@@ -29,7 +22,6 @@ export const lightThemes = [
 
 export type LightTheme = (typeof lightThemes)[number]['value'];
 
-/** The dark themes, the default one first. */
 export const darkThemes = [
   { value: 'ash', label: 'Ash', swatch: ['#272727', '#3b3b3b', '#dfdfdf'] },
   { value: 'night', label: 'Night', swatch: ['#1f1f22', '#323238', '#d6d6dc'] },
@@ -42,7 +34,6 @@ export const darkThemes = [
 
 export type DarkTheme = (typeof darkThemes)[number]['value'];
 
-/** The chart colors, from most saturated to lightest (Balanced is the default). */
 export const chartPalettes = [
   {
     value: 'vivid',
@@ -72,7 +63,6 @@ export const chartPalettes = [
 
 export type ChartPalette = (typeof chartPalettes)[number]['value'];
 
-/** Chart palette options with swatches matching a light or dark theme. */
 export function chartPaletteOptions(
   kind: Theme,
 ): readonly { value: ChartPalette; label: string; swatch: ThemeSwatch }[] {
@@ -83,16 +73,11 @@ export function chartPaletteOptions(
   }));
 }
 
-/** What the Appearance settings choose. */
 export type Appearance = {
   mode: ThemeMode;
-  /** The theme shown when the app is light. */
   light: LightTheme;
-  /** The theme shown when the app is dark. */
   dark: DarkTheme;
-  /** The colors of charts when the app is light. */
   lightCharts: ChartPalette;
-  /** The colors of charts when the app is dark. */
   darkCharts: ChartPalette;
 };
 
@@ -104,8 +89,7 @@ export const defaultAppearance: Appearance = {
   darkCharts: 'balanced',
 };
 
-/** Keys of the appearance in the storage of the page, kept after the app closes. */
-const STORAGE_KEYS = {
+const STORAGE_KEYS_KEPT_AFTER_CLOSE = {
   mode: 'theme',
   light: 'light-theme',
   dark: 'dark-theme',
@@ -113,61 +97,49 @@ const STORAGE_KEYS = {
   darkCharts: 'dark-chart-colors',
 } as const;
 
-/**
- * Keys of the background each kind of theme was last shown with. The script of index.html reads them, and the `theme`
- * key, to paint the window in that background before the app and its styles load.
- */
-const BACKGROUND_KEYS: Record<Theme, string> = { light: 'light-background', dark: 'dark-background' };
+const BACKGROUND_KEYS_READ_BY_INDEX_HTML: Record<Theme, string> = {
+  light: 'light-background',
+  dark: 'dark-background',
+};
 
-/** The stored value of a setting when it is one of its options, else the default. */
-function stored<V extends string>(key: string, options: readonly { value: V }[], fallback: V): V {
+function storedOrDefault<V extends string>(key: string, options: readonly { value: V }[], fallback: V): V {
   const value = localStorage.getItem(key);
   return options.find((option) => option.value === value)?.value ?? fallback;
 }
 
-/**
- * The appearance the app starts in.
- * @returns the appearance chosen before; a setting never chosen has its default.
- */
 export function initialAppearance(): Appearance {
   return {
-    mode: stored(STORAGE_KEYS.mode, themeModes, defaultAppearance.mode),
-    light: stored(STORAGE_KEYS.light, lightThemes, defaultAppearance.light),
-    dark: stored(STORAGE_KEYS.dark, darkThemes, defaultAppearance.dark),
-    lightCharts: stored(STORAGE_KEYS.lightCharts, chartPalettes, defaultAppearance.lightCharts),
-    darkCharts: stored(STORAGE_KEYS.darkCharts, chartPalettes, defaultAppearance.darkCharts),
+    mode: storedOrDefault(STORAGE_KEYS_KEPT_AFTER_CLOSE.mode, themeModes, defaultAppearance.mode),
+    light: storedOrDefault(STORAGE_KEYS_KEPT_AFTER_CLOSE.light, lightThemes, defaultAppearance.light),
+    dark: storedOrDefault(STORAGE_KEYS_KEPT_AFTER_CLOSE.dark, darkThemes, defaultAppearance.dark),
+    lightCharts: storedOrDefault(
+      STORAGE_KEYS_KEPT_AFTER_CLOSE.lightCharts,
+      chartPalettes,
+      defaultAppearance.lightCharts,
+    ),
+    darkCharts: storedOrDefault(STORAGE_KEYS_KEPT_AFTER_CLOSE.darkCharts, chartPalettes, defaultAppearance.darkCharts),
   };
 }
 
-/** The system's own choice between light and dark, to read and to follow. */
 export function systemDark(): MediaQueryList {
   return window.matchMedia('(prefers-color-scheme: dark)');
 }
 
-/**
- * Whether an appearance shows the app light or dark now.
- * @param appearance - the appearance.
- * @returns its own kind, or that of the system when it follows the system.
- */
 export function shownKind(appearance: Appearance): Theme {
   if (appearance.mode !== 'system') return appearance.mode;
   return systemDark().matches ? 'dark' : 'light';
 }
 
-/**
- * The chart colors an appearance shows now.
- * @param appearance - the appearance.
- * @returns those of its light theme while the app is light, else those of its dark theme.
- */
 export function shownCharts(appearance: Appearance): ChartPalette {
   return shownKind(appearance) === 'dark' ? appearance.darkCharts : appearance.lightCharts;
 }
 
-/**
- * Shows the app in an appearance: the color roles and the native controls follow it. The background shown is kept, so
- * the next start of the app paints it before anything loads.
- * @param appearance - the appearance to show.
- */
+const PALETTE_OF_BASE_STYLES: ChartPalette = 'vivid';
+
+function clearBackgroundPaintedByIndexHtml(root: HTMLElement): void {
+  root.style.backgroundColor = '';
+}
+
 export function applyAppearance(appearance: Appearance): void {
   const theme = shownKind(appearance);
   const named = appearance[theme];
@@ -175,22 +147,17 @@ export function applyAppearance(appearance: Appearance): void {
   root.dataset.theme = theme;
   root.dataset.themeName = named;
   const charts = shownCharts(appearance);
-  if (charts === 'vivid') delete root.dataset.charts;
+  if (charts === PALETTE_OF_BASE_STYLES) delete root.dataset.charts;
   else root.dataset.charts = charts;
-  // The styles paint the background from here on; the one index.html painted would stay behind a later theme.
-  root.style.backgroundColor = '';
+  clearBackgroundPaintedByIndexHtml(root);
   const background = getComputedStyle(root).getPropertyValue('--color-surface').trim();
-  if (background) localStorage.setItem(BACKGROUND_KEYS[theme], background);
+  if (background) localStorage.setItem(BACKGROUND_KEYS_READ_BY_INDEX_HTML[theme], background);
 }
 
-/**
- * Keeps an appearance for the next start of the app.
- * @param appearance - the chosen appearance.
- */
 export function storeAppearance(appearance: Appearance): void {
-  localStorage.setItem(STORAGE_KEYS.mode, appearance.mode);
-  localStorage.setItem(STORAGE_KEYS.light, appearance.light);
-  localStorage.setItem(STORAGE_KEYS.dark, appearance.dark);
-  localStorage.setItem(STORAGE_KEYS.lightCharts, appearance.lightCharts);
-  localStorage.setItem(STORAGE_KEYS.darkCharts, appearance.darkCharts);
+  localStorage.setItem(STORAGE_KEYS_KEPT_AFTER_CLOSE.mode, appearance.mode);
+  localStorage.setItem(STORAGE_KEYS_KEPT_AFTER_CLOSE.light, appearance.light);
+  localStorage.setItem(STORAGE_KEYS_KEPT_AFTER_CLOSE.dark, appearance.dark);
+  localStorage.setItem(STORAGE_KEYS_KEPT_AFTER_CLOSE.lightCharts, appearance.lightCharts);
+  localStorage.setItem(STORAGE_KEYS_KEPT_AFTER_CLOSE.darkCharts, appearance.darkCharts);
 }

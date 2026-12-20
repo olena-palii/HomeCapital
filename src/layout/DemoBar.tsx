@@ -2,10 +2,6 @@ import { useEffect, useState } from 'react';
 import { FlaskConical, LoaderCircle, Trash2 } from 'lucide-react';
 import { AlertDialog, Button } from '../components/base';
 
-/**
- * The bar above the working area while the demo is open: it says so and leads back to the own data, or removes the
- * demo after a confirmation. It cannot be closed. The main process loads the pages again after either button.
- */
 export function DemoBar() {
   const [open, setOpen] = useState(false);
   const [confirming, setConfirming] = useState(false);
@@ -69,10 +65,6 @@ export function DemoBar() {
   );
 }
 
-/**
- * Over the whole window while the main process generates the demo, which it starts once this has painted: the app
- * does not answer until it ends, and then the pages load again on the demo.
- */
 export function DemoGenerating() {
   const [generating, setGenerating] = useState(false);
   useEffect(() => window.api.onDemoGenerating(setGenerating), []);
@@ -89,10 +81,6 @@ export function DemoGenerating() {
   );
 }
 
-/**
- * The question of the launch that created the own database: open the demo first, or start with the own data. It
- * shows once; X and Esc answer it as Start with My Data. Open Demo works as File → Open Demo.
- */
 export function DemoWelcome() {
   const [shown, setShown] = useState(false);
   useEffect(() => {
@@ -118,12 +106,10 @@ export function DemoWelcome() {
       tone="neutral"
       icon={FlaskConical}
       title="Welcome to Home Capital"
-      // Wide, so each sentence stays on one line.
       size="wide"
       onClose={startOwn}
       actions={
         <>
-          {/* The focus starts here, so Enter opens the demo; X and Esc answer Start with My Data. */}
           <Button variant="primary" size="fit" autoFocus onClick={openDemo}>
             Open Demo
           </Button>

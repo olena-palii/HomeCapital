@@ -2,10 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { applyFormat, fittingFormats, stepCounts } from '../../../../src/csv';
 import type { FormatStep, StatementFormat, StoredFormat } from '../../../../src/csv';
 
-/** The field keys of the amount and the currency, as the page passes them. */
 const keys = { amount: 'sum', currency: 'ccy' };
 
-/** A step that takes every row, with these columns and nothing else unless given. */
 const step = (columns: Record<string, string>, more: Partial<FormatStep> = {}): FormatStep => ({
   name: 'Operations',
   filters: [],
@@ -15,7 +13,6 @@ const step = (columns: Record<string, string>, more: Partial<FormatStep> = {}): 
   ...more,
 });
 
-/** A stored format of one step with these columns. */
 const stored = (columns: Record<string, string>, more: Partial<StoredFormat> = {}): StoredFormat => ({
   id: 1,
   name: 'Northbank card',
@@ -91,8 +88,7 @@ describe('fittingFormats', () => {
   });
 });
 
-/** A file of a card: two purchases, a fee, and a top-up. */
-const card = [
+const cardWithTwoPurchasesAFeeAndATopUp = [
   ['Date', 'Kind', 'Amount'],
   ['2026-03-01', 'Card', '-12.50'],
   ['2026-03-02', 'Fee', '-1.00'],
@@ -100,11 +96,10 @@ const card = [
   ['2026-03-04', 'Top-up', '100.00'],
 ];
 
-/** A format of the card file with these steps. */
 const cardFormat = (steps: FormatStep[]): StatementFormat => ({
   name: 'Northbank card',
   institution_id: 7,
-  header: card[0],
+  header: cardWithTwoPurchasesAFeeAndATopUp[0],
   steps,
 });
 
@@ -114,8 +109,10 @@ describe('applyFormat', () => {
       { Date: 'day', Amount: 'sum', Kind: 'kind' },
       { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
     );
-    const read = applyFormat(card, cardFormat([fees]), keys);
-    expect(read.steps.map(({ name, rows }) => ({ name, rows }))).toEqual([{ name: 'Fees', rows: [card[0], card[2]] }]);
+    const read = applyFormat(cardWithTwoPurchasesAFeeAndATopUp, cardFormat([fees]), keys);
+    expect(read.steps.map(({ name, rows }) => ({ name, rows }))).toEqual([
+      { name: 'Fees', rows: [cardWithTwoPurchasesAFeeAndATopUp[0], cardWithTwoPurchasesAFeeAndATopUp[2]] },
+    ]);
   });
 
   it('applyFormat gives the number in the file of each row of a step, a row two steps take with the same number in both', () => {
@@ -124,7 +121,7 @@ describe('applyFormat', () => {
       { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
     );
     const everything = step({ Date: 'day', Amount: 'sum', Kind: 'kind' }, { name: 'All' });
-    const read = applyFormat(card, cardFormat([fees, everything]), keys);
+    const read = applyFormat(cardWithTwoPurchasesAFeeAndATopUp, cardFormat([fees, everything]), keys);
     expect(read.steps.map(({ name, positions }) => ({ name, positions }))).toEqual([
       { name: 'Fees', positions: [2] },
       { name: 'All', positions: [1, 2, 3, 4] },
@@ -143,7 +140,6 @@ describe('applyFormat', () => {
     expect(applyFormat(file, format, keys).steps[0].rows).toEqual([file[0], file[1], file[2]]);
   });
 
-  /** The data rows of this one-column file that a step with these filters takes. */
   const taken = (cells: string[], filters: FormatStep['filters']) => {
     const file = [['Kind'], ...cells.map((cell) => [cell])];
     const format = { ...cardFormat([step({ Kind: 'kind' }, { filters })]), header: file[0] };
@@ -192,22 +188,26 @@ describe('applyFormat', () => {
       { Date: 'day' },
       { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
     );
-    const [operations, fees] = applyFormat(card, cardFormat([operation, fee]), keys).steps;
-    expect(operations.rows).toContainEqual(card[2]);
-    expect(fees.rows).toContainEqual(card[2]);
+    const [operations, fees] = applyFormat(cardWithTwoPurchasesAFeeAndATopUp, cardFormat([operation, fee]), keys).steps;
+    expect(operations.rows).toContainEqual(cardWithTwoPurchasesAFeeAndATopUp[2]);
+    expect(fees.rows).toContainEqual(cardWithTwoPurchasesAFeeAndATopUp[2]);
   });
 
   it('a row no step takes is untaken, and nothing else is left out', () => {
     const cards = step({ Date: 'day' }, { filters: [{ column: 'Kind', condition: 'one-of', values: ['Card'] }] });
-    const read = applyFormat(card, cardFormat([cards]), keys);
+    const read = applyFormat(cardWithTwoPurchasesAFeeAndATopUp, cardFormat([cards]), keys);
     expect(Object.keys(read)).toEqual(['steps', 'untaken']);
-    expect(read.untaken).toEqual([card[0], card[2], card[4]]);
+    expect(read.untaken).toEqual([
+      cardWithTwoPurchasesAFeeAndATopUp[0],
+      cardWithTwoPurchasesAFeeAndATopUp[2],
+      cardWithTwoPurchasesAFeeAndATopUp[4],
+    ]);
   });
 
   it('the sign of the amount of a step is handled as in the wizard', () => {
     const spent = step({ Date: 'day', Amount: 'sum' }, { sign: 'negative' });
-    expect(applyFormat(card, cardFormat([spent]), keys).steps[0].rows).toEqual([
-      card[0],
+    expect(applyFormat(cardWithTwoPurchasesAFeeAndATopUp, cardFormat([spent]), keys).steps[0].rows).toEqual([
+      cardWithTwoPurchasesAFeeAndATopUp[0],
       ['2026-03-01', 'Card', '12.50'],
       ['2026-03-02', 'Fee', '1.00'],
       ['2026-03-03', 'Card', '40.00'],
@@ -217,9 +217,13 @@ describe('applyFormat', () => {
   it('a step whose amount includes the commission hands the flag on with its rows, which the sign rule alone makes', () => {
     const included = step({ Date: 'day', Amount: 'sum' }, { name: 'Card', amount_includes_commission: true });
     const plain = step({ Date: 'day', Amount: 'sum' }, { name: 'Other', sign: 'invert' });
-    const [withCommission, other] = applyFormat(card, cardFormat([included, plain]), keys).steps;
+    const [withCommission, other] = applyFormat(
+      cardWithTwoPurchasesAFeeAndATopUp,
+      cardFormat([included, plain]),
+      keys,
+    ).steps;
     expect(withCommission.amount_includes_commission).toBe(true);
-    expect(withCommission.rows).toEqual(card);
+    expect(withCommission.rows).toEqual(cardWithTwoPurchasesAFeeAndATopUp);
     expect('amount_includes_commission' in other).toBe(false);
   });
 
@@ -227,7 +231,7 @@ describe('applyFormat', () => {
     const included = { amount_includes_commission: true };
     const columns = { Date: 'day', Amount: 'sum' };
     const [cash, own] = applyFormat(
-      card,
+      cardWithTwoPurchasesAFeeAndATopUp,
       cardFormat([
         step(columns, { name: 'Cash', ...included, commission_paid_by: 'other-side' }),
         step(columns, { name: 'Card', ...included }),
@@ -243,10 +247,10 @@ describe('applyFormat', () => {
       { Date: 'day', Amount: 'sum' },
       { filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }], fixed: { ccy: 'EUR', note: ' ' } },
     );
-    const [read] = applyFormat(card, cardFormat([fees]), keys).steps;
+    const [read] = applyFormat(cardWithTwoPurchasesAFeeAndATopUp, cardFormat([fees]), keys).steps;
     expect(read.rows).toEqual([
-      [...card[0], 'ccy'],
-      [...card[2], 'EUR'],
+      [...cardWithTwoPurchasesAFeeAndATopUp[0], 'ccy'],
+      [...cardWithTwoPurchasesAFeeAndATopUp[2], 'EUR'],
     ]);
     expect(read.columns).toEqual({ Date: 'day', Amount: 'sum', ccy: 'ccy' });
   });
@@ -290,9 +294,10 @@ describe('stepCounts', () => {
       { Date: 'day' },
       { name: 'Fees', filters: [{ column: 'Kind', condition: 'one-of', values: ['Fee'] }] },
     );
-    // The sign rule leaves the top-up out of Spent, so it is not a row Spent takes.
-    const spent = step({ Date: 'day', Amount: 'sum' }, { name: 'Spent', sign: 'negative' });
-    expect(stepCounts(card, cardFormat([all, fees, spent]), keys)).toEqual([
+    const spentLeavesTheTopUpOutBySign = step({ Date: 'day', Amount: 'sum' }, { name: 'Spent', sign: 'negative' });
+    expect(
+      stepCounts(cardWithTwoPurchasesAFeeAndATopUp, cardFormat([all, fees, spentLeavesTheTopUpOutBySign]), keys),
+    ).toEqual([
       { rows: 4, overlap: 3 },
       { rows: 1, overlap: 1 },
       { rows: 3, overlap: 3 },

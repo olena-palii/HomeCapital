@@ -11,36 +11,25 @@ import type { ReportColumn, ReportSort } from './report-csv';
 export type { ReportColumn, ReportSort };
 
 export type ReportTableProps<Row> = {
-  /** In order; the first (Category) stays at the left edge while the table scrolls. */
   columns: ReportColumn<Row>[];
   rows: Row[];
-  /** Optional extra footer rows rendered above the Total row (e.g. deductions). */
   footerRows?: Row[];
-  /** The Total row at the bottom; omit for a table without a footer total. */
   total?: Row;
-  /** Unique key per row; defaults to row index. */
   rowKey?: (row: Row, index: number) => string;
-  /** Key of the selected/expanded row. */
   selectedKey?: string | null;
-  /** Called when a data row is clicked; enables hover highlight and pointer cursor. */
   onRowClick?: (row: Row) => void;
-  /** Optional detail panel rendered directly below the selected row. */
   renderExpanded?: (row: Row) => ReactNode;
-  /** Controlled sort state; omit for uncontrolled client-side sorting. */
   sort?: ReportSort | null;
-  /** Called when a sortable header is clicked; `null` when the click clears the sort. */
   onSortChange?: (sort: ReportSort | null) => void;
-  /** Optional currency symbol appended to displayed `amount` cells (e.g. `€`). */
   currencySymbol?: string;
 };
 
-/** Padding and no wrapping of every cell; a column keeps to the width of its content. */
 const cell = 'w-px p-3 whitespace-nowrap';
 
-/** The empty space after the columns, so they are packed to the left of a table as wide as the section. */
+const rowLineOnCellsAboveStuckBackground = 'border-t border-border';
+
 const filler = <td aria-hidden className="border-t border-border" />;
 
-/** Minimum content width per column kind so switching modes (e.g. Yearly / Monthly Avg) never shifts columns. */
 const minWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
   if (column.minWidth) return column.minWidth;
   if (column.kind === 'amount' || column.kind === 'difference') return 'min-w-[14ch]';
@@ -50,7 +39,6 @@ const minWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
   return undefined;
 };
 
-/** Minimum cell width (including 24px horizontal padding) for data cells. */
 const cellMinWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => {
   if (column.minWidth) return column.minWidth;
   if (column.kind === 'amount' || column.kind === 'difference') return 'min-w-[calc(14ch+24px)]';
@@ -60,10 +48,8 @@ const cellMinWidthOf = <Row,>(column: ReportColumn<Row>): string | undefined => 
   return undefined;
 };
 
-/** Text is left aligned; numeric columns are right aligned. */
 const alignOf = <Row,>(column: ReportColumn<Row>) => (column.kind === 'text' ? 'text-left' : 'text-right');
 
-/** What a cell shows for its value. */
 function shown<Row>(column: ReportColumn<Row>, value: string | number | null, currencySymbol?: string): string {
   if (value === null) return '';
   if (column.kind === 'amount') {
@@ -90,13 +76,8 @@ function shown<Row>(column: ReportColumn<Row>, value: string | number | null, cu
   return String(value);
 }
 
-/**
- * The first column stays at the left edge while the table scrolls horizontally, over the cells that scroll under it.
- * @param background - the background of its row.
- */
 const stuck = (index: number, background: string) => index === 0 && classes('sticky left-0', background);
 
-/** A table of a report section with a Total row ([user-interface.md 4.7](../../../docs/user-interface.md#47-report-page)). */
 export function ReportTable<Row>({
   columns,
   rows,
@@ -116,7 +97,6 @@ export function ReportTable<Row>({
   const displayedRows = useMemo(() => sortReportRows(columns, rows, activeSort), [columns, rows, activeSort]);
 
   const handleSort = (column: ReportColumn<Row>) => {
-    // First its first direction, then the other, then no sort: the rows in the order the page gave them.
     const first: 'asc' | 'desc' = column.kind === 'text' ? 'asc' : 'desc';
     const second: 'asc' | 'desc' = first === 'asc' ? 'desc' : 'asc';
     const next: ReportSort | null =
@@ -221,8 +201,7 @@ export function ReportTable<Row>({
         key={column.key}
         className={classes(
           cell,
-          // On the cells, not the row: the background of the first column would cover a line of the row.
-          'border-t border-border',
+          rowLineOnCellsAboveStuckBackground,
           alignOf(column),
           stuck(index, stickyBackground),
           column.kind === 'text'
@@ -333,7 +312,6 @@ export function ReportTable<Row>({
   );
 }
 
-/** Text cut with "..." when it is long, with the whole text in a tooltip. */
 function CutText({ text }: { text: string }) {
   const cut = cutText(text);
   return (

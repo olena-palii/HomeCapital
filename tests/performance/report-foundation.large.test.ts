@@ -7,9 +7,7 @@ import { fastest } from './timing';
 
 const LIMIT_MS = 200;
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
-/** Every day of the data: about 10 years before the test clock's today, 2026-03-15. */
 const DATES = days('2016-03-15', '2026-03-14');
-/** The weekdays of the data: the days with a close. */
 const TRADING_DAYS = DATES.filter((date) => ![0, 6].includes(new Date(`${date}T00:00:00Z`).getUTCDay()));
 const STOCKS = Array.from({ length: 50 }, (_, i) => `S${String(i + 1).padStart(2, '0')}`);
 const BROKERS = ['IBKR', 'FF', 'TR'];
@@ -22,17 +20,14 @@ const EXPENSES = 20_000;
 const YEAR = { from: '2025-01-01', to: '2025-12-31' };
 const AS_OF = '2026-03-14';
 
-/** The day of the `n`-th of `count` records spread evenly over the data. */
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 
-/** Runs a calculation and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
   const { answer, elapsed } = fastest(run);
   expect(elapsed).toBeLessThan(LIMIT_MS);
   return answer;
 }
 
-/** One dataset of about 10 years shared by the tests, one calculation per test so each reports its own duration. */
 describe('Shared report calculations on 10 years of data', () => {
   const { services } = setup();
   let incomeIdsOfYear: number[] = [];
@@ -58,7 +53,6 @@ describe('Shared report calculations on 10 years of data', () => {
       ['date', 'stock', 'close'],
       ...TRADING_DAYS.flatMap((date, d) => STOCKS.map((stock, s) => [date, stock, String(50 + s + (d % 100) / 10)])),
     ]);
-    // Per stock and broker, three buys of 2 for each sale of 1: positions only grow.
     investments.import([
       ['date', 'broker', 'stock', 'operation', 'quantity', 'original_amount', 'original_currency'],
       ...Array.from({ length: INVESTMENTS }, (_, n) => [
@@ -84,7 +78,6 @@ describe('Shared report calculations on 10 years of data', () => {
         categories[n % 4],
       ]),
     ]);
-    // An External fee on every fourth income.
     const externalIds = importedIds(commissions, [
       ['date', 'original_amount', 'original_currency', 'external'],
       ...Array.from({ length: EXTERNAL_FEES }, (_, n) => [dayOf(n * 4, INCOMES), '5', CURRENCIES[(n * 4) % 4], 'true']),
@@ -94,7 +87,6 @@ describe('Shared report calculations on 10 years of data', () => {
       'commissions',
       Array.from({ length: EXTERNAL_FEES }, (_, n) => [externalIds[n + 1 - 1], 'incomes', incomeIds[n * 4 + 1 - 1]]),
     );
-    // Transfers from EUR to USD that lose a little, every second one with a fee.
     const transferIds = importedIds(services.transfers, [
       [
         ...['from_institution', 'from_account', 'sent_date', 'sent_amount', 'sent_currency'],

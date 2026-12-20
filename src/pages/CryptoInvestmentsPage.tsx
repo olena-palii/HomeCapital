@@ -31,15 +31,12 @@ import { tradeLocked } from './data/locked';
 import { valuePill } from './shared/pill';
 import { classes } from '../styles/classes';
 
-/** The own filters of Crypto Investments. */
 type CryptoInvestmentFilter = { operation: 'all' | Operation; exchange_id: string[]; asset: string[] };
 
-/** Filters and optional sort that can be pre-applied when opening Crypto Investments (for example from a crypto currency). */
 export type CryptoInvestmentInitialFilter = Partial<CommonFilter & CryptoInvestmentFilter> & {
   sort?: Sort;
 };
 
-/** The own Add / Edit values: the exchange as a dropdown value, the quantity and the price as typed. */
 type CryptoInvestmentValues = {
   exchange_id: string;
   asset: string;
@@ -48,29 +45,18 @@ type CryptoInvestmentValues = {
   price: string;
 };
 
-/** The own lists of Crypto Investments. */
 type CryptoInvestmentChoices = {
-  /** The crypto exchanges of Banks & Brokers, A→Z. */
   exchanges: InstitutionDto[];
-  /** The ids of the exchanges of the crypto investments, every year. */
   usedExchanges: string[];
-  /** The codes of the crypto currencies of the crypto investments, every year, A→Z. */
   assets: string[];
-  /** Every crypto currency of Crypto Currencies, A→Z by code. */
   allAssets: CryptoCurrencyDto[];
 };
 
-/** The option of an exchange: its name. */
 const exchangeOption = (exchange: InstitutionDto): SearchOption => ({
   value: String(exchange.id),
   label: exchange.name,
 });
 
-/**
- * Options of the Exchange field: the exchanges the crypto investments use first, then the others, each group A→Z.
- * @param exchanges - every crypto exchange, A→Z.
- * @param used - the ids of the exchanges the crypto investments use.
- */
 function exchangeOptions(exchanges: InstitutionDto[], used: string[]): SearchOption[] {
   const inUse = new Set(used);
   return [
@@ -79,11 +65,9 @@ function exchangeOptions(exchanges: InstitutionDto[], used: string[]): SearchOpt
   ].map(exchangeOption);
 }
 
-/** The exchange a new crypto investment opens with: the first one the crypto investments use, else the first one. */
 const firstExchange = (choices: Partial<CryptoInvestmentChoices>) =>
   exchangeOptions(choices.exchanges ?? [], choices.usedExchanges ?? [])[0]?.value ?? '';
 
-/** A quantity or a price with every decimal it has, up to eight, and the code of its currency when it has one. */
 const exact = (value: number, currency?: string) => (
   <>
     <span className="font-numeric">{formatQuantity(value)}</span>
@@ -91,7 +75,6 @@ const exact = (value: number, currency?: string) => (
   </>
 );
 
-/** The description of the page (user-interface.md 5.18). */
 // eslint-disable-next-line react-refresh/only-export-components -- Reconciliation opens the dialogs of the page from its config.
 export const cryptoInvestmentsConfig = (
   api: () => typeof window.api.cryptoInvestments = () => window.api.cryptoInvestments,
@@ -102,17 +85,14 @@ export const cryptoInvestmentsConfig = (
     CryptoInvestmentValues,
     CryptoInvestmentChoices
   >({
-    // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
     api,
     title: 'Crypto Investments',
     total: [
       { label: 'Total Buy', noun: 'matching buy', part: 'buy' },
       { label: 'Total Sold', noun: 'matching sale', part: 'sell' },
     ],
-    // The price is worked out of the amount and the quantity: the dialog shows it and does not send it.
     shown: ['price'],
     locked: tradeLocked('exchange_id', 'Exchange'),
-    // The transaction the crypto investment was made of, with Open transaction.
     detailsTransaction: (row, page) =>
       row.transaction_id != null && <RecordTransaction table="crypto_investments" id={row.id} version={page.answer} />,
     recordName: 'crypto investment',
@@ -120,8 +100,6 @@ export const cryptoInvestmentsConfig = (
     ...recordFees('crypto_investments', 'crypto investment'),
     columns: ({ date, amount, currency, description }) => [
       date,
-      // Most people use one exchange, so the column is shown only when asked for. The details and the dialog have
-      // room for the full name.
       {
         id: 'exchange',
         header: 'Exchange',
@@ -132,7 +110,6 @@ export const cryptoInvestmentsConfig = (
         hidden: true,
       },
       { id: 'asset', header: 'Asset', kind: 'text', sortable: true },
-      // A grey badge with the icon of the operation.
       {
         id: 'operation',
         header: 'Operation',
@@ -142,7 +119,6 @@ export const cryptoInvestmentsConfig = (
         icon: (row) => operationOption(row.operation)?.icon,
         minWidth: 'min-w-16',
       },
-      // Two decimals in the table, where each asset would want its own; the details have every decimal.
       {
         id: 'quantity',
         header: 'Quantity',
@@ -151,8 +127,6 @@ export const cryptoInvestmentsConfig = (
         minWidth: 'min-w-0',
         detail: (row) => exact(row.quantity),
       },
-      // In the display currency, like the amount; the price worked out of the original amount while the page shows
-      // original amounts.
       {
         id: 'converted_price',
         header: 'Price',
@@ -162,7 +136,6 @@ export const cryptoInvestmentsConfig = (
         original: { id: 'price', header: 'Price' },
         detail: (row) => exact(row.price, row.original_currency),
       },
-      // The money paid or received; the details write the code of its currency after it.
       {
         ...amount,
         exportHeader: 'Converted Amount',
@@ -172,7 +145,6 @@ export const cryptoInvestmentsConfig = (
       currency,
       description,
     ],
-    // Price, which the dialog has no field for, stands where the table has it; Description is last.
     detailsOrder: [
       'date',
       'exchange',
@@ -241,7 +213,6 @@ export const cryptoInvestmentsConfig = (
         quantity: String(row.quantity),
         price: '',
       }),
-      // An empty exchange is `null`, so the backend answers that it is required; the asset goes as typed.
       toInput: (values) => ({
         ...('exchange_id' in values && { exchange_id: values.exchange_id ? Number(values.exchange_id) : null }),
         ...('quantity' in values && { quantity: numberInput(values.quantity ?? '') }),
@@ -272,8 +243,6 @@ export const cryptoInvestmentsConfig = (
         id: 'asset',
         label: 'Asset',
         defaultValue: '',
-        // Offers every crypto currency with its name after its code; a code none has is added by Save, which a warning
-        // says, so a code written otherwise is noticed.
         render: ({ value, onChange, error, disabled }, { choices }) => (
           <div className="flex flex-col gap-2">
             <ComboInput
@@ -326,16 +295,13 @@ export const cryptoInvestmentsConfig = (
         defaultValue: '',
         render: (control) => <AmountInput label="Amount" required placeholder="0.00" {...control} />,
       },
-      // Quantity, Amount, and the currency share one row; the currency needs room for a code only.
       { ...currency, track: '9rem' },
-      // Worked out as the quantity and the amount are typed; not a field of the crypto investment.
       {
         id: 'price',
         label: 'Price',
         defaultValue: '',
         render: ({ values }) => {
           const price = typedPrice(values.quantity, values.original_amount);
-          // As the rate of a transfer: one unit of the crypto currency in the currency of the amount.
           return price === null ? null : (
             <span className={classes(valuePill, 'w-fit')}>
               {`1 ${values.asset.trim().toUpperCase() || 'unit'} = ${formatQuantity(price)} ${values.original_currency}`}
@@ -355,15 +321,11 @@ export const cryptoInvestmentsConfig = (
   });
 
 export type CryptoInvestmentsPageProps = {
-  /** The header's year and currency. */
   scope: DataScope;
-  /** Called after every write, as the year list may have changed. */
   onWrite: () => void;
-  /** Optional filters applied when opening the page. */
   initialFilters?: CryptoInvestmentInitialFilter;
 };
 
-/** Crypto → Crypto Investments (user-interface.md 5.18). */
 export function CryptoInvestmentsPage({ scope, onWrite, initialFilters }: CryptoInvestmentsPageProps) {
   const { sort, ...filters } = initialFilters ?? {};
   const config = useMemo(() => cryptoInvestmentsConfig(), []);

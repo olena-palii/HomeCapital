@@ -80,8 +80,8 @@ describe('the account of a record', () => {
     const { services, add, account } = accountsSetup();
     for (const table of TABLES) {
       const record = add[table]() as { id: number; broker_id?: number };
-      // The account of a dividend is one of its broker.
-      const main = account(record.broker_id ? { institution_id: record.broker_id } : {});
+      const ofItsBrokerForADividend = record.broker_id ? { institution_id: record.broker_id } : {};
+      const main = account(ofItsBrokerForADividend);
       const service = services[table] as unknown as {
         update(id: number, patch: object): { ok: boolean };
         list(): { items: { id: number; account_id: number | null; account_name?: string }[] };

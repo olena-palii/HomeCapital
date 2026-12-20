@@ -3,101 +3,52 @@ import { missingGroups, missingNeeds, missingRequired } from '../../../csv';
 import type { FieldGroup, FixedValues, ImportField, ImportMode, Mapping } from '../../../csv';
 import { FieldLabelHidden, MessageBox, Select, TextInput } from '../../base';
 
-/** The value of "Do not import": a dropdown value cannot be empty, and a column is its index. */
-const skip = '-';
-/** The value of "Set a value": the field takes one value typed here for every row. */
-const fixedValue = '=';
+const doNotImportOption = '-';
+const setAValueOption = '=';
 
-/** The control of a field for a value set by hand: what the Add dialog shows for the field. */
+type OtherFieldValues = Record<string, unknown>;
+type ModeKey = string;
+
 export type ValueControl = {
-  /** What the control holds when Set a value is chosen. */
   start: unknown;
-  /**
-   * The control. Its own label is not shown: the row names it.
-   * @param control - what it holds, `values`: what the controls of the other fields with a value hold, `mode`: the
-   * key of the mode Map shows, in a wizard with modes, and `none`: the label of an option the control offers first
-   * for no value, chosen while it holds none, such as "From the rows" for the account of a statement.
-   * @returns the control; nothing when the field has none now, which shows a text field.
-   */
   render: (control: {
     value: unknown;
     onChange: (value: unknown) => void;
-    values: Record<string, unknown>;
-    mode?: string;
+    values: OtherFieldValues;
+    mode?: ModeKey;
     none?: string;
   }) => ReactNode;
-  /**
-   * What the control holds as a cell of the file.
-   * @param values - what the controls of the other fields with a value hold: a control may show a value they decide.
-   * @param mode - the key of the mode Map shows, in a wizard with modes: a control may show a value it decides.
-   */
-  text: (value: unknown, values: Record<string, unknown>, mode?: string) => string;
-  /**
-   * What the control holds as the account of the file, which a step may set to more accounts than: as `text` without
-   * it.
-   */
-  fileText?: (value: unknown, values: Record<string, unknown>) => string;
-  /**
-   * The short name of a value as a narrow list shows it, from its text: an account of the institution of a statement
-   * format without it in the steps. The text itself without it.
-   */
-  short?: (text: string, values: Record<string, unknown>) => string;
-  /**
-   * Whether a value, as its text, is an account of another institution than the one of the statement: such a step
-   * writes the other side of its rows. None is without it.
-   */
-  otherSide?: (text: string, values: Record<string, unknown>) => boolean;
-  /**
-   * A card picked beside the account of the file, kept with a format: the card the value holds, and the value of an
-   * account with its card, to open a format with. None for a control without a card.
-   */
+  text: (value: unknown, otherValues: OtherFieldValues, modeKey?: ModeKey) => string;
+  fileText?: (value: unknown, otherValues: OtherFieldValues) => string;
+  short?: (text: string, otherValues: OtherFieldValues) => string;
+  otherSide?: (text: string, otherValues: OtherFieldValues) => boolean;
   card?: { of: (value: unknown) => string | undefined; value: (account: string, card: string) => unknown };
 };
 
-/** A field of the wizard: a text field takes its value set by hand unless it has a control. */
 export type WizardField = ImportField & {
   control?: ValueControl;
-  /** The amount of the record: the Filter step offers what to do with the sign of its column. */
   amount?: true;
-  /** The field takes only a value set by hand, never a column, such as the institution of a statement. */
   handOnly?: true;
-  /** The currency of the amount: a step of a statement format that gives it none reads it from the amount header. */
   currency?: true;
-  /** The institution of a statement: the one of its format. */
   institution?: true;
-  /** The account of a statement: Steps picks the account of the file with the control of this field. */
   account?: true;
-  /** The commission of the amount: a step of a statement format may take an amount that includes it. */
   commission?: true;
 };
 
 export type MapStepProps = {
-  /** "category": "Map category fields to CSV columns". */
   recordName: string;
   fields: WizardField[];
-  /** Groups of fields of which at least one has to take a column or a value. */
   oneOf?: FieldGroup[];
-  /** The mode of the list: its groups of fields, and what it needs; `oneOf` is not used with it. */
   mode?: ImportMode;
-  /** The header row of the file the columns are of. */
   rows: string[][];
   mapping: Mapping;
-  /** The values set by hand, by field; a field is here, with a blank value at first, while Set a value is chosen. */
   fixed: FixedValues;
-  /** What the controls of the fields with a value set by hand hold, by field. */
   held?: Record<string, unknown>;
-  /** Called with the new mapping, values set by hand, and what their controls hold. */
   onChange: (mapping: Mapping, fixed: FixedValues, held: Record<string, unknown>) => void;
-  /**
-   * Values the controls read besides those of the other fields set by hand, such as the institution of a statement
-   * format, which Map does not show; they are never set by hand themselves.
-   */
   context?: Record<string, unknown>;
-  /** True after Next with a required field or a group missing: the messages are errors then. */
   checked: boolean;
 };
 
-/** Map of a step of a statement format: where the value of each field comes from. */
 export function MapStep({
   recordName,
   fields,
@@ -116,15 +67,10 @@ export function MapStep({
   const missingOf = mode ? [] : missingGroups(mapping, fields, oneOf, fixed);
   const missingNeeded = mode ? missingNeeds(mapping, fields, mode, fixed) : [];
   const labelOf = new Map(fields.map((field) => [field.key, field.label]));
-  /** The column mapped to a field, as a dropdown value; none when it has no column. */
   const columnOf = (key: string) => Object.keys(mapping).find((index) => mapping[Number(index)] === key);
   const unmapped = header.filter((_, index) => mapping[index] === undefined);
 
-  /**
-   * Passes a change on with the cells of the controls as they are now: a control may read what the others hold, so a
-   * change of one field can change the cell of another.
-   */
-  const change = (nextMapping: Mapping, nextFixed: FixedValues, nextHeld: Record<string, unknown>) =>
+  const changeWithControlCells = (nextMapping: Mapping, nextFixed: FixedValues, nextHeld: Record<string, unknown>) =>
     onChange(
       nextMapping,
       Object.fromEntries(
@@ -138,27 +84,23 @@ export function MapStep({
       nextHeld,
     );
 
-  /** Gives a field another source: a column, a value set by hand, or nothing. */
   const setSource = (key: string, source: string) => {
     const nextMapping = Object.fromEntries(Object.entries(mapping).filter(([, mapped]) => mapped !== key));
     const { [key]: value, ...nextFixed } = fixed;
     const { [key]: heldValue, ...nextHeld } = held;
-    if (source === fixedValue) {
+    if (source === setAValueOption) {
       const control = fields.find((field) => field.key === key)?.control;
-      // A control starts with its start value, which is a value already; a text field starts blank.
       const start = heldValue ?? control?.start ?? '';
       const text = value ?? (control ? control.text(start, { ...context, ...nextHeld }, mode?.key) : '');
-      return change(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
+      return changeWithControlCells(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
     }
-    if (source !== skip) nextMapping[Number(source)] = key;
-    change(nextMapping, nextFixed, nextHeld);
+    if (source !== doNotImportOption) nextMapping[Number(source)] = key;
+    changeWithControlCells(nextMapping, nextFixed, nextHeld);
   };
 
-  /** Gives a field with a value set by hand another value. */
   const setValue = (field: WizardField, value: unknown) =>
-    change(mapping, { ...fixed, [field.key]: String(value) }, { ...held, [field.key]: value });
+    changeWithControlCells(mapping, { ...fixed, [field.key]: String(value) }, { ...held, [field.key]: value });
 
-  /** The input of a value set by hand: the control of the field, or a text field when it has or shows none. */
   const valueInput = (field: WizardField) => {
     const { [field.key]: value, ...others } = held;
     const control = field.control?.render({
@@ -182,7 +124,6 @@ export function MapStep({
     );
   };
 
-  /** The rows of the given fields, in the given order: the name of each and where its value comes from. */
   const list = (keys: string[]) => (
     <ul className="flex flex-col divide-y divide-border rounded-md border border-border">
       {keys.flatMap((key) => {
@@ -195,25 +136,25 @@ export function MapStep({
               <span className="font-body shrink-0 text-text">{field.required ? `${field.label} *` : field.label}</span>
               <Select
                 aria-label={`Column for ${field.label}`}
-                value={set ? fixedValue : (columnOf(field.key) ?? skip)}
+                value={set ? setAValueOption : (columnOf(field.key) ?? doNotImportOption)}
                 options={[
-                  { value: skip, label: 'Do not import' },
-                  { value: fixedValue, label: 'Set a value' },
+                  { value: doNotImportOption, label: 'Do not import' },
+                  { value: setAValueOption, label: 'Set a value' },
                   ...(field.handOnly ? [] : header).map((column, index) => {
-                    // A column goes into one field: the one it is mapped to keeps it, the others cannot pick it.
-                    const other = mapping[index] !== undefined && mapping[index] !== field.key;
+                    const mappedToOtherField = mapping[index] !== undefined && mapping[index] !== field.key;
                     return {
                       value: String(index),
                       label: column,
-                      disabled: other,
-                      hint: other ? `Mapped to ${labelOf.get(mapping[index]) ?? mapping[index]}` : undefined,
+                      disabled: mappedToOtherField,
+                      hint: mappedToOtherField
+                        ? `Mapped to ${labelOf.get(mapping[index]) ?? mapping[index]}`
+                        : undefined,
                     };
                   }),
                 ]}
                 onChange={(source) => setSource(field.key, source)}
               />
             </div>
-            {/* A second line of the same row: the input sits under the dropdown, as wide as a dropdown may be. */}
             {set && (
               <div className="flex items-center justify-between gap-4">
                 <span className="font-body shrink-0 text-text-muted">Value for every row</span>

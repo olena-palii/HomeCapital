@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { rulesSetup, unwrap } from './helpers';
 
-/** The stored built-in rule of a kind. */
 function builtIn(services: ReturnType<typeof rulesSetup>['services'], kind: string) {
   const rule = services.rules.list({ size: 100 }).items.find((each) => each.kind === kind);
   if (!rule) throw new Error(`No built-in rule ${kind}`);
@@ -303,7 +302,6 @@ describe('RuleService: built-in rules', () => {
   });
 
   describe('Vacations', () => {
-    /** `rulesSetup` with the category Vacation and `set`, which changes Vacations. */
     function vacationsSetup() {
       const base = rulesSetup();
       const vacation = unwrap(base.services.categories.create({ name: 'Vacation' }));

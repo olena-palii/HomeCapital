@@ -14,13 +14,15 @@ import {
 } from '../components/base';
 import { useSave } from '../components/data';
 
-/** A line of the dialog: the year and the rate as typed. */
 type Line = { key: number; year: string; tax_rate: string };
 
+const ISSUE_FIELD_OF_A_LINE_BY_ITS_PLACE_AMONG_LINES_SENT = /^taxes\.(\d+)\.(\w+)$/;
+
+const numberOrAsTypedForTheBackendToName = (text: string) =>
+  text === '' || Number.isNaN(Number(text)) ? text : Number(text);
+
 export type IncomeCategoryTaxesDialogProps = {
-  /** The category whose taxes the dialog edits. */
   category: { id: number; name: string };
-  /** Called when the dialog closes; `saved` after a save. */
   onClose: (saved: boolean) => void;
 };
 
@@ -30,15 +32,9 @@ const lineOf = (tax: IncomeCategoryTax, key: number): Line => ({
   tax_rate: String(tax.tax_rate),
 });
 
-/**
- * The taxes of an income category, a rate per year (user-interface.md 5.6): a line per year with its Tax %, Add Year
- * for one more, and a button on each line that removes it. Save replaces the taxes of the category.
- */
 export function IncomeCategoryTaxesDialog({ category, onClose }: IncomeCategoryTaxesDialogProps) {
-  // `undefined` while the stored taxes load.
   const [lines, setLines] = useState<Line[]>();
-  // The key of the next new line: lines keep their inputs when one above them is removed.
-  const [nextKey, setNextKey] = useState(0);
+  const [nextStableLineKey, setNextStableLineKey] = useState(0);
   useEffect(() => {
     let current = true;
     void window.api.incomeCategories
@@ -47,22 +43,20 @@ export function IncomeCategoryTaxesDialog({ category, onClose }: IncomeCategoryT
       .then((taxes) => {
         if (!current) return;
         setLines(taxes.map(lineOf));
-        setNextKey(taxes.length);
+        setNextStableLineKey(taxes.length);
       });
     return () => {
       current = false;
     };
   }, [category.id]);
 
-  // A line left blank is not a tax.
-  const filled = (lines ?? []).filter((line) => line.year !== '' || line.tax_rate !== '');
+  const linesNotLeftBlank = (lines ?? []).filter((line) => line.year !== '' || line.tax_rate !== '');
   const { saving, fieldErrors, message, save, clearError } = useSave(async () => {
     const result = await window.api.incomeCategories.setTaxes(
       category.id,
-      // A year or a rate that is not a number goes as typed, so the backend names it.
-      filled.map((line) => ({
+      linesNotLeftBlank.map((line) => ({
         year: line.year,
-        tax_rate: line.tax_rate === '' || Number.isNaN(Number(line.tax_rate)) ? line.tax_rate : Number(line.tax_rate),
+        tax_rate: numberOrAsTypedForTheBackendToName(line.tax_rate),
       })),
     );
     if (result.ok) {
@@ -72,9 +66,8 @@ export function IncomeCategoryTaxesDialog({ category, onClose }: IncomeCategoryT
     const fields: Record<string, string> = {};
     const others: string[] = [];
     for (const issue of result.issues) {
-      // An issue names its line by its place among the lines sent: shown under the field of that line.
-      const [, index, field] = /^taxes\.(\d+)\.(\w+)$/.exec(issue.field ?? '') ?? [];
-      const line = filled[Number(index)];
+      const [, index, field] = ISSUE_FIELD_OF_A_LINE_BY_ITS_PLACE_AMONG_LINES_SENT.exec(issue.field ?? '') ?? [];
+      const line = linesNotLeftBlank[Number(index)];
       if (line && field) fields[`${line.key}.${field}`] ??= issue.message;
       else others.push(issue.message);
     }
@@ -85,8 +78,8 @@ export function IncomeCategoryTaxesDialog({ category, onClose }: IncomeCategoryT
     clearError(`${key}.${field}`);
   };
   const add = () => {
-    setLines([...(lines ?? []), { key: nextKey, year: '', tax_rate: '' }]);
-    setNextKey(nextKey + 1);
+    setLines([...(lines ?? []), { key: nextStableLineKey, year: '', tax_rate: '' }]);
+    setNextStableLineKey(nextStableLineKey + 1);
   };
 
   return (
@@ -119,7 +112,6 @@ export function IncomeCategoryTaxesDialog({ category, onClose }: IncomeCategoryT
                 error={fieldErrors[`${line.key}.tax_rate`]}
                 disabled={saving}
               />
-              {/* Under the labels, in line with the inputs. */}
               <IconButton
                 icon={Trash2}
                 label={`Remove line ${index + 1}`}

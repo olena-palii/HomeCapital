@@ -5,7 +5,6 @@ import { log } from '@logger';
 import * as story from './story';
 import type { AccountKey } from './story';
 
-/** One line of a statement of the demo, on an account of the story. */
 type Line = {
   account: AccountKey;
   date: string;
@@ -13,27 +12,23 @@ type Line = {
   description: string;
   counterparty?: string;
   counterpartyAccount?: string;
-  /** The amount in another currency the bank names: the other side of a transfer, or a payment abroad. */
-  original?: { amount: number; currency: string };
+  bankOriginal?: { amount: number; currency: string };
   trade?: { symbol: string; quantity: number; price: number; commission: number };
   asset?: string;
 };
 
-/** The default currencies, each worth so many US dollars on the first day, with how much it moves a year. */
 const CURRENCIES = {
-  USD: { start: 1, drift: 0 },
-  EUR: { start: 1.07, drift: 0.01 },
-  CZK: { start: 0.0445, drift: 0.005 },
-  UAH: { start: 0.0272, drift: -0.035 },
+  USD: { usdOnFirstDay: 1, yearlyDrift: 0 },
+  EUR: { usdOnFirstDay: 1.07, yearlyDrift: 0.01 },
+  CZK: { usdOnFirstDay: 0.0445, yearlyDrift: 0.005 },
+  UAH: { usdOnFirstDay: 0.0272, yearlyDrift: -0.035 },
 } as const;
 type Currency = keyof typeof CURRENCIES;
 const CODES = Object.keys(CURRENCIES) as Currency[];
 
-/** The seed of the numbers of the demo: the same demo on the same day. */
-const SEED = 20230101;
+const SEED_OF_SAME_DEMO_ON_SAME_DAY = 20230101;
 
-/** A generator of numbers from 0 to 1 that gives the same ones for the same seed (mulberry32). */
-function random(seed: number): () => number {
+function mulberry32(seed: number): () => number {
   let state = seed >>> 0;
   return () => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -44,71 +39,60 @@ function random(seed: number): () => number {
   };
 }
 
+const BUILT_INS_APPROVING_WHAT_THEY_ARE_SURE_OF: string[] = ['transfer', 'cash', 'refund', 'commission', 'tax'];
+
+const MONTHS_IN_ONE_FILE_AS_EACH_IMPORT_REWORKS_ORDER = 12;
+
 const round = (value: number, decimals = 2) => Math.round(value * 10 ** decimals) / 10 ** decimals;
 
-/** Fails with the issues of a result: the demo is made of values the services accept. */
-function unwrap<T>(result: Result<T>, what: string): T {
+function acceptedOrThrow<T>(result: Result<T>, what: string): T {
   if (!result.ok) throw new Error(`Demo: ${what}: ${result.issues.map((issue) => issue.message).join('; ')}`);
   return result.data;
 }
 
-/**
- * Fills an empty database, with its seeds loaded, with the demo: the story of Alex from January 1 three years before
- * `today` to the day before it. Everything is written through the services, as the user would: the accounts, the
- * statement formats, the rules, the rates and stock prices of every day, and the statements, imported by
- * `importStatement`, so the rules propose and approve as for a real import. The transactions of the last days keep
- * their proposals on Pending.
- * @param services - the services of the database.
- * @param today - calendar date `YYYY-MM-DD`.
- */
 export function generateDemo(services: Services, today: string): void {
   const started = Date.now();
-  // How long each step took, for the log: the demo is generated while the app waits.
-  const steps: string[] = [];
+  const stepTimesForLog: string[] = [];
   let stepStart = started;
   const step = (name: string) => {
     const now = Date.now();
-    steps.push(`${name} ${now - stepStart} ms`);
+    stepTimesForLog.push(`${name} ${now - stepStart} ms`);
     stepStart = now;
   };
   const first = dayjs(today).subtract(3, 'year').startOf('year');
   const yesterday = dayjs(today).subtract(1, 'day').format('YYYY-MM-DD');
   const months = dayjs(yesterday).diff(first, 'month') + 1;
-  const rand = random(SEED);
+  const rand = mulberry32(SEED_OF_SAME_DEMO_ON_SAME_DAY);
   const between = (min: number, max: number) => min + (max - min) * rand();
   const pick = <T>(list: T[]) => list[Math.floor(rand() * list.length)];
-  /** The date of a day of a month of the story; a day past the end of the month is its last day. */
   const dateOf = (month: number, day: number) => {
     const start = first.add(month, 'month');
     return start.date(Math.min(day, start.daysInMonth())).format('YYYY-MM-DD');
   };
 
-  // Rates: the worth of each currency in USD on each day, a walk of its own from a fixed start.
   const days = dayjs(yesterday).diff(first, 'day') + 1;
-  const worth = new Map<Currency, number[]>();
+  const usdWorthByDay = new Map<Currency, number[]>();
   for (const code of CODES) {
-    const { start, drift } = CURRENCIES[code];
+    const { usdOnFirstDay, yearlyDrift } = CURRENCIES[code];
     const walk: number[] = [];
-    let value = start;
+    let value = usdOnFirstDay;
     for (let day = 0; day < days; day++) {
       walk.push(value);
-      if (code !== 'USD') value *= 1 + drift / 365 + (rand() - 0.5) * 0.006;
+      if (code !== 'USD') value *= 1 + yearlyDrift / 365 + (rand() - 0.5) * 0.006;
     }
-    worth.set(code, walk);
+    usdWorthByDay.set(code, walk);
   }
   const dayIndex = (date: string) => dayjs(date).diff(first, 'day');
   const rateOf = (from: Currency, to: Currency, date: string) => {
     const i = Math.min(Math.max(dayIndex(date), 0), days - 1);
-    return worth.get(from)![i] / worth.get(to)![i];
+    return usdWorthByDay.get(from)![i] / usdWorthByDay.get(to)![i];
   };
 
-  // Categories: those of the seeds, and the ones the story needs that are missing.
   const categoryIds = new Map(services.categories.choices().map((c) => [c.name, c.id]));
   const category = (name: string) => {
     const known = categoryIds.get(name);
     if (known !== undefined) return known;
-    // A color far from those stored, as the dialog of a new category gives it.
-    const id = unwrap(
+    const id = acceptedOrThrow(
       services.categories.create({ name, color: services.categories.randomColor() }),
       `category ${name}`,
     ).id;
@@ -119,11 +103,10 @@ export function generateDemo(services: Services, today: string): void {
   const income = (name: string) => {
     const known = incomeIds.get(name);
     if (known !== undefined) return known;
-    const id = unwrap(
+    const id = acceptedOrThrow(
       services.incomeCategories.create({
         name,
         passive: name === 'Interest',
-        // A color far from those stored, as the dialog of a new category gives it.
         color: services.incomeCategories.randomColor(),
         icon: name === 'Interest' ? 'piggy-bank' : 'briefcase',
       }),
@@ -133,40 +116,38 @@ export function generateDemo(services: Services, today: string): void {
     return id;
   };
 
-  // Institutions and accounts.
   const institutionIds = new Map<string, number>([['cash', CASH_INSTITUTION_ID]]);
   for (const institution of story.INSTITUTIONS) {
     if (!('name' in institution)) continue;
     const { key, ...values } = institution;
-    institutionIds.set(key, unwrap(services.institutions.create(values), `institution ${values.name}`).id);
+    institutionIds.set(key, acceptedOrThrow(services.institutions.create(values), `institution ${values.name}`).id);
   }
   const accounts = new Map(story.ACCOUNTS.map((account) => [account.key, account]));
   const accountIds = new Map<AccountKey, number>();
   for (const account of story.ACCOUNTS) {
-    // What the account held when its first statement starts.
-    const opened = first.add(account.opened, 'month').format('YYYY-MM-DD');
+    const startBalanceDate = first.add(account.firstStatementMonth, 'month').format('YYYY-MM-DD');
     const created = services.accounts.create({
       institution_id: institutionIds.get(account.institution),
       name: account.name,
       currency: account.currency,
       ...(account.number === undefined ? {} : { account_number: account.number }),
-      ...(account.start === undefined
+      ...(account.startBalance === undefined
         ? {}
-        : { start_balances: [{ currency: account.currency, amount: account.start, date: opened }] }),
+        : { start_balances: [{ currency: account.currency, amount: account.startBalance, date: startBalanceDate }] }),
     });
-    accountIds.set(account.key, unwrap(created, `account ${account.name}`).id);
+    accountIds.set(account.key, acceptedOrThrow(created, `account ${account.name}`).id);
   }
   const currencyOf = (key: AccountKey) => accounts.get(key)!.currency as Currency;
   const numberOf = (key: AccountKey) => accounts.get(key)!.number;
 
-  // Rules: those of the story, and the built-in rules approve what they are sure of.
-  for (const rule of story.demoRules({ category, income })) unwrap(services.rules.create(rule), `rule ${rule.name}`);
+  for (const rule of story.demoRules({ category, income }))
+    acceptedOrThrow(services.rules.create(rule), `rule ${rule.name}`);
   for (const builtIn of services.rules.list({ kind: ['builtin'], size: 100 }).items)
-    if (['transfer', 'cash', 'refund', 'commission', 'tax'].includes(builtIn.kind))
-      unwrap(services.rules.update(builtIn.id, { auto_approve: true }), `built-in rule ${builtIn.name}`);
+    if (BUILT_INS_APPROVING_WHAT_THEY_ARE_SURE_OF.includes(builtIn.kind))
+      acceptedOrThrow(services.rules.update(builtIn.id, { auto_approve: true }), `built-in rule ${builtIn.name}`);
 
   for (const stock of story.STOCKS)
-    unwrap(
+    acceptedOrThrow(
       services.stocks.create({
         ticker: stock.symbol,
         asset_class: stock.assetClass,
@@ -178,23 +159,20 @@ export function generateDemo(services: Services, today: string): void {
 
   step('accounts, rules, and stocks');
 
-  // The lines of the story.
   const lines: Line[] = [];
   const add = (line: Line) => {
     if (line.date <= yesterday) lines.push({ ...line, amount: round(line.amount) });
   };
-  /** What an account held at the end of a day: its start balance and its lines up to it, as a bank writes it. */
-  const heldOn = (key: AccountKey, date: string) =>
+  const heldAtEndOfDayAsBankWritesIt = (key: AccountKey, date: string) =>
     round(
       lines
         .filter((line) => line.account === key && line.date <= date)
-        .reduce((sum, line) => sum + line.amount, accounts.get(key)!.start ?? 0),
+        .reduce((sum, line) => sum + line.amount, accounts.get(key)!.startBalance ?? 0),
     );
-  const inCzechia = (month: number) => month >= story.MOVE;
+  const inCzechia = (month: number) => month >= story.MOVE_MONTH;
   const current = (month: number): AccountKey => (inCzechia(month) ? 'czCurrent' : 'uaCard');
   const savings = (month: number): AccountKey => (inCzechia(month) ? 'czSavings' : 'uaSavings');
-  const between_jobs = (month: number) => story.BETWEEN_JOBS.includes(month);
-  /** A transfer between two own accounts, each side naming the other; `received` in the currency of `to`. */
+  const between_jobs = (month: number) => story.BETWEEN_JOBS_MONTHS.includes(month);
   const transfer = (date: string, from: AccountKey, to: AccountKey, sent: number, received = sent) => {
     const other = currencyOf(from) !== currencyOf(to);
     add({
@@ -203,7 +181,7 @@ export function generateDemo(services: Services, today: string): void {
       amount: -sent,
       description: `Transfer to ${accounts.get(to)!.name}`,
       counterpartyAccount: numberOf(to),
-      ...(other && { original: { amount: -received, currency: currencyOf(to) } }),
+      ...(other && { bankOriginal: { amount: -received, currency: currencyOf(to) } }),
     });
     add({
       account: to,
@@ -211,13 +189,18 @@ export function generateDemo(services: Services, today: string): void {
       amount: received,
       description: `Transfer from ${accounts.get(from)!.name}`,
       counterpartyAccount: numberOf(from),
-      ...(other && { original: { amount: sent, currency: currencyOf(from) } }),
+      ...(other && { bankOriginal: { amount: sent, currency: currencyOf(from) } }),
     });
   };
   const holdings = new Map<string, number>();
   const priceOf = (symbol: string, date: string) => {
     const stock = story.STOCKS.find((s) => s.symbol === symbol)!;
-    return round(stock.price * (1 + stock.growth) ** (dayIndex(date) / 365) * wave(symbol, dayIndex(date)), 2);
+    return round(
+      stock.firstDayPrice *
+        (1 + stock.yearlyGrowth) ** (dayIndex(date) / 365) *
+        waveAroundTrend(symbol, dayIndex(date)),
+      2,
+    );
   };
   const buy = (date: string, symbol: string, usd: number) => {
     const price = priceOf(symbol, date);
@@ -228,19 +211,18 @@ export function generateDemo(services: Services, today: string): void {
       date,
       amount: -amount,
       description: `Buy ${symbol}`,
-      trade: { symbol, quantity, price, commission: story.TRADE_COMMISSION },
+      trade: { symbol, quantity, price, commission: story.TRADE_COMMISSION_USD },
     });
     add({
       account: 'brokerage',
       date,
-      amount: -story.TRADE_COMMISSION,
+      amount: -story.TRADE_COMMISSION_USD,
       description: `Commission ${symbol}`,
       asset: symbol,
     });
     holdings.set(symbol, (holdings.get(symbol) ?? 0) + quantity);
   };
 
-  // The first day: a coffee.
   add({
     account: 'uaCard',
     date: first.format('YYYY-MM-DD'),
@@ -266,24 +248,27 @@ export function generateDemo(services: Services, today: string): void {
         counterparty: job.employer,
       });
 
-    const saved = story.SAVINGS.find((each) => month >= each.from && month <= each.to);
-    if (dip) transfer(dateOf(month, 6), savings(month), current(month), story.DIP_WITHDRAWAL);
+    const saved = story.MONTHLY_SAVINGS_AFTER_SALARY.find((each) => month >= each.from && month <= each.to);
+    if (dip) transfer(dateOf(month, 6), savings(month), current(month), story.DIP_WITHDRAWAL_CZK);
     else if (saved) transfer(dateOf(month, 6), current(month), savings(month), saved.amount);
 
-    if (inCzechia(month) && month >= story.INTEREST.from)
+    if (inCzechia(month) && month >= story.MONTHLY_INTEREST_CZK.from)
       add({
         account: 'czSavings',
         date: dateOf(month, 28),
-        amount: story.INTEREST.amount + story.INTEREST.growth * (month - story.INTEREST.from),
-        description: story.INTEREST.description,
+        amount:
+          story.MONTHLY_INTEREST_CZK.amount +
+          story.MONTHLY_INTEREST_CZK.growth * (month - story.MONTHLY_INTEREST_CZK.from),
+        description: story.MONTHLY_INTEREST_CZK.description,
       });
 
     for (const bill of story.BILLS) {
       if (month < bill.from || month > bill.to) continue;
-      const amount = bill.amount + (bill.spread ? between(-bill.spread, bill.spread) : 0);
+      const amount =
+        bill.amount + (bill.variesEitherWayBy ? between(-bill.variesEitherWayBy, bill.variesEitherWayBy) : 0);
       const date = dateOf(month, bill.day);
-      const own = bill.currency
-        ? amount * rateOf(bill.currency as Currency, currencyOf(bill.account), date) * 1.02
+      const own = bill.amountInCurrencyBankConverts
+        ? amount * rateOf(bill.amountInCurrencyBankConverts as Currency, currencyOf(bill.account), date) * 1.02
         : amount;
       add({
         account: bill.account,
@@ -291,7 +276,9 @@ export function generateDemo(services: Services, today: string): void {
         amount: -own,
         description: bill.description,
         counterparty: bill.description,
-        ...(bill.currency && { original: { amount: -round(amount), currency: bill.currency } }),
+        ...(bill.amountInCurrencyBankConverts && {
+          bankOriginal: { amount: -round(amount), currency: bill.amountInCurrencyBankConverts },
+        }),
       });
     }
 
@@ -334,13 +321,12 @@ export function generateDemo(services: Services, today: string): void {
       add({
         account: current(month),
         date: dateOf(month, 18),
-        amount: -(country ? story.GIFTS.cz : story.GIFTS.ua) * prices,
-        description: story.GIFTS.description,
-        counterparty: story.GIFTS.description,
+        amount: -(country ? story.DECEMBER_GIFTS.cz : story.DECEMBER_GIFTS.ua) * prices,
+        description: story.DECEMBER_GIFTS.description,
+        counterparty: story.DECEMBER_GIFTS.description,
       });
 
-    // The broker: deposits from the bank, buys with them, and the dividends of every quarter.
-    const deposit = story.DEPOSITS.find(
+    const deposit = story.BROKER_DEPOSITS_USD.find(
       (each) => month >= each.from && month <= each.to && (month - each.from) % each.every === 0,
     );
     if (deposit) {
@@ -348,9 +334,10 @@ export function generateDemo(services: Services, today: string): void {
       const from = current(month);
       const sent = round(deposit.amount * rateOf('USD', currencyOf(from), date) * 1.01);
       transfer(date, from, 'brokerage', sent, deposit.amount);
-      const bonds = month >= story.BOND_SHARE.from ? deposit.amount * story.BOND_SHARE.share : 0;
+      const bonds =
+        month >= story.BOND_SHARE_OF_DEPOSITS.from ? deposit.amount * story.BOND_SHARE_OF_DEPOSITS.share : 0;
       const [stocks, bondFund] = story.STOCKS;
-      buy(dateOf(month, stocks.buyDay), stocks.symbol, deposit.amount - bonds - 2 * story.TRADE_COMMISSION);
+      buy(dateOf(month, stocks.buyDay), stocks.symbol, deposit.amount - bonds - 2 * story.TRADE_COMMISSION_USD);
       if (bonds > 0) buy(dateOf(month, bondFund.buyDay), bondFund.symbol, bonds);
     }
     if (calendarMonth % 3 === 2)
@@ -358,7 +345,7 @@ export function generateDemo(services: Services, today: string): void {
         const held = holdings.get(stock.symbol) ?? 0;
         if (held <= 0) continue;
         const date = dateOf(month, 24);
-        const dividend = round(held * stock.dividend);
+        const dividend = round(held * stock.quarterlyDividendPerShare);
         if (dividend <= 0) continue;
         add({
           account: 'brokerage',
@@ -370,7 +357,7 @@ export function generateDemo(services: Services, today: string): void {
         add({
           account: 'brokerage',
           date,
-          amount: -round(dividend * story.DIVIDEND_TAX),
+          amount: -round(dividend * story.DIVIDEND_TAX_RATE),
           description: `Withholding tax ${stock.symbol}`,
           asset: stock.symbol,
         });
@@ -385,17 +372,17 @@ export function generateDemo(services: Services, today: string): void {
         date,
         amount: proceeds,
         description: `Sell ${symbol}`,
-        trade: { symbol, quantity: -quantity, price, commission: story.TRADE_COMMISSION },
+        trade: { symbol, quantity: -quantity, price, commission: story.TRADE_COMMISSION_USD },
       });
       add({
         account: 'brokerage',
         date,
-        amount: -story.TRADE_COMMISSION,
+        amount: -story.TRADE_COMMISSION_USD,
         description: `Commission ${symbol}`,
         asset: symbol,
       });
       holdings.set(symbol, (holdings.get(symbol) ?? 0) - quantity);
-      const usd = Math.floor(proceeds - story.TRADE_COMMISSION);
+      const usd = Math.floor(proceeds - story.TRADE_COMMISSION_USD);
       transfer(
         dateOf(month, 5),
         'brokerage',
@@ -405,7 +392,6 @@ export function generateDemo(services: Services, today: string): void {
       );
     }
 
-    // The events of the story.
     for (const cost of story.MOVE_COSTS)
       if (cost.month === month)
         add({
@@ -416,38 +402,44 @@ export function generateDemo(services: Services, today: string): void {
           counterparty: cost.description,
         });
     if (month === story.MOVE_TRANSFER.month) {
-      // Everything left in Ukraine goes to Czechia, received in CZK.
       const date = dateOf(month, story.MOVE_TRANSFER.day);
-      for (const key of story.CLOSED) {
-        const uah = heldOn(key, date);
-        if (uah > 0) transfer(date, key, 'czCurrent', uah, round(uah * rateOf('UAH', 'CZK', date) * 0.985));
+      for (const key of story.CLOSED_AFTER_MOVE) {
+        const uahLeftInUkraine = heldAtEndOfDayAsBankWritesIt(key, date);
+        if (uahLeftInUkraine > 0)
+          transfer(
+            date,
+            key,
+            'czCurrent',
+            uahLeftInUkraine,
+            round(uahLeftInUkraine * rateOf('UAH', 'CZK', date) * 0.985),
+          );
       }
     }
-    for (const trip of [story.HOLIDAY, story.TRIP]) {
+    for (const trip of [story.HOLIDAY_IN_ITALY, story.TRIP_TO_VIENNA]) {
       if (trip.month !== month) continue;
       const atmDate = dateOf(month, trip.days[0]);
-      const czk = round(trip.atm * rateOf('EUR', 'CZK', atmDate) * 1.015);
+      const czk = round(trip.atmEur * rateOf('EUR', 'CZK', atmDate) * 1.015);
       add({
         account: 'czCurrent',
         date: atmDate,
         amount: -czk,
         description: 'ATM withdrawal',
-        original: { amount: -trip.atm, currency: 'EUR' },
+        bankOriginal: { amount: -trip.atmEur, currency: 'EUR' },
       });
       add({
         account: 'wallet',
         date: atmDate,
-        amount: trip.atm,
+        amount: trip.atmEur,
         description: 'Cash from ATM',
-        original: { amount: czk, currency: 'CZK' },
+        bankOriginal: { amount: czk, currency: 'CZK' },
       });
       for (const day of trip.days) {
         const place = pick(trip.cash);
         add({ account: 'wallet', date: dateOf(month, day), amount: -between(6, 48), description: place });
       }
     }
-    for (const card of story.HOLIDAY.card) {
-      if (story.HOLIDAY.month !== month) continue;
+    for (const card of story.HOLIDAY_IN_ITALY.card) {
+      if (story.HOLIDAY_IN_ITALY.month !== month) continue;
       const date = dateOf(month, card.day);
       add({
         account: 'czCurrent',
@@ -455,7 +447,7 @@ export function generateDemo(services: Services, today: string): void {
         amount: -card.eur * rateOf('EUR', 'CZK', date) * 1.02,
         description: card.description,
         counterparty: card.description,
-        original: { amount: -card.eur, currency: 'EUR' },
+        bankOriginal: { amount: -card.eur, currency: 'EUR' },
       });
     }
     if (month === story.PHONE_LOAN.month) {
@@ -512,17 +504,16 @@ export function generateDemo(services: Services, today: string): void {
         description: story.COURSE.description,
         counterparty: story.COURSE.description,
       });
-    if (calendarMonth === story.TAX_OFFICE.month && year >= 2)
+    if (calendarMonth === story.DIVIDEND_TAX_PAID_EACH_APRIL.month && year >= 2)
       add({
         account: 'czCurrent',
-        date: dateOf(month, story.TAX_OFFICE.day),
-        amount: -story.TAX_OFFICE.amount * (year - 1),
+        date: dateOf(month, story.DIVIDEND_TAX_PAID_EACH_APRIL.day),
+        amount: -story.DIVIDEND_TAX_PAID_EACH_APRIL.amount * (year - 1),
         description: 'Tax payment',
-        counterparty: story.TAX_OFFICE.description,
+        counterparty: story.DIVIDEND_TAX_PAID_EACH_APRIL.description,
       });
   }
-  // The last days: what no rule knows yet.
-  for (const [index, description] of story.UNKNOWN.entries())
+  for (const [index, description] of story.UNKNOWN_TO_EVERY_RULE.entries())
     add({
       account: current(months - 1),
       date: dayjs(yesterday)
@@ -535,7 +526,6 @@ export function generateDemo(services: Services, today: string): void {
 
   step('the story');
 
-  // Rates and stock prices of every day of the period, before any record needs them; the stored ones are kept.
   const rateRows: string[][] = [['date', 'from_currency', 'to_currency', 'rate']];
   for (let day = 0; day < days; day++) {
     const date = first.add(day, 'day').format('YYYY-MM-DD');
@@ -556,15 +546,14 @@ export function generateDemo(services: Services, today: string): void {
 
   step('rates and stock prices');
 
-  // The statements: one file a year of each institution, the oldest first. A file of a year, not of a month: every
-  // import works the order and the proposals of the transactions out again, and the demo is generated while the app
-  // waits.
   const formats = demoFormats(services, institutionIds, accountIds);
   let id = 0;
-  for (let year = 0; year * 12 < months; year++) {
-    const from = dateOf(year * 12, 1);
-    // The statement of this year is downloaded on the day of the demo, so it runs to that day.
-    const to = [dateOf(year * 12 + 11, 31), today].sort()[0];
+  const statementOfYearDownloadedOnDayOfDemo = (year: number) => ({
+    from: dateOf(year * MONTHS_IN_ONE_FILE_AS_EACH_IMPORT_REWORKS_ORDER, 1),
+    to: [dateOf(year * MONTHS_IN_ONE_FILE_AS_EACH_IMPORT_REWORKS_ORDER + 11, 31), today].sort()[0],
+  });
+  for (let year = 0; year * MONTHS_IN_ONE_FILE_AS_EACH_IMPORT_REWORKS_ORDER < months; year++) {
+    const { from, to } = statementOfYearDownloadedOnDayOfDemo(year);
     for (const format of formats) {
       const own = lines
         .filter((line) => format.accounts.includes(line.account) && line.date >= from && line.date <= to)
@@ -582,7 +571,7 @@ export function generateDemo(services: Services, today: string): void {
           };
         })
         .filter((step) => step.positions.length > 0);
-      const imported = unwrap(
+      const imported = acceptedOrThrow(
         services.transactions.importStatement(steps, {
           institution_id: format.institution,
           ...(format.account === undefined ? {} : { account_id: format.account }),
@@ -599,44 +588,37 @@ export function generateDemo(services: Services, today: string): void {
     }
   }
 
-  // The balances the banks and the broker wrote at the end of each statement, for Balance Check; the accounts left in
-  // Ukraine are closed.
-  for (let year = 0; year * 12 < months; year++) {
-    // The statement of this year is downloaded on the day of the demo, so it runs to that day.
-    const to = [dateOf(year * 12 + 11, 31), today].sort()[0];
-    const from = dateOf(year * 12, 1);
+  for (let year = 0; year * MONTHS_IN_ONE_FILE_AS_EACH_IMPORT_REWORKS_ORDER < months; year++) {
+    const { from, to } = statementOfYearDownloadedOnDayOfDemo(year);
     for (const account of story.ACCOUNTS) {
       if (account.institution === 'cash') continue;
       if (!lines.some((line) => line.account === account.key && line.date >= from && line.date <= to)) continue;
-      const last = story.CLOSED.includes(account.key)
+      const last = story.CLOSED_AFTER_MOVE.includes(account.key)
         ? lines
             .filter((line) => line.account === account.key && line.date <= to)
             .reduce((latest, line) => (line.date > latest ? line.date : latest), from)
         : to;
-      unwrap(
+      acceptedOrThrow(
         services.balances.create({
           date: last,
           account_id: accountIds.get(account.key),
-          original_amount: heldOn(account.key, last),
+          original_amount: heldAtEndOfDayAsBankWritesIt(account.key, last),
           original_currency: account.currency,
         }),
         `balance of ${account.name}`,
       );
     }
   }
-  for (const key of story.CLOSED)
-    unwrap(services.accounts.update(accountIds.get(key)!, { status: 'closed' }), `closing ${key}`);
+  for (const key of story.CLOSED_AFTER_MOVE)
+    acceptedOrThrow(services.accounts.update(accountIds.get(key)!, { status: 'closed' }), `closing ${key}`);
 
   step('statement imports');
 
-  // What the rules proposed and the user approved, but for the last days.
-  const lastApproved = dayjs(yesterday).subtract(story.PENDING_DAYS, 'day').format('YYYY-MM-DD');
-  // Those of one proposal that share a match without a target, such as every Dining Out, are one approval of a
-  // selection; the others, such as the repayments of a debt, are approved one by one.
+  const lastApprovedDay = dayjs(yesterday).subtract(story.LAST_DAYS_LEFT_PENDING, 'day').format('YYYY-MM-DD');
   for (let pass = 0; pass < 3; pass++) {
     const pending = services.transactions
       .list({ status: ['pending'], size: 100000, sortBy: 'date', sortOrder: 'asc' })
-      .items.filter((transaction) => transaction.date <= lastApproved && transaction.proposal?.label);
+      .items.filter((transaction) => transaction.date <= lastApprovedDay && transaction.proposal?.label);
     const byLabel = new Map<string, number[]>();
     for (const transaction of pending) {
       const label = transaction.proposal?.label ?? '';
@@ -644,9 +626,9 @@ export function generateDemo(services: Services, today: string): void {
     }
     let approved = 0;
     for (const ids of byLabel.values()) {
-      const [shared] = ids.length > 1 ? services.proposals.shared(ids) : [];
-      if (shared) {
-        const done = services.proposals.batchApprove(ids, shared.key);
+      const [sharedMatchApprovedAsOneSelection] = ids.length > 1 ? services.proposals.shared(ids) : [];
+      if (sharedMatchApprovedAsOneSelection) {
+        const done = services.proposals.batchApprove(ids, sharedMatchApprovedAsOneSelection.key);
         if (done.ok) approved += done.data.approved;
         continue;
       }
@@ -660,17 +642,15 @@ export function generateDemo(services: Services, today: string): void {
   }
   step('approvals');
   log.info(
-    `Demo generated: ${lines.length} transactions up to ${yesterday} in ${Date.now() - started} ms (${steps.join(', ')})`,
+    `Demo generated: ${lines.length} transactions up to ${yesterday} in ${Date.now() - started} ms (${stepTimesForLog.join(', ')})`,
   );
 }
 
-/** A price that moves around its trend, the same for the same day. */
-function wave(symbol: string, day: number): number {
+function waveAroundTrend(symbol: string, day: number): number {
   const phase = symbol.length * 1.7;
   return 1 + 0.06 * Math.sin(day / 47 + phase) + 0.03 * Math.sin(day / 11 + phase * 2);
 }
 
-/** A step of a format of the demo: the lines it takes and the columns it reads. */
 type DemoStep = {
   name: string;
   columns: Record<string, string>;
@@ -678,7 +658,6 @@ type DemoStep = {
   filter?: FormatStep['filters'][number];
 };
 
-/** How the statements of one institution of the demo are written and read. */
 type DemoFormat = {
   id: number;
   institution: number;
@@ -693,10 +672,6 @@ type DemoFormat = {
 
 const every = () => true;
 
-/**
- * Stores the statement format of each institution of the demo and says how its files are written.
- * @returns the formats, in the order their files are imported each month.
- */
 function demoFormats(
   services: Services,
   institutions: Map<string, number>,
@@ -743,8 +718,8 @@ function demoFormats(
       line.description,
       line.counterparty ?? '',
       line.counterpartyAccount ?? '',
-      money(line.original?.amount),
-      line.original?.currency ?? '',
+      money(line.bankOriginal?.amount),
+      line.bankOriginal?.currency ?? '',
       id,
     ],
   };
@@ -810,8 +785,8 @@ function demoFormats(
       'USD',
       line.trade ? `${line.trade.commission.toFixed(2)} USD` : '',
       line.counterpartyAccount ?? '',
-      money(line.original?.amount),
-      line.original?.currency ?? '',
+      money(line.bankOriginal?.amount),
+      line.bankOriginal?.currency ?? '',
       id,
     ],
   };
@@ -834,8 +809,8 @@ function demoFormats(
       line.date,
       money(line.amount),
       line.description,
-      money(line.original?.amount),
-      line.original?.currency ?? '',
+      money(line.bankOriginal?.amount),
+      line.bankOriginal?.currency ?? '',
     ],
   };
   type Spec = Omit<DemoFormat, 'id' | 'institution' | 'account'> & { name: string; key: string; own?: AccountKey };
@@ -878,7 +853,7 @@ function demoFormats(
   return specs.map((spec) => {
     const institution = institutions.get(spec.key)!;
     const own = spec.own === undefined ? undefined : accounts.get(spec.own);
-    const stored = unwrap(
+    const stored = acceptedOrThrow(
       services.statementFormats.create({
         name: spec.name,
         institution_id: institution,

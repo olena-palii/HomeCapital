@@ -15,8 +15,7 @@ describe('CurrencyService.moveUp', () => {
     service = new CurrencyService(new DrizzleRepository(memoryDb(), currencies));
   });
 
-  it('swaps priority with the default neighbor above', () => {
-    // seed: EUR=1, USD=2, UAH=3, CZK=4. Move UAH up — should swap with USD.
+  it('swaps priority with the default neighbor above: UAH of the seeded EUR, USD, UAH, CZK swaps with USD', () => {
     const uah = row(service, 'UAH');
     const result = service.moveUp(uah.id);
     expect(result.ok).toBe(true);
@@ -66,8 +65,7 @@ describe('CurrencyService.moveDown', () => {
     service = new CurrencyService(new DrizzleRepository(memoryDb(), currencies));
   });
 
-  it('swaps priority with the default neighbor below', () => {
-    // seed: EUR=1, USD=2, UAH=3, CZK=4. Move USD down — should swap with UAH.
+  it('swaps priority with the default neighbor below: USD of the seeded EUR, USD, UAH, CZK swaps with UAH', () => {
     const usd = row(service, 'USD');
     const result = service.moveDown(usd.id);
     expect(result.ok).toBe(true);

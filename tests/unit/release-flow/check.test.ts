@@ -168,9 +168,8 @@ describe('check:release', SLOW, () => {
     expect(await world.stopOf(checkRelease(world.context()))).toContain('must be one of 0.84.1, 0.85.0, 1.0.0');
   });
 
-  test('scenario 16: a preliminary version is compared with no other pull request', async () => {
+  test('scenario 16: a preliminary version is compared with no other pull request, nor with a release main got since', async () => {
     const world = await World.create();
-    // 0.84.1 and 0.84.2 are in other open pull requests, and main got a release since the branch was made.
     await world.release('0.84.3');
     await world.land('0.84.1');
 

@@ -20,33 +20,27 @@ const FEE_TYPE_LABELS: Record<FeeTypeKey, string> = {
   hidden_fee: 'Hidden Fee',
 };
 
-/** Display label of a tax type in the Taxes & Fees report. */
 export function taxTypeName(type: TaxTypeRow['type']): string {
   return TAX_TYPE_LABELS[type] ?? type;
 }
 
-/** Display label of a fee type (commission type or hidden fee) in the Taxes & Fees report. */
 export function feeTypeName(type: FeeTypeKey): string {
   return FEE_TYPE_LABELS[type] ?? type;
 }
 
-/** Fixed color of a tax type. */
 export function taxTypeColor(type: TaxTypeRow['type']): string {
   return taxTypeColors[type];
 }
 
-/** Fixed color of a fee type. */
 export function feeTypeColor(type: FeeTypeKey): string {
   return feeTypeColors[type];
 }
 
-/** Deterministic color of an income category row in Taxes Due. */
 export function dueCategoryColor(row: Pick<TaxesDueCategory, 'category_id' | 'color'>): string {
   if (row.color) return row.color;
   return chartFallbackPalette[Math.abs(row.category_id) % chartFallbackPalette.length];
 }
 
-/** One row of the Taxes breakdown table (data row or bold Total row). */
 export type TaxBreakdownRow = {
   key: string;
   type: TaxTypeRow['type'] | null;
@@ -60,7 +54,6 @@ export type TaxBreakdownRow = {
   countries: TaxTypeRow['countries'];
 };
 
-/** One row of the Taxes Due breakdown table (data row or bold Total row). */
 export type TaxesDueBreakdownRow = {
   key: string;
   category_id: number | null;
@@ -73,7 +66,6 @@ export type TaxesDueBreakdownRow = {
   due: number;
 };
 
-/** One row of the Fees breakdown table (data row or bold Total row). */
 export type FeeBreakdownRow = {
   key: string;
   type: FeeTypeKey | null;
@@ -178,7 +170,6 @@ export function buildFeeBreakdownRows(summary: TaxFeeSummaryReport): {
   return { rows, total };
 }
 
-/** Columns of the Taxes Breakdown table. */
 export function taxBreakdownColumns(currency: string): ReportColumn<TaxBreakdownRow>[] {
   return [
     {
@@ -236,7 +227,6 @@ export function taxBreakdownColumns(currency: string): ReportColumn<TaxBreakdown
   ];
 }
 
-/** Columns of the Taxes Due Breakdown table. */
 export function taxesDueBreakdownColumns(currency: string): ReportColumn<TaxesDueBreakdownRow>[] {
   return [
     {
@@ -292,7 +282,6 @@ export function taxesDueBreakdownColumns(currency: string): ReportColumn<TaxesDu
   ];
 }
 
-/** Columns of the Fees Breakdown table. */
 export function feeBreakdownColumns(currency: string): ReportColumn<FeeBreakdownRow>[] {
   return [
     {

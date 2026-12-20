@@ -5,7 +5,6 @@ import type { BalanceServices } from '../balances/helpers';
 export { addAccount, addBank, newBalanceServices as newServices };
 export type Services = BalanceServices;
 
-/** A step that reads the date and the amount of every row. */
 export function step(values: Partial<StatementFormat['steps'][number]> = {}): StatementFormat['steps'][number] {
   return {
     name: 'Transactions',
@@ -17,7 +16,6 @@ export function step(values: Partial<StatementFormat['steps'][number]> = {}): St
   };
 }
 
-/** A format of an institution: by default `Card` with one step, its account `account` when given. */
 export function format(institutionId: number, values: Partial<StatementFormat> = {}): StatementFormat {
   return {
     name: 'Card',
@@ -28,7 +26,6 @@ export function format(institutionId: number, values: Partial<StatementFormat> =
   };
 }
 
-/** Services with the bank Northbank and its account Current. */
 export function setup() {
   const services = newBalanceServices();
   const north = addBank(services, 'Northbank');

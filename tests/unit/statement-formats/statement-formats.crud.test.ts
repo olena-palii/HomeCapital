@@ -121,11 +121,16 @@ describe('StatementFormatService', () => {
         { field: 'steps', message: 'Step "Notes" maps no amount' },
       ],
     });
-    // A value set by hand maps the field too.
-    const fixed = step({ name: 'Fees', columns: { Amount: 'original_amount' }, fixed: { date: '2026-01-31' } });
-    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps: [fixed] })).ok).toBe(
-      true,
-    );
+    const dateSetByHandMapsTheField = step({
+      name: 'Fees',
+      columns: { Amount: 'original_amount' },
+      fixed: { date: '2026-01-31' },
+    });
+    expect(
+      services.statementFormats.create(
+        format(north.id, { account: String(current.id), steps: [dateSetByHandMapsTheField] }),
+      ).ok,
+    ).toBe(true);
   });
 
   it('a format maps Card Number, and a format without any account field still needs the account of the file', () => {
@@ -403,11 +408,16 @@ describe('StatementFormatService', () => {
       ok: false,
       issues: [{ field: 'steps', message: 'Step "Card" maps no commission' }],
     });
-    // A commission set by hand gives it too.
-    const fixed = step({ name: 'Card', amount_includes_commission: true, fixed: { bank_commission_amount: '1' } });
-    expect(services.statementFormats.create(format(north.id, { account: String(current.id), steps: [fixed] })).ok).toBe(
-      true,
-    );
+    const commissionSetByHandGivesIt = step({
+      name: 'Card',
+      amount_includes_commission: true,
+      fixed: { bank_commission_amount: '1' },
+    });
+    expect(
+      services.statementFormats.create(
+        format(north.id, { account: String(current.id), steps: [commissionSetByHandGivesIt] }),
+      ).ok,
+    ).toBe(true);
   });
 
   it('a step whose amount includes the commission takes only a sign rule that keeps the sign', () => {

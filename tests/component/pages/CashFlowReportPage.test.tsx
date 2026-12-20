@@ -384,7 +384,7 @@ describe('CashFlowReportPage', () => {
     await expect.element(screen.getByText('No data available for 2025')).toBeVisible();
   });
 
-  it('shows an error only in the section whose call fails while other sections keep their data', async () => {
+  it('shows an error only in the section whose call fails while other sections keep their data: Cash Flow History still draws its bars', async () => {
     installCashFlowApi({
       trends: () => Promise.resolve({ ok: false, issues: [{ field: 'currency', message: 'Failed' }] }),
     });
@@ -392,11 +392,10 @@ describe('CashFlowReportPage', () => {
 
     await screen.getByRole('tab', { name: 'History' }).click();
     await expect.element(screen.getByText('Could not load the report')).toBeVisible();
-    // Cash Flow History still renders its bars.
     await expect.element(screen.getByText('2024', { exact: true })).toBeVisible();
   });
 
-  it('Overview renders KPI strip with Net Savings, Net Invested, and Cash Flow Structure', async () => {
+  it('Overview renders KPI strip with Net Savings, Net Invested, and Cash Flow Structure; a positive YoY change is favorable, in the success color', async () => {
     installCashFlowApi();
     const screen = await render(
       <div>
@@ -413,17 +412,16 @@ describe('CashFlowReportPage', () => {
     await expect.element(screen.getByText('20,000.00 €')).toBeVisible();
     await expect.element(screen.getByText('25.0% of Net Income')).toBeVisible();
 
-    // Positive YoY change is favorable (success color).
-    const yoySpan = screen.getByText('20.0%').first().element().parentElement!;
+    const positiveYoySpan = screen.getByText('20.0%').first().element().parentElement!;
     const successColor = getComputedStyle(screen.getByText('success', { exact: true }).element()).color;
-    expect(getComputedStyle(yoySpan).color).toBe(successColor);
+    expect(getComputedStyle(positiveYoySpan).color).toBe(successColor);
 
     await expect.element(screen.getByText('Cash Flow Structure')).toBeVisible();
     await expect.element(screen.getByRole('progressbar', { name: 'Net Income vs Taxes & Fees' })).toBeVisible();
     await expect.element(screen.getByRole('progressbar', { name: 'Invested vs Liquid Cash' })).toBeVisible();
   });
 
-  it('Gross Income Breakdown renders donut with subtitle, switches to Ranked Bars, and names negative parts below', async () => {
+  const renderWithNegativeLiquidCash = async () => {
     installCashFlowApi({
       summary: () =>
         Promise.resolve({
@@ -431,54 +429,69 @@ describe('CashFlowReportPage', () => {
           data: makeSummary({ net_invested: 35000, liquid_cash: -5000 }),
         }),
     });
-    const screen = await render(<CashFlowReportPage scope={defaultScope} />);
+    return render(<CashFlowReportPage scope={defaultScope} />);
+  };
+
+  it('Gross Income Breakdown renders donut with subtitle, and names the negative Liquid Cash below instead of drawing it', async () => {
+    const screen = await renderWithNegativeLiquidCash();
 
     await expect
       .element(screen.getByText(/Net Income 80k € \(80\.0% of gross\) · Net Savings 30k € \(30\.0% of gross\)/))
       .toBeVisible();
-    // Negative part Liquid Cash (-5,000) is not drawn and is named below.
+    await expect.element(screen.getByText('Liquid Cash -5,000.00 € is not shown')).toBeVisible();
+  });
+
+  it('Gross Income Breakdown switches to Ranked Bars, which also name the negative part below', async () => {
+    const screen = await renderWithNegativeLiquidCash();
     await expect.element(screen.getByText('Liquid Cash -5,000.00 € is not shown')).toBeVisible();
 
-    // Switch to Ranked Bars
     await screen.getByRole('radio', { name: 'Ranked Bars' }).click();
     await expect.element(screen.getByText('50,000.00 €')).toBeVisible();
     await expect.element(screen.getByText('Liquid Cash -5,000.00 € is not shown')).toBeVisible();
   });
 
-  it('Cash Flow Waterfall switches between Yearly Total and Monthly Avg, and PNG exports use expected filenames', async () => {
+  const renderWaterfall = async () => {
     const { savePng } = installCashFlowApi();
     const screen = await render(<CashFlowReportPage scope={defaultScope} />);
-
-    // Yearly Total waterfall shows 100k € for Gross Income
     const waterfallSection = screen.getByRole('region', { name: 'Cash Flow Waterfall' });
+    const exportButtons = screen.getByRole('button', { name: 'Export PNG' });
+    const exportBreakdown = exportButtons.nth(0);
+    const exportWaterfall = exportButtons.nth(1);
+    return { savePng, screen, waterfallSection, exportBreakdown, exportWaterfall };
+  };
+
+  it('Cash Flow Waterfall shows Gross Income of the Yearly Total, and the breakdown and the yearly waterfall export PNGs with expected filenames', async () => {
+    const { savePng, waterfallSection, exportBreakdown, exportWaterfall } = await renderWaterfall();
     await expect.element(waterfallSection.getByText('100k €')).toBeVisible();
 
-    // Export breakdown PNG
-    const exportButtons = screen.getByRole('button', { name: 'Export PNG' });
-    await exportButtons.nth(0).click();
+    await exportBreakdown.click();
     await expect.poll(() => savePng.mock.calls.length).toBe(1);
     expect(savePng).toHaveBeenLastCalledWith('cash-flow-breakdown-2025-EUR.png', expect.any(String));
 
-    // Export waterfall PNG (yearly)
-    await exportButtons.nth(1).click();
+    await exportWaterfall.click();
     await expect.poll(() => savePng.mock.calls.length).toBe(2);
     expect(savePng).toHaveBeenLastCalledWith('cash-flow-waterfall-yearly-2025-EUR.png', expect.any(String));
+    expect(toPng).toHaveBeenCalled();
+  });
 
-    // Switch waterfall to Monthly Avg -> Gross Income becomes 10k €
+  it('Cash Flow Waterfall switched to Monthly Avg shows Gross Income of a month, and exports the monthly PNG', async () => {
+    const { savePng, screen, waterfallSection, exportWaterfall } = await renderWaterfall();
+    await expect.element(waterfallSection.getByText('100k €')).toBeVisible();
+
     await screen.getByRole('radio', { name: 'Monthly Avg' }).click();
     await expect.element(waterfallSection.getByText('10k €')).toBeVisible();
 
-    // Export waterfall PNG (monthly)
-    await exportButtons.nth(1).click();
-    await expect.poll(() => savePng.mock.calls.length).toBe(3);
+    await exportWaterfall.click();
+    await expect.poll(() => savePng.mock.calls.length).toBe(1);
     expect(savePng).toHaveBeenLastCalledWith('cash-flow-waterfall-monthly-2025-EUR.png', expect.any(String));
     expect(toPng).toHaveBeenCalled();
   });
 
-  it('Monthly Breakdown renders timeline modes with negative values on chart, monthly table with Partial & Total, and exports CSV with Commissions and Hidden Fees', async () => {
+  const renderMonthlyBreakdown = async () => {
     const timeline = makeTimeline();
-    // Make Apr (month 4) have negative liquid cash and May (month 5) have 0 net income (null savings_rate)
-    timeline.points[3] = {
+    const aprilWithNegativeLiquidCash = 3;
+    const mayWithoutNetIncomeSoNoSavingsRate = 4;
+    timeline.points[aprilWithNegativeLiquidCash] = {
       ...amountsOf({
         gross_income: 10000,
         taxes: 1800,
@@ -491,7 +504,7 @@ describe('CashFlowReportPage', () => {
       partial: false,
       future: false,
     };
-    timeline.points[4] = {
+    timeline.points[mayWithoutNetIncomeSoNoSavingsRate] = {
       ...amountsOf({
         gross_income: 0,
         incomes: 0,
@@ -514,27 +527,35 @@ describe('CashFlowReportPage', () => {
     const screen = await render(<CashFlowReportPage scope={defaultScope} />);
 
     await screen.getByRole('tab', { name: 'Monthly Breakdown' }).click();
+    const timelineSection = screen.getByRole('region', { name: 'Monthly Cash Flow Timeline' }).element();
+    return { saveCsv, screen, timelineSection };
+  };
 
-    // Gross Income Split shows Expenses, Taxes & Fees, and Net Savings, average reference line, and draws negative net savings without an omission line
+  it('Monthly Breakdown Gross Income Split shows Expenses, Taxes & Fees, and Net Savings with average reference lines, and draws negative net savings without an omission line', async () => {
+    const { screen, timelineSection } = await renderMonthlyBreakdown();
     await expect.element(screen.getByText('Avg: 10k €')).toBeVisible();
     expect(screen.container.textContent).not.toContain('is not shown');
-    const timelineSection = screen.getByRole('region', { name: 'Monthly Cash Flow Timeline' }).element();
     expect(timelineSection.textContent).toContain('Expenses');
     expect(timelineSection.textContent).toContain('Taxes & Fees');
     expect(timelineSection.textContent).toContain('Net Savings');
     expect(timelineSection.textContent).not.toContain('Invested');
     expect(timelineSection.textContent).not.toContain('Liquid Cash');
     expect(timelineSection.querySelectorAll('.recharts-reference-line').length).toBeGreaterThanOrEqual(2);
+  });
 
-    // Switch to Savings Deployment mode
+  it('Monthly Breakdown in Savings Deployment mode shows Invested and Liquid Cash', async () => {
+    const { screen, timelineSection } = await renderMonthlyBreakdown();
+    await expect.element(screen.getByText('Avg: 10k €')).toBeVisible();
     await screen.getByRole('radio', { name: 'Savings Deployment' }).click();
     await expect.element(screen.getByText('Avg: 3k €')).toBeVisible();
     expect(timelineSection.textContent).toContain('Invested');
     expect(timelineSection.textContent).toContain('Liquid Cash');
     expect(timelineSection.textContent).not.toContain('Expenses');
     expect(timelineSection.textContent).not.toContain('Taxes & Fees');
+  });
 
-    // Table shows Jan..Nov (not future Dec), Partial on Nov, Total row, negative amount with minus, and empty savings rate for May
+  it('Monthly Breakdown table shows Jan to Nov without the future Dec, Partial on Nov, a Total row, a negative amount with a minus, and an empty savings rate for a month without net income', async () => {
+    const { screen } = await renderMonthlyBreakdown();
     await expect.element(screen.getByRole('cell', { name: 'Jan 2025' })).toBeVisible();
     await expect.element(screen.getByRole('cell', { name: 'Nov 2025 (Partial)' })).toBeVisible();
     expect(screen.container.textContent).not.toContain('Dec 2025');
@@ -543,10 +564,13 @@ describe('CashFlowReportPage', () => {
 
     const mayRow = screen.container.querySelector('tr[data-row-key="5"]')!;
     const mayCells = [...mayRow.querySelectorAll('td')].map((td) => td.textContent?.trim());
-    // Columns: Month(0), Gross(1), Taxes(2), Fees(3), NetInc(4), Expenses(5), NetSav(6), SavRate(7), Invested(8), LiquidCash(9)
-    expect(mayCells[7]).toBe('');
+    const columns = ['Month', 'Gross', 'Taxes', 'Fees', 'Net Income', 'Expenses', 'Net Savings', 'Savings Rate'];
+    expect(mayCells[columns.indexOf('Savings Rate')]).toBe('');
+  });
 
-    // Export CSV includes Commissions and Hidden Fees columns
+  it('Monthly Breakdown exports CSV with Commissions and Hidden Fees', async () => {
+    const { saveCsv, screen } = await renderMonthlyBreakdown();
+    await expect.element(screen.getByRole('cell', { name: 'Jan 2025' })).toBeVisible();
     await screen.getByRole('button', { name: 'Export CSV' }).click();
     await expect.poll(() => saveCsv.mock.calls.length).toBe(1);
     const [filename, rows] = saveCsv.mock.calls[0] as unknown as [string, string[][]];
@@ -557,7 +581,7 @@ describe('CashFlowReportPage', () => {
     expect(rows[1]).toContain('50.00');
   });
 
-  it('History tab renders Cash Flow History stacked bars (including negative values) and Trends sparklines with per-item favorable directions', async () => {
+  const renderHistory = async () => {
     const historyWithNegative: CashFlowHistoryPoint[] = [
       {
         ...defaultHistory[0],
@@ -584,36 +608,42 @@ describe('CashFlowReportPage', () => {
     );
 
     await screen.getByRole('tab', { name: 'History' }).click();
+    return screen;
+  };
 
-    // Cash Flow History shows savings rate above whole years, Est. run-rate above partial year, and draws negative values without an omission line
+  it('History tab Cash Flow History shows the savings rate above whole years and Est. run-rate above the partial year, and draws negative values without an omission line', async () => {
+    const screen = await renderHistory();
     await expect.element(screen.getByText('Est. 120k €')).toBeVisible();
     await expect.element(screen.getByText('38.2% saved')).toBeVisible();
     expect(screen.container.textContent).not.toContain('is not shown');
     const historySection = screen.getByRole('region', { name: 'Cash Flow History' }).element();
     expect(historySection.querySelectorAll('.recharts-reference-line').length).toBeGreaterThanOrEqual(1);
+  });
 
-    // Trends shows all 7 cards, none of them buttons (not links)
+  it('History tab Trends shows all 7 cards, each colored by its own favorable direction', async () => {
+    const screen = await renderHistory();
     for (const label of ['Gross Income', 'Taxes', 'Fees', 'Net Savings', 'Expenses', 'Invested', 'Liquid Cash']) {
       await expect.element(screen.getByText(label, { exact: true }).first()).toBeVisible();
     }
 
     const color = (text: string) => getComputedStyle(screen.getByText(text, { exact: true }).element()).color;
-    // Gross Income (+18.8%) -> favorable up -> success
-    expect(color('+18.8%')).toBe(color('success'));
-    // Taxes (+14.3%) -> favorable down -> danger
-    expect(color('+14.3%')).toBe(color('danger'));
-    // Fees (+30.0%) -> favorable down -> danger
-    expect(color('+30.0%')).toBe(color('danger'));
-    // Expenses (+6.7%) -> favorable down -> danger
-    expect(color('+6.7%')).toBe(color('danger'));
-    // Net Savings (+53.5%) -> favorable up -> success
-    expect(color('+53.5%')).toBe(color('success'));
-    // Invested (+50.0%) -> favorable up -> success
-    expect(color('+50.0%')).toBe(color('success'));
-    // Liquid Cash (+58.8%) -> favorable up -> success
-    expect(color('+58.8%')).toBe(color('success'));
+    const growthOf = [
+      { trend: 'Gross Income', change: '+18.8%', favorable: 'up' },
+      { trend: 'Taxes', change: '+14.3%', favorable: 'down' },
+      { trend: 'Fees', change: '+30.0%', favorable: 'down' },
+      { trend: 'Expenses', change: '+6.7%', favorable: 'down' },
+      { trend: 'Net Savings', change: '+53.5%', favorable: 'up' },
+      { trend: 'Invested', change: '+50.0%', favorable: 'up' },
+      { trend: 'Liquid Cash', change: '+58.8%', favorable: 'up' },
+    ] as const;
+    for (const { change, favorable } of growthOf) {
+      expect(color(change)).toBe(color(favorable === 'up' ? 'success' : 'danger'));
+    }
+  });
 
-    // Hovering a Cash Flow History bar shows Net Savings and Savings Rate in tooltip
+  it('History tab: hovering a Cash Flow History bar shows Net Savings and Savings Rate in the tooltip', async () => {
+    const screen = await renderHistory();
+    await expect.element(screen.getByText('Est. 120k €')).toBeVisible();
     const bars = [...screen.container.querySelectorAll<SVGPathElement>('.recharts-bar-rectangle path')];
     expect(bars.length).toBeGreaterThan(0);
     const surface = screen.container.querySelector<SVGSVGElement>('svg.recharts-surface')!;

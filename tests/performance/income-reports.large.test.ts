@@ -8,28 +8,23 @@ import { fastest } from './timing';
 
 const LIMIT_MS = 200;
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
-/** Every day of the data: about 10 years before the test clock's today, 2026-03-15. */
 const DATES = days('2016-03-15', '2026-03-14');
 const CATEGORIES = ['Salary', 'Rent', 'Bonus', 'Interest', 'Gifts', 'Prizes'];
 const STOCKS = Array.from({ length: 50 }, (_, i) => `S${String(i + 1).padStart(2, '0')}`);
 const INCOMES = 20_000;
 const DIVIDENDS = 5_000;
-/** External fees, and as many taxes linked to the records: four in five on incomes, the rest on dividends. */
 const FEES = 5_000;
 const YEAR = { currency: 'EUR', from: '2025-01-01', to: '2025-12-31' };
 const ALL_YEARS = { currency: 'EUR', from: 2016, to: 2026, current_period: { from: '2026-01-01', to: '2026-03-14' } };
 
-/** The day of the `n`-th of `count` records spread evenly over the data. */
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 
-/** Runs a report and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
   const { answer, elapsed } = fastest(run);
   expect(elapsed).toBeLessThan(LIMIT_MS);
   return answer;
 }
 
-/** One dataset of about 10 years shared by the tests, one report per test so each reports its own duration. */
 describe('Income reports on 10 years of data', () => {
   const { services } = setup();
   const reports = services.incomeReports;
@@ -47,7 +42,6 @@ describe('Income reports on 10 years of data', () => {
     unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
     stocks.import([['ticker', 'currency'], ...STOCKS.map((ticker) => [ticker, 'USD'])]);
     incomeCategories.import([['name'], ...CATEGORIES.map((name) => [name])]);
-    // Four categories with a rate, two without.
     for (const category of incomeCategories
       .list({ size: 10 })
       .items.filter((c) => c.name !== 'Gifts' && c.name !== 'Prizes'))
@@ -72,7 +66,6 @@ describe('Income reports on 10 years of data', () => {
         n % 5 === 0 ? 'EUR' : 'USD',
       ]),
     ]);
-    /** The record of the `n`-th fee: every fourth income, then every dividend. */
     const recordOf = (n: number): [string, string, string] =>
       n < (FEES * 4) / 5
         ? ['incomes', String(n * 5 + 1), dayOf(n * 5, INCOMES)]

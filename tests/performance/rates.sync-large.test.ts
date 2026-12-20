@@ -3,10 +3,8 @@ import { newExpenseServices } from '../unit/expenses/helpers';
 import type { ExpenseServices } from '../unit/expenses/helpers';
 import { FakeRatesClient, days } from '../unit/rates/helpers';
 
-/** Today is 2031-01-01; an expense on every day from 2021-01-01 makes the history to yesterday 10 years. */
 const NOW = new Date(2031, 0, 1, 12, 0, 0);
 const HISTORY = days('2021-01-01', '2030-12-31');
-/** Added to the 4 migration defaults (EUR, USD, UAH, CZK): 10 default currencies, 90 directed pairs. */
 const EXTRA_DEFAULTS = ['GBP', 'PLN', 'CHF', 'JPY', 'CAD', 'SEK'];
 const PAIRS = 10 * 9;
 
@@ -15,7 +13,6 @@ function favorite(services: ExpenseServices, code: string): void {
   services.currencies.favorite(currency.id);
 }
 
-/** The in-memory client serves every rate instantly, so the duration is the app's own work without the download. */
 describe('RateService.syncAll (10 currencies over 10 years)', () => {
   it('rate sync of 10 years for 90 pairs stores every rate and converts every expense within 12 seconds', async () => {
     const services = newExpenseServices(

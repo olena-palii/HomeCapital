@@ -3,17 +3,11 @@ import { integer, real, sqliteView, text } from 'drizzle-orm/sqlite-core';
 import { baseTable } from './base';
 import { origins } from './enums';
 
-/** The crypto currencies the user keeps: what crypto investments buy and sell. They have no rate. */
 export const cryptoCurrencies = baseTable('crypto_currencies', {
-  /** 2 to 10 letters and digits in upper case; never the code of a currency of the catalog. */
   code: text('code').notNull().unique(),
   name: text('name'),
 });
 
-/**
- * The crypto currencies, each with what was bought of it less what was sold, by the crypto investments of every
- * year; `0` without crypto investments.
- */
 export const cryptoCurrenciesView = sqliteView('crypto_currencies_list', {
   id: integer('id').notNull(),
   created_at: integer('created_at').notNull(),

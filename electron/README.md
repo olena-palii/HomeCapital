@@ -121,7 +121,6 @@ electron/
   app-menu.ts             # PRODUCT_NAME, Home Capital, the name the user reads; appMenuOf: the menu of the app on macOS with it, as `app.name` is the name of the package and of the data folder
   data-folder.ts          # moveOldFolder: the folder of the name before 1.0.0 moved to the new name with one rename, at the first start
   settings-file.ts        # SettingsFile: one section of settings.json in the folder of the app, the settings of the computer
-  config.ts               # values intended to become user settings
   logger.ts               # app-wide log (`@logger`): initLog, log.error / warn / info; one file per launch
   menu.ts                 # setAppMenu: native app menu with File -> Open Demo or Open My Data, export and removal of all data, backups, Help -> Open Logs Folder
   main.ts                 # moves the data folder of the old name, takes the single-instance lock (a second start shows the window of the first and quits), then wires logging, crash handlers, DB, services, IPC handlers and events, the scheduled backups, the demo and the switch of the database, BrowserWindow
@@ -203,7 +202,7 @@ electron/
 - `origin` (`manual | fetched | imported | preloaded`) is set only by the system: `create` / `update` / `batchUpdate` → `manual`, `import` → `imported`, `seed` → `preloaded`, fetched data from third-party sources → `fetched`. It is never user input.
 - User-editable default data (categories, institutions, crypto currencies, rates, the first rule) ships as a first-launch seed (`db/seed/<domain>.csv`, and `db/seed/rules.json`, a rules file, loaded by `main.ts` only when `launchDatabase` reports `newDatabaseCreated`, i.e. this launch created the DB file; a restore and Remove All Data load none), never as a migration. Fixed catalogs every install needs (currencies, countries, time zones, the built-in Unknown category, the seven built-in rules) stay in migrations. A schema or import change that breaks a seed file must update it in the same change; `npm run test:seed` catches it.
 - Every third-party HTTP call goes through `httpRequest`, which runs it in the app-wide queue of its server origin, and an injected client interface (`clients/`). Clients never create queues. Unit tests use a fake client and never hit the network; each real client has one tiny contract test in `tests/contract/` (`npm run test:contract`).
-- `config.ts` holds only values intended to become user settings. Internal constants (URLs, timeouts, retry waits) are named constants in the module that uses them.
+- Internal constants (URLs, timeouts, retry waits) are named constants in the module that uses them.
 - `DrizzleRepository` batches large row sets in chunks of 500 so imports stay under SQLite's expression-depth (1000) and variable (32766) limits: `insert` and `upsert` each run inside one transaction; the key lookups of `insert` and `upsert` run per chunk. A filter's list of allowed or excluded values longer than 500 goes to SQLite as one JSON value read by `json_each`, so a filter by tens of thousands of ids is one query.
 - `@logger` depends on nothing in the app and never imports `electron`, so code that logs still runs in plain Node; `main.ts` passes the logs folder (`app.getPath('logs')`) to `initLog`. Before `initLog` logging does nothing, so unit tests stay silent.
 - Log a failure where it is already handled, with a direct `log.*` call; no decorators or wrappers in services. Pass the caught error to `log.error` only for unexpected errors (its stack is written); expected, classified failures log their message only.
@@ -245,8 +244,8 @@ Reasons the code of the services cannot show:
   `transactions_list` is costly. `proposalOf` repeats the rule of that view, and `currentKey` the key of
   `rule_result_labels`; each must change with its view.
 - The status worked out in JS rounds half away from zero, as SQLite's `round(x, 2)` does, so it agrees with the view.
-- The headers a statement import adds to each step, and the account header of a balance import, start with NUL, so
-  they cannot collide with a header of the file.
+- The headers a statement import adds to each step, and the account headers of the balance, card, and account record
+  imports, start with NUL, so they cannot collide with a header of the file.
 - Rows are appended one at a time, not with `push(...rows)`: a long step has more rows than one call takes arguments.
 - `keeping` moves `written_at` of the records the app writes itself, so they are not counted as edited by the user.
 - `saveRule` fails its database transaction with no issues on purpose, so the rule write is rolled back until the user
@@ -263,3 +262,35 @@ Reasons the code of the services cannot show:
   `ONE_READ_FASTER_ABOVE_TRANSFERS` (1500) was measured on 10 years with 2,500 fees linked to transfers.
 - The investment and dividend views hold one row per record and default currency, so a read by id also filters by
   currency.
+- CSV files start with a UTF-8 byte order mark: without it Excel reads them in the system code page and Cyrillic names
+  break.
+- The statement format types of `statement-formats.ts` repeat the renderer types of the same names by hand; both
+  change together.
+- `resync` marks a stock as syncing before it deletes its prices, so the deleted and the fetched prices are announced
+  together.
+- A transfer or a record has no unique key, so an import counts copies: of M stored and N imported with the same key,
+  `max(0, N - M)` are kept.
+- `TransferStore` throws on a failed write, so the database transaction of the whole write rolls back.
+
+## Database
+
+- drizzle encodes a placeholder value without looking for `null`: a nullable boolean becomes `false`
+  (https://github.com/drizzle-team/drizzle-orm/issues/6525) and JSON the text `null`, so the prepared writes of
+  `DrizzleRepository` refuse such columns.
+- `ProposalOptions` keeps the scope of a part in temporary tables, because common table expressions that name it nest
+  too deep for SQLite. They are created outside every write, since an undone write would undo them too.
+- A `SortSpec` without `nulls` takes SQLite's default: nulls first for `asc`, last for `desc`.
+- `seed/` is not exported from `@db`, so `@db` -> `@services` -> `@db` never forms a cycle.
+- The `id` of `transaction_records` is the id of the record times 16 plus a key of its table, so the rows of the nine
+  tables never share an id.
+- A delete by a foreign key never reads a partial index, so each column a delete looks up has a plain index.
+
+## Main process
+
+- `main.ts` takes the single-instance lock after it moves the old data folder: the lock lives in the data folder. The
+  macOS logs path of the move is built by hand, as `app.getPath('logs')` creates the folder.
+- A run given `--user-data-dir`, as e2e is, keeps its logs in that folder, so they never push out the logs of real
+  launches.
+- Generating the demo blocks the main process, so `main.ts` first waits, at most 1 s, for every window to paint the
+  notice: two animation frames, as the first runs before the paint.
+- A packaged app takes its icon from its bundle; only a development run sets it in `main.ts`.

@@ -2,20 +2,16 @@ import { useRef, useState } from 'react';
 import { Upload } from 'lucide-react';
 import { classes } from '../../../styles/classes';
 import { Button } from '../../base';
+import { clearSoSameFileFiresChange } from './fileInput';
 
 export type UploadStepProps = {
-  /** Called with the CSV file picked or dropped. */
   onFile: (file: File) => void;
-  /** Why the last file could not be opened, under the drop area. */
   error: string | null;
-  /** Shows a file that cannot be opened, or `null` to hide the text. */
   onError: (error: string | null) => void;
 };
 
-/** True for a file name ending in `.csv`, ignoring case. */
 const isCsv = (file: File) => file.name.toLowerCase().endsWith('.csv');
 
-/** Step 1 of the statement wizard: the drop area and Browse Files. */
 export function UploadStep({ onFile, error, onError }: UploadStepProps) {
   const input = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
@@ -34,9 +30,9 @@ export function UploadStep({ onFile, error, onError }: UploadStepProps) {
           event.preventDefault();
           setOver(true);
         }}
-        // Moving onto the icon, a text, or the button inside is still over the area.
         onDragLeave={(event) => {
-          if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setOver(false);
+          const movedOntoChild = event.currentTarget.contains(event.relatedTarget as Node | null);
+          if (!movedOntoChild) setOver(false);
         }}
         onDrop={(event) => {
           event.preventDefault();
@@ -63,8 +59,7 @@ export function UploadStep({ onFile, error, onError }: UploadStepProps) {
           className="hidden"
           onChange={(event) => {
             take([...(event.target.files ?? [])]);
-            // The same file picked again is a change too.
-            event.target.value = '';
+            clearSoSameFileFiresChange(event.target);
           }}
         />
       </div>

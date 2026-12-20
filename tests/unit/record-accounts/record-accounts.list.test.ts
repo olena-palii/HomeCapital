@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { accountsSetup, unwrap } from './helpers';
 
-/** Expenses on a card of Oschadbank, on an account of Revolut, and on none, with their ids. */
 function listSetup() {
   const base = accountsSetup();
   const { services, expense, account } = base;

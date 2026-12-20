@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { capitalSetup, unwrap, YEAR } from '../capital-reports/helpers';
 
-/**
- * One set of capital: trades of two stocks in two currencies with a sale, closes, balances of a bank, a broker, and
- * Cash in two currencies, all of 2025 dated December 31, taxed incomes of 2024 and 2025 with a tax paid, and
- * expenses.
- */
 function capitalData() {
   const setup = capitalSetup();
   const { black, main, wallet, balance, buy, sell, close, stock, rate, taxRates, income, tax, expense } = setup;

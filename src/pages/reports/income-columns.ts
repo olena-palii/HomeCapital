@@ -4,22 +4,16 @@ import type { IncomeMonthlySummaryReport, IncomeRowKey, IncomeSummaryReport, Inc
 
 export type IncomeBreakdownMode = 'yearly' | 'monthly';
 
-/** Stable string key for an income report row: `incomes:{category_id}` or `dividends`. */
 export function incomeRowKey(row: IncomeRowKey): string {
   return row.source === 'dividends' ? 'dividends' : `incomes:${row.category_id}`;
 }
 
-/**
- * Resolves the display color of an income report row: dividends use the fixed dividends color, categories with a color
- * keep theirs, and categories without a color take a deterministic entry from the fallback palette by `category_id`.
- */
 export function resolveIncomeRowColor(row: IncomeRowKey & { color: string | null }): string {
   if (row.source === 'dividends') return chartSeriesColors.dividends;
   if (row.color) return row.color;
   return chartFallbackPalette[Math.abs(row.category_id ?? 0) % chartFallbackPalette.length];
 }
 
-/** One row of the unified Income Breakdown table, combining yearly totals and whole-month averages. */
 export type IncomeBreakdownRow = {
   key: string;
   source: IncomeRowKey['source'] | null;
@@ -32,7 +26,6 @@ export type IncomeBreakdownRow = {
   monthly: IncomeSummaryRow;
 };
 
-/** A zeroed summary row keeping the identity of `base`, used when a row had no income in whole months. */
 function zeroIncomeSummaryRow(base: IncomeSummaryRow): IncomeSummaryRow {
   return {
     source: base.source,
@@ -50,10 +43,6 @@ function zeroIncomeSummaryRow(base: IncomeSummaryRow): IncomeSummaryRow {
   };
 }
 
-/**
- * Pairs each row of `summary` with its whole-month averages from `monthly` by row key, plus the bold Total row.
- * When `monthly` is absent or empty, monthly amounts default to zero.
- */
 export function buildIncomeBreakdownRows(
   summary: IncomeSummaryReport,
   monthly: IncomeMonthlySummaryReport | null,
@@ -136,9 +125,6 @@ export type IncomeBreakdownColumnsOptions = {
   mode: IncomeBreakdownMode;
 };
 
-/**
- * Columns of the unified Income Breakdown table ([user-interface.md 6.2](../../../docs/user-interface.md#62-reports-incomes)).
- */
 export function incomeBreakdownColumns({
   currency,
   mode,

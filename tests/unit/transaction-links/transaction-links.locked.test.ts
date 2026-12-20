@@ -46,8 +46,7 @@ describe('Rules of a linked record', () => {
     const rent = unwrap(services.categories.create({ name: 'Rent' }));
     const { id } = link('Groceries', 'expenses', { original_amount: 45, category_id: food.id });
 
-    // The locked values sent as they are stored change nothing and are taken.
-    const updated = unwrap(
+    const withTheLockedValuesSentAsStored = unwrap(
       services.expenses.update(id, {
         date: '2026-03-10',
         original_amount: 45,
@@ -59,7 +58,7 @@ describe('Rules of a linked record', () => {
       }),
     );
 
-    expect(updated).toMatchObject({
+    expect(withTheLockedValuesSentAsStored).toMatchObject({
       category_id: rent.id,
       description: 'Weekly',
       mandatory: true,
@@ -112,8 +111,10 @@ describe('Rules of a linked record', () => {
       ok: false,
       issues: [{ field: 'sent_date', message: FOLLOWS }],
     });
-    // Its own amount changes, as the amount of any linked record.
-    expect(unwrap(services.transfers.update(id, { sent_amount: 310 }))).toMatchObject({ sent_amount: 310 });
+    const ownAmountChangesAsOfAnyLinkedRecord = { sent_amount: 310 };
+    expect(unwrap(services.transfers.update(id, ownAmountChangesAsOfAnyLinkedRecord))).toMatchObject({
+      sent_amount: 310,
+    });
     expect(
       unwrap(services.transfers.update(id, { received_date: '2026-03-12', to_account_id: savings.id })),
     ).toMatchObject({

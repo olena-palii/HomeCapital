@@ -4,7 +4,6 @@ import { newServices } from './helpers';
 
 const IN_USE = 'Institutions with related records cannot be deleted.';
 
-/** Services with the broker IBKR, which has a dividend, and the broker XTB, which has none. */
 function setup() {
   const services = newServices();
   const ibkr = unwrap(services.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
@@ -93,7 +92,6 @@ describe('InstitutionService kind change', () => {
 });
 
 describe('InstitutionService with commissions', () => {
-  /** Services with the bank Monobank and the broker XTB, each with a commission of its kind in USD. */
   function withCommissions() {
     const services = newServices();
     const mono = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
@@ -152,7 +150,6 @@ describe('InstitutionService with commissions', () => {
   });
 
   describe('investments', () => {
-    /** Services with the broker XTB, which has two investments and nothing else. */
     function withInvestments() {
       const { services, xtb } = setup();
       for (const operation of ['buy', 'sell'])

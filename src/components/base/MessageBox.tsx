@@ -7,11 +7,6 @@ export type MessageKind = 'success' | 'warning' | 'error';
 
 type Look = { box: string; icon: LucideIcon; iconColor: string; textColor: string };
 
-/**
- * The colors and icon of each kind ([user-interface.md 2.2](../../../docs/user-interface.md#22-message-boxes)):
- * a soft background and border in the color of the kind, so a message stands out on the surface of a dialog, and its
- * title and text in the text shade of that color.
- */
 const looks: Record<MessageKind, Look> = {
   success: {
     box: 'border-success-border border-l-success bg-success-soft',
@@ -28,7 +23,6 @@ const looks: Record<MessageKind, Look> = {
   error: {
     box: 'border-danger-border border-l-danger bg-danger-soft',
     icon: CircleAlert,
-    // The icon in the color of the bar.
     iconColor: 'text-danger',
     textColor: 'text-danger-text',
   },
@@ -38,11 +32,9 @@ export type MessageBoxProps = {
   kind: MessageKind;
   title?: string;
   children: ReactNode;
-  /** Layout only. */
   className?: string;
 };
 
-/** Success, warning, or error message; errors are announced as alerts, the rest as status. */
 export function MessageBox({ kind, title, children, className }: MessageBoxProps) {
   const look = looks[kind];
   const Icon = look.icon;
@@ -51,7 +43,6 @@ export function MessageBox({ kind, title, children, className }: MessageBoxProps
       role={kind === 'error' ? 'alert' : 'status'}
       className={classes('flex gap-3 rounded-md border border-l-4 p-4', look.box, className)}
     >
-      {/* As tall as the first line (title or text), so the icon is centered on it. */}
       <span className="flex h-5 shrink-0 items-center">
         <Icon className={classes('size-5', look.iconColor)} aria-hidden />
       </span>

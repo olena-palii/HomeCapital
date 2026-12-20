@@ -7,7 +7,6 @@ import { CryptoCurrenciesPage } from '../../../src/pages/CryptoCurrenciesPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 
-/** A listed crypto currency. */
 const crypto = (
   id: number,
   code: string,
@@ -25,7 +24,8 @@ const crypto = (
   origin: 'manual',
 });
 
-/** A `cryptoCurrencies.list` that answers with these rows and records every request. */
+const checkboxCellText = '';
+
 const listStub = (items: CryptoCurrencyListRow[]) =>
   vi.fn<Api['cryptoCurrencies']['list']>(() =>
     Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
@@ -53,7 +53,7 @@ describe('Crypto Currencies page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('year');
   });
 
-  it('shows the title and the columns Code, Name, Quantity, the quantity with 2 to 8 decimals', async () => {
+  it('shows the title and the columns Code, Name, Quantity, the quantity with 2 to 8 decimals, and no bulk Update', async () => {
     const list = listStub(rows);
     installApi({ list });
 
@@ -71,15 +71,15 @@ describe('Crypto Currencies page', () => {
       .getByRole('row')
       .elements()
       .slice(1)
-      // Without the cell of the checkbox that selects the row.
-      .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent).filter((text) => text !== ''));
+      .map((row) =>
+        [...row.querySelectorAll('td')].map((cell) => cell.textContent).filter((text) => text !== checkboxCellText),
+      );
     expect(cells).toEqual([
       ['BTC', 'Bitcoin', '0.00012345'],
       ['ETH', 'Ethereum', '0.00'],
       ['USDT', 'Tether', '1,250.50'],
     ]);
     expect(list.mock.calls[0]?.[0]).toMatchObject({ sortBy: 'code', sortOrder: 'asc' });
-    // The crypto currencies are changed one by one.
     await expect.element(screen.getByRole('button', { name: 'Update' })).not.toBeInTheDocument();
   });
 
@@ -107,7 +107,7 @@ describe('Crypto Currencies page', () => {
     expect(create).toHaveBeenLastCalledWith({ code: 'pepe', name: null });
   });
 
-  it('Edit shows the code disabled for a crypto currency with crypto investments, and sends the name', async () => {
+  it('Edit shows the code disabled for a crypto currency with crypto investments, enabled for one without, and sends the name', async () => {
     await page.viewport(1280, 800);
     const update = vi.fn<Api['cryptoCurrencies']['update']>(() =>
       Promise.resolve({ ok: true as const, data: crypto(3, 'USDT', 'Tether USD', 1250.5) }),
@@ -128,7 +128,6 @@ describe('Crypto Currencies page', () => {
     await expect.element(dialog).not.toBeInTheDocument();
     expect(update).toHaveBeenCalledWith(3, { code: 'USDT', name: 'Tether USD' });
 
-    // A crypto currency without crypto investments takes another code.
     await table.getByText('Ethereum').click();
     await screen
       .getByRole('complementary', { name: 'Crypto Currency Details' })

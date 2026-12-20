@@ -22,12 +22,12 @@ describe('AccountService', () => {
     const north = addBank(services, 'Northbank');
     const duplicate = { ok: false, issues: [{ message: 'Duplicate entry' }] };
     const main = addAccount(services, { institution_id: fio.id, name: 'Main', account_number: '4711223344/2010' });
-    // The same shown number, 47••••3344, of another account number, in another currency and status.
+    const sameShownNumber47xxxx3344 = '47 0000 3344/0100';
     expect(
       services.accounts.create({
         institution_id: fio.id,
         name: 'main',
-        account_number: '47 0000 3344/0100',
+        account_number: sameShownNumber47xxxx3344,
         currency: 'CZK',
         status: 'closed',
       }),
@@ -70,9 +70,8 @@ describe('AccountService', () => {
     ]);
   });
 
-  it('sorting by institution orders accounts by the name of the institution', () => {
+  it('sorting by institution orders accounts by the name of the institution, not by the order they were added', () => {
     const services = newServices();
-    // Added in an order that is not the order of the names.
     const revolut = addBank(services, 'Revolut');
     const alfa = addBank(services, 'alfa');
     addAccount(services, { institution_id: revolut.id, name: 'Main' });
@@ -146,10 +145,11 @@ describe('AccountService', () => {
     expect(unwrap(services.accounts.batchUpdate([first.id, second.id], { name: 'Black' }))).toEqual({ updated: 2 });
     expect(names(first.id, second.id)).toEqual(['Black', 'Black']);
 
-    // White 11••••1111 would be the same as Black 11••••1111; two accounts without numbers would be the same too.
-    expect(services.accounts.batchUpdate([white.id], { name: 'black' })).toEqual(duplicate);
+    const sameShownNumberAsBlack = { name: 'black' };
+    expect(services.accounts.batchUpdate([white.id], sameShownNumberAsBlack)).toEqual(duplicate);
     const other = addAccount(services, { institution_id: mono.id, name: 'Other' });
-    expect(services.accounts.batchUpdate([plain.id, other.id], { name: 'Savings' })).toEqual(duplicate);
+    const twoWithoutNumbersInOneName = { name: 'Savings' };
+    expect(services.accounts.batchUpdate([plain.id, other.id], twoWithoutNumbersInOneName)).toEqual(duplicate);
     expect(names(white.id, plain.id, other.id)).toEqual(['White', 'Plain', 'Other']);
     expect(services.accounts.batchUpdate([white.id], { name: '' })).toMatchObject({ ok: false });
 

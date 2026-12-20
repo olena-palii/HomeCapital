@@ -4,11 +4,15 @@ import { NOW } from '../balances/helpers';
 import { HEADER, addBank, importInto, row, setup } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
-/** Header of a file whose rows name their account by its number. */
-const BY_NUMBER = ['date', 'account_number', 'original_amount', 'original_currency', 'bank_transaction_id'];
+const HEADER_NAMING_ACCOUNT_BY_NUMBER = [
+  'date',
+  'account_number',
+  'original_amount',
+  'original_currency',
+  'bank_transaction_id',
+];
 
-/** Imports one row into Black, by default on 2026-03-10, and returns the id of the statement import. */
-function importBlack(
+function importOneRowIntoBlack(
   services: Services,
   ids: { mono: number; black: number },
   values: Partial<Record<string, string>> = {},
@@ -17,8 +21,7 @@ function importBlack(
   return importInto(services, ids.mono, ids.black, [HEADER, row(values)], options).statement_import_id as number;
 }
 
-/** The file names of the imports a list answers. */
-function namesOf(services: Services, options: Parameters<Services['statementImports']['list']>[0] = {}) {
+function fileNamesListed(services: Services, options: Parameters<Services['statementImports']['list']>[0] = {}) {
   return services.statementImports.list(options).items.map((statementImport) => statementImport.file_name);
 }
 
@@ -26,8 +29,8 @@ describe('StatementImportService.list', () => {
   it('lists the imports newest first with the counts of created, updated, and changed', () => {
     const { services, mono, black } = setup();
     const ids = { mono: mono.id, black: black.id };
-    const first = importBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'one.csv' });
-    const second = importBlack(
+    const first = importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'one.csv' });
+    const second = importOneRowIntoBlack(
       services,
       ids,
       { bank_transaction_id: 'T1', original_amount: '11' },
@@ -49,9 +52,9 @@ describe('StatementImportService.list', () => {
 
   it('names the account of a file with one account and counts the accounts of a file with several', () => {
     const { services, mono, black } = setup();
-    importBlack(services, { mono: mono.id, black: black.id });
+    importOneRowIntoBlack(services, { mono: mono.id, black: black.id });
     importInto(services, mono.id, undefined, [
-      BY_NUMBER,
+      HEADER_NAMING_ACCOUNT_BY_NUMBER,
       ['2026-03-01', '1234', '1', 'EUR', ''],
       ['2026-03-02', '5678', '1', 'EUR', ''],
     ]);
@@ -63,7 +66,12 @@ describe('StatementImportService.list', () => {
 
   it('the period runs from the earliest start to the latest end of its statements', () => {
     const { services, mono, black } = setup();
-    importBlack(services, { mono: mono.id, black: black.id }, {}, { period: { from: '2026-03-01', to: '2026-03-31' } });
+    importOneRowIntoBlack(
+      services,
+      { mono: mono.id, black: black.id },
+      {},
+      { period: { from: '2026-03-01', to: '2026-03-31' } },
+    );
     expect(
       services.statementImports.list().items.map(({ period_from, period_to }) => [period_from, period_to]),
     ).toEqual([['2026-03-01', '2026-03-31']]);
@@ -73,28 +81,28 @@ describe('StatementImportService.list', () => {
     const { services, mono, black } = setup();
     const wise = addBank(services, 'Wise');
     const card = unwrap(services.accounts.create({ institution_id: wise.id, name: 'Card', currency: 'EUR' }));
-    importBlack(services, { mono: mono.id, black: black.id }, {}, { file_name: 'mono.csv' });
+    importOneRowIntoBlack(services, { mono: mono.id, black: black.id }, {}, { file_name: 'mono.csv' });
     importInto(services, wise.id, card.id, [HEADER, row()], { file_name: 'wise.csv' });
-    expect(namesOf(services, { institution_id: [wise.id] })).toEqual(['wise.csv']);
+    expect(fileNamesListed(services, { institution_id: [wise.id] })).toEqual(['wise.csv']);
   });
 
   it('filters by a period: an import with a day in the range is kept', () => {
     const { services, mono, black } = setup();
     const ids = { mono: mono.id, black: black.id };
-    importBlack(
+    importOneRowIntoBlack(
       services,
       ids,
       { date: '2025-12-20' },
       { file_name: 'december.csv', period: { from: '2025-12-01', to: '2026-01-10' } },
     );
-    importBlack(
+    importOneRowIntoBlack(
       services,
       ids,
       { date: '2025-11-20' },
       { file_name: 'november.csv', period: { from: '2025-11-01', to: '2025-11-30' } },
     );
-    importBlack(services, ids, { date: '2026-03-10' }, { file_name: 'march.csv' });
-    expect(namesOf(services, { period: { from: '2026-01-01', to: '2026-12-31' } })).toEqual([
+    importOneRowIntoBlack(services, ids, { date: '2026-03-10' }, { file_name: 'march.csv' });
+    expect(fileNamesListed(services, { period: { from: '2026-01-01', to: '2026-12-31' } })).toEqual([
       'march.csv',
       'december.csv',
     ]);
@@ -102,61 +110,79 @@ describe('StatementImportService.list', () => {
 
   it('filters by account and by transaction', () => {
     const { services, mono, black, main } = setup();
-    importBlack(
+    importOneRowIntoBlack(
       services,
       { mono: mono.id, black: black.id },
       { bank_transaction_id: 'T1' },
       { file_name: 'black.csv' },
     );
-    importInto(services, mono.id, undefined, [BY_NUMBER, ['2026-03-01', '5678', '1', 'EUR', '']], {
-      file_name: 'main.csv',
-    });
-    importBlack(
+    importInto(
+      services,
+      mono.id,
+      undefined,
+      [HEADER_NAMING_ACCOUNT_BY_NUMBER, ['2026-03-01', '5678', '1', 'EUR', '']],
+      {
+        file_name: 'main.csv',
+      },
+    );
+    importOneRowIntoBlack(
       services,
       { mono: mono.id, black: black.id },
       { bank_transaction_id: 'T1', original_amount: '11' },
       { file_name: 'again.csv' },
     );
     const [transaction] = services.transactions.list({ account_id: [black.id] }).items;
-    expect(namesOf(services, { account_id: [main.id] })).toEqual(['main.csv']);
-    expect(namesOf(services, { transaction_id: [transaction.id] })).toEqual(['again.csv', 'black.csv']);
+    expect(fileNamesListed(services, { account_id: [main.id] })).toEqual(['main.csv']);
+    expect(fileNamesListed(services, { transaction_id: [transaction.id] })).toEqual(['again.csv', 'black.csv']);
   });
 
   it('filters by the imports asked for, and an empty list filters nothing', () => {
     const { services, mono, black } = setup();
     const ids = { mono: mono.id, black: black.id };
-    const first = importBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'one.csv' });
-    importBlack(services, ids, { bank_transaction_id: 'T2' }, { file_name: 'two.csv' });
-    const third = importBlack(services, ids, { bank_transaction_id: 'T3' }, { file_name: 'three.csv' });
-    expect(namesOf(services, { import_id: [first, third] })).toEqual(['three.csv', 'one.csv']);
-    expect(namesOf(services, { import_id: [] })).toEqual(['three.csv', 'two.csv', 'one.csv']);
+    const first = importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'one.csv' });
+    importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T2' }, { file_name: 'two.csv' });
+    const third = importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T3' }, { file_name: 'three.csv' });
+    expect(fileNamesListed(services, { import_id: [first, third] })).toEqual(['three.csv', 'one.csv']);
+    expect(fileNamesListed(services, { import_id: [] })).toEqual(['three.csv', 'two.csv', 'one.csv']);
   });
 
   it('an empty list of accounts or of transactions filters nothing', () => {
     const { services, mono, black } = setup();
     const ids = { mono: mono.id, black: black.id };
-    importBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'one.csv' });
-    importBlack(services, ids, { bank_transaction_id: 'T2' }, { file_name: 'two.csv' });
-    expect(namesOf(services, { account_id: [] })).toEqual(['two.csv', 'one.csv']);
-    expect(namesOf(services, { transaction_id: [] })).toEqual(['two.csv', 'one.csv']);
-    expect(namesOf(services, { account_id: [], transaction_id: [] })).toEqual(['two.csv', 'one.csv']);
+    importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'one.csv' });
+    importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T2' }, { file_name: 'two.csv' });
+    expect(fileNamesListed(services, { account_id: [] })).toEqual(['two.csv', 'one.csv']);
+    expect(fileNamesListed(services, { transaction_id: [] })).toEqual(['two.csv', 'one.csv']);
+    expect(fileNamesListed(services, { account_id: [], transaction_id: [] })).toEqual(['two.csv', 'one.csv']);
   });
 
   it('searches by file name', () => {
     const { services, mono, black } = setup();
-    importBlack(services, { mono: mono.id, black: black.id }, {}, { file_name: 'march.csv' });
-    importBlack(services, { mono: mono.id, black: black.id }, { bank_description: 'Tea' }, { file_name: 'april.csv' });
-    expect(namesOf(services, { search: 'apr' })).toEqual(['april.csv']);
+    importOneRowIntoBlack(services, { mono: mono.id, black: black.id }, {}, { file_name: 'march.csv' });
+    importOneRowIntoBlack(
+      services,
+      { mono: mono.id, black: black.id },
+      { bank_description: 'Tea' },
+      { file_name: 'april.csv' },
+    );
+    expect(fileNamesListed(services, { search: 'apr' })).toEqual(['april.csv']);
   });
 
   it('get answers the statements of an import, each with its account, period, and counts', () => {
     const { services, mono, black, main } = setup();
-    importInto(services, mono.id, undefined, [BY_NUMBER, ['2026-03-01', '1234', '1', 'EUR', 'T1']]);
+    importInto(services, mono.id, undefined, [
+      HEADER_NAMING_ACCOUNT_BY_NUMBER,
+      ['2026-03-01', '1234', '1', 'EUR', 'T1'],
+    ]);
     const id = importInto(
       services,
       mono.id,
       undefined,
-      [BY_NUMBER, ['2026-03-01', '1234', '2', 'EUR', 'T1'], ['2026-03-02', '5678', '1', 'EUR', 'T2']],
+      [
+        HEADER_NAMING_ACCOUNT_BY_NUMBER,
+        ['2026-03-01', '1234', '2', 'EUR', 'T1'],
+        ['2026-03-02', '5678', '1', 'EUR', 'T2'],
+      ],
       { file_name: 'both.csv', period: { from: '2026-03-01', to: '2026-03-31' } },
     ).statement_import_id as number;
     const details = services.statementImports.get(id);
@@ -186,8 +212,8 @@ describe('StatementImportService.list', () => {
   it('choices answers the imports newest first with file name and time', () => {
     const { services, mono, black } = setup();
     const ids = { mono: mono.id, black: black.id };
-    const first = importBlack(services, ids, {}, { file_name: 'march.csv' });
-    const second = importBlack(services, ids, { bank_description: 'Tea' }, { file_name: 'april.csv' });
+    const first = importOneRowIntoBlack(services, ids, {}, { file_name: 'march.csv' });
+    const second = importOneRowIntoBlack(services, ids, { bank_description: 'Tea' }, { file_name: 'april.csv' });
     const time = Math.floor(NOW.getTime() / 1000);
     expect(services.statementImports.choices()).toEqual([
       { id: second, file_name: 'april.csv', imported_at: time },
@@ -217,9 +243,9 @@ describe('StatementImportService.list', () => {
 
   it('exports the selected imports with the columns of the page', () => {
     const { services, mono, black } = setup();
-    const id = importBlack(services, { mono: mono.id, black: black.id }, {}, { file_name: 'march.csv' });
+    const id = importOneRowIntoBlack(services, { mono: mono.id, black: black.id }, {}, { file_name: 'march.csv' });
     importInto(services, mono.id, undefined, [
-      BY_NUMBER,
+      HEADER_NAMING_ACCOUNT_BY_NUMBER,
       ['2026-03-01', '1234', '1', 'EUR', ''],
       ['2026-03-02', '5678', '1', 'EUR', ''],
     ]);

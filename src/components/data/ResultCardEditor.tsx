@@ -2,7 +2,6 @@ import { Trash2 } from 'lucide-react';
 import { AmountInput, FormRow, RowIconButton, Select } from '../base';
 import type { SelectOption } from '../base';
 
-/** The kind of a result of a rule: a table, or Ignore. */
 export type ResultKind =
   | 'expenses'
   | 'incomes'
@@ -15,7 +14,6 @@ export type ResultKind =
   | 'debts'
   | 'ignore';
 
-/** A result of a rule as its card edits it: its kind and the values of every kind, as picked. */
 export type ResultDraft = {
   kind: ResultKind;
   category?: string;
@@ -23,15 +21,11 @@ export type ResultDraft = {
   taxType: string;
   taxBase: string;
   commissionType: string;
-  /** Of a transfer: `transfer` or `atm`. */
   transferType?: string;
-  /** Of a debt: `lent` or `borrowed`. */
   debtDirection?: string;
-  /** Of a debt: the days from the transaction to the Deadline, as typed; empty for no Deadline. */
   debtDeadlineDays?: string;
 };
 
-/** The lists the card of a result picks from. */
 export type ResultOptions = {
   kinds: readonly SelectOption<ResultKind>[];
   categories: readonly SelectOption<string>[];
@@ -39,24 +33,19 @@ export type ResultOptions = {
   taxTypes: readonly SelectOption<string>[];
   taxBases: readonly SelectOption<string>[];
   commissionTypes: readonly SelectOption<string>[];
-  /** The types of a transfer; a page without them offers none. */
   transferTypes?: readonly SelectOption<string>[];
-  /** The directions of a debt; a page without them offers none. */
   debtDirections?: readonly SelectOption<string>[];
 };
 
 export type ResultCardEditorProps = {
-  /** The place of the result in the rule, from 0: the card is `Result N`. */
   index: number;
   draft: ResultDraft;
   options: ResultOptions;
-  /** False for the only result: a rule needs one. */
   canRemove: boolean;
   onChange: (draft: ResultDraft) => void;
   onRemove: () => void;
 };
 
-/** The card of a result of a rule: `Result N` with its remove button, the kind, and the values of the kind. */
 export function ResultCardEditor({ index, draft, options, canRemove, onChange, onRemove }: ResultCardEditorProps) {
   const set = (values: Partial<ResultDraft>) => onChange({ ...draft, ...values });
   return (

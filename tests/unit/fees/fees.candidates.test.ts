@@ -5,8 +5,7 @@ import { feesSetup, received, sent } from './helpers';
 describe('FeeService: candidates', () => {
   it('the fees linked to nothing with the date and the currency of the record, those below 10% first, newest first', () => {
     const { services, transfer, income, commission } = feesSetup();
-    // 1,000 EUR sent on the 5th, 1,068 USD received on the 10th.
-    const moved = transfer({
+    const thousandEurSentOn5thAnd1068UsdReceivedOn10th = transfer({
       sent_date: '2026-03-05',
       sent_amount: 1000,
       received_date: '2026-03-10',
@@ -22,10 +21,12 @@ describe('FeeService: candidates', () => {
     commission({ date: '2026-03-07' });
     const taken = commission({ date: '2026-03-05', original_amount: 2 });
     unwrap(services.fees.link('commissions', [taken.id], 'incomes', income().id));
+    const moved = thousandEurSentOn5thAnd1068UsdReceivedOn10th;
     const ids = (kind: 'commissions', search?: string) =>
       unwrap(services.fees.candidates(kind, 'transfers', moved.id, search)).map((fee) => fee.id);
-    // Below 10% of the side they match, newest first; then the others: 100 is not below 10% of 1,000.
-    expect(ids('commissions')).toEqual([ofReceived.id, ofSent.id, big.id, edge.id]);
+    const belowTenthOfTheirSideNewestFirst = [ofReceived.id, ofSent.id];
+    const hundredIsNotBelowTenthOfThousand = edge.id;
+    expect(ids('commissions')).toEqual([...belowTenthOfTheirSideNewestFirst, big.id, hundredIsNotBelowTenthOfThousand]);
     expect(services.fees.candidates('commissions', 'transfers', 999)).toEqual({
       ok: false,
       issues: [{ message: 'Not found id=999' }],
@@ -34,41 +35,47 @@ describe('FeeService: candidates', () => {
 
   it('with a search, the commissions linked to nothing in the currency of a side, from the day the record was sent, of any amount', () => {
     const { services, transfer, income, commission } = feesSetup();
-    // 100 EUR sent on the 5th, 108 USD received on the 10th.
-    const moved = transfer({ sent_date: '2026-03-05', received_amount: 108, received_currency: 'USD' });
+    const hundredEurSentOn5thAnd108UsdReceivedOn10th = {
+      sent_date: '2026-03-05',
+      received_amount: 108,
+      received_currency: 'USD',
+    };
+    const moved = transfer(hundredEurSentOn5thAnd108UsdReceivedOn10th);
     const wire = (input: Record<string, unknown>) => commission({ description: 'Wire fee', ...input });
     const sentSide = wire({ date: '2026-03-06' });
     const receivedSide = wire({ date: '2026-03-12', original_currency: 'USD' });
-    // More than what was sent: a fixed fee can be.
-    const large = wire({ date: '2026-03-07', original_amount: 500 });
+    const fixedFeeAboveWhatWasSent = wire({ date: '2026-03-07', original_amount: 500 });
     wire({ date: '2026-03-06', original_currency: 'GBP' });
     wire({ date: '2026-03-04' });
     commission({ date: '2026-03-06', description: 'Card' });
     const taken = wire({ date: '2026-03-06' });
     unwrap(services.fees.link('commissions', [taken.id], 'incomes', income().id));
     const found = unwrap(services.fees.candidates('commissions', 'transfers', moved.id, ' wire '));
-    // Those below 10% of the side in their currency first, then the newest.
-    expect(found.map((fee) => fee.id)).toEqual([receivedSide.id, sentSide.id, large.id]);
+    const belowTenthOfSideInTheirCurrency = [receivedSide.id, sentSide.id];
+    expect(found.map((fee) => fee.id)).toEqual([...belowTenthOfSideInTheirCurrency, fixedFeeAboveWhatWasSent.id]);
   });
 
   it('with a search, the taxes linked to nothing in the currency received, from the day the record was sent, not above what was received', () => {
     const { services, black, transfer, tax } = feesSetup();
-    // 100 EUR sent on the 5th, 108 USD received on the 10th.
-    const moved = transfer({ sent_date: '2026-03-05', received_amount: 108, received_currency: 'USD' });
+    const hundredEurSentOn5thAnd108UsdReceivedOn10th = {
+      sent_date: '2026-03-05',
+      received_amount: 108,
+      received_currency: 'USD',
+    };
+    const moved = transfer(hundredEurSentOn5thAnd108UsdReceivedOn10th);
     const held = (input: Record<string, unknown>) => tax({ description: 'Held', ...input });
     const later = held({ date: '2026-03-12', original_amount: 50, original_currency: 'USD' });
     const whole = held({ original_amount: 108, original_currency: 'USD' });
     held({ original_amount: 200, original_currency: 'USD' });
-    // The currency of what was sent, and a third one.
-    held({ original_amount: 5 });
+    const inCurrencySent = { original_amount: 5 };
+    held(inCurrencySent);
     held({ original_amount: 5, original_currency: 'GBP' });
     held({ date: '2026-03-04', original_amount: 5, original_currency: 'USD' });
     const ids = (id: number) => unwrap(services.fees.candidates('taxes', 'transfers', id, 'held')).map((fee) => fee.id);
-    // Those below 50% of what was received first, then the newest.
-    expect(ids(moved.id)).toEqual([later.id, whole.id]);
-    // A transfer that only sent money received nothing a tax was taken from.
-    const out = unwrap(services.transfers.create(sent(black.id, { sent_currency: 'USD', sent_amount: 1068 })));
-    expect(ids(out.id)).toEqual([]);
+    const belowHalfOfReceivedThenNewest = [later.id, whole.id];
+    expect(ids(moved.id)).toEqual(belowHalfOfReceivedThenNewest);
+    const sentOnly = unwrap(services.transfers.create(sent(black.id, { sent_currency: 'USD', sent_amount: 1068 })));
+    expect(ids(sentOnly.id), 'a transfer that only sent received nothing to tax').toEqual([]);
   });
 
   it('the records of one table with the date and the currency of the fee, a transfer by either side', () => {
@@ -79,13 +86,14 @@ describe('FeeService: candidates', () => {
     const oneSide = unwrap(
       services.transfers.create(received(white.id, { received_amount: 500, received_currency: 'USD' })),
     );
-    // The date of one side and the currency of the other: not a match.
-    transfer({ sent_date: '2026-03-08', sent_currency: 'USD', received_currency: 'GBP' });
+    const dateOfOneSideCurrencyOfOther = { sent_date: '2026-03-08', sent_currency: 'USD', received_currency: 'GBP' };
+    transfer(dateOfOneSideCurrencyOfOther);
     transfer();
     const records = (table: 'incomes' | 'transfers', search?: string) =>
       unwrap(services.fees.records('commissions', fee.id, table, search)).map((record) => record.id);
-    // 3 USD is below 10% of 1,068 and of 500, newest first; it is 15% of 20.
-    expect(records('transfers')).toEqual([oneSide.id, byReceived.id, bySent.id]);
+    const threeUsdBelowTenthOf1068AndOf500NewestFirst = [oneSide.id, byReceived.id];
+    const threeUsdIs15PercentOf20 = bySent.id;
+    expect(records('transfers')).toEqual([...threeUsdBelowTenthOf1068AndOf500NewestFirst, threeUsdIs15PercentOf20]);
     const record = unwrap(services.fees.records('commissions', fee.id, 'transfers'))[1];
     const label = (id: number) => services.accounts.choices().find((account) => account.id === id)!.label;
     expect(record).toEqual({
@@ -101,8 +109,10 @@ describe('FeeService: candidates', () => {
     income({ description: 'Bonus' });
     income({ date: '2026-03-09', original_currency: 'USD' });
     expect(records('incomes')).toEqual([inDollars.id]);
-    // A search keeps the records in the currency of the commission, sent no later than its date.
-    expect(records('incomes', 'bonus')).toEqual([inDollars.id]);
+    expect(
+      records('incomes', 'bonus'),
+      'a search keeps the currency of the commission, sent no later than its date',
+    ).toEqual([inDollars.id]);
     const later = transfer({ sent_date: '2026-03-11', received_date: '2026-03-12', sent_currency: 'USD' });
     transfer({ sent_description: 'Bonus' });
     const before = transfer({ sent_date: '2026-03-01', sent_currency: 'USD', sent_description: 'Bonus' });
@@ -116,33 +126,32 @@ describe('FeeService: candidates', () => {
 
   it('the taxes linked to nothing on the date and in the currency of what was received, below 50% of it, newest first', () => {
     const { services, black, transfer, income, tax } = feesSetup();
-    // 1,000 EUR sent on the 5th, 1,068 USD received on the 10th.
-    const moved = transfer({
+    const thousandEurSentOn5thAnd1068UsdReceivedOn10th = transfer({
       sent_date: '2026-03-05',
       sent_amount: 1000,
       received_date: '2026-03-10',
       received_amount: 1068,
       received_currency: 'USD',
     });
+    const moved = thousandEurSentOn5thAnd1068UsdReceivedOn10th;
     const small = tax({ original_amount: 150, original_currency: 'USD' });
     const large = tax({ original_amount: 480, original_currency: 'USD' });
-    // Half of what was received and more is not a tax taken from it.
-    tax({ original_amount: 534, original_currency: 'USD', description: 'Half' });
-    // The date and the currency of what was sent.
-    tax({ date: '2026-03-05', original_amount: 7, description: 'Sent side' });
+    const halfOfReceived = { original_amount: 534, original_currency: 'USD', description: 'Half' };
+    tax(halfOfReceived);
+    const onDateAndInCurrencySent = { date: '2026-03-05', original_amount: 7, description: 'Sent side' };
+    tax(onDateAndInCurrencySent);
     const ids = (table: 'transfers' | 'incomes', id: number, search?: string) =>
       unwrap(services.fees.candidates('taxes', table, id, search)).map((fee) => fee.id);
     expect(ids('transfers', moved.id)).toEqual([large.id, small.id]);
-    // A search finds the taxes in the currency received up to the whole of it.
-    expect(ids('transfers', moved.id, 'half')).toHaveLength(1);
-    // A tax in the currency of what was sent is not found either.
-    expect(ids('transfers', moved.id, 'sent side')).toEqual([]);
-    // A transfer that only sent money received nothing a tax was taken from.
-    const out = unwrap(services.transfers.create(sent(black.id, { sent_currency: 'USD', sent_amount: 1068 })));
-    expect(ids('transfers', out.id)).toEqual([]);
-    // A record with one amount: its own date and currency.
-    const pay = income({ original_amount: 1000, original_currency: 'USD' });
-    expect(ids('incomes', pay.id)).toEqual([large.id, small.id]);
+    expect(ids('transfers', moved.id, 'half'), 'a search goes up to the whole amount received').toHaveLength(1);
+    expect(ids('transfers', moved.id, 'sent side'), 'a search skips the currency sent').toEqual([]);
+    const sentOnly = unwrap(services.transfers.create(sent(black.id, { sent_currency: 'USD', sent_amount: 1068 })));
+    expect(ids('transfers', sentOnly.id), 'a transfer that only sent received nothing to tax').toEqual([]);
+    const oneAmount = income({ original_amount: 1000, original_currency: 'USD' });
+    expect(ids('incomes', oneAmount.id), 'a record with one amount matches by its own date and currency').toEqual([
+      large.id,
+      small.id,
+    ]);
   });
 
   it('a refund of a commission and a return of a tax are no candidates, with or without a search, linked to a record or not', () => {
@@ -157,10 +166,9 @@ describe('FeeService: candidates', () => {
       expect(ids(kind), kind).toEqual([]);
       expect(ids(kind, 'back'), kind).toEqual([]);
     }
-    // One linked to another record without the fee it gives back is not offered again either.
     unwrap(services.fees.link('taxes', [returned.id], 'dividends', other.id));
     unwrap(services.fees.link('commissions', [refunded.id], 'dividends', other.id));
-    expect([ids('taxes'), ids('commissions')]).toEqual([[], []]);
+    expect([ids('taxes'), ids('commissions')], 'linked to a record without the fee it gives back').toEqual([[], []]);
   });
 
   it('the records a tax may be of: on its date and in its currency by what was received, the tax below 50% of it', () => {
@@ -170,15 +178,14 @@ describe('FeeService: candidates', () => {
     const oneSide = unwrap(
       services.transfers.create(received(white.id, { received_amount: 500, received_currency: 'USD' })),
     );
-    // What was sent has the date and the currency of the tax; what was received does not.
-    transfer({ sent_amount: 2000, sent_currency: 'USD', received_currency: 'GBP' });
-    // 150 is half of what was received.
-    transfer({ received_amount: 300, received_currency: 'USD', received_description: 'Small' });
+    const sentSideMatchesTheTax = { sent_amount: 2000, sent_currency: 'USD', received_currency: 'GBP' };
+    transfer(sentSideMatchesTheTax);
+    const taxIsHalfOfReceived = { received_amount: 300, received_currency: 'USD', received_description: 'Small' };
+    transfer(taxIsHalfOfReceived);
     const records = (table: 'incomes' | 'transfers', search?: string) =>
       unwrap(services.fees.records('taxes', due.id, table, search)).map((record) => record.id);
     expect(records('transfers')).toEqual([oneSide.id, byReceived.id]);
     expect(records('transfers', 'small')).toHaveLength(1);
-    // A search keeps the records sent no later than the tax that received no less than it in its currency.
     transfer({ received_amount: 100, received_currency: 'USD', received_description: 'Tiny' });
     transfer({ received_amount: 9000, received_currency: 'GBP', received_description: 'Tiny' });
     const enough = transfer({ received_amount: 150, received_currency: 'USD', received_description: 'Tiny' });
@@ -189,7 +196,9 @@ describe('FeeService: candidates', () => {
       received_amount: 900,
       received_description: 'Tiny',
     });
-    expect(records('transfers', 'tiny')).toEqual([enough.id]);
+    expect(records('transfers', 'tiny'), 'sent no later than the tax, received no less in its currency').toEqual([
+      enough.id,
+    ]);
     const pay = income({ original_amount: 1000, original_currency: 'USD' });
     income({ original_amount: 200, original_currency: 'USD' });
     expect(records('incomes')).toEqual([pay.id]);
@@ -232,19 +241,18 @@ describe('FeeService: candidates', () => {
       expect(offered('dividends', 0), kind).toEqual([fees.main.id, fees.unknown.id]);
       expect(offered('dividends', 1), kind).toEqual(all);
       expect(offered('investments', 0), kind).toEqual(all);
-      // Black is the account the first transfer was sent from.
-      expect(offered('transfers', 0), kind).toEqual([fees.black.id, fees.unknown.id]);
+      const sentFromBlack = 0;
+      expect(offered('transfers', sentFromBlack), kind).toEqual([fees.black.id, fees.unknown.id]);
       expect(offered('transfers', 1), kind).toEqual([fees.unknown.id]);
-      // From the fee, the same pairs.
-      const of = (feeId: number, table: keyof typeof records) =>
+      const recordsOfFee = (feeId: number, table: keyof typeof records) =>
         unwrap(services.fees.records(kind, feeId, table))
           .map((record) => record.id)
           .sort((a, b) => a - b);
-      expect(of(fees.black.id, 'incomes'), kind).toEqual([records.incomes[0].id, records.incomes[2].id]);
-      expect(of(fees.black.id, 'transfers'), kind).toEqual([records.transfers[0].id]);
-      expect(of(fees.main.id, 'dividends'), kind).toEqual(records.dividends.map((row) => row.id));
-      expect(of(fees.main.id, 'investments'), kind).toEqual([records.investments[0].id]);
-      expect(of(fees.unknown.id, 'incomes'), kind).toEqual(records.incomes.map((row) => row.id));
+      expect(recordsOfFee(fees.black.id, 'incomes'), kind).toEqual([records.incomes[0].id, records.incomes[2].id]);
+      expect(recordsOfFee(fees.black.id, 'transfers'), kind).toEqual([records.transfers[0].id]);
+      expect(recordsOfFee(fees.main.id, 'dividends'), kind).toEqual(records.dividends.map((row) => row.id));
+      expect(recordsOfFee(fees.main.id, 'investments'), kind).toEqual([records.investments[0].id]);
+      expect(recordsOfFee(fees.unknown.id, 'incomes'), kind).toEqual(records.incomes.map((row) => row.id));
       expect(services[kind].batchDelete(all).ok).toBe(true);
     }
   });
@@ -293,8 +301,8 @@ describe('FeeService: candidates', () => {
     unwrap(services.fees.link('taxes', [tax({ original_amount: 400, external: true }).id], 'incomes', inEur.id));
     const foreign = tax({ original_amount: 400, original_currency: 'USD', external: true });
     unwrap(services.fees.link('taxes', [foreign.id], 'incomes', inUsd.id));
-    // 450 is below half of 600 + 400, and not below half of 600.
-    const next = tax({ original_amount: 450 });
+    const belowHalfOf600Plus400NotOf600 = 450;
+    const next = tax({ original_amount: belowHalfOf600Plus400NotOf600 });
     expect(unwrap(services.fees.candidates('taxes', 'incomes', inEur.id)).map((fee) => fee.id)).toEqual([next.id]);
     expect(unwrap(services.fees.candidates('taxes', 'incomes', inUsd.id))).toEqual([]);
     expect(unwrap(services.fees.records('taxes', next.id, 'incomes')).map((record) => record.id)).toEqual([inEur.id]);
@@ -303,9 +311,9 @@ describe('FeeService: candidates', () => {
   it('a small External commission comes first by the whole amount of the record', () => {
     const { services, income, commission } = feesSetup();
     const paid = income({ original_amount: 100 });
-    // 10.5 is below a tenth of 100 + 10.5, and not below a tenth of 100.
-    const outside = commission({ original_amount: 10.5, external: true });
-    const direct = commission({ original_amount: 10.5 });
+    const belowTenthOf100Plus10Point5NotOf100 = 10.5;
+    const outside = commission({ original_amount: belowTenthOf100Plus10Point5NotOf100, external: true });
+    const direct = commission({ original_amount: belowTenthOf100Plus10Point5NotOf100 });
     expect(unwrap(services.fees.candidates('commissions', 'incomes', paid.id)).map((fee) => fee.id)).toEqual([
       outside.id,
       direct.id,
@@ -333,19 +341,20 @@ describe('FeeService: candidates', () => {
   it('with a search, a tax is not above the whole amount of an income: what was received plus its External fees', () => {
     const { services, income, tax } = feesSetup();
     const found = (id: number) => unwrap(services.fees.candidates('taxes', 'incomes', id, 'levy')).map((fee) => fee.id);
-    // 500 was withheld of 900, and 400 arrived.
-    const net = income({ original_amount: 400, description: 'Bonus' });
-    const outside = tax({ original_amount: 500, external: true, description: 'Levy' });
+    const grossIncome = 900;
+    const withheld = 500;
+    const net = income({ original_amount: grossIncome - withheld, description: 'Bonus' });
+    const outside = tax({ original_amount: withheld, external: true, description: 'Levy' });
     const direct = tax({ original_amount: 500, description: 'Levy' });
     expect(found(net.id)).toEqual([outside.id]);
     const records = (id: number) =>
       unwrap(services.fees.records('taxes', id, 'incomes', 'bonus')).map((record) => record.id);
     expect(records(outside.id)).toEqual([net.id]);
     expect(records(direct.id)).toEqual([]);
-    // With 300 already linked as External, a tax of 350 is within 300 + 300.
+    const withinIncomePlusLinkedExternal = 350;
     const half = income({ original_amount: 300 });
     unwrap(services.fees.link('taxes', [tax({ original_amount: 300, external: true }).id], 'incomes', half.id));
-    const next = tax({ original_amount: 350, description: 'Levy' });
+    const next = tax({ original_amount: withinIncomePlusLinkedExternal, description: 'Levy' });
     expect(found(half.id)).toContain(next.id);
   });
 });

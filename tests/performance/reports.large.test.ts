@@ -12,10 +12,8 @@ const ROWS = 55_000;
 const DAYS = 9_900;
 const LIMIT_MS = 200;
 
-/** Every day the expenses cover: `DAYS` days from 1999, the earliest expense date, to before the test clock's today. */
 const DATES = days('1999-01-01', '2026-03-14').slice(-DAYS);
 
-/** `ROWS` purchases spread evenly over `DATES`, 5 or 6 a day: 28 years. */
 function expenseRows(): string[][] {
   return Array.from({ length: ROWS }, (_, n) => [
     DATES[Math.floor((n * DAYS) / ROWS)],
@@ -27,14 +25,12 @@ function expenseRows(): string[][] {
   ]);
 }
 
-/** Runs a report and fails when the fastest of three runs takes `LIMIT_MS` or longer. */
 function timed<T>(run: () => T): T {
   const { answer, elapsed } = fastest(run);
   expect(elapsed).toBeLessThan(LIMIT_MS);
   return answer;
 }
 
-/** EUR rates against the other default currencies for every day the expenses cover. */
 function loadRates(services: ExpenseServices): void {
   const rates = DATES.flatMap((date) => [
     [date, 'EUR', 'USD', '1.1'],
@@ -44,7 +40,6 @@ function loadRates(services: ExpenseServices): void {
   services.rates.import([['date', 'from_currency', 'to_currency', 'rate'], ...rates]);
 }
 
-/** One 55,000-row dataset shared in order: the import test fills it, the next tests read it, one report per test so each reports its own duration. */
 describe('ExpenseReportService on 55,000 rows', () => {
   const services: ExpenseServices = newExpenseServices();
   const rows = expenseRows();

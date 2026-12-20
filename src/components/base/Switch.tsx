@@ -6,17 +6,13 @@ import { Tooltip } from './Tooltip';
 export type SwitchProps = {
   checked: boolean;
   onChange: (checked: boolean) => void;
-  /** Visible label next to the switch; without it, `aria-label` names the switch. */
   label?: string;
   'aria-label'?: string;
-  /** Tooltip shown on hover (works when disabled too). */
   tooltip?: string;
   disabled?: boolean;
-  /** Layout only. */
   className?: string;
 };
 
-/** Compact pill toggle switch ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function Switch({ checked, onChange, label, 'aria-label': name, tooltip, disabled, className }: SwitchProps) {
   const id = useId();
   const control = (
@@ -38,8 +34,7 @@ export function Switch({ checked, onChange, label, 'aria-label': name, tooltip, 
     </RadixSwitch.Root>
   );
 
-  // Wrap in a span when a tooltip is attached so hover still triggers when the switch itself is disabled.
-  const trigger = tooltip ? (
+  const hoverTargetEvenWhenDisabled = tooltip ? (
     <Tooltip content={tooltip}>
       <span className="inline-flex">{control}</span>
     </Tooltip>
@@ -49,7 +44,7 @@ export function Switch({ checked, onChange, label, 'aria-label': name, tooltip, 
 
   return (
     <span className={classes('inline-flex items-center gap-2', className)}>
-      {trigger}
+      {hoverTargetEvenWhenDisabled}
       {label && (
         <label
           htmlFor={id}

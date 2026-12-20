@@ -23,7 +23,6 @@ const eur2024: ReportScope = { year: 2024, currency: 'EUR', currencySymbol: '€
 const ok = <T,>(data: T): Result<T> => ({ ok: true, data });
 const failed: Result<never> = { ok: false, issues: [{ field: 'currency', message: 'No rate' }] };
 
-/** A promise the test resolves when it wants the call to answer. */
 function deferred<T>() {
   let resolve!: (value: T) => void;
   const promise = new Promise<T>((res) => {
@@ -32,8 +31,7 @@ function deferred<T>() {
   return { promise, resolve };
 }
 
-/** Counts the reads of the year list. */
-function installYears() {
+function installYearsCountingReads() {
   const calls = { list: 0 };
   installFakeApi({
     years: {
@@ -46,7 +44,6 @@ function installYears() {
   return calls;
 }
 
-/** Renders `useYearReport` with a scope the test changes. */
 async function mount(scope: ReportScope, calls: YearCalls<Data>) {
   const out: { current?: YearReport<Data> } = {};
   function Probe({ scope }: { scope: ReportScope }) {
@@ -58,8 +55,8 @@ async function mount(scope: ReportScope, calls: YearCalls<Data>) {
 }
 
 describe('useYearReport', () => {
-  it('a load asks the year list once and every answer keeps the currency it was asked in', async () => {
-    const years = installYears();
+  it('a load asks the year list once and every answer keeps the currency it was asked in, also while another currency loads', async () => {
+    const years = installYearsCountingReads();
     const requests: YearRequest[] = [];
     const usd = deferred<Result<Summary>>();
     const { report, update } = await mount(eur2025, {
@@ -101,7 +98,6 @@ describe('useYearReport', () => {
     expect(report().scopeKey).toBe('2025-EUR');
     expect(report().years).toEqual({ period: list[2], range: { from: 2023, to: 2025 } });
 
-    // While another currency loads, what is shown keeps the currency it was asked in.
     await update(usd2025);
     await expect.poll(() => years.list).toBe(2);
     expect(report().scopeKey).toBe('2025-USD');
@@ -113,7 +109,7 @@ describe('useYearReport', () => {
   });
 
   it('what a call answered is kept also when it has nothing to show, and dropped when it fails', async () => {
-    installYears();
+    installYearsCountingReads();
     let answer: Result<Summary> = ok({ period: list[2], rows: [] });
     const { report } = await mount(eur2025, {
       summary: { load: () => Promise.resolve(answer), isEmpty: (summary) => summary.rows.length === 0 },
@@ -131,7 +127,7 @@ describe('useYearReport', () => {
   });
 
   it('the period of an earlier scope is never shown for the open one', async () => {
-    installYears();
+    installYearsCountingReads();
     const second = deferred<Result<Summary>>();
     const { report, update } = await mount(eur2025, {
       summary: {

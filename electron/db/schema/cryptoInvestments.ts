@@ -7,10 +7,6 @@ import { investmentOperations } from './enums';
 import { convertibleTable, convertedTable } from './baseConverted';
 import { transactionOrder } from './transactionOrder';
 
-/**
- * Buys and sales of crypto currencies at a crypto exchange; `original_amount` is the money paid for a buy or received
- * for a sale, without fees.
- */
 export const cryptoInvestments = convertibleTable(
   'crypto_investments',
   {
@@ -23,7 +19,6 @@ export const cryptoInvestments = convertibleTable(
     operation: text('operation', { enum: investmentOperations }).notNull(),
     quantity: real('quantity').notNull(),
     description: text('description'),
-    /** The transaction the trade was made of; none for a trade typed by hand. */
     transaction_id: integer('transaction_id').references(() => transactions.id),
   },
   (t) => [
@@ -35,11 +30,6 @@ export const cryptoInvestments = convertibleTable(
 
 export const cryptoInvestmentsConverted = convertedTable(cryptoInvestments, 'crypto_investments_converted');
 
-/**
- * Crypto investments with their converted amounts, the price (the amount divided by the quantity, to eight
- * decimals), and the price converted: the converted amount divided by the quantity, null when the amount could not
- * be converted.
- */
 export const cryptoInvestmentsView = sqliteView('crypto_investments_list').as((qb) =>
   qb
     .select({

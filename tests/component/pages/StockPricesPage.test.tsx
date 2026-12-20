@@ -8,7 +8,6 @@ import type { ApiStubs } from '../fake-api';
 
 type PriceRow = Awaited<ReturnType<Api['stockPrices']['list']>>['items'][number];
 
-/** A stored close of 2025: VT closed at 116.3 USD. */
 const price = (id: number, fields: Partial<PriceRow> = {}): PriceRow => ({
   id,
   date: '2025-03-10',
@@ -22,13 +21,11 @@ const price = (id: number, fields: Partial<PriceRow> = {}): PriceRow => ({
   ...fields,
 });
 
-/** A `stockPrices.list` that answers with these rows and records every request. */
 const listStub = (items: PriceRow[] = [price(1)]) =>
   vi.fn<Api['stockPrices']['list']>(() =>
     Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }),
   );
 
-/** Sets `window.api` with a list of one price, the stocks VT and BNDX with prices, the stocks of Stocks, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
@@ -58,7 +55,6 @@ const installApi = (stubs: ApiStubs = {}) =>
     },
   });
 
-/** The page for 2025. */
 const page = (props: Partial<StockPricesPageProps> = {}) => (
   <StockPricesPage scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }} {...props} />
 );

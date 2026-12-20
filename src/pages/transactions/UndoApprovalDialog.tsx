@@ -6,19 +6,12 @@ import { countOf, formatNumber } from '../../format/formatters';
 import { recordCounts } from './links';
 
 export type UndoApprovalDialogProps = {
-  /** What the undo does. */
   counts: UndoApprovalCounts;
-  /** The undo of one transaction, from its details. */
   one: boolean;
-  /** Resolves to an error message, or `null` when done; the caller then closes the dialog. */
   onUndo: () => Promise<string | null>;
   onClose: () => void;
 };
 
-/**
- * What an undo deletes, makes again, restores, and gives its previous category, and what stays, a line each; a line of
- * nothing is left out.
- */
 function linesOf({
   restored,
   linked,
@@ -60,7 +53,6 @@ function linesOf({
   ];
 }
 
-/** Asks before an undo of approvals (user-interface.md 5.22). */
 export function UndoApprovalDialog({ counts, one, onUndo, onClose }: UndoApprovalDialogProps) {
   const { saving, message, save } = useSave(async () => {
     const error = await onUndo();

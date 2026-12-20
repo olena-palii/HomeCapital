@@ -19,8 +19,8 @@ describe('ExpenseReportService.topExpenses', () => {
     });
     spend(services, food, '2026-03-01', 50);
     spend(services, food, '2026-03-01', 25);
-    // Unconverted expense should be ignored even with large original_amount.
-    spend(services, food, '2026-03-01', 99999, { original_currency: 'CZK' });
+    const largeUnconvertedIgnored = 99999;
+    spend(services, food, '2026-03-01', largeUnconvertedIgnored, { original_currency: 'CZK' });
 
     const rows = unwrap(services.reports.topExpenses({ currency: 'UAH', from: '2026-01-01', to: '2026-12-31' }));
     expect(rows).toEqual([

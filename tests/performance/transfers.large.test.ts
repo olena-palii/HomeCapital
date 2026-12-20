@@ -9,10 +9,8 @@ const HEADER = [
   ...['to_institution', 'to_account', 'received_date', 'received_amount', 'received_currency'],
 ];
 const CURRENCIES = ['EUR', 'USD', 'UAH', 'CZK'];
-/** The days the transfers are spread over: a year before the test clock's today. */
 const DATES = days('2025-03-01', '2026-02-28');
 
-/** `count` transfers with both sides, each side to be converted into every other default currency. */
 function transferRows(count: number): string[][] {
   return Array.from({ length: count }, (_, n) => {
     const date = DATES[n % DATES.length];
@@ -22,7 +20,6 @@ function transferRows(count: number): string[][] {
   });
 }
 
-/** EUR rates against the other default currencies for every day the transfers cover. */
 function loadRates(services: Services): void {
   const rates = DATES.flatMap((date) => [
     [date, 'EUR', 'USD', '1.1'],
@@ -34,7 +31,6 @@ function loadRates(services: Services): void {
 
 const COUNT = 10_000;
 
-/** One 10,000-transfer dataset shared in order: the import test fills it, the list test reads it. */
 describe('TransferService on 10,000 transfers', () => {
   const { services, mono, black } = setup();
 
@@ -77,7 +73,6 @@ describe('TransferService on 10,000 transfers', () => {
       expect(services.transfers.import([header, ...rows])).toMatchObject({ imported: COUNT, failed: 0 });
       const out = addTransfer(services, sent(black.id, { sent_date: '2025-06-01' }));
       const { answer: result, elapsed } = fastest(() => services.transfers.candidates(out.id));
-      // The transfers received in the eleven days from the date of the transfer.
       expect(result).toMatchObject({ ok: true });
       expect(result.ok && result.data.length).toBeGreaterThan(250);
       expect(result.ok && result.data.length).toBeLessThan(350);

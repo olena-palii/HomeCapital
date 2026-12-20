@@ -5,20 +5,17 @@ import { debtStatusViews, differenceName, directionViews } from '../shared/debt-
 import type { DebtDirection } from '../shared/debt-views';
 import type { DebtCostLine, DebtCostRow, DebtHistoryPoint, DebtListRow, DebtSpotlight } from '@services';
 
-/** The color of a direction in the charts of the Debts report. */
 export const DIRECTION_COLORS: Record<DebtDirection, string> = {
   borrowed: chartSeriesColors.borrowed,
   lent: chartSeriesColors.lent,
 };
 
-/** The tone of a difference: what a debt cost is bad, what it earned good, what was forgiven bad for Lent only. */
 function differenceTone(direction: DebtDirection, difference: number | null): 'success' | 'danger' | null {
   if (difference === null || Math.abs(difference) < 0.005) return null;
   if (direction === 'borrowed') return difference > 0 ? 'danger' : 'success';
   return difference > 0 ? 'success' : 'danger';
 }
 
-/** The percent of a difference of Amount; `null` without an Amount above zero. */
 function percentOf(row: Pick<DebtListRow, 'amount' | 'difference'>): number | null {
   return row.difference === null || row.amount <= 0 ? null : (row.difference / row.amount) * 100;
 }
@@ -53,7 +50,6 @@ const amountColumn = (
   value: (row) => row[key],
 });
 
-/** The columns of Open Debts. */
 export function openDebtColumns(currency: string): ReportColumn<DebtListRow>[] {
   return [
     nameColumn,
@@ -80,7 +76,6 @@ export function openDebtColumns(currency: string): ReportColumn<DebtListRow>[] {
   ];
 }
 
-/** The columns of Closed Debts. */
 export function closedDebtColumns(currency: string): ReportColumn<DebtListRow>[] {
   return [
     nameColumn,
@@ -123,21 +118,13 @@ export function closedDebtColumns(currency: string): ReportColumn<DebtListRow>[]
   ];
 }
 
-/** A row of Debt Cost Spotlight: the debts of a direction closed in the period, or those open at its end. */
 export type DebtCostTableRow = DebtCostRow & {
   key: string;
   label: string;
   direction: DebtDirection;
-  /** The open debts with an expected difference, the largest percent first; none for the closed ones. */
   debts: DebtCostLine[];
 };
 
-/**
- * The rows of Debt Cost Spotlight: the closed debts by direction, then the open ones with an expected difference;
- * only those with a debt, and Lent only when shown.
- * @param spotlight - of the summary.
- * @param hasLent - whether the Lent parts are shown.
- */
 export function debtCostRows(spotlight: DebtSpotlight, hasLent: boolean): DebtCostTableRow[] {
   const directions: DebtDirection[] = hasLent ? ['borrowed', 'lent'] : ['borrowed'];
   const closed = directions.map((direction) => ({
@@ -156,12 +143,10 @@ export function debtCostRows(spotlight: DebtSpotlight, hasLent: boolean): DebtCo
   return [...closed, ...open].filter((row) => row.count > 0);
 }
 
-/** The name of a difference of a direction: Cost, Earned, or Forgiven; none for zero. */
 function costName(direction: DebtDirection, difference: number): string {
   return Math.abs(difference) < 0.005 ? '' : differenceName({ direction, difference });
 }
 
-/** The columns of Debt Cost Spotlight. */
 export function debtCostColumns(currency: string): ReportColumn<DebtCostTableRow>[] {
   return [
     {
@@ -199,7 +184,6 @@ export function debtCostColumns(currency: string): ReportColumn<DebtCostTableRow
   ];
 }
 
-/** The columns of the open debts of a row of Debt Cost Spotlight. */
 export function debtCostLineColumns(direction: DebtDirection): ReportColumn<DebtCostLine>[] {
   const tone = (line: DebtCostLine) => differenceTone(direction, line.difference);
   return [
@@ -211,10 +195,8 @@ export function debtCostLineColumns(direction: DebtDirection): ReportColumn<Debt
   ];
 }
 
-/** A year of the table of Debts History, of one direction. */
 export type DebtHistoryRow = { key: string; year: number; partial: boolean } & DebtHistoryPoint['borrowed'];
 
-/** The columns of the table of Debts History. */
 export function debtHistoryColumns(currency: string, direction: DebtDirection): ReportColumn<DebtHistoryRow>[] {
   const amount = (key: 'rest' | 'new' | 'repaid', header: string): ReportColumn<DebtHistoryRow> => ({
     key,

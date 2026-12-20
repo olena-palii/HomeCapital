@@ -77,7 +77,6 @@ const TIMELINE_MODE_OPTIONS = [
   { value: 'savings' as const, label: 'Savings Deployment' },
 ];
 
-/** The five parts of gross income, always in this fixed order and color. */
 const CASH_FLOW_PARTS: readonly { key: CashFlowPartKey; name: string; color: string }[] = [
   { key: 'expenses', name: 'Expenses', color: chartSeriesColors.expenses },
   { key: 'taxes', name: 'Taxes', color: chartSeriesColors.taxes },
@@ -101,7 +100,6 @@ const TREND_META: Record<CashFlowTrendKey, { name: string; color: string; favora
   liquid_cash: { name: 'Liquid Cash', color: chartSeriesColors.liquidCash, favorable: 'up' },
 };
 
-/** Whether a set of cash flow amounts has no recorded flows. */
 function isZeroFlows(amounts: CashFlowAmounts): boolean {
   return (
     amounts.gross_income === 0 &&
@@ -112,7 +110,6 @@ function isZeroFlows(amounts: CashFlowAmounts): boolean {
   );
 }
 
-/** Subtitle for Gross Income Breakdown: Net Income and Net Savings with their share of Gross Income. */
 function breakdownSubtitle(summary: WithCurrency<CashFlowSummaryReport> | undefined): string | undefined {
   if (!summary) return undefined;
   const netInc = withSymbol(formatCompactAmount(summary.net_income), summary.symbol);
@@ -124,7 +121,6 @@ function breakdownSubtitle(summary: WithCurrency<CashFlowSummaryReport> | undefi
   return `Net Income ${netInc}${netIncPct} · Net Savings ${netSav}${netSavPct}`;
 }
 
-/** Donut slices for the five gross income parts in fixed order, omitting parts at or below zero. */
 function breakdownSlicesOf(summary: CashFlowSummaryReport): DonutSlice[] {
   const byKey = new Map(summary.breakdown.map((item) => [item.key, item]));
   return CASH_FLOW_PARTS.flatMap((part) => {
@@ -143,7 +139,6 @@ function breakdownSlicesOf(summary: CashFlowSummaryReport): DonutSlice[] {
   });
 }
 
-/** Parts below zero that cannot be drawn in a donut or ranked bars chart. */
 function negativePartsOf(
   amounts: CashFlowAmounts,
   parts: readonly { key: CashFlowPartKey; name: string }[],
@@ -151,7 +146,6 @@ function negativePartsOf(
   return parts.filter((part) => amounts[part.key] < 0).map((part) => ({ name: part.name, amount: amounts[part.key] }));
 }
 
-/** Waterfall steps for either yearly totals or monthly whole-month averages. */
 function waterfallStepsOf(summary: WithCurrency<CashFlowSummaryReport>, mode: WaterfallMode): WaterfallStep[] {
   const src = mode === 'monthly' ? summary.monthly_average : summary;
   const { symbol } = summary;
@@ -217,13 +211,11 @@ const GROSS_SPLIT_PARTS: readonly {
   { key: 'net_savings', name: 'Net Savings', color: chartSeriesColors.netSavings },
 ];
 
-/** Series definition for the Monthly Cash Flow Timeline chart. */
 function timelineSeries(mode: TimelineMode): StackedBarSeries[] {
   const parts = mode === 'gross' ? GROSS_SPLIT_PARTS : SAVINGS_PARTS;
   return parts.map(({ key, name, color }) => ({ key, name, color }));
 }
 
-/** Builds stacked bar points for Monthly Cash Flow Timeline, including negative values drawn below zero. */
 function timelinePointsOf(timeline: WithCurrency<CashFlowTimelineReport>, mode: TimelineMode): StackedBarPoint[] {
   const { symbol } = timeline;
 
@@ -293,7 +285,6 @@ function timelinePointsOf(timeline: WithCurrency<CashFlowTimelineReport>, mode: 
   });
 }
 
-/** Builds stacked bar points for Cash Flow History, including negative values drawn below zero. */
 function historyPointsOf(points: CashFlowHistoryPoint[], symbol: string): StackedBarPoint[] {
   return points.map((point) => {
     const values: Record<string, number> = {};
@@ -350,12 +341,10 @@ function historyPointsOf(points: CashFlowHistoryPoint[], symbol: string): Stacke
   });
 }
 
-/** Converts backend `CashFlowTrends` rows to `CategorySparklineItem[]` with per-item favorable directions. */
 function trendItemsOf(trends: CashFlowTrends, selectedYear: number): CategorySparklineItem[] {
   return trendItems(trends.rows, (key) => TREND_META[key], selectedYear);
 }
 
-/** Reports → Cash Flow ([user-interface.md 6.5](../../docs/user-interface.md#65-reports-cash-flow)). */
 export function CashFlowReportPage({ scope, onOpenCurrencies }: CashFlowReportPageProps) {
   const { year, currency } = scope;
 

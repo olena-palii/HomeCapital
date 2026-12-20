@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { newServices } from './helpers';
 
-/** Services with VT (equities, USD), BNDX (bonds, EUR), GLD (commodities), and AAPL without an asset class. */
 function setup() {
   const services = newServices();
   unwrap(services.stocks.create({ ticker: 'VT', asset_class: 'equities', currency: 'USD' }));

@@ -7,7 +7,6 @@ import { DebtsPage } from '../../../src/pages/DebtsPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 
-/** A listed debt: Lent 500 EUR from 2026-03-01, nothing repaid, open, without an opening transaction. */
 const debt = (id: number, name: string, values: Partial<DebtRow> = {}): DebtRow => ({
   id,
   name,
@@ -43,21 +42,18 @@ const rows = [
   debt(3, 'Oleh', { status: 'overdue', deadline: '2026-03-10' }),
 ];
 
-/** A `debts.list` that answers with these rows and records every request. */
 const listStub = (items: DebtRow[] = rows) =>
   vi.fn<Api['debts']['list']>(() => Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }));
 
-/** The currencies the Currency field offers. */
-const currencies = {
+const currencyFieldOptions = {
   list: () => Promise.resolve({ items: [{ code: 'EUR', name: 'Euro' }], total: 1, totalPages: 1, page: 1, size: 1 }),
   defaultCodes: () => Promise.resolve(['EUR']),
 } as unknown as Partial<Api['currencies']>;
 
 const installApi = (methods: Partial<Api['debts']>, other: Parameters<typeof installFakeApi>[0] = {}) =>
-  installFakeApi({ debts: { list: listStub(), ...methods }, currencies, ...other });
+  installFakeApi({ debts: { list: listStub(), ...methods }, currencies: currencyFieldOptions, ...other });
 
-/** The texts of the cells of each row, without the cell of the checkbox that selects it. */
-const cellsOf = (table: Element) =>
+const filledCellTextsOf = (table: Element) =>
   [...table.querySelectorAll('tbody tr')]
     .map((row) => [...row.querySelectorAll('td')].map((cell) => cell.textContent).filter((text) => text !== ''))
     .filter((cells) => cells.length > 0);
@@ -89,7 +85,7 @@ describe('Debts page', () => {
       'Status',
       'Closed On',
     ]);
-    expect(cellsOf(table.element())).toEqual([
+    expect(filledCellTextsOf(table.element())).toEqual([
       ['Anna 2026-03', 'Lent', 'EUR', '500.00', '500.00', '300.00', '60.0%', '2026-03-01', '2026-06-01', 'Open'],
       [
         'Loan iPhone',
@@ -105,7 +101,6 @@ describe('Debts page', () => {
       ],
       ['Oleh', 'Lent', 'EUR', '500.00', '500.00', '0.00', '0.0%', '2026-03-01', '2026-03-10', 'Overdue'],
     ]);
-    // Only the amount of the debt without an opening transaction has the warning.
     expect(table.getByRole('img', { name: 'No opening transaction' }).elements()).toHaveLength(1);
     expect(table.getByRole('progressbar', { name: 'Progress' }).elements()).toHaveLength(3);
     expect(list.mock.calls[0]?.[0]).toMatchObject({ sortBy: 'name', sortOrder: 'asc' });
@@ -221,7 +216,7 @@ describe('Debt Details', () => {
     rate_match: 'exact',
   };
 
-  it('shows the values, the sections Opening and Repayments, and opens the transaction of a line', async () => {
+  it('shows the values, Opening with the money out and Repayments with the money in, the percent instead of a progress bar, and opens the transaction of a line', async () => {
     await page.viewport(1280, 800);
     const records = vi.fn<Api['debts']['records']>(() => Promise.resolve([opening, repayment]));
     installApi({ records });
@@ -238,10 +233,8 @@ describe('Debt Details', () => {
     await expect.element(opened.getByRole('button', { name: '2026-03-01 · Anna' })).toBeVisible();
     await expect.element(opened.getByText('-500.00 EUR')).toBeVisible();
     const repaid = panel.getByRole('region', { name: 'Repayments' });
-    // Money out opened the lent debt, money in repaid it.
     await expect.element(repaid.getByText(/^\+330\.00 USD/)).toBeVisible();
     await expect.element(repaid.getByText('+300.00 EUR')).toBeVisible();
-    // The progress bar is in the table; the details say the percent.
     expect(panel.getByRole('progressbar').elements()).toHaveLength(0);
     await expect.element(panel.getByText('60.0%')).toBeVisible();
     const terms = [...panel.element().querySelectorAll('dt')].map((dt) => dt.textContent);
@@ -307,14 +300,18 @@ describe('Debt Details', () => {
 
   it('the panel changes all at once from one debt to another, and the warning keeps the height of its row', async () => {
     await page.viewport(1280, 800);
-    // The records of each debt; those of the closed loan, in another currency than the debt, load late.
-    const linesOf: Record<number, DebtRecordLine[]> = {
+    const closedLoanInOtherCurrency = 2;
+    const LATE_RECORDS_MS = 300;
+    const recordsOfDebt: Record<number, DebtRecordLine[]> = {
       1: [opening],
       2: [{ ...repayment, id: 3, original_currency: 'EUR', amount: 1000 }],
       3: [],
     };
     const records = vi.fn<Api['debts']['records']>(
-      (id) => new Promise((resolve) => setTimeout(() => resolve(linesOf[id]), id === 2 ? 300 : 0)),
+      (id) =>
+        new Promise((resolve) =>
+          setTimeout(() => resolve(recordsOfDebt[id]), id === closedLoanInOtherCurrency ? LATE_RECORDS_MS : 0),
+        ),
     );
     installApi({ records });
     const screen = await render(<DebtsPage />);
@@ -330,14 +327,14 @@ describe('Debt Details', () => {
     await expect
       .element(panel.getByRole('region', { name: 'Opening' }).getByText('No opening transaction'))
       .toBeVisible();
-    // The warning before the amount of a debt added by hand moves no row below it.
-    expect(tops().slice(0, 10)).toEqual(opened.slice(0, 10));
+    const rowTopsWithWarning = tops();
+    expect(rowTopsWithWarning.slice(0, 10)).toEqual(opened.slice(0, 10));
 
     await table.getByText('Anna 2026-03').click();
     await expect.element(panel.getByRole('region', { name: 'Opening' }).getByText('-500.00 EUR')).toBeVisible();
     await table.getByText('Loan iPhone').click();
-    // While the records of the loan load, the panel shows the debt before as it was: its records in its currency.
-    await new Promise((resolve) => setTimeout(resolve, 100));
+    const whileLoanRecordsLoad = new Promise((resolve) => setTimeout(resolve, 100));
+    await whileLoanRecordsLoad;
     expect(panel.getByText(/UAH/).elements()).toHaveLength(0);
     await expect.element(panel.getByRole('region', { name: 'Opening' }).getByText('-500.00 EUR')).toBeVisible();
     await expect.element(panel.getByText(/1,000\.00 UAH/)).toBeVisible();

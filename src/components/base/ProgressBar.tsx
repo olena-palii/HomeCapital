@@ -1,17 +1,12 @@
 import { classes } from '../../styles/classes';
 
 export type ProgressBarProps = {
-  /** The percent reached, 0 to 100 and above; the bar is full from 100. */
   value: number;
-  /** The percent as the page shows it after the bar: `60.0%`. */
   label: string;
-  /** Names the bar for assistive technology: "Progress". */
   'aria-label': string;
-  /** Layout only. */
   className?: string;
 };
 
-/** A thin bar of how much of a whole is reached, with its percent after it ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function ProgressBar({ value, label, 'aria-label': ariaLabel, className }: ProgressBarProps) {
   const width = Math.max(0, Math.min(100, value));
   return (

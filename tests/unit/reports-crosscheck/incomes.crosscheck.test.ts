@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { newIncomeReportServices, unwrap, YEAR } from '../income-reports/helpers';
 
-/**
- * One set of incomes and dividends: categories with and without a rate, passive incomes, refunds, External charges,
- * charges on an account, linked taxes, direct taxes, and a record and a fee without a rate.
- */
 function incomesData() {
   const setup = newIncomeReportServices();
   const { category, income, dividend, tax, commission, account } = setup;
@@ -35,12 +31,11 @@ function incomesData() {
 }
 
 describe('Incomes in several reports', () => {
-  it('totals gives the gross, incomes, dividends, active, passive, expected tax, and passive expected tax of a period, equal to the totals of the summary of that period', () => {
+  it('totals gives the gross, incomes, dividends, active, passive, and expected tax of a period, equal to the totals of the summary of that period, and the passive expected tax, which the summary does not show', () => {
     const { reports, services } = incomesData();
     for (const period of [YEAR, { ...YEAR, to: '2025-06-15' }, { ...YEAR, from: '2025-05-01' }]) {
       const summary = unwrap(reports.summary(period));
       const totals = services.incomeReports.totals({ from: period.from, to: period.to }, period.currency);
-      // The summary does not show the passive expected tax: its value is checked for the whole year below.
       expect(totals).toMatchObject({
         gross: summary.totals.total,
         incomes: summary.rows.filter((row) => row.source === 'incomes').reduce((sum, row) => sum + row.total, 0),

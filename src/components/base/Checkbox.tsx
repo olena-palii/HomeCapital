@@ -6,17 +6,13 @@ import { classes, focusRing } from '../../styles/classes';
 
 export type CheckboxProps = {
   checked: CheckedState;
-  /** The new state: a click on a partly selected checkbox checks it. */
   onChange: (checked: boolean) => void;
-  /** The visible label; without it, `aria-label` names the checkbox. */
   label?: string;
   'aria-label'?: string;
   disabled?: boolean;
-  /** Layout only. */
   className?: string;
 };
 
-/** Checkbox with a label that also toggles it ([user-interface.md 2](../../../docs/user-interface.md#2-components)). */
 export function Checkbox({ checked, onChange, label, 'aria-label': name, disabled, className }: CheckboxProps) {
   const id = useId();
   return (

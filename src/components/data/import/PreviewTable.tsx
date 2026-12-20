@@ -2,16 +2,10 @@ import { EmptyState } from '../../base';
 import { CellContent } from '../table-cells';
 
 export type PreviewTableProps = {
-  /** Header of each column. */
   columns: string[];
-  /** The cells of each row, one per column. */
   rows: string[][];
 };
 
-/**
- * A small plain table of cells as text, cut when long, headed like the data table; it scrolls sideways when wider than
- * the dialog. Without rows it shows the empty state of a table under its header.
- */
 export function PreviewTable({ columns, rows }: PreviewTableProps) {
   return (
     <div className="overflow-x-auto rounded-md border border-border">

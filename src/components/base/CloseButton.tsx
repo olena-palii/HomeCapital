@@ -4,18 +4,11 @@ import { classes, focusRing } from '../../styles/classes';
 import { Tooltip } from './Tooltip';
 
 export type CloseButtonProps = Omit<ButtonHTMLAttributes<HTMLButtonElement>, 'children'> & {
-  /** Accessible name: "Close" by default, or what it closes or clears, such as "Close filters". */
   label?: string;
-  /** `md`, with a 20px icon, closes a dialog or a panel; `sm`, with a 16px icon, sits in a row of controls. */
   size?: 'md' | 'sm';
-  /** Shows the label as a tooltip, where the button is not at the corner of a window. */
   tooltip?: boolean;
 };
 
-/**
- * The X that closes or clears something ([user-interface.md 2](../../../docs/user-interface.md#2-components)):
- * a faint icon that darkens on hover, without a background. Every X of the app is this button.
- */
 export function CloseButton({
   label = 'Close',
   size = 'md',

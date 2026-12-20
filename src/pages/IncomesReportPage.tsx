@@ -87,7 +87,6 @@ type RowTopEntry = { status: 'ready'; items: TopIncomeRow[] } | { status: 'error
 
 export type IncomesReportPageProps = {
   scope: ReportScope;
-  /** Opens a page of Data with filters; `view` is where the user was, to come back to. */
   onOpenData?: (link: ReportLink, view: ReportView) => void;
   onOpenCurrencies?: () => void;
 };
@@ -119,7 +118,6 @@ const HISTORY_MODE_OPTIONS = [
   { value: 'tax' as const, label: 'Net / Tax' },
 ];
 
-/** Converts a backend income donut slice to the chart's slice shape; "Other" uses the fixed gray color. */
 function toDonutSlice(slice: IncomeSlice, colors: ReadonlyMap<string, string>): DonutSlice {
   if (slice.source === null) {
     return {
@@ -142,7 +140,6 @@ function toDonutSlice(slice: IncomeSlice, colors: ReadonlyMap<string, string>): 
   };
 }
 
-/** Converts a backend top income row into the display card item shape, with a ticker badge for dividends. */
 function toTopRecordItem(row: TopIncomeRow, colors: ReadonlyMap<string, string>): TopRecordItem {
   const rowKey = incomeRowKey(row);
   return {
@@ -163,23 +160,14 @@ function toTopRecordItem(row: TopIncomeRow, colors: ReadonlyMap<string, string>)
   };
 }
 
-/**
- * The category chart's state of the summary: empty when no row has positive income (e.g. net reversals), though
- * Income Breakdown still lists them.
- */
 function categoryChartOf<T extends Pick<IncomeSummaryReport, 'slices'>>(summary: ReportData<T>): ReportData<T> {
   if (summary.status === 'ready' && summary.data.slices.length === 0) return { status: 'empty' };
   if (summary.status === 'loading' && summary.previous?.slices.length === 0) return { status: 'loading' };
   return summary;
 }
 
-/** Passive Income Spotlight content: the summary's passive totals with the largest passive payouts. */
 type PassiveSpotlight = WithCurrency<Pick<IncomeSummaryReport, 'structure' | 'is_partial'> & { items: TopIncomeRow[] }>;
 
-/**
- * Combines `summary` and `top` states into the Passive Income Spotlight section state: empty when there is no passive
- * income in the period.
- */
 function passiveSpotlightOf(
   summary: ReportData<WithCurrency<IncomeSummaryReport>>,
   top: ReportData<WithCurrency<{ items: TopIncomeRow[] }>>,
@@ -200,7 +188,6 @@ function passiveSpotlightOf(
   return { status: 'loading', previous: { ...prevSummary, items: prevItems } };
 }
 
-/** Subtitle for Incomes by Category: active source count and top-2 concentration when at least 2 sources exist. */
 function categorySubtitle(summary: IncomeSummaryReport | undefined): string | undefined {
   if (!summary) return undefined;
   const active = summary.rows.filter((r) => r.total > 0).sort((a, b) => b.total - a.total);
@@ -211,7 +198,6 @@ function categorySubtitle(summary: IncomeSummaryReport | undefined): string | un
   return `${base} · Top 2 (${active[0].category}, ${active[1].category}) account for ${formatPercent(topTwoShare)}`;
 }
 
-/** Combines `summary` and `monthly` states into the unified Income Breakdown section state. */
 function breakdownOf(
   summary: ReportData<WithCurrency<IncomeSummaryReport>>,
   monthly: ReportData<WithCurrency<IncomeMonthlySummaryReport>>,
@@ -254,7 +240,6 @@ function breakdownOf(
   return { status: 'loading' };
 }
 
-/** Ranked bar items for positive income rows, largest first. */
 function rankedBarsOf(summary: IncomeSummaryReport, colors: ReadonlyMap<string, string>): RankedBarItem[] {
   return summary.rows
     .filter((row) => row.total > 0)
@@ -272,7 +257,6 @@ function rankedBarsOf(summary: IncomeSummaryReport, colors: ReadonlyMap<string, 
     });
 }
 
-/** Series definition for the Monthly Income Timeline chart. */
 function timelineSeries(mode: TimelineMode): StackedBarSeries[] {
   if (mode === 'passive') {
     return [
@@ -289,7 +273,6 @@ function timelineSeries(mode: TimelineMode): StackedBarSeries[] {
   return [{ key: 'total', name: 'Total', color: chartSeriesColors.total }];
 }
 
-/** Chart points for Monthly Income Timeline. */
 function timelinePoints(timeline: WithCurrency<IncomeTimelineReport>, mode: TimelineMode): StackedBarPoint[] {
   const series = timelineSeries(mode);
   return timeline.points.map((point) => {
@@ -325,7 +308,6 @@ function timelinePoints(timeline: WithCurrency<IncomeTimelineReport>, mode: Time
   });
 }
 
-/** Series definition for the Income History stacked bar chart. */
 function historySeries(mode: HistoryMode): StackedBarSeries[] {
   if (mode === 'tax') {
     return [
@@ -339,7 +321,6 @@ function historySeries(mode: HistoryMode): StackedBarSeries[] {
   ];
 }
 
-/** Chart points for Income History, including favorable-up YoY labels and annualized projection caps on partial years. */
 function historyPoints(points: IncomeHistoryPoint[], symbol: string, mode: HistoryMode): StackedBarPoint[] {
   const series = historySeries(mode);
   return points.map((point) => {
@@ -373,7 +354,6 @@ function historyPoints(points: IncomeHistoryPoint[], symbol: string, mode: Histo
   });
 }
 
-/** Builds ranked sparkline items from `categoryHistory`, labeling each card with the years `growth_percent` compares. */
 function sparklineItemsOf(
   ch: IncomeCategoryHistory,
   partialYear: number | null,
@@ -429,7 +409,6 @@ function sparklineItemsOf(
   return rowItems;
 }
 
-/** Reports → Incomes ([user-interface.md 6.2](../../docs/user-interface.md#62-reports-incomes)). */
 export function IncomesReportPage({ scope, onOpenData, onOpenCurrencies }: IncomesReportPageProps) {
   const { year, currency } = scope;
   const scopeKey = `${year}-${currency}`;
@@ -494,7 +473,6 @@ export function IncomesReportPage({ scope, onOpenData, onOpenCurrencies }: Incom
     },
   });
 
-  /** Opens Data → Incomes with `filter`, remembering where the user was scrolled on the report. */
   const openIncomes = onOpenData
     ? (filter: IncomeInitialFilter) => {
         const container = rootRef.current ? findScrollContainer(rootRef.current) : null;
@@ -502,7 +480,6 @@ export function IncomesReportPage({ scope, onOpenData, onOpenCurrencies }: Incom
       }
     : undefined;
 
-  /** Opens Data → Dividends with `filter`, remembering where the user was scrolled on the report. */
   const openDividends = onOpenData
     ? (filter: DividendInitialFilter) => {
         const container = rootRef.current ? findScrollContainer(rootRef.current) : null;
@@ -529,7 +506,6 @@ export function IncomesReportPage({ scope, onOpenData, onOpenCurrencies }: Incom
 
   const columns = useMemo(() => incomeBreakdownColumns({ currency, mode: breakdownMode }), [currency, breakdownMode]);
 
-  // On-demand fetch of the top 5 records for the currently expanded row, cached per scope + refresh.
   const expandedCacheKey = selectedRowKey !== null ? `${year}-${currency}-${refreshGen}-${selectedRowKey}` : null;
   const expandedPeriod = summaryShown?.period;
   const expandedCached = expandedCacheKey !== null ? rowTopCache[expandedCacheKey] : undefined;

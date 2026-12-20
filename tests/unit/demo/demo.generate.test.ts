@@ -3,7 +3,6 @@ import { TODAY, demoOf } from './helpers';
 
 type Demo = ReturnType<typeof demoOf>;
 
-/** Every transaction of the demo, oldest first, by its values. */
 function transactionsOf(services: Demo) {
   return services.transactions
     .list({ size: 100000, sortBy: 'date', sortOrder: 'asc' })

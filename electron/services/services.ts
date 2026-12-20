@@ -140,36 +140,21 @@ import { DebtReportService } from './debt-reports';
 import { DebtRecordService } from './debt-records';
 import type { ChooseFolder } from './data-transfer';
 
-/** A source of stock prices that is never reached. */
-const NO_PRICES: StockPricesClient = {
+const UNREACHABLE_PRICES_CLIENT: StockPricesClient = {
   fetchCloses: () => Promise.reject(new ClientError('offline', 'No source of stock prices')),
 };
 
-/**
- * Builds every service on one database. Build one set per database: converted services subscribe to rate and
- * default-currency changes in their constructors.
- * @param db - migrated connection.
- * @param client - online source of rates.
- * @param now - clock that sets today's date.
- * @param chooseSavePath - asks where to save a file; by default the user always cancels, for tests and seeds.
- * @param chooseFolder - asks for a folder of data files; by default the user always cancels, for tests and seeds.
- * @param pricesClient - online source of stock prices; by default none can be reached, for tests and seeds.
- * @param takeSnapshot - keeps the database as a snapshot before Remove All Data; by default does nothing, for tests and seeds.
- * @returns the services by name.
- */
 export function createServices(
   db: DrizzleDB,
   client: RatesClient,
   now: () => Date = () => new Date(),
   chooseSavePath: ChooseSavePath = () => Promise.resolve(null),
   chooseFolder: ChooseFolder = () => Promise.resolve(null),
-  pricesClient: StockPricesClient = NO_PRICES,
+  pricesClient: StockPricesClient = UNREACHABLE_PRICES_CLIENT,
   takeSnapshot: () => void = () => {},
 ) {
   const proposalOptions = new ProposalOptions(db);
-  // Every write of several steps is one database transaction, and keeps the stored options at its end.
   const transact: Transact = (work) => proposalOptions.changing(work);
-  /** A repository of a table the options read: its writes keep them. */
   const keeping = <T extends TableSource>(table: T, source: OptionSource) =>
     proposalOptions.keeping(new DrizzleRepository(db, table), source);
   const fileService = new FileService(chooseSavePath);
@@ -253,7 +238,6 @@ export function createServices(
     now,
   );
   rateService.addRecordsSource(investmentService);
-  // Stocks with investments need prices; new investments fetch them in the background.
   stockPriceService.setRecords(investmentService);
   investmentService.onWritten(() => stockPriceService.syncIfNeeded());
   institutionService.addRecordsSource('broker', (id) => investmentService.hasBroker(id));
@@ -420,7 +404,6 @@ export function createServices(
     countOf: (accountId) => statementService.importIdsOf({ accountIds: [accountId] }).length,
     removeEmpty: () => statementImportService.removeEmpty(),
   });
-  // A new default currency's rate history downloads in the background.
   currencyService.onDefaultAdded(() => void rateService.syncAll());
   const feeService = new FeeService(
     {
@@ -726,17 +709,6 @@ export function createServices(
 
 export type Services = ReturnType<typeof createServices>;
 
-/**
- * Background work when the app opens: one sync of the rates, for the days that passed since the last run and the
- * rates that records written before the last close still lack, then one sync of the stock prices.
- * @param services - the services of `createServices`.
- * @returns resolves when both syncs are done; it never rejects.
- */
-/**
- * Stops the downloads of the services before their database is closed, as a switch to another database does: their
- * syncs end without reading or writing it.
- * @param services - the services of the database about to be closed.
- */
 export function stopServices(services: Services): void {
   services.rates.stop();
   services.stockPrices.stop();

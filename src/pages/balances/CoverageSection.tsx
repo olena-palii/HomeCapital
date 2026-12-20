@@ -5,30 +5,22 @@ import { countOf, formatDay, formatNumber } from '../../format/formatters';
 import { classes } from '../../styles/classes';
 import { CoverageBadge } from './check';
 
-/** The number of days from a date to another, both counted. */
-function daysOf({ from, to }: { from: string; to: string }): number {
+function daysBothEndsCounted({ from, to }: { from: string; to: string }): number {
   return Math.round((Date.parse(to) - Date.parse(from)) / 86_400_000) + 1;
 }
 
 export type CoverageSectionProps = {
-  /** The selected year; none with all years selected. */
   year?: number;
   coverage: StatementCoverage | null;
-  /** The days checked, oldest first. */
   stretches: BalanceCheckStretch[];
-  /** Opens the statement imports of a covered stretch. */
   onOpenImports: (imports: BalanceCheckStretch['imports']) => void;
 };
 
-/**
- * Coverage of the details of a Balance Check row (user-interface.md 5.7): a bar of the days checked, how many of them
- * statements cover, and the stretches.
- */
 export function CoverageSection({ year, coverage, stretches, onOpenImports }: CoverageSectionProps) {
   const range = ({ from, to }: BalanceCheckStretch) =>
     `${formatDay(from, year === undefined)} - ${formatDay(to, year === undefined)}`;
-  const total = stretches.reduce((sum, stretch) => sum + daysOf(stretch), 0);
-  const covered = stretches.reduce((sum, stretch) => sum + (stretch.covered ? daysOf(stretch) : 0), 0);
+  const total = stretches.reduce((sum, stretch) => sum + daysBothEndsCounted(stretch), 0);
+  const covered = stretches.reduce((sum, stretch) => sum + (stretch.covered ? daysBothEndsCounted(stretch) : 0), 0);
   const gaps = stretches.filter((stretch) => !stretch.covered).length;
   const heading = year === undefined ? 'Coverage' : `Coverage ${year}`;
   return (
@@ -44,13 +36,13 @@ export function CoverageSection({ year, coverage, stretches, onOpenImports }: Co
           <div className="flex flex-col gap-1.5">
             <div className="flex h-2 w-full gap-0.5 overflow-hidden rounded-full bg-surface-subtle">
               {stretches.map((stretch) => {
-                const told = `${range(stretch)} · ${stretch.covered ? 'Covered' : 'Gap'} (${countOf(daysOf(stretch), 'day')})`;
+                const told = `${range(stretch)} · ${stretch.covered ? 'Covered' : 'Gap'} (${countOf(daysBothEndsCounted(stretch), 'day')})`;
                 return (
                   <Tooltip key={stretch.from} content={told}>
                     <div
                       role="img"
                       aria-label={told}
-                      style={{ width: `${(daysOf(stretch) / total) * 100}%` }}
+                      style={{ width: `${(daysBothEndsCounted(stretch) / total) * 100}%` }}
                       className={classes(
                         'h-full min-w-1 first:rounded-l-full last:rounded-r-full',
                         stretch.covered ? 'bg-success' : 'bg-warning-light',
