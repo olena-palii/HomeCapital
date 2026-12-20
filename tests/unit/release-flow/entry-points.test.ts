@@ -249,6 +249,20 @@ describe('the hook before a commit', SLOW, () => {
     expect(calls().slice(1).sort()).toEqual([...CACHED].sort());
   });
 
+  test('a staged file is staged again after it is formatted, a path with a space too', async () => {
+    const world = await World.create();
+    world.branch.write('src/with space.ts', 'staged\n');
+    await world.branch.git('add', 'src/with space.ts');
+    // What prettier would change, here by hand: the fake one changes nothing.
+    world.branch.write('src/with space.ts', 'formatted\n');
+    const { env } = fakePrograms(world);
+
+    expect((await hook(world, 'git commit -m Mine', env)).code).toBe(0);
+
+    expect(await world.branch.git('diff', '--name-only')).toBe('');
+    expect(await world.branch.git('diff', '--cached', '--name-only')).toBe('src/with space.ts');
+  });
+
   test('a check that fails blocks the commit and is named', async () => {
     const world = await World.create();
     const { env } = fakePrograms(world, { npm: { prints: 'It is wrong.', code: 1 } });

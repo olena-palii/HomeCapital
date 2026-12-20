@@ -22,6 +22,8 @@ formatted() {
     if [ -f "$file" ]; then echo "$file"; fi
   done
 }
+# Paths as they are, not quoted, when they have characters other than ASCII.
+git() { command git -c core.quotePath=false "$@"; }
 staged=$(git diff --cached --name-only --diff-filter=d | formatted)
 changed=$(
   {
@@ -31,12 +33,13 @@ changed=$(
 )
 
 if [ -n "$changed" ]; then
-  if ! output=$(xargs npx --no-install prettier --write --log-level warn -- <<< "$changed" 2>&1); then
+  # One file a line, passed whole: a path may have spaces or quotes.
+  if ! output=$(tr '\n' '\0' <<< "$changed" | xargs -0 npx --no-install prettier --write --log-level warn -- 2>&1); then
     printf 'The commit was not made: prettier failed.\n%s\n' "$output" >&2
     exit 2
   fi
   # A staged file is staged again with its formatting; a part of it that was not staged is staged with it.
-  if [ -n "$staged" ]; then xargs git add -- <<< "$staged"; fi
+  if [ -n "$staged" ]; then tr '\n' '\0' <<< "$staged" | xargs -0 git add --; fi
 fi
 
 cache=node_modules/.cache
