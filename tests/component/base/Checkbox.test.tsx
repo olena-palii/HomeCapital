@@ -37,10 +37,9 @@ describe('Checkbox', () => {
       </>,
     );
 
-    // The outline is drawn around the checkbox button, so the button must be exactly the square.
     for (const name of ['Empty', 'Checked']) {
-      const box = screen.getByRole('checkbox', { name }).element().getBoundingClientRect();
-      expect([box.width, box.height]).toEqual([16, 16]);
+      const outlinedButtonBox = screen.getByRole('checkbox', { name }).element().getBoundingClientRect();
+      expect([outlinedButtonBox.width, outlinedButtonBox.height]).toEqual([16, 16]);
     }
   });
 

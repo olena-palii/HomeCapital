@@ -10,7 +10,6 @@ import { SettingsFile } from '../../../electron/settings-file';
 
 const temp = tempFolder();
 
-/** The database of the temp folder with the items 1 and 2, the folder of the backups, and a clock the test moves. */
 function setup() {
   const paths = temp.at(temp.migrationsFolder('migrations', [INIT]));
   runMigrations(paths);
@@ -19,7 +18,6 @@ function setup() {
   fs.mkdirSync(folder);
   const clock = { now: new Date(2026, 11, 16, 9, 12) };
   const backUp = (destPath: string) => createBackup(paths.dbPath, destPath);
-  /** A schedule as main builds it at a start of the app; `create` writes the backup. */
   const start = (create = backUp) =>
     new BackupSchedule({
       settings: new SettingsFile(path.join(temp.dir, 'settings.json'), 'backups'),
@@ -31,7 +29,6 @@ function setup() {
   return { paths, folder, clock, schedule: start(), start };
 }
 
-/** Another database of the temp folder, to restore a backup into. */
 function otherDatabase(paths: DatabasePaths): DatabasePaths {
   const other = { ...paths, dbPath: path.join(temp.dir, 'other.db') };
   runMigrations(other);
@@ -169,7 +166,6 @@ describe('BackupSchedule turned on', () => {
 });
 
 describe('BackupSchedule.tick', () => {
-  /** The schedule turned on at 2026-12-16 09:12, which made its first backup, with the frequency. */
   function turnedOn(frequency: 'daily' | 'weekly') {
     const ctx = setup();
     unwrap(ctx.schedule.update({ folder: ctx.folder, frequency, keep: 100, enabled: true }));
@@ -307,7 +303,6 @@ describe('BackupSchedule Keep', () => {
 });
 
 describe('BackupSchedule failure', () => {
-  /** The messages `onFailed` was told. */
   function failures(schedule: BackupSchedule): string[] {
     const told: string[] = [];
     schedule.onFailed((message) => told.push(message));

@@ -1,12 +1,7 @@
 import { MultiSelect, ToggleGroup } from '../../components/base';
 
-/** The most currencies a currency filter shows as buttons; more are a dropdown. */
 const MAX_CURRENCY_BUTTONS = 4;
 
-/**
- * The control of a currency filter: a toggle group while the currencies fit in a row, a dropdown past that. Neither
- * offers all of them at once.
- */
 export function CurrencyFilter({
   value,
   onChange,

@@ -52,7 +52,6 @@ import { useSelection } from './layout/useSelection';
 import type { MenuTab, PageId } from './layout/menu';
 import type { Selection } from './layout/useSelection';
 
-/** Report pages that stay mounted in memory across a one-step deep-link to a Data page. */
 type KeptReportId =
   | 'reports/expenses'
   | 'reports/incomes'
@@ -72,10 +71,6 @@ function isKeptReport(id: PageId): id is KeptReportId {
   );
 }
 
-/**
- * The report a deep-link left, kept mounted in memory while the user is on the opened Data page so Back returns to the
- * exact same DOM instance and scroll position (user-interface.md 4.7, 6.1, 6.2).
- */
 type ReturnPoint = {
   report: KeptReportId;
   target: ReportLink['page'];
@@ -83,7 +78,6 @@ type ReturnPoint = {
   view: ReportView;
 };
 
-/** The pages that list the records of the header's year. */
 const yearPages: PageId[] = [
   'data/expenses',
   'data/incomes',
@@ -97,52 +91,34 @@ const yearPages: PageId[] = [
   'data/statements',
 ];
 
-/**
- * The page a relation link left, kept mounted in memory while the page it opened shows a Back button, so Back returns
- * to the same DOM instance: its filters, its details panel, and its scroll position (user-interface.md 4.1).
- */
 type KeptPage = {
   page: PageId;
   scrollTop: number;
-  /** The year of the header when the link was clicked. */
   year: Selection['year'];
-  /** The filters the kept page itself was opened with. */
   filters?: Record<string, unknown>;
 };
 
-/** How a page kept in memory is taken out of sight and reach without unmounting it. */
 const keptHidden = 'pointer-events-none invisible fixed top-0 left-0 h-0 w-full overflow-hidden';
 
-/** One page mounted in the working area, under its own key. */
 type Mounted = { key: string; element: ReactNode; hidden: boolean };
 
-/**
- * The pages that were in sight when a report or a data page was opened, shown as they were until it has shown its data,
- * so the working area does not go blank while it loads. `waitingFor` is the key the page is mounted under: only its
- * signal lets the pages left go.
- */
 type Leaving = { page: PageId; mounted: Mounted[]; waitingFor: string };
 
-/** How long the page left stays at most, in case the report never says it has shown its sections. */
 const leavingAtMost = 1000;
 
 function isReport(id: PageId): boolean {
   return isKeptReport(id) || id === 'reports/cash-flow' || id === 'comparison/years';
 }
 
-/** The pages that say when they have shown their data: the reports, and every data page but Currencies. */
 function saysShown(id: PageId): boolean {
   return isReport(id) || (id.startsWith('data/') && id !== 'data/currencies');
 }
 
-/** The application window of user-interface.md 3.1. */
 function App() {
   const [page, setPage] = useState<PageId>(startPage);
   const [tab, setTab] = useState<MenuTab>('data');
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [settings, setSettings] = useState<SettingsPage | null>(null);
-  // The reason of a failed scheduled backup, told of every failed attempt by the main process. While Settings are
-  // open, Back up now and Status show it instead, so it raises no toast.
   const [backupFailure, setBackupFailure] = useState<{ key: number; message: string } | null>(null);
   const settingsOpen = useRef(false);
   useEffect(() => {
@@ -156,26 +132,16 @@ function App() {
     [],
   );
   const closeBackupFailure = useCallback(() => setBackupFailure(null), []);
-  // The filters a page was opened with, by a link of a report or of a details panel; none from the menu.
   const [pageFilters, setPageFilters] = useState<PageFilters | undefined>(undefined);
-  // Set while a Data page shows a deep-link of a report; any other navigation or write forgets it.
   const [returnPoint, setReturnPoint] = useState<ReturnPoint | null>(null);
-  // Set while a page opened by a relation link shows its Back button; any other navigation or a write forgets it,
-  // which unmounts the kept page.
   const [kept, setKept] = useState<KeptPage | null>(null);
-  // Restored scroll offset for WorkingArea when coming back to a kept-alive page.
   const [restoredScrollTop, setRestoredScrollTop] = useState(0);
-  // Incremented when a report is opened freshly from the menu, so a previously kept-alive instance is not reused.
   const [reportSession, setReportSession] = useState(0);
   const selection = useSelection(page);
   const loading = useLoadingIndicator(!selection.ready && !selection.error);
-  // The pages in sight and every page mounted at the last commit, for the report opened next.
   const committed = useRef<{ page: PageId; mounted: Mounted[] }>({ page, mounted: [] });
   const [leaving, setLeaving] = useState<Leaving | null>(null);
   const [leavingFrom, setLeavingFrom] = useState(page);
-  // The key of the report the pages left wait for at the last commit. A page may say it has shown its sections when
-  // nothing waits for it. Setting the state then would leave an update that changes nothing in the queue, and React
-  // would apply it over the pages kept at the next switch, so such a signal sets nothing.
   const awaited = useRef<string | null>(null);
   const reportShown = useCallback((key: string) => {
     if (awaited.current !== key) return;
@@ -187,9 +153,7 @@ function App() {
     return () => clearTimeout(timer);
   }, [leaving]);
 
-  /** Opens a page and shows its tab, so its menu item is visible even when it was opened from outside the menu. */
   const open = (next: PageId) => {
-    // The menu item of the report that is open does nothing: the report stays as it is, with its tab and scroll.
     if (next === page && isReport(next)) return;
     setPageFilters(undefined);
     setReturnPoint(null);
@@ -202,7 +166,6 @@ function App() {
     setTab(tabOf(next));
   };
 
-  /** Opens a Data page with pre-applied filters from a report, keeping the report alive in memory. */
   const openReportData = (report: KeptReportId, link: ReportLink, view: ReportView) => {
     setReturnPoint(
       selection.year?.type === 'report' && selection.currency
@@ -225,13 +188,8 @@ function App() {
     setTab(tabOf(link.page));
   };
 
-  /**
-   * Opens a page with filters applied, from a relation of a details panel. A page that follows the year shows every
-   * year, so it lists every related record, unless the link keeps the year.
-   */
   const openWith = (target: PageFilters) => {
     if (target.page === page) return;
-    // Only the page the link is on is kept: a page it was opened from itself is let go.
     setKept({
       page,
       scrollTop: document.querySelector('main')?.scrollTop ?? 0,
@@ -246,7 +204,6 @@ function App() {
     setTab(tabOf(target.page));
   };
 
-  /** Goes back to the kept page as the link left it, with the year the header had then. */
   const backToKept = (point: KeptPage) => {
     setKept(null);
     setPageFilters(point.filters && { page: point.page, filters: point.filters });
@@ -267,18 +224,14 @@ function App() {
     }),
     [filtersOfPage, kept, page, selection.year],
   );
-  // What the kept page sees: the filters it was opened with, and links that lead nowhere while it is out of sight.
   const keptLinks = useMemo<PageLinks>(() => ({ open: () => undefined, filters: kept?.filters }), [kept]);
   /* eslint-enable react-hooks/exhaustive-deps */
-  // The kept page stays mounted beside the open one, each under its own key.
   const mounted = isKeptReport(page) ? [] : kept && kept.page !== page ? [kept.page, page] : [page];
 
-  /** Goes back to the kept-alive report at the exact scroll position where the deep-link was clicked. */
   const back = (point: ReturnPoint) => {
     setPageFilters(undefined);
     setReturnPoint(null);
     setRestoredScrollTop(point.view.scrollTop);
-    // Set with the page, so the year is of the report type in the first render of the report.
     if (selection.years.some((period) => period.year === point.scope.year)) {
       selection.setYear({ type: 'report', year: point.scope.year });
     }
@@ -301,7 +254,6 @@ function App() {
         }
       : null;
 
-  // One report stays mounted either while it is the active page or while its opened Data page holds a Back link to it.
   const keptReport =
     liveReport ??
     (returnPoint && page === returnPoint.target ? { id: returnPoint.report, scope: returnPoint.scope } : null);
@@ -377,13 +329,9 @@ function App() {
     });
   }
 
-  // A report or a data page opened anew keeps the pages left in sight, as they were rendered, until it has shown its
-  // data. A page already mounted, such as one Back returns to, is shown at once.
   /* eslint-disable react-hooks/refs -- the last commit is read on a page change only */
   if (leavingFrom !== page) {
     setLeavingFrom(page);
-    // The elements of the last commit, read once in the render where the page changes: only they show the page left as
-    // it was, since the selection may already be of the report's type.
     const before = committed.current;
     const fresh = mountedNow.find(({ key, hidden }) => !hidden && !before.mounted.some((m) => m.key === key));
     const inSight = before.mounted.filter(({ hidden }) => !hidden);
@@ -395,7 +343,6 @@ function App() {
   }
   /* eslint-enable react-hooks/refs */
   const leavingKeys = new Set(leaving?.mounted.map(({ key }) => key));
-  // The same elements under the same keys, so the pages left are neither rendered again nor mounted anew.
   const shown: Mounted[] = leaving
     ? [
         ...leaving.mounted,
@@ -423,7 +370,6 @@ function App() {
       <div className="flex min-h-0 flex-1">
         {sidebarOpen && <Sidebar tab={tab} onTabChange={setTab} page={page} onOpen={open} />}
         <WorkingArea page={leaving?.page ?? page} initialScrollTop={restoredScrollTop}>
-          {/* A spinner once shown stays its minimum time, even when the data is ready by then. */}
           {selection.error ? (
             <MessageBox kind="error" title="Could not load the app data">
               {selection.error}
@@ -463,7 +409,6 @@ function App() {
   );
 }
 
-/** Gives a mounted page the signal that it has shown its sections, bound to the key the page is mounted under. */
 function ReportShown({
   pageKey,
   onShown,
@@ -473,17 +418,10 @@ function ReportShown({
   onShown: (key: string) => void;
   children: ReactNode;
 }) {
-  // The same function while the key is the same, so a render of the app does not send the signal again.
   const shown = useCallback(() => onShown(pageKey), [pageKey, onShown]);
   return <ReportShownContext value={shown}>{children}</ReportShownContext>;
 }
 
-/**
- * The page the working area shows (other than the kept-alive report pages, which are rendered above so they can stay
- * mounted across a one-step deep-link to a Data page). `key` is the page, so leaving a page unmounts it and every
- * value it holds (search, filters, sort, selection, page) starts from its default on return (user-interface.md 4.1,
- * State Persistence).
- */
 function Page({
   page,
   selection,
@@ -529,7 +467,6 @@ function Page({
   if (page === 'data/currencies') {
     return <CurrenciesPage sync={selection.sync} onDefaultsChanged={selection.reloadCurrencies} />;
   }
-  // A data page gets the header's year and currency; `useSelection` has switched the year to the page's type.
   const scope = selection.year?.type === 'data' &&
     selection.currency && {
       year: selection.year.year,
@@ -537,11 +474,9 @@ function Page({
       currencySymbol: symbolOf(selection, selection.currency),
       converted: selection.converted,
     };
-  // Income categories show the tax rates of the header's year; without a year yet, the latest ones.
   if (page === 'data/income-categories') {
     return <IncomeCategoriesPage scope={scope || undefined} back={reportBack} onWrite={() => onClearReportBack?.()} />;
   }
-  // The quantities of the crypto currencies are of the end of the header's year.
   if (page === 'data/crypto-currencies') return <CryptoCurrenciesPage scope={scope || undefined} />;
   if (page === 'data/stock-prices' && scope) return <StockPricesPage scope={scope} />;
   if (page === 'data/rates' && scope) {
@@ -561,9 +496,7 @@ function Page({
         initialFilters={initialFilters}
         back={reportBack}
         onWrite={() => {
-          // A write changes the records the report was built from, so the kept-alive report and Back button are dropped.
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -578,7 +511,6 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -593,7 +525,6 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -608,7 +539,6 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -621,7 +551,6 @@ function Page({
         scope={scope}
         initialFilters={initialFilters}
         onWrite={() => {
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -636,7 +565,6 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -651,7 +579,6 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -663,7 +590,6 @@ function Page({
       <TransactionsPage
         scope={scope}
         onWrite={() => {
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -675,7 +601,6 @@ function Page({
       <ReconciliationPage
         scope={scope}
         onWrite={() => {
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -687,7 +612,6 @@ function Page({
       <StatementsPage
         scope={scope}
         onWrite={() => {
-          // A delete may remove the last transactions of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -703,7 +627,6 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -718,7 +641,6 @@ function Page({
         back={reportBack}
         onWrite={() => {
           onClearReportBack?.();
-          // A write may add or remove the last records of a year, or of a currency with a sync status.
           selection.reloadYears();
           selection.reloadCurrencies();
         }}
@@ -741,11 +663,6 @@ function Page({
   return <Placeholder title={findMenuItem(page).title} />;
 }
 
-/**
- * The symbol of a default currency, for amounts shown in it.
- * @param selection - the selection, whose default currencies carry their symbols.
- * @param currency - the currency; a currency without a symbol shows its code.
- */
 function symbolOf(selection: Selection, currency: string): string {
   return selection.currencies.find((c) => c.code === currency)?.symbol ?? currency;
 }

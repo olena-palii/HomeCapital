@@ -16,14 +16,13 @@ import { NOW } from '../balances/helpers';
 import { MARCH, approvalsSetup, byHand, reviewsSetup, transferOf, unwrap } from '../approvals/helpers';
 import { sideOf } from '../proposals/helpers';
 
-// The clock of the writes is that of the services: the time of the last write of a record is in the history.
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
+const writesTakeTheClockOfTheServices = () => vi.useFakeTimers({ toFake: ['Date'], now: NOW });
+beforeEach(writesTakeTheClockOfTheServices);
 afterEach(() => vi.useRealTimers());
 
 const AUTO = { auto_approve: true };
 const IGNORE = { results: [{ action: 'ignore' }] };
 
-/** Each entry as its kind, its operation, and the label of its record. */
 const shortly = (entries: ReturnType<HistorySetup['history']>) =>
   entries.map((entry) =>
     entry.kind === 'record'
@@ -31,15 +30,8 @@ const shortly = (entries: ReturnType<HistorySetup['history']>) =>
       : [entry.kind, entry.kind === 'import' ? entry.operation : null],
   );
 
-/** The tables of records, each with the column that holds its transaction. */
 const recordTables = [expenses, incomes, taxes, commissions, dividends, transferSides, investments, cryptoInvestments];
 
-/**
- * The services of `approvalsSetup` on a database the test writes: `history` reads the history of a transaction by
- * its description, `now` is the time of the clock in seconds, `later` moves the clocks on, and `madeAt` writes the
- * time the records of a transaction were made, as SQLite takes it by its own clock.
- * @param make - the services the test starts from: those of `approvalsSetup` by default.
- */
 function historySetup<S extends ReturnType<typeof approvalsSetup>>(
   make: (db: DrizzleDB) => S = approvalsSetup as (db: DrizzleDB) => S,
 ) {
@@ -51,19 +43,19 @@ function historySetup<S extends ReturnType<typeof approvalsSetup>>(
     vi.setSystemTime(Date.now() + seconds * 1000);
     setup.clock.add(seconds);
   };
-  /**
-   * @param description - the transaction.
-   * @param at - the time, in seconds; the time of the clock when not given.
-   * @param id - only the record of this id; a side by the id of its row.
-   */
-  const madeAt = (description: string, at = now(), id?: number) => {
+  const stampCreatedAtAsSqliteKeepsItsOwnClock = (description: string, atSeconds = now(), onlyRecordId?: number) => {
     for (const table of recordTables)
       db.update(table)
-        .set({ created_at: at })
-        .where(and(eq(table.transaction_id, setup.tx(description)), id === undefined ? undefined : eq(table.id, id)))
+        .set({ created_at: atSeconds })
+        .where(
+          and(
+            eq(table.transaction_id, setup.tx(description)),
+            onlyRecordId === undefined ? undefined : eq(table.id, onlyRecordId),
+          ),
+        )
         .run();
   };
-  return { ...setup, db, history, now, later, madeAt };
+  return { ...setup, db, history, now, later, stampCreatedAtAsSqliteKeepsItsOwnClock };
 }
 
 type HistorySetup = ReturnType<typeof historySetup<ReturnType<typeof approvalsSetup>>>;
@@ -74,7 +66,7 @@ describe('TransactionHistoryService.of', () => {
     setup.ruleFor('Streaming', AUTO);
     const imported = setup.now();
     setup.spend('Streaming');
-    setup.madeAt('Streaming', imported + 5);
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('Streaming', imported + 5);
     const [expense] = setup.records('Streaming');
 
     expect(setup.history('Streaming')).toEqual([
@@ -115,9 +107,9 @@ describe('TransactionHistoryService.of', () => {
     const setup = historySetup();
     setup.spend({ bank_description: 'Receipt', original_amount: -50 });
     byHand(setup, 'Receipt', 'expenses', { category_id: setup.groceries.id, original_amount: 30 });
-    setup.madeAt('Receipt');
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('Receipt');
     const pharmacy = byHand(setup, 'Receipt', 'expenses', { category_id: setup.subscriptions.id });
-    setup.madeAt('Receipt', setup.now() + 10, pharmacy.id);
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('Receipt', setup.now() + 10, pharmacy.id);
 
     expect(setup.history('Receipt').flatMap((entry) => (entry.kind === 'record' ? [entry.record] : []))).toMatchObject([
       { label: 'Subscriptions', original_amount: 20 },
@@ -129,7 +121,7 @@ describe('TransactionHistoryService.of', () => {
     const setup = historySetup();
     transferOf(setup);
     sideOf(setup, setup.tx('In'));
-    setup.madeAt('In', setup.now() + 10);
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('In', setup.now() + 10);
     setup.approve('Out');
     const [side] = setup.records('In');
     const [other] = setup.records('Out');
@@ -158,7 +150,7 @@ describe('TransactionHistoryService.of', () => {
     setup.ruleFor('SILPO');
     setup.later();
     setup.approve('SILPO');
-    setup.madeAt('SILPO');
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO');
     setup.later();
     setup.spend({ ...row, bank_category: '5411' });
     setup.later();
@@ -195,7 +187,7 @@ describe('TransactionHistoryService.of', () => {
     setup.spend('SILPO');
     setup.ruleFor('SILPO');
     setup.approve('SILPO');
-    setup.madeAt('SILPO');
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO');
     setup.later();
     const [expense] = setup.records('SILPO');
     unwrap(setup.services.expenses.update(expense.id, { category_id: setup.subscriptions.id }));
@@ -214,7 +206,7 @@ describe('TransactionHistoryService.of', () => {
     setup.spend('SILPO');
     setup.ruleFor('SILPO');
     setup.approve('SILPO');
-    setup.madeAt('SILPO');
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO');
     setup.later();
     const [expense] = setup.records('SILPO');
     const part = unwrap(
@@ -223,8 +215,7 @@ describe('TransactionHistoryService.of', () => {
         category_id: setup.subscriptions.id,
       }),
     );
-    // SQLite writes the time a record was made by its own clock.
-    setup.madeAt('SILPO', setup.now(), part.id);
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO', setup.now(), part.id);
 
     const history = setup.history('SILPO');
     expect(shortly(history)).toEqual([
@@ -249,8 +240,8 @@ describe('TransactionHistoryService.of', () => {
     setup.ruleFor('SILPO');
     setup.approve('SILPO');
     const shoes = byHand(setup, 'Shoes', 'expenses', { category_id: setup.groceries.id });
-    setup.madeAt('SILPO');
-    setup.madeAt('Shoes');
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO');
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('Shoes');
     setup.later();
     setup.spend({ ...silpo, original_amount: -12 });
     unwrap(setup.services.expenses.update(shoes.id, { description: 'Boots' }));
@@ -270,7 +261,7 @@ describe('TransactionHistoryService.of', () => {
   it('an answer about a vacation is an entry Approved of the same record, above the one that made it, and goes with its undo', () => {
     const setup = historySetup(reviewsSetup);
     setup.approved('SILPO');
-    setup.madeAt('SILPO');
+    setup.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO');
     setup.save({ periods: [MARCH] });
     setup.later();
     setup.answer('SILPO', 'Expense · Vacation');
@@ -327,12 +318,12 @@ describe('TransactionHistoryService.of', () => {
     parts.spend('SILPO');
     parts.ruleFor('SILPO');
     parts.approve('SILPO');
-    parts.madeAt('SILPO');
+    parts.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO');
     parts.later();
     const [first] = parts.records('SILPO');
     unwrap(parts.services.expenses.update(first.id, { original_amount: 6 }));
     const second = byHand(parts, 'SILPO', 'expenses', { category_id: parts.subscriptions.id });
-    parts.madeAt('SILPO', parts.now(), second.id);
+    parts.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO', parts.now(), second.id);
     expect(shortly(parts.history('SILPO'))).toEqual([
       ['edited', 'Groceries'],
       ['created', 'Subscriptions'],
@@ -342,7 +333,7 @@ describe('TransactionHistoryService.of', () => {
 
     const answered = historySetup(reviewsSetup);
     answered.approved('SILPO');
-    answered.madeAt('SILPO');
+    answered.stampCreatedAtAsSqliteKeepsItsOwnClock('SILPO');
     answered.save({ periods: [MARCH] });
     answered.answer('SILPO', 'Expense · Vacation');
     expect(new Set(answered.history('SILPO').map((entry) => entry.at)).size).toBe(1);

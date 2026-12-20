@@ -31,8 +31,14 @@ describe('CatalogService — countries', () => {
 
   it('a listed row is the catalog row itself, without labels', () => {
     const [row] = newServices().countries.list({ size: ALL }).items;
-    // A typed row: no index signature, so an unknown key does not compile.
-    const keys: (keyof typeof row)[] = ['id', 'code', 'name', 'origin', 'created_at', 'updated_at'];
-    expect(Object.keys(row).sort()).toEqual([...keys].sort());
+    const keysThatCompileAsTheRowHasNoIndexSignature: (keyof typeof row)[] = [
+      'id',
+      'code',
+      'name',
+      'origin',
+      'created_at',
+      'updated_at',
+    ];
+    expect(Object.keys(row).sort()).toEqual([...keysThatCompileAsTheRowHasNoIndexSignature].sort());
   });
 });

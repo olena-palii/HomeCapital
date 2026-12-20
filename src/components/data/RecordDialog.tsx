@@ -1,30 +1,22 @@
 import { Fragment, useState } from 'react';
 import type { ReactNode } from 'react';
 import { Button, Dialog, DialogBody, DialogFooter, FormRow, FormStack, MessageBox } from '../base';
-import { noPageContext } from './form';
+import { noPageContext, rendersNothing } from './form';
 import type { FormFields, PageContext, SaveErrors } from './form';
 import { topMessage, useSave } from './useSave';
 
 export type RecordDialogProps<TValues, TChoices = object> = {
-  /** "Add Category" or "Edit Category". */
   title: string;
-  /** Whether the record is new or a stored one; new when not given. */
   mode?: 'add' | 'edit';
   fields: FormFields<TValues, TChoices>;
-  /** What the fields see besides their values; nothing loaded and no scope when not given. */
   page?: PageContext<TChoices>;
-  /** Default values for Add, the row's values for Edit. */
   initial: TValues;
-  /** Resolves to `null` when saved; the caller then closes the dialog. */
   onSave: (values: TValues) => Promise<SaveErrors | null>;
   onClose: () => void;
-  /** What stands above the fields, such as the notice of the fields that follow a transaction. */
   notice?: ReactNode;
-  /** The name of the primary button; Save when not given. */
   saveLabel?: string;
 };
 
-/** The rows of the form: each run of neighbouring fields with the same `row`, every other field alone. */
 function rowsOf<TFields extends { row?: string }[]>(fields: TFields): TFields[number][][] {
   const rows: TFields[number][][] = [];
   for (const field of fields) {
@@ -35,7 +27,6 @@ function rowsOf<TFields extends { row?: string }[]>(fields: TFields): TFields[nu
   return rows;
 }
 
-/** The errors of the parts of a field: those named `<id>.<part>`, by the part. */
 function partErrors(fieldErrors: SaveErrors['fields'], id: string): Partial<Record<string, string>> {
   const prefix = `${id}.`;
   return Object.fromEntries(
@@ -45,7 +36,6 @@ function partErrors(fieldErrors: SaveErrors['fields'], id: string): Partial<Reco
   );
 }
 
-/** Add / Edit dialog of [user-interface.md 4.2](../../../docs/user-interface.md#42-add--edit-dialog). */
 export function RecordDialog<TValues, TChoices = object>({
   title,
   mode = 'add',
@@ -59,10 +49,8 @@ export function RecordDialog<TValues, TChoices = object>({
 }: RecordDialogProps<TValues, TChoices>) {
   const [values, setValues] = useState(initial);
   const { saving, fieldErrors, message, save, clearError } = useSave(() => onSave(values));
-  // The ids of the fields that show a control: the error of any other field is said at the top.
-  const seen: string[] = [];
+  const idsWithControl: string[] = [];
   const rows = rowsOf(fields).map((row) => {
-    // A field that shows nothing, such as one another value hides, takes no place in its row.
     const shown = row
       .map((field) => ({
         field,
@@ -86,23 +74,23 @@ export function RecordDialog<TValues, TChoices = object>({
           page,
         ),
       }))
-      .filter(({ control }) => control !== null && control !== undefined && control !== false);
-    // A shown field says the errors of its parts itself.
+      .filter(({ control }) => !rendersNothing(control));
     for (const { field } of shown)
-      seen.push(field.id, ...Object.keys(partErrors(fieldErrors, field.id)).map((part) => `${field.id}.${part}`));
+      idsWithControl.push(
+        field.id,
+        ...Object.keys(partErrors(fieldErrors, field.id)).map((part) => `${field.id}.${part}`),
+      );
     const controls = shown.map(({ field, control }) => <Fragment key={field.id}>{control}</Fragment>);
     if (row.length === 1) return controls;
-    // A row keeps two halves unless one of its fields asks for a width.
-    const tracks = row.some((field) => field.track)
-      ? shown.map(({ field }) => field.track ?? 'minmax(0, 1fr)')
-      : undefined;
+    const someFieldAsksForWidth = row.some((field) => field.track);
+    const tracks = someFieldAsksForWidth ? shown.map(({ field }) => field.track ?? 'minmax(0, 1fr)') : undefined;
     return (
       <FormRow key={row[0].id} tracks={tracks}>
         {controls}
       </FormRow>
     );
   });
-  const said = topMessage(message, fieldErrors, seen);
+  const said = topMessage(message, fieldErrors, idsWithControl);
   return (
     <Dialog title={title} onClose={onClose} busy={saving}>
       <DialogBody>

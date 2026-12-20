@@ -1,11 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { newCashFlowServices, unwrap, YEAR } from '../cash-flow-reports/helpers';
 
-/**
- * One set of records of every kind over two years: incomes and dividends with External charges and linked taxes,
- * refunds, direct taxes paid in the next year, commissions, transfers with hidden fees, expenses with a refund,
- * buys and sells, and a record of each kind without a rate.
- */
 function cashFlowData() {
   const setup = newCashFlowServices();
   const { services, income, dividend, tax, commission, expense, transfer, buy, sell, black } = setup;
@@ -59,7 +54,6 @@ const FIGURES = [
   'savings_rate',
 ] as const;
 
-/** Two values of a figure are equal: both `null`, or close numbers. */
 function expectSame(actual: number | null, expected: number | null) {
   if (expected === null) expect(actual).toBeNull();
   else expect(actual).toBeCloseTo(expected);

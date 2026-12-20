@@ -6,7 +6,6 @@ import { statementImports } from './statementImports';
 import { transactions } from './transactions';
 import { baseTable } from './base';
 
-/** The period of one account inside a statement import. */
 export const statements = baseTable(
   'statements',
   {
@@ -22,11 +21,6 @@ export const statements = baseTable(
   (t) => [check('statements_period', sql`${t.period_to} >= ${t.period_from}`)],
 );
 
-/**
- * What a statement did to a transaction: created it, updated it (filled values or a new status), or changed it
- * (another value than the stored one). `changes` holds each written field with its value before and after:
- * `{"bank_category": [null, "5411"]}`; null for `created`.
- */
 export const statementTransactions = baseTable(
   'statement_transactions',
   {
@@ -38,10 +32,6 @@ export const statementTransactions = baseTable(
       .references(() => transactions.id, { onDelete: 'cascade' }),
     operation: text('operation', { enum: statementOperations }).notNull(),
     changes: text('changes', { mode: 'json' }).$type<Record<string, [unknown, unknown]>>(),
-    /**
-     * The number of the file row the transaction was read from, the first row after the header being 1: two
-     * transactions two steps made of one row have the same. Null for a row stored before it was kept.
-     */
     row: integer('row'),
   },
   (t) => [
@@ -50,17 +40,11 @@ export const statementTransactions = baseTable(
   ],
 );
 
-/** Counts of the operations of one import, by its id. */
 const operationCount = (operation: string) =>
   sql.raw(
     `(select count(*) from statement_transactions st join statements s on s.id = st.statement_id where s.import_id = si.id and st.operation = '${operation}') as ${operation}`,
   );
 
-/**
- * Statement imports with their institution, the accounts of their statements, the period from the earliest start to
- * the latest end of their statements, and the counts of the transactions they created, updated, and changed.
- * `one_account_id` is the account of an import with statements of one account; null with several.
- */
 export const statementImportsView = sqliteView('statement_imports_list', {
   id: integer('id').notNull(),
   created_at: integer('created_at').notNull(),

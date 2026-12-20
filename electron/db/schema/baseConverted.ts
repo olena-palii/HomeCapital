@@ -7,7 +7,6 @@ import type { BaseTable } from './base';
 import { currencies } from './currencies';
 import { transactionOrder } from './transactionOrder';
 
-/** Columns every convertible table has: what was spent, in which currency, on which day. */
 const convertibleColumnBuilders = () => ({
   date: text('date').notNull(),
   original_amount: real('original_amount').notNull(),
@@ -16,7 +15,6 @@ const convertibleColumnBuilders = () => ({
     .references(() => currencies.code),
 });
 
-/** Convertible table: a table with `date`, `original_amount`, and `original_currency` columns. */
 export function convertibleTable<T extends Record<string, SQLiteColumnBuilderBase>>(
   name: string,
   extra: T,
@@ -31,20 +29,9 @@ export type ConvertibleTable = BaseTable & {
   original_currency: AnyColumn;
 };
 
-/**
- * How a converted amount was found: the rate of its date, the rate of the nearest date, a cross rate through another
- * default currency, or no rate at all.
- */
 export const RATE_MATCHES = ['exact', 'nearest', 'cross', 'missing'] as const;
 export type RateMatch = (typeof RATE_MATCHES)[number];
 
-/** Converted table: converted amounts from a convertible table source.
- * `source_id` references the source row in the convertible table.
- * `date`, `original_amount`, `original_currency` are copies from the source row.
- * `currency` is the target currency.
- * `amount` is the converted amount, null when no rate is stored.
- * `rate_match` tells which rate the amount used; see `RATE_MATCHES`.
- */
 export function convertedTable<S extends ConvertibleTable>(source: S, name: string) {
   return sqliteTable(
     name,
@@ -69,7 +56,6 @@ export function convertedTable<S extends ConvertibleTable>(source: S, name: stri
 
 export type ConvertedTable = ReturnType<typeof convertedTable>;
 
-/** Converted view: a view combining a convertible table and its converted amounts. */
 export function convertedView<S extends ConvertibleTable, C extends ConvertedTable>(
   source: S,
   converted: C,

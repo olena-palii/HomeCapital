@@ -13,10 +13,6 @@ import {
 } from './enums';
 import { rules } from './rules';
 
-/**
- * A result of a rule, at its place in the rule: an action, and with `create` a table and the values of that table
- * only. A rule of several results offers them to choose from, in their order.
- */
 export const ruleResults = baseTable(
   'rule_results',
   {
@@ -31,11 +27,8 @@ export const ruleResults = baseTable(
     tax_type: text('tax_type', { enum: taxTypes }),
     tax_base: text('tax_base', { enum: taxBases }),
     commission_type: text('commission_type', { enum: commissionTypes }),
-    /** Set only with the table `transfers`. */
     transfer_type: text('transfer_type', { enum: ruleTransferTypes }),
-    /** Set only with the table `debts`: the direction of the debt it opens. */
     debt_direction: text('debt_direction', { enum: debtDirections }),
-    /** Of the table `debts`: the Deadline is the date of the transaction plus these days; none without one. */
     debt_deadline_days: integer('debt_deadline_days'),
   },
   (t) => [unique('rule_results_position').on(t.rule_id, t.position)],

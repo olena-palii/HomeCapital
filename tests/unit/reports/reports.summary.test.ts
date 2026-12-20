@@ -9,8 +9,7 @@ function summary(services: ExpenseServices, options: Partial<typeof YEAR> = {}) 
   return unwrap(services.reports.summary({ ...YEAR, ...options }));
 }
 
-/** Category totals by name. */
-function totals(services: ExpenseServices, options: Partial<typeof YEAR> = {}) {
+function categoryTotalsByName(services: ExpenseServices, options: Partial<typeof YEAR> = {}) {
   return Object.fromEntries(summary(services, options).rows.map((r) => [r.category, r.total]));
 }
 
@@ -41,7 +40,7 @@ describe('ExpenseReportService.summary', () => {
     const services = newReportServices();
     spend(services, categoryId(services, 'Food'), '2026-03-10', 0);
     spend(services, UNKNOWN_CATEGORY_ID, '2026-03-10', 0);
-    expect(totals(services)).toEqual({ Food: 0 });
+    expect(categoryTotalsByName(services)).toEqual({ Food: 0 });
   });
 
   it('rows carry their category color, and the Total row a null color', () => {
@@ -60,7 +59,7 @@ describe('ExpenseReportService.summary', () => {
     spend(services, food, '2025-01-01', 10);
     spend(services, food, '2025-12-31', 100);
     spend(services, food, '2026-01-01', 1000);
-    expect(totals(services, { from: '2025-01-01', to: '2025-12-31' })).toEqual({ Food: 110 });
+    expect(categoryTotalsByName(services, { from: '2025-01-01', to: '2025-12-31' })).toEqual({ Food: 110 });
   });
 
   it('sums only amounts converted into the chosen currency, whatever the original currency', () => {
@@ -69,7 +68,7 @@ describe('ExpenseReportService.summary', () => {
     rate(services, '2026-03-10', 'EUR', 'UAH', 45);
     spend(services, food, '2026-03-10', 10, { original_currency: 'EUR' });
     spend(services, food, '2026-03-10', 50);
-    expect(totals(services)).toEqual({ Food: 500 });
+    expect(categoryTotalsByName(services)).toEqual({ Food: 500 });
   });
 
   it('leaves out expenses without a converted amount', () => {
@@ -77,7 +76,7 @@ describe('ExpenseReportService.summary', () => {
     const food = categoryId(services, 'Food');
     spend(services, food, '2026-03-10', 10, { original_currency: 'EUR' });
     spend(services, food, '2026-03-10', 50);
-    expect(totals(services)).toEqual({ Food: 50 });
+    expect(categoryTotalsByName(services)).toEqual({ Food: 50 });
   });
 
   it('leaves out a category whose expenses in the period are all unconverted', () => {
@@ -86,7 +85,7 @@ describe('ExpenseReportService.summary', () => {
     const travel = categoryId(services, 'Travel');
     spend(services, food, '2026-03-10', 50);
     spend(services, travel, '2026-03-10', 10, { original_currency: 'EUR' });
-    expect(totals(services)).toEqual({ Food: 50 });
+    expect(categoryTotalsByName(services)).toEqual({ Food: 50 });
   });
 
   it('splits each category into mandatory, non-mandatory, regular, and non-regular amounts', () => {
@@ -220,7 +219,7 @@ describe('ExpenseReportService.summary donut slices', () => {
 
   it('with more than 10 categories makes the 9 largest slices and the rest one Other slice', () => {
     const services = newReportServices();
-    // 11 categories spending 110, 100, ..., 10: total 660.
+    const totalOf11CategoriesSpending110Down10 = 660;
     for (let i = 11; i >= 1; i--) spend(services, categoryId(services, `Cat ${i}`), '2026-03-10', i * 10);
     const slices = summary(services).slices;
     expect(slices.map((s) => s.category)).toEqual([...Array.from({ length: 9 }, (_, i) => `Cat ${11 - i}`), 'Other']);
@@ -229,7 +228,7 @@ describe('ExpenseReportService.summary donut slices', () => {
       category: 'Other',
       color: null,
       total: 30,
-      total_percent: (30 / 660) * 100,
+      total_percent: (30 / totalOf11CategoriesSpending110Down10) * 100,
     });
   });
 
@@ -325,8 +324,8 @@ describe('ExpenseReportService.summary metadata, quadrants, FX, and YoY', () => 
     spend(services, utilities, '2026-02-02', 270, { mandatory: true, regular: true });
     spend(services, food, '2026-02-03', 180, { mandatory: true, regular: true });
     spend(services, health, '2026-02-04', 90, { mandatory: true, regular: true });
-    // Partial month Oct spending should count in total/share/top_categories, not whole-month monthly_average.
-    spend(services, health, '2026-10-05', 10, { mandatory: true, regular: false });
+    const partialMonthOctoberOutsideMonthlyAverage = '2026-10-05';
+    spend(services, health, partialMonthOctoberOutsideMonthlyAverage, 10, { mandatory: true, regular: false });
     const report = summary(services, { from: '2026-01-01', to: '2026-10-14' });
     expect(report.quadrants.map((q) => q.key)).toEqual([
       'fixed_essentials',
@@ -367,7 +366,6 @@ describe('ExpenseReportService.summary metadata, quadrants, FX, and YoY', () => 
     const services = newReportServices();
     const software = categoryId(services, 'Software');
     const media = categoryId(services, 'Media');
-    // Current year: 300 in subscriptions (200 mandatory + 100 optional), 700 non-subscription
     spend(services, software, '2026-02-01', 200, { mandatory: true, regular: true, subscription: true });
     spend(services, media, '2026-03-01', 100, { mandatory: false, regular: true, subscription: true });
     spend(services, media, '2026-04-01', 700, { mandatory: false, regular: false, subscription: false });
@@ -411,8 +409,9 @@ describe('ExpenseReportService.summary metadata, quadrants, FX, and YoY', () => 
       ['Food', 75],
       ['Transport', 25],
     ]);
-    // Over both years the purchase and its refund add up to nothing.
-    expect(totals(services, { from: '2025-01-01' }).Clothing).toBe(0);
+    const overBothYears = { from: '2025-01-01' };
+    const purchaseAndItsRefund = 0;
+    expect(categoryTotalsByName(services, overBothYears).Clothing).toBe(purchaseAndItsRefund);
   });
 
   it('the pairs, the quadrants, and the pairs inside a category give no share to a part below zero', () => {

@@ -4,7 +4,6 @@ import type { categories, SortSpec } from '@db';
 import { CategoryServiceBase, StringField, BooleanField, ColorField, EnumField } from './core';
 import type { FieldsOf } from './core';
 
-/** The icon of a category of expenses or of incomes: one of the category icons, `tag` when none is given. */
 export function categoryIconField() {
   return new EnumField('icon', categoryIcons, 'one of the category icons').verbatim().default(defaultCategoryIcon);
 }
@@ -23,7 +22,6 @@ export type CategoryDto = InferSelectModel<typeof categories>;
 export type CategoryInsert = InferInsertModel<typeof categories>;
 export type CategoryField = keyof CategoryDto;
 
-/** Expense categories, with the built-in Unknown of expenses without a category. */
 export class CategoryService extends CategoryServiceBase<CategoryDto, CategoryInsert, Fields> {
   protected fields = fields;
   protected searchColumns: CategoryField[] = ['name'];

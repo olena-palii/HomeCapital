@@ -4,14 +4,16 @@ import { StockNotFound } from '@services/clients/stocks/client';
 import { resetQueues } from '@services/clients/queue';
 import { expectClientError } from '../helpers';
 
-/** A chart answer of VT for 2025-03-10 to 2025-03-12, shaped like the real one, with the fields the client ignores cut. */
+const restartAsAClientErrorBlocksTheSameRequest = resetQueues;
+
+const DAY_BEFORE_THE_RANGE_AT_THE_0930_NEW_YORK_MARKET_OPEN = 1741527000;
+
 const CHART = {
   chart: {
     result: [
       {
         meta: { currency: 'USD', symbol: 'VT', exchangeTimezoneName: 'America/New_York', gmtoffset: -18000 },
-        // 2025-03-09 13:30 UTC is still a day before the range; the market opens at 09:30 New York time.
-        timestamp: [1741527000, 1741613400, 1741699800, 1741786200],
+        timestamp: [DAY_BEFORE_THE_RANGE_AT_THE_0930_NEW_YORK_MARKET_OPEN, 1741613400, 1741699800, 1741786200],
         indicators: {
           quote: [{ close: [115.5, 116.30000305175781, null, 116.45999908447266], open: [1, 2, 3, 4] }],
           adjclose: [{ adjclose: [1, 2, 3, 4] }],
@@ -92,7 +94,7 @@ describe('YahooClient', () => {
       { chart: { result: [{ ...result, indicators: { quote: [{ close: ['116.3'] }] } }], error: null } },
     ];
     for (const body of bad) {
-      resetQueues(); // a client error blocks the same request until restart
+      restartAsAClientErrorBlocksTheSameRequest();
       stub(200, body);
       const err = await expectClientError(new YahooClient().fetchCloses('VT', '2025-03-10', '2025-03-12'));
       expect(err.kind).toBe('client');

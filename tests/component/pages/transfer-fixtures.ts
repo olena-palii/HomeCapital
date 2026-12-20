@@ -3,7 +3,6 @@ import type { Api } from '@ipc/contract';
 export type TransferRow = Awaited<ReturnType<Api['transfers']['list']>>['items'][number];
 export type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
 
-/** An account as `accounts.choices()` answers it: of Monobank unless given. */
 export const account = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
   id,
   institution_id: 1,
@@ -25,10 +24,8 @@ export const BLACK = account(1, 'Black');
 export const WHITE = account(2, 'White', { account_number: '26201234' });
 export const KORUNA = account(3, 'Koruna', { currency: 'CZK' });
 export const WALLET = account(4, 'Wallet', { institution_id: 0, institution_name: 'Cash', institution_kind: 'cash' });
-/** In the order `accounts.choices()` gives them: Cash first. */
-export const ACCOUNTS = [WALLET, BLACK, WHITE, KORUNA];
+export const ACCOUNTS_IN_CHOICES_ORDER_CASH_FIRST = [WALLET, BLACK, WHITE, KORUNA];
 
-/** A stored transfer of 100 EUR sent from Black and received on White on 2025-03-10. */
 export const transfer = (id: number, fields: Partial<TransferRow> = {}): TransferRow => ({
   id,
   date: '2025-03-10',
@@ -63,7 +60,6 @@ export const transfer = (id: number, fields: Partial<TransferRow> = {}): Transfe
   ...fields,
 });
 
-/** The columns of a side that does not exist. */
 const NO_INCOMING = {
   incoming_id: null,
   to_account_id: null,
@@ -89,13 +85,10 @@ const NO_OUTGOING = {
   sent_rate_match: null,
 };
 
-/** A transfer with only an outgoing side. */
-export const outgoing = (id: number, fields: Partial<TransferRow> = {}) =>
+export const outgoingOnly = (id: number, fields: Partial<TransferRow> = {}) =>
   transfer(id, { ...NO_INCOMING, sent_description: 'Withdrawn', ...fields });
 
-/** A transfer with only an incoming side. */
-export const incoming = (id: number, fields: Partial<TransferRow> = {}) =>
+export const incomingOnly = (id: number, fields: Partial<TransferRow> = {}) =>
   transfer(id, { ...NO_OUTGOING, received_description: 'Got', ...fields });
 
-/** Every currency with its name, as the Currency fields list them. */
-export const CURRENCIES = ['EUR', 'USD', 'CZK'].map((code) => ({ code, name: code }));
+export const CURRENCIES_NAMED_BY_CODE = ['EUR', 'USD', 'CZK'].map((code) => ({ code, name: code }));

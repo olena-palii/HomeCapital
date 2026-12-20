@@ -15,7 +15,6 @@ import type { IconGroup } from '../../components/base';
 import { Car, Coffee, Gift, House, Pizza, ShoppingCart, Tag, Utensils } from 'lucide-react';
 import { Section } from '../chrome';
 
-/** Icons of the Icon field by group, as categories offer them; Coffee stands in two groups. */
 const icons: IconGroup[] = [
   {
     name: 'Shopping',
@@ -46,7 +45,6 @@ const icons: IconGroup[] = [
   { name: 'Transport', icon: Car, choices: [{ value: 'car', label: 'Car', icon: Car }] },
 ];
 
-/** As many groups and icons as categories offer, so the grid scrolls and the chips follow it. */
 const manyIcons: IconGroup[] = [
   'Finance',
   'Transport',
@@ -79,7 +77,6 @@ const currencies = [
   { value: 'USD', label: 'USD' },
 ];
 
-/** The states every field is shown in, with the value it starts with and its error. */
 const states = [
   { name: 'empty', filled: false, error: undefined, disabled: false },
   { name: 'filled', filled: true, error: undefined, disabled: false },
@@ -89,9 +86,7 @@ const states = [
 
 type Kind = {
   name: string;
-  /** The value of a filled field. */
   value: string;
-  /** The error text shown in the error state. */
   error: string;
   render: (props: {
     label: string;
@@ -114,7 +109,6 @@ const kinds: Kind[] = [
     name: 'Text field with suggestions',
     value: 'Bank A',
     error: 'Name is required',
-    // Type "ba" to see the list.
     render: (props) => (
       <ComboInput {...props} placeholder="Enter balance name..." suggestions={['Bank A', 'Bank B', 'Cash Wallet']} />
     ),
@@ -123,7 +117,6 @@ const kinds: Kind[] = [
     name: 'Text field with described suggestions',
     value: 'USDT',
     error: 'Asset is required',
-    // Click the field to see each code with its name.
     render: (props) => (
       <ComboInput
         {...props}
@@ -172,16 +165,13 @@ const kinds: Kind[] = [
   },
 ];
 
-/** A color for the gallery's dice; the app asks the backend for one far from the colors in use. */
 const randomColor = () =>
   `#${Math.floor(Math.random() * 0xffffff)
     .toString(16)
     .padStart(6, '0')}`;
 
-/** 1 column at 480px, 2 columns at 720px, and 4 columns on a full canvas. */
 const fieldGrid = 'grid w-full grid-cols-1 items-start gap-4 @xl:grid-cols-2 @4xl:grid-cols-4';
 
-/** A field that keeps what the user enters. */
 function FieldExample({ kind, state }: { kind: Kind; state: (typeof states)[number] }) {
   const [value, setValue] = useState(state.filled ? kind.value : '');
   return kind.render({
@@ -194,7 +184,6 @@ function FieldExample({ kind, state }: { kind: Kind; state: (typeof states)[numb
   });
 }
 
-/** Every form field grouped into its own section, adapting to the canvas width. */
 export function FieldsPage() {
   const [color, setColor] = useState('#2563eb');
   const [icon, setIcon] = useState('shopping-cart');

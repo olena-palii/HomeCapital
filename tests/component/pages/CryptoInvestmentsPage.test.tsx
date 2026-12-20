@@ -8,7 +8,6 @@ import type { ApiStubs } from '../fake-api';
 
 type CryptoInvestmentRow = Awaited<ReturnType<Api['cryptoInvestments']['list']>>['items'][number];
 
-/** A buy of 2025 of 0.00123456 BTC at 90,000.12345678 USD, converted into EUR at 0.5. */
 const cryptoInvestment = (id: number, fields: Partial<CryptoInvestmentRow> = {}): CryptoInvestmentRow => ({
   id,
   date: '2025-03-10',
@@ -33,7 +32,6 @@ const cryptoInvestment = (id: number, fields: Partial<CryptoInvestmentRow> = {})
   ...fields,
 });
 
-/** A `cryptoInvestments.list` that answers with these rows and the buy and sell totals in EUR. */
 const listStub = (items: CryptoInvestmentRow[] = [cryptoInvestment(1)]) =>
   vi.fn<Api['cryptoInvestments']['list']>(() =>
     Promise.resolve({
@@ -49,7 +47,6 @@ const listStub = (items: CryptoInvestmentRow[] = [cryptoInvestment(1)]) =>
     }),
   );
 
-/** The crypto exchanges of Banks & Brokers, A→Z by name. */
 const exchangeChoices = vi.fn<Api['institutions']['choices']>(() =>
   Promise.resolve(
     [
@@ -59,7 +56,6 @@ const exchangeChoices = vi.fn<Api['institutions']['choices']>(() =>
   ),
 );
 
-/** Every crypto currency, A→Z by code; SOL has no name. */
 const cryptoChoices = vi.fn<Api['cryptoCurrencies']['choices']>(() =>
   Promise.resolve(
     [
@@ -70,11 +66,11 @@ const cryptoChoices = vi.fn<Api['cryptoCurrencies']['choices']>(() =>
   ),
 );
 
-/** An `options` that answers the codes and the exchange ids of the crypto investments. */
 const optionsStub = () =>
   vi.fn<Api['cryptoInvestments']['options']>((column) => Promise.resolve(column === 'asset' ? ['BTC', 'USDT'] : ['1']));
 
-/** Sets `window.api` with one crypto investment, the exchanges, the crypto currencies, and these stubs. */
+const onlyCodesAndNamesRead = (currencies: { code: string; name: string }[]) => currencies as never;
+
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
@@ -87,13 +83,12 @@ const installApi = (stubs: ApiStubs = {}) =>
     institutions: { choices: exchangeChoices, ...stubs.institutions },
     cryptoCurrencies: { choices: cryptoChoices, ...stubs.cryptoCurrencies },
     currencies: {
-      // Only the code and the name are read.
       list: () =>
         Promise.resolve({
-          items: [
+          items: onlyCodesAndNamesRead([
             { code: 'EUR', name: 'Euro' },
             { code: 'USD', name: 'US Dollar' },
-          ] as never,
+          ]),
           total: 2,
           totalPages: 1,
           page: 1,
@@ -105,12 +100,10 @@ const installApi = (stubs: ApiStubs = {}) =>
     },
   });
 
-/** The page for 2025 in EUR, with converted or original amounts. */
 const page = (converted = true) => (
   <CryptoInvestmentsPage scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted }} onWrite={() => {}} />
 );
 
-/** The texts of the column headers of the table. */
 const headers = (table: ReturnType<Awaited<ReturnType<typeof render>>['getByRole']>) =>
   table
     .getByRole('columnheader')

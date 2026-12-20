@@ -1,11 +1,9 @@
 import type { Encoding } from './types';
 
-/** True when the bytes start with the UTF-8 byte order mark. */
 export function hasByteOrderMark(bytes: Uint8Array): boolean {
   return bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf;
 }
 
-/** True when the bytes are UTF-8: they start with its byte order mark or decode without an error. */
 function isUtf8(bytes: Uint8Array): boolean {
   if (hasByteOrderMark(bytes)) return true;
   try {
@@ -16,17 +14,12 @@ function isUtf8(bytes: Uint8Array): boolean {
   }
 }
 
-/** Windows encodings in the order that wins a tie. */
-const windowsEncodings: Encoding[] = ['windows-1251', 'windows-1252', 'windows-1250'];
+const windowsEncodingsInTieOrder: Encoding[] = ['windows-1251', 'windows-1252', 'windows-1250'];
 
-/** How much of the file the Windows encodings are compared on. */
-const sampleSize = 64 * 1024;
+const ENCODING_SAMPLE_BYTES = 64 * 1024;
 
-/**
- * True for a word with letters outside ASCII that reads as a real word: its letters are of one script, and it is
- * Cyrillic or at most half of its letters are outside ASCII. Text decoded with the wrong encoding mixes scripts
- * ("cafй") or turns every letter into an accented Latin one ("Ïðîäóêòè").
- */
+const WORDS_PER_CENTRAL_SIGN = 10;
+
 function isPlausibleWord(word: string): boolean {
   if (/^\p{Script=Cyrillic}+$/u.test(word)) return true;
   if (!/^\p{Script=Latin}+$/u.test(word)) return false;
@@ -34,50 +27,38 @@ function isPlausibleWord(word: string): boolean {
   return outsideAscii <= word.length / 2;
 }
 
-/** The number of plausible words with letters outside ASCII in the text. */
-function score(text: string): number {
+function plausibleNonAsciiWords(text: string): number {
   const words = text.match(/\p{L}+/gu) ?? [];
   return words.filter((word) => /[^A-Za-z]/.test(word) && isPlausibleWord(word)).length;
 }
 
-/** Letters of Central European languages that Windows-1252 has too, at the same bytes, and Western text hardly uses. */
-const centralLetters = /[ýšžÝŠŽ]/;
+const centralLettersAtSameBytesIn1252 = /[ýšžÝŠŽ]/;
 
-/**
- * How many signs of a Central European language the text has. Windows-1250 and 1252 read the same bytes as letters,
- * so Czech reads as plausible words in both: "Příchozí" as "Pøíchozí". Two things tell it apart: the letters ý, š,
- * and ž, and two letters outside ASCII side by side of which 1250 reads one otherwise, as its consonants (č, ř, ň)
- * are vowels with an accent in 1252 and stand by another such vowel as no Western word has them: "øí", "Èá".
- * @param central - the text read as Windows-1250.
- * @param western - the same bytes read as Windows-1252.
- */
-function centralSigns(central: string, western: string): number {
+function centralSigns(readAs1250: string, readAs1252: string): number {
   const letter = /\p{L}/u;
-  const outside = (char: string) => char > '\u007f' && letter.test(char);
+  const isNonAsciiLetter = (char: string) => char > '\u007f' && letter.test(char);
   let signs = 0;
-  for (let i = 0; i < western.length; i += 1) {
-    if (centralLetters.test(western[i])) signs += 1;
-    const pair = outside(western[i]) && i + 1 < western.length && outside(western[i + 1]);
-    if (pair && (western[i] !== central[i] || western[i + 1] !== central[i + 1])) signs += 1;
+  for (let i = 0; i < readAs1252.length; i += 1) {
+    if (centralLettersAtSameBytesIn1252.test(readAs1252[i])) signs += 1;
+    const pair = isNonAsciiLetter(readAs1252[i]) && i + 1 < readAs1252.length && isNonAsciiLetter(readAs1252[i + 1]);
+    const pairReadOtherwiseBy1250 = readAs1252[i] !== readAs1250[i] || readAs1252[i + 1] !== readAs1250[i + 1];
+    if (pair && pairReadOtherwiseBy1250) signs += 1;
   }
   return signs;
 }
 
-/**
- * The encoding of a file's bytes ([user-interface.md 4.5](../../docs/user-interface.md#file-settings)).
- * @param bytes - the whole file.
- * @returns UTF-8 when the bytes are UTF-8, otherwise the Windows encoding with the most plausible words in the
- * first 64 KB; a tie goes to 1251, then 1252, then 1250, but between 1252 and 1250 to 1250 when at least a tenth
- * of the words have a sign of a Central European language.
- */
 export function detectEncoding(bytes: Uint8Array): Encoding {
   if (isUtf8(bytes)) return 'utf-8';
-  // Every byte is one character in these encodings, so a cut sample decodes as the whole file would.
-  const sample = bytes.subarray(0, sampleSize);
-  const texts = windowsEncodings.map((encoding) => new TextDecoder(encoding).decode(sample));
-  const scores = texts.map(score);
-  const best = windowsEncodings[scores.indexOf(Math.max(...scores))];
-  const [western, central] = [windowsEncodings.indexOf('windows-1252'), windowsEncodings.indexOf('windows-1250')];
+  const singleByteSample = bytes.subarray(0, ENCODING_SAMPLE_BYTES);
+  const texts = windowsEncodingsInTieOrder.map((encoding) => new TextDecoder(encoding).decode(singleByteSample));
+  const scores = texts.map(plausibleNonAsciiWords);
+  const best = windowsEncodingsInTieOrder[scores.indexOf(Math.max(...scores))];
+  const [western, central] = [
+    windowsEncodingsInTieOrder.indexOf('windows-1252'),
+    windowsEncodingsInTieOrder.indexOf('windows-1250'),
+  ];
   if (best !== 'windows-1252' || scores[central] !== scores[western]) return best;
-  return centralSigns(texts[central], texts[western]) * 10 >= scores[western] ? 'windows-1250' : best;
+  return centralSigns(texts[central], texts[western]) * WORDS_PER_CENTRAL_SIGN >= scores[western]
+    ? 'windows-1250'
+    : best;
 }

@@ -9,13 +9,11 @@ const lines: FeeLine[] = [
   { key: 'tax-4', date: '2026-04-02', kind: 'Tax', type: 'Income', amount: 1234.5, currency: 'USD' },
 ];
 
-/** A section with defaults for every prop the test does not set. */
 function section(props: Partial<FeesSectionProps> = {}) {
   return <FeesSection lines={lines} percent={1.4} onAdd={vi.fn()} onRemove={vi.fn()} {...props} />;
 }
 
-/** The texts of every line: its kind and type, its date, and its amount. */
-const shown = (region: Element) =>
+const kindAndTypeDateAndAmountOfEveryLine = (region: Element) =>
   [...region.querySelectorAll('li')].map((line) =>
     [...line.querySelectorAll('[data-part]')].map((part) => part.textContent),
   );
@@ -26,7 +24,7 @@ describe('FeesSection', () => {
 
     const region = screen.getByRole('region', { name: 'Fees' });
     await expect.element(region.getByRole('heading')).toHaveTextContent('Fees (1.4%)');
-    expect(shown(region.element())).toEqual([
+    expect(kindAndTypeDateAndAmountOfEveryLine(region.element())).toEqual([
       ['Commission', 'Banking', '2026-03-30', '5.00 EUR'],
       ['Hidden fee', '2026-04-02', '7.00 USD'],
       ['Tax', 'Income', '2026-04-02', '1,234.50 USD'],
@@ -94,7 +92,7 @@ describe('FeesSection of refunds', () => {
 
     const region = screen.getByRole('region', { name: 'Refunds' });
     await expect.element(region.getByRole('heading')).toHaveTextContent('Refunds (75.0%)');
-    expect(shown(region.element())).toEqual([
+    expect(kindAndTypeDateAndAmountOfEveryLine(region.element())).toEqual([
       ['Refund', '2026-01-12', '-50.00 EUR'],
       ['Refund', 'Part', '2026-01-20', '-100.00 EUR'],
     ]);

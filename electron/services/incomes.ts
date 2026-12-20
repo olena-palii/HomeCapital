@@ -34,7 +34,6 @@ const fields = (
   now: () => Date,
 ) =>
   ({
-    // An amount below zero is a refund: money that came back.
     ...refundFields(currencyCodes, now),
     transaction_id: transactionIdField(),
     category_id: new ForeignIdField('category_id', incomeCategories, 'name')
@@ -47,15 +46,16 @@ const fields = (
     passive: new BooleanField('passive').optional(),
   }) as const satisfies FieldsOf<IncomeDto>;
 
-/**
- * The fields and the `refund`, `linked`, and `amount_range` list filters, which are not fields: they are only typed
- * here, so the filter DTO names them.
- */
-type Fields = ReturnType<typeof fields> & {
+type ListOnlyFilters = {
   institution_id: AccountInstitutionFilter;
-} & { refund: RefundFilter; linked: LinkedFilter; amount_range: AmountRangeFilter; transaction: TransactionLinkFilter };
+  refund: RefundFilter;
+  linked: LinkedFilter;
+  amount_range: AmountRangeFilter;
+  transaction: TransactionLinkFilter;
+};
 
-/** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
+type Fields = ReturnType<typeof fields> & ListOnlyFilters;
+
 const EXPORT_COLUMNS = [
   'date',
   'institution',
@@ -70,8 +70,7 @@ const EXPORT_COLUMNS = [
   'description',
 ] as const;
 
-/** Page size that lists every row of a small table. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
 export type IncomeDto = InferSelectModel<typeof incomes>;
 export type IncomeInsert = InferInsertModel<typeof incomes>;
@@ -80,17 +79,13 @@ export type IncomeListRow = IncomeDto & ConvertedColumns;
 
 type IncomeListOptions = Parameters<AccountRecordService<IncomeDto, IncomeInsert, Fields>['list']>[0];
 type BaseList = ReturnType<AccountRecordService<IncomeDto, IncomeInsert, Fields>['list']>;
-/** What a listed income says about the taxes expected from it. */
 export type IncomeTaxes = ExpectedTaxes;
-/** The answer of `list`: every row has its expected taxes. */
-type IncomeListResult = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & IncomeTaxes)[] };
+type IncomeListWithExpectedTaxes = Omit<BaseList, 'items'> & { items: (BaseList['items'][number] & IncomeTaxes)[] };
 
 export class IncomeService extends AccountRecordService<IncomeDto, IncomeInsert, Fields> {
   protected readonly recordsName = 'Incomes';
   protected fields: Fields;
-  /** A reversal is linked to the income it gives back, and keeps these values equal to it. */
   protected override refunds = { noun: 'income', name: 'reversal', mirrored: ['category_id', 'passive'] };
-  /** Fields that make two incomes the same receipt when importing. */
   protected duplicateKey = ['date', 'original_amount', 'original_currency', 'category_id', 'description'] as const;
   protected searchColumns: IncomeField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
@@ -117,41 +112,26 @@ export class IncomeService extends AccountRecordService<IncomeDto, IncomeInsert,
   ) {
     super(repository, readRepository, convertedRepository, rates, currencies, now);
     this.fields = fields(
-      currencies.list({ size: ALL }).items.map((c) => c.code),
+      currencies.list({ size: ALL_ROWS }).items.map((c) => c.code),
       accounts,
       incomeCategories,
       this.now,
     ) as Fields;
   }
 
-  /**
-   * Lists incomes; every row also has the tax rate of its category in the year of its date, or else in the last
-   * year before it that has one, and the taxes expected from it.
-   */
-  override list(options: IncomeListOptions = {}): IncomeListResult {
+  override list(options: IncomeListOptions = {}): IncomeListWithExpectedTaxes {
     const result = super.list(options);
     return { ...result, items: withExpectedTaxes(result.items, this.incomeCategories.taxRates()) };
   }
 
-  /**
-   * Takes `passive` from the income's category when rows leave it out.
-   * Loads categories in one query to avoid an N+1 query loop when importing.
-   * @param rows - parsed income values.
-   * @returns rows with `passive` set.
-   */
   protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
     if (rows.every((row) => row.passive !== undefined)) return rows;
-    const passive = new Map(this.incomeCategories.choices().map((c) => [c.id, c.passive]));
+    const passiveByCategory = new Map(this.incomeCategories.choices().map((c) => [c.id, c.passive]));
     return rows.map((row) =>
-      row.passive !== undefined ? row : { ...row, passive: passive.get(row.category_id as number) ?? false },
+      row.passive !== undefined ? row : { ...row, passive: passiveByCategory.get(row.category_id as number) ?? false },
     );
   }
 
-  /**
-   * Takes `passive` from the income's category when the row leaves it out.
-   * @param row - parsed income values.
-   * @returns the row with `passive` set.
-   */
   protected override completeRow(row: Record<string, unknown>): Record<string, unknown> {
     if (row.passive !== undefined) return row;
     return { ...row, passive: this.incomeCategories.get(row.category_id as number)?.passive ?? false };

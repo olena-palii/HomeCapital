@@ -1,10 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { comparisonSetup, unwrap, YEARS } from './helpers';
 
-/**
- * At the end of 2024: VT worth 1,100 EUR, Black 500 EUR, the Wallet of Cash 100 EUR, nothing due. At the end of 2025:
- * VT worth 1,200 EUR, Black 800 EUR, the Wallet 50 EUR, 100 EUR of taxes due.
- */
 function twoYears() {
   const setup = comparisonSetup();
   const { black, wallet, balance, buy, close, taxRates, income } = setup;

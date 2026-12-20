@@ -13,10 +13,8 @@ import type { ConditionDraft, ConditionFieldOption, ResultDraft, ResultKind } fr
 import { enumOptions } from '../shared/options';
 import { commissionTypeLabels, taxTypeLabels } from '../fees/feeTypes';
 
-/** A rule as `rules.list` answers it. */
 export type RuleRow = Awaited<ReturnType<typeof window.api.rules.list>>['items'][number];
 
-/** The lists the form of a rule picks from. */
 export type RuleChoices = {
   fields: RuleFieldInfo[];
   institutions: InstitutionDto[];
@@ -63,21 +61,16 @@ export const taxBaseOptions = enumOptions({
 });
 export const commissionTypeOptions = enumOptions(commissionTypeLabels);
 
-/** The operators that take no value. */
 export const NO_VALUE_OPERATORS: readonly string[] = ['is empty', 'is not empty'];
 
-/** A condition of a form with the key of its card, and the values added to it that are marked `New`. */
 export type KeyedCondition = ConditionDraft & { key: number; added?: string[] };
 
-/** A result of a form with the key of its card. */
 export type KeyedResult = ResultDraft & { key: number };
 
 let nextKey = 0;
 
-/** A new key of a card. */
 export const newKey = () => ++nextKey;
 
-/** A result of a rule as its card edits it; a new card is an expense. */
 export function draftOf(result?: RuleResultInput): KeyedResult {
   return {
     key: newKey(),
@@ -96,7 +89,6 @@ export function draftOf(result?: RuleResultInput): KeyedResult {
   };
 }
 
-/** A result of the form as `rules.create` takes it: the values of its kind only. */
 export function resultOf(draft: ResultDraft): RuleResultInput {
   const { kind } = draft;
   if (kind === 'ignore') return { action: 'ignore' };
@@ -122,15 +114,17 @@ export function resultOf(draft: ResultDraft): RuleResultInput {
   };
 }
 
-/** Deadline after (days) as Save sends it: none when empty, a number, or as typed for the service to answer. */
-function daysOf(text: string): number | null {
-  const trimmed = text.trim();
-  if (trimmed === '') return null;
+function numberOrAsTypedForServiceToName(trimmed: string): number {
   const number = Number(trimmed);
   return (Number.isFinite(number) ? number : trimmed) as number;
 }
 
-/** The fields of a condition with the choices of a choice field; a deleted institution or account is `Deleted`. */
+function daysOf(text: string): number | null {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  return numberOrAsTypedForServiceToName(trimmed);
+}
+
 export function fieldOptions(choices: Partial<RuleChoices>, conditions: ConditionDraft[]): ConditionFieldOption[] {
   const currencies = (choices.currencies ?? []).map(({ code }) => ({ value: code, label: code }));
   const lists: Record<string, SelectOption<string>[]> = {
@@ -147,18 +141,13 @@ export function fieldOptions(choices: Partial<RuleChoices>, conditions: Conditio
     const named = conditions
       .filter((condition) => condition.field === field.value)
       .flatMap((condition) => condition.values);
-    const gone = [...new Set(named)]
+    const deletedChoices = [...new Set(named)]
       .filter((value) => !own.some((option) => option.value === value))
       .map((value) => ({ value, label: 'Deleted', disabled: true }));
-    return { ...field, choices: [...own, ...gone] };
+    return { ...field, choices: [...own, ...deletedChoices] };
   });
 }
 
-/**
- * The values of a condition as `rules.create` takes them: the values of a number operator, on any field, and ids as
- * numbers; those of a text operator as text. A value that is not a number goes as typed, so the service names the
- * condition.
- */
 function valuesOf(condition: ConditionDraft, fields: readonly RuleFieldInfo[]): (string | number)[] {
   const kind = fields.find((field) => field.value === condition.field)?.kind;
   const numeric =
@@ -167,11 +156,11 @@ function valuesOf(condition: ConditionDraft, fields: readonly RuleFieldInfo[]): 
     condition.field === 'account';
   return condition.values.map((value) => {
     const number = Number(value);
-    return numeric && value.trim() !== '' && Number.isFinite(number) ? number : value;
+    const sentAsNumber = numeric && value.trim() !== '' && Number.isFinite(number);
+    return sentAsNumber ? number : value;
   });
 }
 
-/** The stored conditions of a rule as the cards of a form edit them. */
 export const keyedOf = (conditions: RuleInput['conditions']): KeyedCondition[] =>
   conditions.map((condition) => ({
     key: newKey(),
@@ -180,7 +169,6 @@ export const keyedOf = (conditions: RuleInput['conditions']): KeyedCondition[] =
     values: condition.values.map(String),
   }));
 
-/** The conditions of the cards as Save sends them. */
 export const sentConditions = (
   conditions: ConditionDraft[],
   fields: readonly RuleFieldInfo[],
@@ -191,19 +179,17 @@ export const sentConditions = (
     values: valuesOf(condition, fields),
   }));
 
-/** The priority of the box of a form as Save sends it. */
+const DEFAULT_PRIORITY = 0;
+
 export function priorityOf(text: string): number {
   const trimmed = text.trim();
-  if (trimmed === '') return 0;
-  const number = Number(trimmed);
-  return (Number.isFinite(number) ? number : trimmed) as number;
+  if (trimmed === '') return DEFAULT_PRIORITY;
+  return numberOrAsTypedForServiceToName(trimmed);
 }
 
-/** A rule as its form holds it. */
 export type RuleFormValues = {
   name: string;
   enabled: boolean;
-  /** As typed. */
   priority: string;
   conditions: KeyedCondition[];
   results: KeyedResult[];
@@ -211,7 +197,6 @@ export type RuleFormValues = {
   autoApprove: boolean;
 };
 
-/** A new condition card: one of a description, or of the first field. */
 export function newCondition(fields: readonly ConditionFieldOption[]) {
   const first = fields.find((field) => field.value === 'description') ?? fields[0];
   return {
@@ -222,12 +207,6 @@ export function newCondition(fields: readonly ConditionFieldOption[]) {
   };
 }
 
-/**
- * A rule as its form starts: its stored values, or those of a new rule, enabled, a Suggestion of priority 0, with a
- * condition of a description and a result of an expense.
- * @param rule - the stored rule; a new one when not given.
- * @param fields - the fields of a condition; the dialog may open before they load.
- */
 export function formValuesOf(rule: RuleInput | undefined, fields: readonly RuleFieldInfo[]): RuleFormValues {
   const stored = rule ? keyedOf(rule.conditions) : [];
   return {
@@ -241,13 +220,8 @@ export function formValuesOf(rule: RuleInput | undefined, fields: readonly RuleF
   };
 }
 
-/** The level a form shows: a rule of several results is kept as a Suggestion. */
 export const shownLevelOf = (values: RuleFormValues) => (values.results.length > 1 ? 'suggestion' : values.level);
 
-/**
- * A rule of a form as Save sends it.
- * @param fields - the fields of a condition, which tell how each value is sent.
- */
 export function ruleInputOf(values: RuleFormValues, fields: readonly RuleFieldInfo[]): RuleInput {
   return {
     name: values.name,
@@ -256,17 +230,10 @@ export function ruleInputOf(values: RuleFormValues, fields: readonly RuleFieldIn
     results: values.results.map(resultOf),
     level: shownLevelOf(values),
     auto_approve: values.autoApprove,
-    // An empty box is the default priority, 0; text that is no number, as a lone minus, goes as typed, and the
-    // service says what it takes.
     priority: priorityOf(values.priority),
   };
 }
 
-/**
- * A condition as a line of the details, as the reason of a proposal says it: `Description contains "SILPO"`,
- * `Institution is one of "Monobank"`, `Amount between -50 and -40`. Text and choices are quoted; a deleted
- * institution or account is `Deleted`.
- */
 export function conditionLine(condition: RuleInput['conditions'][number], choices: Partial<RuleChoices>): string {
   const field = choices.fields?.find((each) => each.value === condition.field);
   const kind = field?.kind;
@@ -286,7 +253,6 @@ export function conditionLine(condition: RuleInput['conditions'][number], choice
   return [field?.label ?? condition.field, condition.operator, text].filter((part) => part !== '').join(' ');
 }
 
-/** A stored rule as its form edits it. */
 export function inputOf(row: RuleRow): RuleInput {
   return {
     name: row.name,

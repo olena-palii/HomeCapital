@@ -12,8 +12,7 @@ const temp = tempFolder();
 const MIGRATIONS = path.join(process.cwd(), 'electron/db/migrations');
 const NOW = new Date('2026-03-15T12:00:00');
 
-/** A download that waits until the test answers it. */
-function pending<T>() {
+function downloadThatWaitsForTheTest<T>() {
   let answer: (value: T) => void = () => undefined;
   let started: () => void = () => undefined;
   const asked = new Promise<void>((resolve) => {
@@ -32,15 +31,11 @@ function pending<T>() {
   return client;
 }
 
-/**
- * A database file with an expense in EUR and a buy of VT, and its services on clients whose downloads wait for the
- * test; `count` reads a table of the file again after the switch.
- */
 function setup() {
   const dbPath = path.join(temp.dir, 'data.db');
   runMigrations({ dbPath, migrationsFolder: MIGRATIONS, snapshotsFolder: temp.snapshotsFolder() });
-  const rateDownload = pending<FetchedRate[]>();
-  const priceDownload = pending<{ currency: string; closes: FetchedClose[] }>();
+  const rateDownload = downloadThatWaitsForTheTest<FetchedRate[]>();
+  const priceDownload = downloadThatWaitsForTheTest<{ currency: string; closes: FetchedClose[] }>();
   const rates: RatesClient = { fetchRates: rateDownload.fetch };
   const prices: StockPricesClient = { fetchCloses: priceDownload.fetch };
   const db = openDb(dbPath);
@@ -76,8 +71,11 @@ describe('stopServices: a switch of the database during a sync', () => {
     stopServices(services);
     db.close();
     rateDownload.answer([{ date: '2026-03-02', from: 'EUR', to: 'USD', rate: 1.08 }]);
-    // The buy started a sync of its prices too, which the start waits for.
-    priceDownload.answer({ currency: 'USD', closes: [{ date: '2026-03-02', close: 116.3 }] });
+    const pricesOfTheSyncTheBuyStartedWhichTheStartWaitsFor = {
+      currency: 'USD',
+      closes: [{ date: '2026-03-02', close: 116.3 }],
+    };
+    priceDownload.answer(pricesOfTheSyncTheBuyStartedWhichTheStartWaitsFor);
     await started;
 
     expect(errors).not.toHaveBeenCalled();

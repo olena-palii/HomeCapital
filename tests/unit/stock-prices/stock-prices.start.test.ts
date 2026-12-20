@@ -9,10 +9,16 @@ import { FakePricesClient } from './helpers';
 describe('startServices', () => {
   it('syncs the prices after the rates', async () => {
     const db = memoryDb();
-    // The app was closed before the prices arrived.
-    const closed = new FakePricesClient();
-    closed.failFor = () => new ClientError('unreachable', 'closed');
-    const before = createServices(db, new FakeRatesClient(), () => NOW, undefined, undefined, closed);
+    const closedBeforeThePricesArrived = new FakePricesClient();
+    closedBeforeThePricesArrived.failFor = () => new ClientError('unreachable', 'closed');
+    const before = createServices(
+      db,
+      new FakeRatesClient(),
+      () => NOW,
+      undefined,
+      undefined,
+      closedBeforeThePricesArrived,
+    );
     const broker = unwrap(before.institutions.create({ name: 'Interactive Brokers', code: 'IBKR', kind: 'broker' }));
     unwrap(
       before.investments.create({

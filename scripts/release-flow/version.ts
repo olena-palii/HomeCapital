@@ -1,61 +1,37 @@
-/** The digit of the version a release changes, from the highest one. */
 export type ReleaseKind = 'major' | 'minor' | 'patch';
 
-const KINDS: ReleaseKind[] = ['major', 'minor', 'patch'];
+const KINDS_FROM_THE_HIGHEST_DIGIT: ReleaseKind[] = ['major', 'minor', 'patch'];
 
-/**
- * The digits of a version.
- * @param version - `MAJOR.MINOR.PATCH`.
- * @returns the three numbers; throws when the text is no version.
- */
 function digits(version: string): number[] {
   if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`'${version}' is not a version: it must be MAJOR.MINOR.PATCH.`);
   return version.split('.').map(Number);
 }
 
-/**
- * The kind of a change of version: the highest digit that differs, however far it went.
- * @param base - the version the branch started from.
- * @param version - the version of the branch.
- * @returns the digit, `none` when the versions are equal, or `lower` when the version went back.
- */
-export function changeKind(base: string, version: string): ReleaseKind | 'none' | 'lower' {
-  const [from, to] = [digits(base), digits(version)];
-  const at = from.findIndex((digit, i) => digit !== to[i]);
-  if (at === -1) return 'none';
-  return to[at] > from[at] ? KINDS[at] : 'lower';
+export function changeKind(branchStartedFrom: string, version: string): ReleaseKind | 'none' | 'lower' {
+  const [from, to] = [digits(branchStartedFrom), digits(version)];
+  const highestDifferingDigit = from.findIndex((digit, i) => digit !== to[i]);
+  if (highestDifferingDigit === -1) return 'none';
+  const at = highestDifferingDigit;
+  return to[at] > from[at] ? KINDS_FROM_THE_HIGHEST_DIGIT[at] : 'lower';
 }
 
-/**
- * The version of the next release of a kind.
- * @param version - the version of main.
- * @param kind - the digit that grows by 1; the lower ones become 0.
- */
-export function nextVersion(version: string, kind: ReleaseKind): string {
-  const at = KINDS.indexOf(kind);
-  return digits(version)
+export function nextVersion(mainVersion: string, kind: ReleaseKind): string {
+  const at = KINDS_FROM_THE_HIGHEST_DIGIT.indexOf(kind);
+  return digits(mainVersion)
     .map((digit, i) => (i < at ? digit : i === at ? digit + 1 : 0))
     .join('.');
 }
 
-/**
- * Whether a version can be released right after another one.
- * @param main - the version of main.
- * @param version - the version to check.
- */
 export function isNextVersion(main: string, version: string): boolean {
-  return KINDS.some((kind) => nextVersion(main, kind) === version);
+  return KINDS_FROM_THE_HIGHEST_DIGIT.some((kind) => nextVersion(main, kind) === version);
 }
 
-/** The version of the app itself in `package.json` and, the second one, in `package-lock.json`. */
-const APP_VERSIONS = [/^( {2}"version": ")([^"]*)/m, /^( {4}"": \{[^{}]*?^ {6}"version": ")([^"]*)/m];
+const PACKAGE_JSON_VERSION = /^( {2}"version": ")([^"]*)/m;
+const LOCK_ROOT_PACKAGE_VERSION = /^( {4}"": \{[^{}]*?^ {6}"version": ")([^"]*)/m;
+const APP_VERSIONS = [PACKAGE_JSON_VERSION, LOCK_ROOT_PACKAGE_VERSION];
 
-/**
- * The version of the app in a package file.
- * @param text - `package.json` or `package-lock.json`.
- * @returns the version; throws when the file has none, or two different ones.
- */
-export function readVersion(text: string): string {
+export function readVersion(packageJsonOrLock: string): string {
+  const text = packageJsonOrLock;
   const found = APP_VERSIONS.map((pattern) => pattern.exec(text)?.[2]).filter((version) => version !== undefined);
   if (found.length === 0) throw new Error('A package file has no version.');
   if (new Set(found).size > 1)
@@ -63,12 +39,8 @@ export function readVersion(text: string): string {
   return found[0];
 }
 
-/**
- * A package file with another version of the app; nothing else of it changes.
- * @param text - `package.json` or `package-lock.json`.
- * @param version - the new version.
- */
-export function withVersion(text: string, version: string): string {
+export function withVersion(packageJsonOrLock: string, version: string): string {
+  const text = packageJsonOrLock;
   return APP_VERSIONS.reduce(
     (result, pattern) => result.replace(pattern, (_, before: string) => before + version),
     text,

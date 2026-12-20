@@ -4,28 +4,24 @@ import { NOW } from '../balances/helpers';
 import { HEADER, addAccount, importInto, importSteps, row, setup, stepOf } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
-/** Header with an id, a status, and a category. */
-const FULL = [...HEADER, 'bank_status', 'bank_category'];
+const HEADER_WITH_STATUS_AND_CATEGORY = [...HEADER, 'bank_status', 'bank_category'];
 const full = (values: Partial<Record<string, string>> = {}) => [
   ...row(values),
   values.bank_status ?? 'Done',
   values.bank_category ?? '',
 ];
 
-/** The counts of each import, oldest first. */
-function countsOf(services: Services) {
+function countsOfEachImportOldestFirst(services: Services) {
   return services.statementImports
     .list({ size: 100, sortBy: 'id', sortOrder: 'asc' })
     .items.map(({ created, updated, changed }) => ({ created, updated, changed }));
 }
 
-/** The id of the only stored transaction. */
-function onlyTransaction(services: Services): number {
+function idOfTheOnlyTransaction(services: Services): number {
   const [transaction] = services.transactions.list().items;
   return transaction.id;
 }
 
-/** The statements of an import: the account and the period of each. */
 function statementsOf(services: Services, importId: number) {
   return services.statements
     .list({ size: 100 })
@@ -142,10 +138,13 @@ describe('StatementImportService: an import is recorded', () => {
 
   it('a created transaction is counted as created, and a duplicate is counted nowhere', () => {
     const { services, mono, black } = setup();
-    importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1' })]);
-    const again = importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1' })]);
+    importInto(services, mono.id, black.id, [HEADER_WITH_STATUS_AND_CATEGORY, full({ bank_transaction_id: 'T1' })]);
+    const again = importInto(services, mono.id, black.id, [
+      HEADER_WITH_STATUS_AND_CATEGORY,
+      full({ bank_transaction_id: 'T1' }),
+    ]);
     expect(again.duplicates).toBe(1);
-    expect(countsOf(services)).toEqual([
+    expect(countsOfEachImportOldestFirst(services)).toEqual([
       { created: 1, updated: 0, changed: 0 },
       { created: 0, updated: 0, changed: 0 },
     ]);
@@ -153,13 +152,13 @@ describe('StatementImportService: an import is recorded', () => {
 
   it('a transaction filled by a later file is counted as updated in that import, with the fields before and after', () => {
     const { services, mono, black } = setup();
-    importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1' })]);
+    importInto(services, mono.id, black.id, [HEADER_WITH_STATUS_AND_CATEGORY, full({ bank_transaction_id: 'T1' })]);
     const again = importInto(services, mono.id, black.id, [
-      FULL,
+      HEADER_WITH_STATUS_AND_CATEGORY,
       full({ bank_transaction_id: 'T1', bank_category: '5411' }),
     ]);
-    expect(countsOf(services)[1]).toEqual({ created: 0, updated: 1, changed: 0 });
-    const [latest] = services.transactions.history(onlyTransaction(services));
+    expect(countsOfEachImportOldestFirst(services)[1]).toEqual({ created: 0, updated: 1, changed: 0 });
+    const [latest] = services.transactions.history(idOfTheOnlyTransaction(services));
     expect(latest).toMatchObject({
       statement_import_id: again.statement_import_id,
       operation: 'updated',
@@ -169,20 +168,26 @@ describe('StatementImportService: an import is recorded', () => {
 
   it('a new status alone is counted as updated', () => {
     const { services, mono, black } = setup();
-    importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1', bank_status: 'Pending' })]);
-    importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1' })]);
-    expect(countsOf(services)[1]).toEqual({ created: 0, updated: 1, changed: 0 });
-    expect(services.transactions.history(onlyTransaction(services))[0].changes).toEqual([
+    importInto(services, mono.id, black.id, [
+      HEADER_WITH_STATUS_AND_CATEGORY,
+      full({ bank_transaction_id: 'T1', bank_status: 'Pending' }),
+    ]);
+    importInto(services, mono.id, black.id, [HEADER_WITH_STATUS_AND_CATEGORY, full({ bank_transaction_id: 'T1' })]);
+    expect(countsOfEachImportOldestFirst(services)[1]).toEqual({ created: 0, updated: 1, changed: 0 });
+    expect(services.transactions.history(idOfTheOnlyTransaction(services))[0].changes).toEqual([
       { field: 'bank_status', before: 'Pending', after: 'Done' },
     ]);
   });
 
   it('a transaction whose stored value the file changes is counted as changed, with the fields before and after', () => {
     const { services, mono, black } = setup();
-    importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1' })]);
-    importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1', original_amount: '11' })]);
-    expect(countsOf(services)[1]).toEqual({ created: 0, updated: 0, changed: 1 });
-    expect(services.transactions.history(onlyTransaction(services))[0]).toMatchObject({
+    importInto(services, mono.id, black.id, [HEADER_WITH_STATUS_AND_CATEGORY, full({ bank_transaction_id: 'T1' })]);
+    importInto(services, mono.id, black.id, [
+      HEADER_WITH_STATUS_AND_CATEGORY,
+      full({ bank_transaction_id: 'T1', original_amount: '11' }),
+    ]);
+    expect(countsOfEachImportOldestFirst(services)[1]).toEqual({ created: 0, updated: 0, changed: 1 });
+    expect(services.transactions.history(idOfTheOnlyTransaction(services))[0]).toMatchObject({
       operation: 'changed',
       changes: [{ field: 'original_amount', before: 10, after: 11 }],
     });
@@ -196,8 +201,8 @@ describe('StatementImportService: an import is recorded', () => {
       full({ bank_transaction_id: 'T1' }),
       full({ bank_transaction_id: 'T1', original_amount: '12' }),
     ];
-    for (const file of files) importInto(services, mono.id, black.id, [FULL, file]);
-    expect(services.transactions.history(onlyTransaction(services)).map((entry) => entry.operation)).toEqual([
+    for (const file of files) importInto(services, mono.id, black.id, [HEADER_WITH_STATUS_AND_CATEGORY, file]);
+    expect(services.transactions.history(idOfTheOnlyTransaction(services)).map((entry) => entry.operation)).toEqual([
       'changed',
       'updated',
       'created',
@@ -206,15 +211,18 @@ describe('StatementImportService: an import is recorded', () => {
 
   it('a row without an id never pairs with a transaction another row of the same file wrote: each gets one write', () => {
     const { services, mono, black } = setup();
-    importInto(services, mono.id, black.id, [FULL, full({ bank_transaction_id: 'T1', bank_category: '' })]);
+    importInto(services, mono.id, black.id, [
+      HEADER_WITH_STATUS_AND_CATEGORY,
+      full({ bank_transaction_id: 'T1', bank_category: '' }),
+    ]);
     const result = importInto(services, mono.id, black.id, [
-      FULL,
+      HEADER_WITH_STATUS_AND_CATEGORY,
       full({ bank_transaction_id: 'T2' }),
       full({ bank_transaction_id: 'T1', bank_status: 'Booked' }),
       full({ bank_category: 'Food' }),
     ]);
     expect(services.transactions.list().total).toBe(3);
-    expect(countsOf(services)[1]).toEqual({ created: 2, updated: 1, changed: 0 });
+    expect(countsOfEachImportOldestFirst(services)[1]).toEqual({ created: 2, updated: 1, changed: 0 });
     const id = result.statement_import_id as number;
     const writes = services.transactions
       .list()

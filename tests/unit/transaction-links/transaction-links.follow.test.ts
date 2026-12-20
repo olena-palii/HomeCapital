@@ -4,7 +4,6 @@ import { linksSetup, unwrap } from './helpers';
 
 type Setup = ReturnType<typeof linksSetup>;
 
-/** Imports the card payment TX-9 of Black: by default -50 EUR on 2026-03-10; answers the statement import. */
 function payment({ services, mono, black }: Setup, values: Partial<Record<string, string>> = {}) {
   return importInto(services, mono.id, black.id, [
     HEADER,
@@ -12,7 +11,6 @@ function payment({ services, mono, black }: Setup, values: Partial<Record<string
   ]).statement_import_id as number;
 }
 
-/** Imports the buy TR-1 of 7.3 ACME on Gold of IBKR: by default -1000 USD on 2026-03-10; answers the statement import. */
 function buy({ services, ibkr, gold }: Setup, values: Partial<Record<string, string>> = {}) {
   const cells: Record<string, string> = {
     date: '2026-03-10',
@@ -29,7 +27,6 @@ function buy({ services, ibkr, gold }: Setup, values: Partial<Record<string, str
     .statement_import_id as number;
 }
 
-/** Links the buy TR-1 as an investment of 7.3 ACME for 1000 USD. */
 function linkBuy(setup: Setup) {
   buy(setup);
   return setup.link('Buy ACME', 'investments', { stock: 'ACME', quantity: 7.3, original_amount: 1000 });

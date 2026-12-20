@@ -32,7 +32,6 @@ export type BankCommissionsSpotlightCardProps = {
   onOpenTransfers?: () => void;
 };
 
-/** Insights spotlight card showing total bank fees, monthly average, Banking & ATM vs Hidden Fee mix, institutions, and largest hidden fees. */
 export function BankCommissionsSpotlightCard({
   total,
   monthlyAverage,

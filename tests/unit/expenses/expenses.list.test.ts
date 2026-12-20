@@ -4,6 +4,8 @@ import { newExpenseServices, categoryId, stored } from './helpers';
 import { linksSetup } from '../transaction-links/helpers';
 import type { ExpenseServices } from './helpers';
 
+const USD_30_WORTH_15_EUR = { original_amount: 30, original_currency: 'USD' };
+
 function add(services: ExpenseServices, input: Record<string, unknown>) {
   return stored(
     services.expenses.create({
@@ -88,13 +90,13 @@ describe('ExpenseService.list with conversion', () => {
   it('sorts by converted amount, with rows without a rate last', () => {
     const services = newExpenseServices();
     unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'USD', to_currency: 'EUR', rate: 0.5 }));
-    const usd = add(services, { original_amount: 30, original_currency: 'USD' }); // 15 EUR
-    const eur = add(services, { original_amount: 20, original_currency: 'EUR' }); // 20 EUR
-    const czk = add(services, { original_amount: 1, original_currency: 'CZK' }); // no rate
+    const usdWorth15Eur = add(services, { original_amount: 30, original_currency: 'USD' });
+    const eurOf20 = add(services, { original_amount: 20, original_currency: 'EUR' });
+    const czkWithoutARate = add(services, { original_amount: 1, original_currency: 'CZK' });
     const asc = services.expenses.list({ currency: 'EUR', sortBy: 'amount', sortOrder: 'asc' });
-    expect(asc.items.map((r) => r.id)).toEqual([usd.id, eur.id, czk.id]);
+    expect(asc.items.map((r) => r.id)).toEqual([usdWorth15Eur.id, eurOf20.id, czkWithoutARate.id]);
     const desc = services.expenses.list({ currency: 'EUR', sortBy: 'amount', sortOrder: 'desc' });
-    expect(desc.items.map((r) => r.id)).toEqual([eur.id, usd.id, czk.id]);
+    expect(desc.items.map((r) => r.id)).toEqual([eurOf20.id, usdWorth15Eur.id, czkWithoutARate.id]);
   });
 
   it('filters by date range, original_currency, category_id, mandatory, and regular', () => {
@@ -136,7 +138,6 @@ describe('ExpenseService.list with conversion', () => {
 });
 
 describe('ExpenseService.list amount_range', () => {
-  /** The original amounts of the listed expenses, A→Z by amount. */
   function amounts(services: ExpenseServices, amount_range: { from?: number; to?: number }) {
     return services.expenses
       .list({ currency: 'EUR', amount_range })
@@ -166,7 +167,7 @@ describe('ExpenseService.list amount_range', () => {
   it('compares the original amount, not the converted one', () => {
     const services = newExpenseServices();
     unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'USD', to_currency: 'EUR', rate: 0.5 }));
-    add(services, { original_amount: 30, original_currency: 'USD' }); // 15 EUR
+    add(services, USD_30_WORTH_15_EUR);
     expect(amounts(services, { from: 20, to: 40 })).toEqual([30]);
     expect(amounts(services, { from: 10, to: 20 })).toEqual([]);
   });
@@ -210,7 +211,7 @@ describe('ExpenseService.list search', () => {
   it('does not match the converted amount', () => {
     const services = newExpenseServices();
     unwrap(services.rates.create({ date: '2026-03-10', from_currency: 'USD', to_currency: 'EUR', rate: 0.5 }));
-    add(services, { original_amount: 30, original_currency: 'USD' }); // 15 EUR
+    add(services, USD_30_WORTH_15_EUR);
     expect(services.expenses.list({ currency: 'EUR', search: '15' }).total).toBe(0);
     expect(services.expenses.list({ search: '15' }).total).toBe(0);
   });
@@ -390,7 +391,7 @@ describe('ExpenseService.list in the order of the transactions', () => {
     link('Groceries', 'expenses', { original_amount: 45, category_id: food.id, description: 'groceries' });
     const described = (options = {}) => services.expenses.list(options).items.map((item) => item.description);
 
-    // The statement is written newest first: its first row, Groceries, is the newest.
-    expect(described({ currency: 'EUR' })).toEqual(['groceries', 'purchase', 'typed']);
+    const groceriesNewestAsTheFirstRowOfAStatementWrittenNewestFirst = described({ currency: 'EUR' });
+    expect(groceriesNewestAsTheFirstRowOfAStatementWrittenNewestFirst).toEqual(['groceries', 'purchase', 'typed']);
   });
 });

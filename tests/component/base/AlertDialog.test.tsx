@@ -6,7 +6,6 @@ import { DatabaseZap, TriangleAlert } from 'lucide-react';
 import { AlertDialog, Button } from '../../../src/components/base';
 import type { AlertDialogProps } from '../../../src/components/base';
 
-/** An alert with a title, a text, and OK; the callbacks are spies unless given. */
 function alert(props: Partial<AlertDialogProps> = {}) {
   return (
     <AlertDialog
@@ -22,8 +21,7 @@ function alert(props: Partial<AlertDialogProps> = {}) {
   );
 }
 
-/** The circle around the icon of the dialog, the icon (not the one of X), and the title. */
-function parts(dialog: Element) {
+function circleIconNotOfCloseAndTitle(dialog: Element) {
   const icon = [...dialog.querySelectorAll('svg')].find((svg) => !svg.closest('button'))!;
   return { circle: icon.parentElement!, icon, title: dialog.querySelector('h2')! };
 }
@@ -36,13 +34,12 @@ describe('AlertDialog', () => {
     await expect.element(dialog).toBeVisible();
     await expect.element(dialog.getByText('Categories with related expenses cannot be deleted.')).toBeVisible();
     await expect.element(dialog.getByRole('button', { name: 'OK' })).toBeVisible();
-    const { circle, icon, title } = parts(dialog.element());
+    const { circle, icon, title } = circleIconNotOfCloseAndTitle(dialog.element());
     expect(icon.classList.contains('lucide-triangle-alert')).toBe(true);
     const box = circle.getBoundingClientRect();
     expect([Math.round(box.width), Math.round(box.height)]).toEqual([40, 40]);
-    // Rounded fully: a radius of at least half the size.
-    expect(parseFloat(getComputedStyle(circle).borderRadius)).toBeGreaterThanOrEqual(20);
-    // The title and the text are on the right of the circle.
+    const halfOfCircleSizeRoundsItFully = 20;
+    expect(parseFloat(getComputedStyle(circle).borderRadius)).toBeGreaterThanOrEqual(halfOfCircleSizeRoundsItFully);
     expect(title.getBoundingClientRect().left).toBeGreaterThan(box.right);
   });
 
@@ -58,7 +55,7 @@ describe('AlertDialog', () => {
       const dialog = screen.getByRole('dialog', { name: 'Could not load the app data' });
       await expect.element(dialog).toBeVisible();
 
-      const { circle, icon } = parts(dialog.element());
+      const { circle, icon } = circleIconNotOfCloseAndTitle(dialog.element());
       expect([getComputedStyle(circle).backgroundColor, getComputedStyle(icon).color]).toEqual([
         circleColor,
         iconColor,

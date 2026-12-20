@@ -8,11 +8,7 @@ import { database, removeWorlds, schema, section, table, World } from './world';
 
 afterAll(removeWorlds);
 
-/**
- * Records every path this process gives to the file system.
- * @returns the paths, and what ends the recording.
- */
-function watchFiles(): { paths: Set<string>; stop: () => void } {
+function watchEveryPathThisProcessGivesTheFileSystem(): { paths: Set<string>; stop: () => void } {
   const paths = new Set<string>();
   const restore = [fs, promises].map((module) => {
     const watched = module as unknown as Record<string, unknown>;
@@ -30,9 +26,8 @@ function watchFiles(): { paths: Set<string>; stop: () => void } {
   return { paths, stop: () => restore.forEach((run) => run()) };
 }
 
-// In a file of its own: what it records is every path of the process.
 test(
-  'scenario 21: from the main checkout, the database of the system is never read, moved, or opened',
+  'scenario 21: from the main checkout, the database of the system is never read, moved, or opened (in a file of its own, as the watch sees every path of the process)',
   { timeout: 60_000 },
   async () => {
     const world = await World.create();
@@ -64,7 +59,7 @@ test(
       ran.push(command, ...args, options?.cwd ?? context.root);
       return exec(command, args, options);
     };
-    const { paths, stop } = watchFiles();
+    const { paths, stop } = watchEveryPathThisProcessGivesTheFileSystem();
     await syncMain(context).finally(stop);
 
     expect(world.output.join('\n')).toContain('main checkout');

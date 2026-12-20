@@ -3,7 +3,6 @@ import { CASH_INSTITUTION_ID } from '@services';
 import { unwrap } from '../helpers';
 import { newCommissionServices, addCommission } from './helpers';
 
-/** A bank, a broker, and an account of each and of Cash. */
 function setup() {
   const services = newCommissionServices();
   const mono = unwrap(services.institutions.create({ name: 'Monobank', kind: 'bank' }));
@@ -52,18 +51,26 @@ describe('CommissionService account', () => {
 
   it('a Broker commission takes an account of a broker only, also when changed to Broker or set in bulk', () => {
     const { services, ibkr, black, main } = setup();
-    // The account is what the form has: the issue is under it.
-    const broker = { ok: false, issues: [{ field: 'account_id', message: 'Institution must be a broker' }] };
+    const notABrokerUnderTheAccountTheFormHas = {
+      ok: false,
+      issues: [{ field: 'account_id', message: 'Institution must be a broker' }],
+    };
     expect(addCommission(services, { type: 'broker', account_id: main.id })).toMatchObject({
       institution_id: ibkr.id,
       investment: true,
     });
-    expect(services.commissions.create({ ...base, type: 'broker', account_id: black.id })).toEqual(broker);
+    expect(services.commissions.create({ ...base, type: 'broker', account_id: black.id })).toEqual(
+      notABrokerUnderTheAccountTheFormHas,
+    );
     const banking = addCommission(services, { type: 'banking', account_id: black.id });
-    expect(services.commissions.update(banking.id, { type: 'broker' })).toEqual(broker);
-    expect(services.commissions.batchUpdate([banking.id], { type: 'broker' })).toEqual(broker);
+    expect(services.commissions.update(banking.id, { type: 'broker' })).toEqual(notABrokerUnderTheAccountTheFormHas);
+    expect(services.commissions.batchUpdate([banking.id], { type: 'broker' })).toEqual(
+      notABrokerUnderTheAccountTheFormHas,
+    );
     const ofBroker = addCommission(services, { type: 'broker' });
-    expect(services.commissions.batchUpdate([ofBroker.id, banking.id], { account_id: black.id })).toEqual(broker);
+    expect(services.commissions.batchUpdate([ofBroker.id, banking.id], { account_id: black.id })).toEqual(
+      notABrokerUnderTheAccountTheFormHas,
+    );
     expect(services.commissions.get(ofBroker.id)?.account_id).toBeNull();
     expect(unwrap(services.commissions.batchUpdate([ofBroker.id, banking.id], { account_id: main.id }))).toEqual({
       updated: 2,
@@ -86,8 +93,10 @@ describe('CommissionService account', () => {
     });
     unwrap(services.commissions.batchUpdate([atmCash.id], { account_id: null }));
     expect(services.commissions.get(atmCash.id)).toMatchObject({ account_id: null, institution_id: null });
-    // Without an account the rules of the institution by type stay.
-    expect(services.commissions.update(unknown.id, { institution_id: mono.id })).toMatchObject({
+    const withoutAnAccountTheRulesOfTheInstitutionByTypeStay = services.commissions.update(unknown.id, {
+      institution_id: mono.id,
+    });
+    expect(withoutAnAccountTheRulesOfTheInstitutionByTypeStay).toMatchObject({
       ok: false,
       issues: [{ message: 'Institution is not allowed for an unknown type' }],
     });

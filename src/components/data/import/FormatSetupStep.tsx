@@ -6,9 +6,10 @@ import type { CsvSettings, RowOrder } from '../../../csv';
 import { Button, IconButton, SearchSelect, Select, TextInput } from '../../base';
 import type { SearchOption, SelectOption } from '../../base';
 import { FileSettings } from './FileSettings';
+import { PREVIEW_HEADING, PREVIEW_ROW_COUNT } from './formatSteps';
 import { PreviewTable } from './PreviewTable';
+import { clearSoSameFileFiresChange } from './fileInput';
 
-/** The choices of the order of the rows of a file. */
 const ROW_ORDERS: SelectOption<string>[] = [
   { value: 'auto', label: 'Auto' },
   { value: 'oldest-first', label: 'Oldest first' },
@@ -16,59 +17,40 @@ const ROW_ORDERS: SelectOption<string>[] = [
 ];
 
 export type FormatSetupStepProps = {
-  /** The format: a dropdown of the formats that fit the file in the wizard, or the name of the format in the editor. */
   format:
     | {
         kind: 'choose';
         options: SelectOption<string>[];
         value: string;
-        /** A stored format fits the file and is applied: the green badge `found` follows the label. */
         found: boolean;
         onChange: (value: string) => void;
       }
     | { kind: 'name'; value: string; onChange: (value: string) => void; error?: string };
-  /** The institution: its name as text, the one of the format applied, or a dropdown of every institution. */
   institution:
-    | { kind: 'text'; name: string; /** The icon of its kind, before the name. */ icon?: LucideIcon }
+    | { kind: 'text'; name: string; icon?: LucideIcon }
     | {
         kind: 'choose';
         options: SelectOption<string>[];
-        /** Empty while none is chosen. */
         value: string;
         onChange: (value: string) => void;
         error?: string;
       };
-  /** The chooser of the account of the file, under them. */
   account?: ReactNode;
-  /** The zone the files of the format write their dates and times in, under the account. */
   timeZone?: { options: SearchOption[]; value: string; onChange: (value: string) => void };
-  /** Which end of the files holds their oldest row, next to the time zone. */
   rowOrder?: { value: RowOrder; onChange: (value: RowOrder) => void };
-  /** The file read, with its settings and its rows; none in the editor without a sample file. */
   file?: {
     name: string;
-    /** The rows read, header first. */
     rows: string[][];
-    /** The top rows of the file as they are: the rows that can head its table. */
     lead: string[][];
     settings: CsvSettings;
     onSettingsChange: (settings: CsvSettings) => void;
   };
-  /** Takes the file picked with the file button. */
   onFile: (file: File) => void;
-  /** Why the file picked last could not be read, under the file button; the file read before stays. */
   fileError?: string | null;
-  /** Removes the file: the cross after the file button; without it there is no cross. */
   onRemoveFile?: () => void;
-  /** The columns typed as the header row of a file, while there is no file: Map offers them. */
   columns?: { text: string; onChange: (text: string) => void };
 };
 
-/**
- * The Format step of the statement wizard and of the format editor: the format, its institution, the account of
- * the file, and the time zone of its dates in a framed block; the file with how it is read and a preview of its table; or, without a file, its
- * columns typed.
- */
 export function FormatSetupStep({
   format,
   institution,
@@ -90,7 +72,6 @@ export function FormatSetupStep({
         aria-label="Format and account"
         className="flex flex-col gap-4 rounded-lg border border-border bg-surface-muted p-4"
       >
-        {/* Half and half, so a long name of a format and of an institution both fit. */}
         <div className="grid grid-cols-2 items-start gap-4">
           {format.kind === 'choose' ? (
             <div className="flex min-w-0 flex-col gap-1">
@@ -120,7 +101,6 @@ export function FormatSetupStep({
             />
           )}
           {institution.kind === 'text' ? (
-            // As far down as the field beside it, so the name lines up with it.
             <div className="flex min-w-0 flex-col items-end self-end">
               <span className="font-caption text-text-muted">Institution</span>
               <div className="flex max-w-full min-w-0 items-center gap-1.5">
@@ -178,8 +158,7 @@ export function FormatSetupStep({
           onChange={(event) => {
             const picked = event.target.files?.[0];
             if (picked) onFile(picked);
-            // The same file picked again is a change too.
-            event.target.value = '';
+            clearSoSameFileFiresChange(event.target);
           }}
         />
       </div>
@@ -187,9 +166,9 @@ export function FormatSetupStep({
       {file && (
         <>
           <FileSettings rows={file.rows} lead={file.lead} settings={file.settings} onChange={file.onSettingsChange} />
-          <section aria-label="Preview (first 5 rows)" className="flex flex-col gap-2">
-            <h3 className="font-subheading text-heading">Preview (first 5 rows)</h3>
-            <PreviewTable columns={header} rows={data.slice(0, 5)} />
+          <section aria-label={PREVIEW_HEADING} className="flex flex-col gap-2">
+            <h3 className="font-subheading text-heading">{PREVIEW_HEADING}</h3>
+            <PreviewTable columns={header} rows={data.slice(0, PREVIEW_ROW_COUNT)} />
           </section>
         </>
       )}

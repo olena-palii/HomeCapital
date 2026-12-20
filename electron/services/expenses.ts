@@ -19,7 +19,7 @@ import type {
   RefundFilter,
   TransactionLinkFilter,
 } from './core';
-import type { CategoryService } from './categories';
+import type { CategoryDto, CategoryService } from './categories';
 import { AccountRecordService, recordAccountField } from './record-accounts';
 import type { AccountInstitutionFilter } from './record-accounts';
 import type { AccountService } from './accounts';
@@ -33,7 +33,6 @@ const fields = (
   now: () => Date,
 ) =>
   ({
-    // An amount below zero is a refund: money that came back.
     ...refundFields(currencyCodes, now),
     transaction_id: transactionIdField(),
     category_id: new ForeignIdField('category_id', categories, 'name')
@@ -48,15 +47,16 @@ const fields = (
     description: descriptionField(),
   }) as const satisfies FieldsOf<ExpenseDto>;
 
-/**
- * The fields and the `refund`, `linked`, and `amount_range` list filters, which are not fields: they are only typed
- * here, so the filter DTO names them.
- */
-type Fields = ReturnType<typeof fields> & {
+type ListOnlyFilters = {
   institution_id: AccountInstitutionFilter;
-} & { refund: RefundFilter; linked: LinkedFilter; amount_range: AmountRangeFilter; transaction: TransactionLinkFilter };
+  refund: RefundFilter;
+  linked: LinkedFilter;
+  amount_range: AmountRangeFilter;
+  transaction: TransactionLinkFilter;
+};
 
-/** Columns `export` accepts; ids and system columns mean nothing outside this installation. */
+type Fields = ReturnType<typeof fields> & ListOnlyFilters;
+
 const EXPORT_COLUMNS = [
   'date',
   'institution',
@@ -73,8 +73,7 @@ const EXPORT_COLUMNS = [
   'description',
 ] as const;
 
-/** Page size that lists every row of a small table. */
-const ALL = Number.MAX_SAFE_INTEGER;
+const ALL_ROWS = Number.MAX_SAFE_INTEGER;
 
 export type ExpenseDto = InferSelectModel<typeof expenses>;
 export type ExpenseInsert = InferInsertModel<typeof expenses>;
@@ -84,13 +83,11 @@ export type ExpenseListRow = ExpenseDto & ConvertedColumns;
 export class ExpenseService extends AccountRecordService<ExpenseDto, ExpenseInsert, Fields> {
   protected readonly recordsName = 'Expenses';
   protected fields: Fields;
-  /** A refund is linked to the expense it gives back, and keeps these values equal to it. */
   protected override refunds = {
     noun: 'expense',
     name: 'refund',
     mirrored: ['category_id', 'mandatory', 'regular', 'subscription'],
   };
-  /** Fields that make two expenses the same purchase when importing. */
   protected duplicateKey = ['date', 'original_amount', 'original_currency', 'category_id', 'description'] as const;
   protected searchColumns: ExpenseField[] = ['date', 'original_amount', 'description'];
   protected get batchFields(): string[] {
@@ -125,48 +122,36 @@ export class ExpenseService extends AccountRecordService<ExpenseDto, ExpenseInse
   ) {
     super(repository, readRepository, convertedRepository, rates, currencies, now);
     this.fields = fields(
-      currencies.list({ size: ALL }).items.map((c) => c.code),
+      currencies.list({ size: ALL_ROWS }).items.map((c) => c.code),
       accounts,
       categories,
       this.now,
     ) as Fields;
   }
 
-  /**
-   * Takes `mandatory` and `regular` from the expense's category when rows leave them out.
-   * Loads categories in one query to avoid an N+1 query loop when importing.
-   * @param rows - parsed expense values.
-   * @returns rows with both flags set.
-   */
   protected override completeRows(rows: Record<string, unknown>[]): Record<string, unknown>[] {
-    if (rows.every((row) => row.mandatory !== undefined && row.regular !== undefined && row.subscription !== undefined))
-      return rows;
-    const categories = new Map(this.categories.choices().map((c) => [c.id, c]));
-    return rows.map((row) => {
-      if (row.mandatory !== undefined && row.regular !== undefined && row.subscription !== undefined) return row;
-      const category = categories.get(row.category_id as number);
-      return {
-        ...row,
-        mandatory: row.mandatory ?? category?.mandatory,
-        regular: row.regular ?? category?.regular,
-        subscription: row.subscription ?? false,
-      };
-    });
+    if (rows.every(hasEveryFlag)) return rows;
+    const categoryById = new Map(this.categories.choices().map((c) => [c.id, c]));
+    return rows.map((row) =>
+      hasEveryFlag(row) ? row : withCategoryFlags(row, categoryById.get(row.category_id as number)),
+    );
   }
 
-  /**
-   * Takes `mandatory` and `regular` from the expense's category when the row leaves them out.
-   * @param row - parsed expense values.
-   * @returns the row with flags set.
-   */
   protected completeRow(row: Record<string, unknown>): Record<string, unknown> {
-    if (row.mandatory !== undefined && row.regular !== undefined && row.subscription !== undefined) return row;
-    const category = this.categories.get(row.category_id as number);
-    return {
-      ...row,
-      mandatory: row.mandatory ?? category?.mandatory,
-      regular: row.regular ?? category?.regular,
-      subscription: row.subscription ?? false,
-    };
+    if (hasEveryFlag(row)) return row;
+    return withCategoryFlags(row, this.categories.get(row.category_id as number));
   }
 }
+
+const hasEveryFlag = (row: Record<string, unknown>): boolean =>
+  row.mandatory !== undefined && row.regular !== undefined && row.subscription !== undefined;
+
+const withCategoryFlags = (
+  row: Record<string, unknown>,
+  category: Pick<CategoryDto, 'mandatory' | 'regular'> | null | undefined,
+): Record<string, unknown> => ({
+  ...row,
+  mandatory: row.mandatory ?? category?.mandatory,
+  regular: row.regular ?? category?.regular,
+  subscription: row.subscription ?? false,
+});

@@ -112,7 +112,8 @@ describe('CategoryService.export — filter and sort', () => {
       unwrap(service.create({ name: `Cat-${String(i).padStart(2, '0')}` }));
     }
     const result = unwrap(service.export({}, ['name']));
-    expect(result).toHaveLength(26); // 1 header + 25 rows
+    const headerAndRows = 1 + 25;
+    expect(result).toHaveLength(headerAndRows);
   });
 });
 
@@ -135,7 +136,7 @@ describe('CategoryService.export — selection modes', () => {
     const a = unwrap(service.create({ name: 'Charlie' }));
     const b = unwrap(service.create({ name: 'Alpha' }));
     const c = unwrap(service.create({ name: 'Bravo' }));
-    unwrap(service.create({ name: 'Delta' })); // not selected
+    unwrap(service.create({ name: 'Not selected' }));
     const result = unwrap(service.export([a.id, b.id, c.id], ['name']));
     expect(result.slice(1).map((r) => r[0])).toEqual(['Alpha', 'Bravo', 'Charlie']);
   });

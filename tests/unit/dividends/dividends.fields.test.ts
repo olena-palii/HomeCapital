@@ -5,8 +5,7 @@ import { newDividendServices, addDividend, institutionId } from './helpers';
 
 const base = { date: '2026-03-10', stock: 'AAPL', original_amount: 10, original_currency: 'EUR' };
 
-/** An import file of dividends of 2026-03-10 of 10 EUR for AAPL, one per broker cell. */
-const importOf = (...brokers: string[]) => [
+const importFileOfOneDividendPerBroker = (...brokers: string[]) => [
   ['date', 'broker', 'stock', 'original_amount', 'original_currency'],
   ...brokers.map((broker) => ['2026-03-10', broker, 'AAPL', '10', 'EUR']),
 ];
@@ -21,12 +20,14 @@ describe('DividendService broker', () => {
       ok: false,
       issues: [{ field: 'broker_id', message: 'Broker must be a broker' }],
     });
-    expect(services.dividends.import(importOf('Monobank')).failedRows[1]).toContain('Broker must be a broker');
+    expect(services.dividends.import(importFileOfOneDividendPerBroker('Monobank')).failedRows[1]).toContain(
+      'Broker must be a broker',
+    );
   });
 
   it('import finds the broker by code or name ignoring case; an unknown one fails with "Unknown broker: XYZ"', () => {
     const services = newDividendServices();
-    const result = services.dividends.import(importOf('ibkr', 'Interactive Brokers', 'XYZ'));
+    const result = services.dividends.import(importFileOfOneDividendPerBroker('ibkr', 'Interactive Brokers', 'XYZ'));
     expect([result.imported, result.failed]).toEqual([2, 1]);
     expect(result.failedRows[1]).toContain('Unknown broker: XYZ');
     const ibkr = institutionId(services);
@@ -139,9 +140,8 @@ describe('DividendService filters, search, and batch update', () => {
 });
 
 describe('DividendService sorting by broker', () => {
-  it('orders dividends by the code of the broker', () => {
+  it('orders dividends by the code of the broker: IBKR, stored first, sorts after DEGIRO and before XTB', () => {
     const services = newDividendServices();
-    // IBKR is stored first; its code sorts after DEGIRO and before XTB.
     const xtb = unwrap(services.institutions.create({ name: 'A broker', code: 'XTB', kind: 'broker' }));
     const degiro = unwrap(services.institutions.create({ name: 'Degiro', code: 'DEGIRO', kind: 'broker' }));
     const fromXtb = addDividend(services, { broker_id: xtb.id });

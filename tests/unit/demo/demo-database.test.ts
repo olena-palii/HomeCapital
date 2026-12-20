@@ -18,11 +18,7 @@ import { SEED_DIR, TODAY, servicesOn } from './helpers';
 const temp = tempFolder();
 const MIGRATIONS = path.join(process.cwd(), 'electron/db/migrations');
 
-/**
- * A demo generated once for the file, as Open Demo makes it. Generating takes seconds, so the tests that need a demo
- * which is already there copy this one; the tests of generating still generate their own.
- */
-let generated = '';
+let demoGeneratedOnceToCopyAsGeneratingTakesSeconds = '';
 
 beforeAll(() => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-demo-'));
@@ -35,17 +31,14 @@ beforeAll(() => {
     today: () => TODAY,
     switchTo: () => undefined,
   }).open();
-  generated = path.join(folder, 'demo.db');
+  demoGeneratedOnceToCopyAsGeneratingTakesSeconds = path.join(folder, 'demo.db');
 }, 120_000);
 
 afterAll(() => {
-  if (generated) fs.rmSync(path.dirname(generated), { recursive: true, force: true });
+  if (demoGeneratedOnceToCopyAsGeneratingTakesSeconds)
+    fs.rmSync(path.dirname(demoGeneratedOnceToCopyAsGeneratingTakesSeconds), { recursive: true, force: true });
 });
 
-/**
- * The folder of an app with its own database, which has one category of its own, and the demo of a start of the
- * app: `switched` is every file the app was put on.
- */
 function setup(servicesOf: (db: DrizzleDB) => Services = (opened) => servicesOn(opened)) {
   const own = path.join(temp.dir, 'data.db');
   runMigrations({ dbPath: own, migrationsFolder: MIGRATIONS, snapshotsFolder: temp.snapshotsFolder() });
@@ -64,7 +57,6 @@ function setup(servicesOf: (db: DrizzleDB) => Services = (opened) => servicesOn(
       switchTo: (file) => switched.push(file),
     });
   const hash = (file: string) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
-  /** The transactions and the categories named by a user of a database file. */
   const contentOf = (file: string) => {
     const opened = openDb(file);
     const services = servicesOn(opened);
@@ -76,8 +68,7 @@ function setup(servicesOf: (db: DrizzleDB) => Services = (opened) => servicesOn(
     return content;
   };
   const demo = path.join(temp.dir, 'demo.db');
-  /** Puts the demo generated for the file in place, so Open Demo opens it instead of generating. */
-  const existing = () => fs.copyFileSync(generated, demo);
+  const existing = () => fs.copyFileSync(demoGeneratedOnceToCopyAsGeneratingTakesSeconds, demo);
   return { own, demo, switched, start, hash, contentOf, existing };
 }
 

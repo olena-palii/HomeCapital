@@ -9,9 +9,11 @@ describe('CryptoCurrencyService: quantity', () => {
     trade('USDT', 'buy', 1000, '2025-06-01');
     trade('USDT', 'buy', 80.5);
     expect(quantities()).toEqual({ BTC: 0, USDT: 1080.5 });
-    // A swap of 970 USDT for 0.01 BTC is a sale and a buy.
-    trade('USDT', 'sell', 970);
-    trade('BTC', 'buy', 0.01);
+    const swapOf970UsdtForBtcAsASaleAndABuy = () => {
+      trade('USDT', 'sell', 970);
+      trade('BTC', 'buy', 0.01);
+    };
+    swapOf970UsdtForBtcAsASaleAndABuy();
     expect(quantities()).toEqual({ BTC: 0.01, USDT: 110.5 });
     expect(services.cryptoCurrencies.list({ sortBy: 'quantity', sortOrder: 'desc' }).items.map((c) => c.code)).toEqual([
       'USDT',

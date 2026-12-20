@@ -7,12 +7,6 @@ import globals from 'globals';
 import prettier from 'eslint-config-prettier';
 import { noComments } from './scripts/eslint-rules/no-comments.js';
 
-// Module boundaries of electron/README.md and src/README.md, as lint rules.
-// A zone is a set of files with what they may not import. A zone that extends another starts from the patterns of
-// that zone, drops the ones it allows, and adds its own, so a pattern is written once and reaches every zone below.
-// ESLint keeps only the last block that matches a file: declare a zone after the zone it extends.
-
-/** Main-process code: the renderer may import its types only. */
 const mainTypesOnly = {
   group: ['@services', '@services/*', '@ipc', '@ipc/*'],
   allowTypeImports: true,
@@ -22,33 +16,33 @@ const noDbOrLogger = {
   group: ['@db', '@db/*', '@logger'],
   message: 'The renderer never imports @db or @logger; take types from @services or @ipc.',
 };
-/** Code that knows nothing about the main process: not even its types. */
+
 const noMain = {
   group: ['@services', '@services/*', '@ipc', '@ipc/*', '@db', '@db/*', '@logger'],
   message: 'components/, csv/, format/, and styles/ know nothing about the main process: not even its types.',
 };
-/** The code of the main process, reached around the aliases. */
+
 const noElectron = {
   regex: '^electron(/|$)|^(\\.\\./)+electron(/|$)',
   message: 'The renderer never imports electron or a relative path into electron/; use window.api.',
 };
-/** A relative path from one layer of the main process into another, or deeper than one level. */
+
 const noRelativeLayers = {
   regex: '^\\.\\./(db|ipc|services|logger|main|menu|preload)(/|$)|^(\\.\\./){2,}',
   message: 'Import another layer through its alias (@db, @services, @ipc, @logger), never by a relative path.',
 };
-/** Folders that know the app: components stay below them. */
+
 const noAppFolders = {
   regex: '^(\\.\\./)+(pages|layout|gallery|App|main)(/|$)',
   message: 'components/ knows nothing about the app: no imports from pages/, layout/, gallery/, or App.',
 };
-/** What only shows the app or starts it: nothing of the app imports it. */
+
 const noGalleryOrApp = {
   regex: '^(\\.\\./)+(gallery|App|main)(/|$)',
   message: 'Nothing of the app imports gallery/, App, or main.',
 };
 const noPages = { regex: '^(\\.\\./)+pages(/|$)', message: 'layout/ never imports pages/: App puts a page in it.' };
-/** Helpers: nothing else of the renderer. */
+
 const noRenderer = {
   regex: '^\\.\\./',
   message: 'csv/, format/, and styles/ are helpers: they import nothing else of the renderer.',
@@ -74,10 +68,6 @@ const noIpcOrElectron = {
   message: 'Only main and ipc import electron, and only main imports @ipc; main passes in what a layer needs.',
 };
 
-/**
- * @param folders - the folders of pages/ that a folder of pages/ may import.
- * @returns the pattern that forbids the rest of pages/: its other folders and the pages themselves.
- */
 const pagesOnly = (...folders) => ({
   regex: `^\\.\\./(\\.\\./pages/)?(?!\\.\\./${folders.map((folder) => `|${folder}(/|$)`).join('')})`,
   message: `This folder of pages/ imports ${folders.length ? `only ${folders.join('/, ')}/` : 'nothing'} of pages/: pages import it, never the other way.`,
@@ -321,10 +311,6 @@ const zones = [
   },
 ];
 
-/**
- * @param zones - the zones, each declared after the zone it extends.
- * @returns one config block per zone, with every pattern the zone forbids.
- */
 const boundaryBlocks = (zones) => {
   const patterns = new Map();
   return zones.map(({ name, extends: parent, files, forbid = [], allow = [] }) => {
@@ -361,35 +347,8 @@ const noWindowApi = {
 
 const boundaries = [...boundaryBlocks(zones), noWindowApi];
 
-const commentFreeAreas = {
-  files: [
-    'electron/services/core/**/*.ts',
-    'electron/services/clients/**/*.ts',
-    ...[
-      'transactions',
-      'proposals',
-      'rates',
-      'fees',
-      'rules',
-      'built-in-rules',
-      'approvals',
-      'transaction-links',
-      'investment-reports',
-      'tax-fee-reports',
-      'expense-reports',
-      'income-reports',
-      'capital-reports',
-      'cash-flow-reports',
-      'debt-reports',
-      'comparison-reports',
-      'portfolio-valuation',
-      'balance-checks',
-      'account-balances',
-      'balances',
-      'rate-coverage',
-      'taxes-due',
-    ].map((service) => `electron/services/${service}.ts`),
-  ],
+const noCommentsAnywhere = {
+  files: ['**/*.{ts,tsx}'],
   plugins: { code: { rules: { 'no-comments': noComments } } },
   rules: { 'code/no-comments': 'error' },
 };
@@ -441,6 +400,6 @@ export default tseslint.config(
     },
   },
   ...boundaries,
-  commentFreeAreas,
+  noCommentsAnywhere,
   prettier,
 );

@@ -5,11 +5,7 @@ import { useRowDrilldown } from '../../../../src/pages/reports/useRowDrilldown';
 
 const ROWS = Array.from({ length: 12 }, (_, index) => `row-${index + 1}`);
 
-/**
- * A table in a short scrolled area, with the buttons a page has: a row toggle, a chart that selects a row, a year
- * switch, and a button that finishes loading the content of the expanded row.
- */
-function Harness({ loads = false }: { loads?: boolean }) {
+function ScrolledTableWithPageButtons({ loads = false }: { loads?: boolean }) {
   const [year, setYear] = useState(2025);
   const [loaded, setLoaded] = useState(false);
   const { attach, ...drilldown } = useRowDrilldown(`${year}-USD`, loads ? () => loaded : undefined);
@@ -45,14 +41,13 @@ function Harness({ loads = false }: { loads?: boolean }) {
   );
 }
 
-/** Whether the bottom of the element is inside the scrolled area. */
-function endInSight(element: Element, area: Element): boolean {
+function bottomInsideScrolledArea(element: Element, area: Element): boolean {
   return element.getBoundingClientRect().bottom <= area.getBoundingClientRect().bottom + 1;
 }
 
 describe('useRowDrilldown', () => {
   it('expands a row and collapses it when it is toggled again', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<ScrolledTableWithPageButtons />);
 
     await screen.getByRole('button', { name: 'Toggle row 2' }).click();
     await expect.element(screen.getByLabelText('Expanded row')).toHaveTextContent('row-2');
@@ -62,7 +57,7 @@ describe('useRowDrilldown', () => {
   });
 
   it('closes the expanded row', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<ScrolledTableWithPageButtons />);
     await screen.getByRole('button', { name: 'Toggle row 2' }).click();
 
     await screen.getByRole('button', { name: 'Close' }).click();
@@ -71,7 +66,7 @@ describe('useRowDrilldown', () => {
   });
 
   it('does not keep a row expanded for another year', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<ScrolledTableWithPageButtons />);
     await screen.getByRole('button', { name: 'Toggle row 2' }).click();
 
     await screen.getByRole('button', { name: 'Open 2024' }).click();
@@ -80,27 +75,27 @@ describe('useRowDrilldown', () => {
   });
 
   it('expands the row a chart selected and scrolls it into sight', async () => {
-    const screen = await render(<Harness />);
+    const screen = await render(<ScrolledTableWithPageButtons />);
     const area = screen.getByTestId('area').element();
     expect(area.scrollTop).toBe(0);
 
     await screen.getByRole('button', { name: 'Select row 11 in chart' }).click();
 
     await expect.element(screen.getByLabelText('Expanded row')).toHaveTextContent('row-11');
-    await expect.poll(() => endInSight(screen.getByTestId('content').element(), area)).toBe(true);
+    await expect.poll(() => bottomInsideScrolledArea(screen.getByTestId('content').element(), area)).toBe(true);
     expect(area.scrollTop).toBeGreaterThan(0);
   });
 
   it('scrolls to the row a chart selected once more when its content is loaded', async () => {
-    const screen = await render(<Harness loads />);
+    const screen = await render(<ScrolledTableWithPageButtons loads />);
     const area = screen.getByTestId('area').element();
     await screen.getByRole('button', { name: 'Select row 11 in chart' }).click();
-    await expect.poll(() => endInSight(screen.getByTestId('content').element(), area)).toBe(true);
+    await expect.poll(() => bottomInsideScrolledArea(screen.getByTestId('content').element(), area)).toBe(true);
     const before = area.scrollTop;
 
     await screen.getByRole('button', { name: 'Finish loading' }).click();
 
     await expect.poll(() => area.scrollTop).toBeGreaterThan(before);
-    await expect.poll(() => endInSight(screen.getByTestId('content').element(), area)).toBe(true);
+    await expect.poll(() => bottomInsideScrolledArea(screen.getByTestId('content').element(), area)).toBe(true);
   });
 });

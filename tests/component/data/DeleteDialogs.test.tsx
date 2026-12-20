@@ -4,8 +4,7 @@ import { render } from 'vitest-browser-react';
 import { userEvent } from 'vitest/browser';
 import { CannotDeleteDialog, ConfirmDeleteDialog } from '../../../src/components/data';
 
-/** The large icon of the alert: whether it has this Lucide class, its color, and the color of its circle. */
-const iconLook = (dialog: Element, iconClass: string) => {
+const largeAlertIconClassColorAndCircle = (dialog: Element, iconClass: string) => {
   const icon = [...dialog.querySelectorAll('svg')].find((svg) => !svg.closest('button'))!;
   return {
     icon: icon.classList.contains(iconClass),
@@ -25,7 +24,7 @@ describe('ConfirmDeleteDialog', () => {
       .element(dialog.getByText(/Are you sure you want to delete/))
       .toHaveTextContent('Are you sure you want to delete 3 selected records? This action cannot be undone.');
     await expect.element(dialog.getByText('3 selected records')).toBeVisible();
-    expect(iconLook(dialog.element(), 'lucide-trash-2')).toEqual({
+    expect(largeAlertIconClassColorAndCircle(dialog.element(), 'lucide-trash-2')).toEqual({
       icon: true,
       color: tokenColor('danger'),
       circle: tokenColor('danger-soft'),
@@ -104,7 +103,7 @@ describe('CannotDeleteDialog', () => {
     expect(heading.element().parentElement!.textContent).toBe(`Cannot delete 30 categories: ${names.join(', ')}.`);
     const reason = dialog.getByText(/related expenses/).element();
     expect(getComputedStyle(reason).whiteSpace).toBe('pre-line');
-    expect(iconLook(dialog.element(), 'lucide-triangle-alert')).toEqual({
+    expect(largeAlertIconClassColorAndCircle(dialog.element(), 'lucide-triangle-alert')).toEqual({
       icon: true,
       color: 'rgb(180, 83, 9)',
       circle: tokenColor('warning-soft'),

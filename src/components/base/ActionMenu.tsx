@@ -5,7 +5,6 @@ import { classes } from '../../styles/classes';
 import { popupSpacing } from '../../styles/popups';
 
 export type ActionMenuItem = {
-  /** Passed to `onSelect` when the item is chosen. */
   value: string;
   label: string;
   icon?: LucideIcon;
@@ -13,16 +12,13 @@ export type ActionMenuItem = {
 };
 
 export type ActionMenuProps = {
-  /** The button that opens the menu; must forward ref and props (such as `Button` or `RowIconButton`). */
   trigger: ReactNode;
   items: readonly ActionMenuItem[];
   onSelect: (value: string) => void;
-  /** Called each time the menu opens, such as to load its items: those that arrive later are added to the open menu. */
   onOpen?: () => void;
   align?: 'start' | 'end';
 };
 
-/** A dropdown menu of actions opened from a button trigger. */
 export function ActionMenu({ trigger, items, onSelect, onOpen, align = 'start' }: ActionMenuProps) {
   return (
     <DropdownMenu.Root onOpenChange={(open) => open && onOpen?.()}>

@@ -9,7 +9,6 @@ import {
 
 const entry = (idx: number, tag: string, when: number) => ({ idx, version: '6', when, tag, breakpoints: true });
 
-/** A migrations folder: each migration is its tag and its SQL; the content stands for the hash of a file. */
 function folder(...migrations: [tag: string, sql: string, when: number][]): Migrations {
   return {
     journal: migrations.map(([tag, , when]) => entry(Number(tag.slice(0, 4)), tag, when)),

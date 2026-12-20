@@ -9,7 +9,6 @@ import type { ApiStubs } from '../fake-api';
 
 type RateRow = Awaited<ReturnType<Api['rates']['list']>>['items'][number];
 
-/** A stored rate of 2025: 1 USD is 41.5 UAH. */
 const rate = (id: number, fields: Partial<RateRow> = {}): RateRow => ({
   id,
   date: '2025-03-10',
@@ -22,18 +21,15 @@ const rate = (id: number, fields: Partial<RateRow> = {}): RateRow => ({
   ...fields,
 });
 
-/** A `rates.list` that answers with these rows and records every request. */
 const listStub = (items: RateRow[] = [rate(1)]) =>
   vi.fn<Api['rates']['list']>(() => Promise.resolve({ items, total: items.length, totalPages: 1, page: 1, size: 10 }));
 
-/** Sets `window.api` with a `rates.list` of one rate, no currencies with stored rates, and these stubs. */
 const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
     rates: { list: listStub(), currencies: () => Promise.resolve([]), ...stubs.rates },
   });
 
-/** The page for 2025. */
 const page = (props: Partial<RatesPageProps> = {}) => (
   <RatesPage
     scope={{ year: 2025, currency: 'EUR', currencySymbol: '€', converted: true }}
@@ -108,7 +104,6 @@ describe('Rates page requests', () => {
   });
 });
 
-/** Opens the filter panel. */
 const openFilters = (screen: Awaited<ReturnType<typeof render>>) =>
   screen.getByRole('button', { name: 'Filters' }).click();
 
@@ -178,7 +173,6 @@ describe('Rates page filters', () => {
   });
 });
 
-/** Yesterday's local date as `YYYY-MM-DD`. */
 const yesterday = () => {
   const day = new Date();
   day.setDate(day.getDate() - 1);
@@ -186,7 +180,6 @@ const yesterday = () => {
   return `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
 };
 
-/** The names of the currencies of the fake backend. */
 const names: Record<string, string> = {
   CZK: 'Czech Koruna',
   EUR: 'Euro',
@@ -195,7 +188,6 @@ const names: Record<string, string> = {
   USD: 'US Dollar',
 };
 
-/** Every currency of the backend, in its order, and the defaults EUR, USD, UAH. */
 const currencyApi = {
   list: () =>
     Promise.resolve({
@@ -219,7 +211,6 @@ const currencyApi = {
   defaultCodes: () => Promise.resolve(['EUR', 'USD', 'UAH']),
 };
 
-/** Opens Add Rate. */
 async function openAdd(screen: Awaited<ReturnType<typeof render>>) {
   await screen.getByRole('button', { name: 'Add' }).click();
   return screen.getByRole('dialog', { name: 'Add Rate' });
@@ -360,7 +351,6 @@ describe('Rates page selection', () => {
   });
 });
 
-/** Today's local date as `YYYY-MM-DD`. */
 const today = () => {
   const now = new Date();
   const pad = (n: number) => String(n).padStart(2, '0');
@@ -393,16 +383,15 @@ describe('Rates page export', () => {
 });
 
 describe('Rates page refresh pill', () => {
-  it("a data-changed event sent by the page's own Add leaves no pill once the rows load again", async () => {
+  it("a data-changed event the backend sends while the page's own Add writes, before it answers, leaves no pill once the rows load again", async () => {
     const list = listStub();
-    // The backend sends data-changed while it writes, before it answers the call.
-    let emit = () => {};
+    let emitDataChangedBeforeAnswering = () => {};
     const create = vi.fn<Api['rates']['create']>(() => {
-      emit();
+      emitDataChangedBeforeAnswering();
       return Promise.resolve({ ok: true as const, data: {} as never });
     });
     const api = installApi({ currencies: currencyApi, rates: { list, create } });
-    emit = () => api.emitDataChanged();
+    emitDataChangedBeforeAnswering = () => api.emitDataChanged();
     const screen = await render(page());
     await expect.element(screen.getByText('41.5')).toBeVisible();
     const calls = list.mock.calls.length;

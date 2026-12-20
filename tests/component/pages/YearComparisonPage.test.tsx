@@ -286,7 +286,7 @@ describe('YearComparisonPage', () => {
     expect(onOpenCurrencies).toHaveBeenCalledOnce();
   });
 
-  it('keeps the sections out of sight until the first call has answered, and a tab opened later does not hide them again', async () => {
+  it('keeps the sections out of sight until the first call has answered, with the bar of the periods above the tabs, and a tab opened later does not hide them again', async () => {
     let answerCashFlow!: () => void;
     const cashFlow = vi.fn(
       () =>
@@ -299,21 +299,21 @@ describe('YearComparisonPage', () => {
     const screen = await render(<YearComparisonPage scope={defaultScope} />);
 
     await expect.element(screen.getByRole('heading', { level: 1, name: 'Year Comparison' })).toBeVisible();
-    // Out of sight, the tabs are not in the accessibility tree: found in the DOM.
-    const tabs = screen.container.querySelector<HTMLElement>('[role="tablist"]')!;
-    expect(getComputedStyle(tabs).visibility).toBe('hidden');
+    const tablistByDomSinceHiddenHasNoRole = screen.container.querySelector<HTMLElement>('[role="tablist"]')!;
+    expect(getComputedStyle(tablistByDomSinceHiddenHasNoRole).visibility).toBe('hidden');
 
     await expect.poll(() => cashFlow).toHaveBeenCalled();
     answerCashFlow();
     const period = screen.getByText('2024-01-01 – 2024-12-31');
     await expect.element(period).toBeVisible();
-    expect(getComputedStyle(tabs).visibility).toBe('visible');
-    // The bar of the periods stands above the tabs.
-    expect(period.element().compareDocumentPosition(tabs) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(getComputedStyle(tablistByDomSinceHiddenHasNoRole).visibility).toBe('visible');
+    expect(
+      period.element().compareDocumentPosition(tablistByDomSinceHiddenHasNoRole) & Node.DOCUMENT_POSITION_FOLLOWING,
+    ).toBeTruthy();
 
     await screen.getByRole('tab', { name: 'Capital' }).click();
     await expect.poll(() => capital).toHaveBeenCalled();
-    expect(getComputedStyle(tabs).visibility).toBe('visible');
+    expect(getComputedStyle(tablistByDomSinceHiddenHasNoRole).visibility).toBe('visible');
     await expect.element(period).toBeVisible();
   });
 
@@ -450,7 +450,7 @@ describe('YearComparisonPage', () => {
     );
   });
 
-  it('renders Capital indicators, runway with the case of a year without one, chart toggles, table, and exports', async () => {
+  it('renders Capital indicators, runway with the case of a year without one, chart toggles, table with Taxes Due kept in the footer above Net Worth when sorted, and exports', async () => {
     const { savePng, saveCsv } = setupApi({
       comparisonReports: {
         capital: vi.fn(() =>
@@ -479,9 +479,11 @@ describe('YearComparisonPage', () => {
     const taxesFirstCell = taxesRow.element().querySelectorAll('td')[1];
     expect(getComputedStyle(taxesFirstCell).color).toBe(tokenColor('danger'));
 
-    // Sorted by Component descending, Taxes Due stays in the footer above Net Worth.
-    await screen.getByRole('button', { name: 'Component' }).click();
-    await screen.getByRole('button', { name: 'Component' }).click();
+    const sortByComponentDescending = async () => {
+      await screen.getByRole('button', { name: 'Component' }).click();
+      await screen.getByRole('button', { name: 'Component' }).click();
+    };
+    await sortByComponentDescending();
     const table = screen.getByRole('table').element();
     expect([...table.querySelectorAll('tbody tr')].map((row) => row.querySelector('td')!.textContent)).toEqual([
       'Physical Cash',
@@ -511,7 +513,7 @@ describe('YearComparisonPage', () => {
     );
   });
 
-  it('shows Debts as a row under Taxes Due only when a side owes, negative and in the danger tone where not zero', async () => {
+  it('shows Debts as a row under Taxes Due only when a side owes, negative and in the danger tone where not zero, and no part of the capital by type', async () => {
     setupApi({
       comparisonReports: {
         capital: vi.fn(() =>
@@ -538,7 +540,6 @@ describe('YearComparisonPage', () => {
       'Debts',
       'Net Worth',
     ]);
-    // A debt is no part of the capital by type: no bar and no share.
     expect([...table.querySelectorAll('tbody tr')].map((row) => row.querySelector('td')!.textContent)).not.toContain(
       'Debts',
     );
@@ -589,7 +590,7 @@ describe('YearComparisonPage', () => {
     await expect.element(screen.getByText('Net Worth').first()).toBeVisible();
   });
 
-  it('renders Expenses indicators, Biggest Movers, Expense Share Shift, table, and exports', async () => {
+  it('renders Expenses indicators, Biggest Movers as an unfavorable up arrow for each of the 10 largest changes of 11 categories, largest first, Expense Share Shift, table, and exports', async () => {
     const { savePng, saveCsv } = setupApi();
     const screen = await render(<YearComparisonPage scope={defaultScope} />);
     await screen.getByRole('tab', { name: 'Expenses' }).click();
@@ -598,7 +599,6 @@ describe('YearComparisonPage', () => {
     await expect.element(screen.getByText('Regular')).toBeVisible();
     await expect.element(screen.getByText('Subscriptions')).toBeVisible();
     await expect.element(screen.getByText('Biggest Movers')).toBeVisible();
-    // An arrow per category for the 10 largest changes of the 11, largest first; a rise of expenses is unfavorable.
     const movers = [...screen.container.querySelectorAll<HTMLElement>('[data-group]')];
     expect(movers).toHaveLength(10);
     expect(movers[0].textContent).toContain('Category 11');

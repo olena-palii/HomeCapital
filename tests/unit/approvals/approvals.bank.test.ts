@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { bankSetup, unwrap } from './helpers';
 
-// Days after the records were made, whose time SQLite sets by its own clock.
-beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-15T10:00:00Z') }));
+const DAYS_AFTER_THE_RECORDS_SQLITE_TIMED_BY_ITS_OWN_CLOCK = new Date('2026-06-15T10:00:00Z');
+beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: DAYS_AFTER_THE_RECORDS_SQLITE_TIMED_BY_ITS_OWN_CLOCK }));
 afterEach(() => vi.useRealTimers());
 
 const CHOICE = ['pending', '2 options', 'choice'];

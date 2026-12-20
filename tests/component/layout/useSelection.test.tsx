@@ -3,7 +3,6 @@ import { render } from 'vitest-browser-react';
 import { useSelection } from '../../../src/layout/useSelection';
 import { installShellApi, yearPeriod } from './shell-api';
 
-/** Shows the year list and the selected year of the hook, with buttons that select a year and reload the list. */
 function ShowSelection() {
   const selection = useSelection('data/expenses');
   const year = selection.year?.type === 'data' ? selection.year.year : undefined;
@@ -24,15 +23,14 @@ function ShowSelection() {
   );
 }
 
-/** A `years.list` that answers with the first list, then with the next ones; the last one repeats. */
-const yearLists = (...lists: number[][]) => {
+const yearListsInTurnLastRepeating = (...lists: number[][]) => {
   let call = 0;
   return vi.fn(() => Promise.resolve(lists[Math.min(call++, lists.length - 1)].map(yearPeriod)));
 };
 
 describe('useSelection.reloadYears', () => {
   it('shows the new year list', async () => {
-    installShellApi({ years: { list: yearLists([2023, 2024, 2025], [2023, 2024, 2025, 2026]) } });
+    installShellApi({ years: { list: yearListsInTurnLastRepeating([2023, 2024, 2025], [2023, 2024, 2025, 2026]) } });
     const screen = await render(<ShowSelection />);
     await expect.element(screen.getByText('Years: 2023, 2024, 2025')).toBeVisible();
 
@@ -42,7 +40,7 @@ describe('useSelection.reloadYears', () => {
   });
 
   it('a selected year no longer in the list becomes the latest one', async () => {
-    installShellApi({ years: { list: yearLists([2023, 2024, 2025], [2024, 2025]) } });
+    installShellApi({ years: { list: yearListsInTurnLastRepeating([2023, 2024, 2025], [2024, 2025]) } });
     const screen = await render(<ShowSelection />);
     await screen.getByRole('button', { name: 'Select 2023' }).click();
     await expect.element(screen.getByText('Selected: 2023')).toBeVisible();
@@ -54,7 +52,7 @@ describe('useSelection.reloadYears', () => {
   });
 
   it('"All" stays after a reload', async () => {
-    installShellApi({ years: { list: yearLists([2023, 2024, 2025], [2024, 2025]) } });
+    installShellApi({ years: { list: yearListsInTurnLastRepeating([2023, 2024, 2025], [2024, 2025]) } });
     const screen = await render(<ShowSelection />);
     await screen.getByRole('button', { name: 'Select All' }).click();
     await expect.element(screen.getByText('Selected: all')).toBeVisible();

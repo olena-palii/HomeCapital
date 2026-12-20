@@ -24,8 +24,7 @@ const groups: IconGroup[] = [
   },
 ];
 
-/** The names of the icon buttons in a locator, in order. */
-const names = (scope: Locator) =>
+const buttonNamesInOrder = (scope: Locator) =>
   scope
     .getByRole('button')
     .elements()
@@ -46,8 +45,8 @@ describe('IconField', () => {
     const groceries = screen.getByRole('group', { name: 'Groceries' });
 
     await expect.element(shopping).toBeVisible();
-    expect(names(shopping)).toEqual(['Shopping cart', 'Gift']);
-    expect(names(groceries)).toEqual(['Pizza', 'Shopping cart']);
+    expect(buttonNamesInOrder(shopping)).toEqual(['Shopping cart', 'Gift']);
+    expect(buttonNamesInOrder(groceries)).toEqual(['Pizza', 'Shopping cart']);
     await expect.element(groceries.getByRole('button', { name: 'Pizza' })).toHaveAttribute('aria-pressed', 'true');
     await expect.element(shopping.getByRole('button', { name: 'Gift' })).toHaveAttribute('aria-pressed', 'false');
   });
@@ -58,10 +57,10 @@ describe('IconField', () => {
     const search = screen.getByRole('textbox', { name: 'Search icons...' });
 
     await search.fill('GIF');
-    expect(names(screen.getByRole('group', { name: 'Icon' }))).toEqual(['Gift']);
+    expect(buttonNamesInOrder(screen.getByRole('group', { name: 'Icon' }))).toEqual(['Gift']);
     await search.fill('spaceship');
     await expect.element(screen.getByText('No icons')).toBeInTheDocument();
-    expect(names(screen.getByRole('group', { name: 'Icon' }))).toEqual([]);
+    expect(buttonNamesInOrder(screen.getByRole('group', { name: 'Icon' }))).toEqual([]);
   });
 
   it('picking an icon calls onChange with its value and closes the grid', async () => {
@@ -103,8 +102,7 @@ describe('IconField', () => {
     expect(grid.scrollHeight).toBeGreaterThan(grid.clientHeight);
   });
 
-  /** Four groups of 40 icons each, so the grid scrolls past several groups. */
-  const long: IconGroup[] = ['First', 'Second', 'Third', 'Fourth'].map((group) => ({
+  const fourGroupsOf40ScrollingPastSeveral: IconGroup[] = ['First', 'Second', 'Third', 'Fourth'].map((group) => ({
     name: group,
     icon: Car,
     choices: Array.from({ length: 40 }, (_, index) => ({
@@ -114,29 +112,32 @@ describe('IconField', () => {
     })),
   }));
 
-  /** How far the top of a group is below the top of the visible part of the grid. */
-  const offsetInGrid = (screen: Awaited<ReturnType<typeof render>>, group: string) =>
+  const groupTopBelowVisibleGridTop = (screen: Awaited<ReturnType<typeof render>>, group: string) =>
     screen.getByRole('group', { name: group }).element().getBoundingClientRect().top -
     screen.getByRole('group', { name: 'Icon' }).element().getBoundingClientRect().top;
 
   it('a chip per group, named by its group, scrolls the grid to its group', async () => {
-    const screen = await render(<IconField label="Icon" value="First-0" onChange={vi.fn()} groups={long} />);
+    const screen = await render(
+      <IconField label="Icon" value="First-0" onChange={vi.fn()} groups={fourGroupsOf40ScrollingPastSeveral} />,
+    );
     await screen.getByRole('button', { name: 'Icon' }).click();
     const chips = screen.getByRole('toolbar', { name: 'Icon groups' });
 
-    expect(names(chips)).toEqual(['First', 'Second', 'Third', 'Fourth']);
+    expect(buttonNamesInOrder(chips)).toEqual(['First', 'Second', 'Third', 'Fourth']);
     await chips.getByRole('button', { name: 'Second' }).click();
-    await expect.poll(() => Math.round(offsetInGrid(screen, 'Second'))).toBe(0);
+    await expect.poll(() => Math.round(groupTopBelowVisibleGridTop(screen, 'Second'))).toBe(0);
   });
 
   it('the chip of the group at the top of the grid is marked, and the mark follows the scroll', async () => {
-    const screen = await render(<IconField label="Icon" value="First-0" onChange={vi.fn()} groups={long} />);
+    const screen = await render(
+      <IconField label="Icon" value="First-0" onChange={vi.fn()} groups={fourGroupsOf40ScrollingPastSeveral} />,
+    );
     await screen.getByRole('button', { name: 'Icon' }).click();
     const chips = screen.getByRole('toolbar', { name: 'Icon groups' });
     await expect.element(chips.getByRole('button', { name: 'First' })).toHaveAttribute('aria-current', 'true');
 
     const grid = screen.getByRole('group', { name: 'Icon' }).element();
-    grid.scrollTop += offsetInGrid(screen, 'Third');
+    grid.scrollTop += groupTopBelowVisibleGridTop(screen, 'Third');
     grid.dispatchEvent(new Event('scroll'));
 
     await expect.element(chips.getByRole('button', { name: 'Third' })).toHaveAttribute('aria-current', 'true');
@@ -144,7 +145,9 @@ describe('IconField', () => {
   });
 
   it('the grid opens scrolled to the chosen icon', async () => {
-    const screen = await render(<IconField label="Icon" value="Fourth-20" onChange={vi.fn()} groups={long} />);
+    const screen = await render(
+      <IconField label="Icon" value="Fourth-20" onChange={vi.fn()} groups={fourGroupsOf40ScrollingPastSeveral} />,
+    );
     await screen.getByRole('button', { name: 'Icon' }).click();
     const grid = screen.getByRole('group', { name: 'Icon' }).element().getBoundingClientRect();
     const chosen = screen.getByRole('button', { name: 'Fourth 20' });
@@ -162,11 +165,11 @@ describe('IconField', () => {
     const grid = screen.getByRole('group', { name: 'Icon' });
 
     await search.fill('PIZ');
-    expect(names(grid)).toEqual(['Pizza']);
+    expect(buttonNamesInOrder(grid)).toEqual(['Pizza']);
     await search.fill('Supermarket');
-    expect(names(grid)).toEqual(['Shopping cart']);
+    expect(buttonNamesInOrder(grid)).toEqual(['Shopping cart']);
     await search.fill('groceries');
-    expect(names(grid)).toEqual(['Pizza', 'Shopping cart']);
+    expect(buttonNamesInOrder(grid)).toEqual(['Pizza', 'Shopping cart']);
   });
 
   it('search results keep their groups, show an icon once, leave out a group without results, and disable its chip', async () => {
@@ -175,7 +178,7 @@ describe('IconField', () => {
     await screen.getByRole('textbox', { name: 'Search icons...' }).fill('cart');
     const chips = screen.getByRole('toolbar', { name: 'Icon groups' });
 
-    expect(names(screen.getByRole('group', { name: 'Shopping' }))).toEqual(['Shopping cart']);
+    expect(buttonNamesInOrder(screen.getByRole('group', { name: 'Shopping' }))).toEqual(['Shopping cart']);
     await expect.element(screen.getByRole('group', { name: 'Groceries' })).not.toBeInTheDocument();
     await expect.element(chips.getByRole('button', { name: 'Groceries' })).toBeDisabled();
     await expect.element(chips.getByRole('button', { name: 'Shopping' })).toBeEnabled();

@@ -2,11 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { importOperations } from '../account-balances/statements';
 import { capitalSetup, unwrap, YEAR } from '../capital-reports/helpers';
 
-/**
- * One set of debts over 2024 to 2026 with a portfolio and balances: Borrowed in EUR and USD with repayments, one
- * closed by its repayments, one by hand on 2025-11-15 (today), a Lent one with a repayment, and rates of USD on the days that
- * count.
- */
 function debtsData() {
   const setup = capitalSetup(() => new Date('2025-11-15T12:00:00'));
   const { services, bank, black, balance, buy, close, rate } = setup;

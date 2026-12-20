@@ -16,25 +16,19 @@ import { topMessage, useSave } from '../../components/data';
 import type { SaveErrors } from '../../components/data';
 import { RowAccount } from './check';
 
-/** What the dialog holds, as typed. */
 export type WrittenBalanceValues = { date: string; original_amount: string; description: string };
 
 export type AddWrittenBalanceDialogProps = {
-  /** The row the balance is written for: its account and currency. */
   row: BalanceCheckRow;
-  /** The date the dialog opens with. */
   date: string;
-  /** Writes the balance; resolves to the errors to show, or `null` when written, when the caller closes the dialog. */
   onSave: (values: WrittenBalanceValues) => Promise<SaveErrors | null>;
   onClose: () => void;
 };
 
-/** Add Written Balance (user-interface.md 5.7): a date, an amount in the currency of the row, and a description. */
 export function AddWrittenBalanceDialog({ row, date, onSave, onClose }: AddWrittenBalanceDialogProps) {
   const [values, setValues] = useState<WrittenBalanceValues>({ date, original_amount: '', description: '' });
   const { saving, message, fieldErrors: errors, save, clearError } = useSave(() => onSave(values));
-  // An error of a value the dialog has no field for, such as the account, is told at the top.
-  const top = topMessage(message, errors, Object.keys(values));
+  const messageOfFieldsNotInDialog = topMessage(message, errors, Object.keys(values));
   const set = (field: keyof WrittenBalanceValues) => (value: string) => {
     setValues((current) => ({ ...current, [field]: value }));
     clearError(field);
@@ -43,7 +37,7 @@ export function AddWrittenBalanceDialog({ row, date, onSave, onClose }: AddWritt
     <Dialog title="Add Written Balance" onClose={onClose} busy={saving}>
       <DialogBody>
         <FormStack>
-          {top && <MessageBox kind="error">{top}</MessageBox>}
+          {messageOfFieldsNotInDialog && <MessageBox kind="error">{messageOfFieldsNotInDialog}</MessageBox>}
           <div className="flex items-center rounded-md border border-border bg-surface-subtle px-3 py-2 text-text">
             <RowAccount row={row} />
           </div>

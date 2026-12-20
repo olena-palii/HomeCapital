@@ -1,11 +1,5 @@
 import type { ExportOptions, ListOptions, ListResult, ReadRepository, Repository, SortSpec } from './repository';
 
-/**
- * A repository that lists and exports from another source than the one it writes and answers every other read from:
- * a view with more columns than the table, such as the place of each row among all rows. The columns are those of
- * the listing, so a list sorts by any of them. A list or an export that sorts by the columns of the table only is
- * read from the table, so a read of a few rows does not pay for what the view works out over all of them.
- */
 export class ListingRepository<TRow, TInsert> implements Repository<TRow, TInsert> {
   readonly name: string;
   readonly columns: readonly (keyof TRow)[];
@@ -25,44 +19,39 @@ export class ListingRepository<TRow, TInsert> implements Repository<TRow, TInser
   readonly delete: Repository<TRow, TInsert>['delete'];
   readonly relations: Repository<TRow, TInsert>['relations'];
 
-  /**
-   * @param repository - the table: it writes and answers every read but a listing.
-   * @param listing - the source that lists and exports.
-   */
   constructor(
-    private readonly repository: Repository<TRow, TInsert>,
+    private readonly table: Repository<TRow, TInsert>,
     private readonly listing: ReadRepository<TRow>,
   ) {
-    this.name = repository.name;
+    this.name = table.name;
     this.columns = listing.columns;
-    this.find = repository.find.bind(repository);
-    this.sum = repository.sum.bind(repository);
-    this.totals = repository.totals.bind(repository);
-    this.filled = repository.filled.bind(repository);
-    this.min = repository.min.bind(repository);
-    this.max = repository.max.bind(repository);
-    this.years = repository.years.bind(repository);
-    this.distinct = repository.distinct.bind(repository);
-    this.insert = repository.insert.bind(repository);
-    this.insertNew = repository.insertNew.bind(repository);
-    this.upsert = repository.upsert.bind(repository);
-    this.replace = repository.replace.bind(repository);
-    this.update = repository.update.bind(repository);
-    this.delete = repository.delete.bind(repository);
-    this.relations = repository.relations.bind(repository);
+    this.find = table.find.bind(table);
+    this.sum = table.sum.bind(table);
+    this.totals = table.totals.bind(table);
+    this.filled = table.filled.bind(table);
+    this.min = table.min.bind(table);
+    this.max = table.max.bind(table);
+    this.years = table.years.bind(table);
+    this.distinct = table.distinct.bind(table);
+    this.insert = table.insert.bind(table);
+    this.insertNew = table.insertNew.bind(table);
+    this.upsert = table.upsert.bind(table);
+    this.replace = table.replace.bind(table);
+    this.update = table.update.bind(table);
+    this.delete = table.delete.bind(table);
+    this.relations = table.relations.bind(table);
   }
 
   list(options: ListOptions<TRow>, total?: number): ListResult<TRow> {
-    return (this.sortsByTable(options.sort) ? this.repository : this.listing).list(options, total);
+    return (this.sortsOnlyByTableColumns(options.sort) ? this.table : this.listing).list(options, total);
   }
 
   export(options: ExportOptions<TRow>): TRow[] {
-    return (this.sortsByTable(options.sort) ? this.repository : this.listing).export(options);
+    return (this.sortsOnlyByTableColumns(options.sort) ? this.table : this.listing).export(options);
   }
 
-  /** Whether a sort names only columns of the table. */
-  private sortsByTable(sort: SortSpec<TRow>[]): boolean {
-    const own = this.repository.columns;
-    return sort.every((spec) => own.includes(spec.column));
+  private sortsOnlyByTableColumns(sort: SortSpec<TRow>[]): boolean {
+    const tableColumns = this.table.columns;
+    return sort.every((spec) => tableColumns.includes(spec.column));
   }
 }

@@ -107,7 +107,15 @@ folders of the system.
   and e2e in two shards. The jobs unpack `node_modules` and Chromium from the caches of `.github/workflows/cache.yml`,
   which the first job starts when main has none for the dependencies of the pull request. A pull request is merged only
   when it passed on a branch that is up to date with main.
-- `npm run check:full` runs every code check of the gate on this computer, on demand.
+- `npm run check:full` runs every code check of the gate on this computer, on demand. The build runs after the unit
+  tests and before e2e, because it rebuilds better-sqlite3 for Electron.
+- `cache.yml` runs only on main, because a pull request reads the caches of main and not those of other pull requests.
+  Its key hashes `.nvmrc` and `package-lock.json` without the app version, so a version bump keeps the caches.
+- The `demo` tests have a Vitest project of their own, since they take seconds each; the release-flow tests run after
+  every other test, since tests that wait for a delay time out beside their git and drizzle-kit processes.
+- Comments: `npm run lint` fails on any comment in code (`code/no-comments`, and `scripts/check-comments.ts` for YAML,
+  shell, JS, CSS, and HTML); a tool directive states its reason. `scripts/strip-comments.ts` removes comments from
+  TypeScript and checks that the code tokens stay the same.
 
 The hooks run only on the commands of Claude Code, not on git commands typed by hand.
 

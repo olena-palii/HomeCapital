@@ -20,16 +20,12 @@ import type { AccountStatus } from './accounts/accounts';
 import { institutionsByName, kindIcons } from './accounts/institutions';
 import { currencyChoices } from './shared/currency-choices';
 
-/** A listed card: the stored row with its account and the institution of that account. */
 type CardRow = CardListResult['items'][number];
 
-/** The filters of the page, as the panel holds them: ids as the dropdowns hold them. */
 type CardFilter = { institution_id: string[]; account_id: string[]; status: AccountStatus[] };
 
-/** The filters as the backend's `list` takes them. */
 type CardQuery = { institution_id: number[]; account_id: number[]; status: AccountStatus[] };
 
-/** The values of the Add / Edit form, as the form holds them. */
 type CardValues = {
   account_id: string;
   name: string;
@@ -38,17 +34,16 @@ type CardValues = {
   status: AccountStatus;
 };
 
-/** The lists of the page. */
 type CardChoices = {
-  /** Every account: active ones first. */
   accounts: AccountChoice[];
   currencies: Awaited<ReturnType<typeof currencyChoices>>;
 };
 
-/** The id of Cash, whose accounts have no cards. */
-const CASH = 0;
+const CASH_INSTITUTION_ID = 0;
 
-/** Form values as the backend takes them: the account id as a number, Multi-currency as none. */
+const NOT_A_DIGIT = /\D/g;
+const LAST_DIGITS_SHOWN = 4;
+
 function toInput(values: Partial<CardValues>): Record<string, unknown> {
   return {
     ...values,
@@ -57,7 +52,6 @@ function toInput(values: Partial<CardValues>): Record<string, unknown> {
   };
 }
 
-/** The account of a card without its institution: `Main CZK 47••••3344`. */
 function CardAccount({ row }: { row: CardRow }) {
   return (
     <AccountLabel
@@ -71,7 +65,6 @@ function CardAccount({ row }: { row: CardRow }) {
   );
 }
 
-/** The account of a card in its details: a link that opens Accounts on that account. */
 function CardAccountLink({ row }: { row: CardRow }) {
   const links = usePageLinks();
   return (
@@ -92,7 +85,6 @@ function CardAccountLink({ row }: { row: CardRow }) {
 
 const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>, CardQuery, CardChoices> = {
   title: 'Cards',
-  // Looked up on each call: `window.api` is set by the preload, after this module loads in tests.
   list: (request) => window.api.cards.list(request as never) as unknown as Promise<ListPage<CardRow>>,
   query: ({ institution_id, account_id, status }) => ({
     institution_id: institution_id.map(Number),
@@ -147,7 +139,6 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
       sortable: true,
       sortBy: 'account_id',
       value: (row) => row.account,
-      // Everything that names the account, so an exported file tells the accounts apart.
       exportColumns: [
         { id: 'institution', header: 'Institution' },
         { id: 'account', header: 'Account Name' },
@@ -182,7 +173,7 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
   filters: {
     defaults: { institution_id: [], account_id: [], status: [] },
     render: (value, onChange, { choices }) => {
-      const accounts = (choices.accounts ?? []).filter((account) => account.institution_id !== CASH);
+      const accounts = (choices.accounts ?? []).filter((account) => account.institution_id !== CASH_INSTITUTION_ID);
       const institutions = new Map(
         accounts.map((account) => [
           String(account.institution_id),
@@ -241,7 +232,6 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
       id: 'account_id',
       label: 'Account',
       defaultValue: '',
-      // The accounts of every institution but Cash, whose accounts have no cards.
       render: ({ value, onChange, error, disabled }, { choices }) => (
         <SearchSelect
           label="Account"
@@ -251,7 +241,7 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
           error={error}
           disabled={disabled}
           options={(choices.accounts ?? [])
-            .filter((account) => account.institution_id !== CASH)
+            .filter((account) => account.institution_id !== CASH_INSTITUTION_ID)
             .map((account) => accountOption(account))}
           placeholder="Select account..."
           searchPlaceholder="Search account..."
@@ -270,7 +260,6 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
       row: 'card',
       label: 'Currency',
       defaultValue: MULTI_CURRENCY,
-      // Multi-currency first, then every currency, searched by its code or name.
       render: ({ value, onChange, error, disabled }, { choices }) => (
         <SearchSelect
           label="Currency"
@@ -292,14 +281,13 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
       row: 'state',
       label: 'Last Four Digits',
       defaultValue: '',
-      // Takes digits only, four at most: anything else typed or pasted is dropped.
       render: ({ onChange, ...control }) => (
         <TextInput
           label="Last Four Digits"
           required
           placeholder="Enter last four digits"
           {...control}
-          onChange={(text) => onChange(text.replace(/\D/g, '').slice(0, 4))}
+          onChange={(text) => onChange(text.replace(NOT_A_DIGIT, '').slice(0, LAST_DIGITS_SHOWN))}
         />
       ),
     },
@@ -328,7 +316,6 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
     last_four: row.last_four,
     status: row.status,
   }),
-  // A write answers with the stored card, without the columns of the list; the page reads only whether it worked.
   create: (values) => window.api.cards.create(toInput(values)) as Promise<Result<CardRow>>,
   update: (id, values) => window.api.cards.update(id, toInput(values)) as Promise<Result<CardRow>>,
   bulk: [{ field: 'account_id' }, { field: 'currency' }, { field: 'status' }],
@@ -340,7 +327,6 @@ const config: DataPageConfig<CardRow, CardFilter, CardValues, ListPage<CardRow>,
   export: (selection, columns) => window.api.cards.export(selection as never, columns as never),
 };
 
-/** Accounts → Cards (user-interface.md 5.12). */
 export function CardsPage() {
   return <DataPage config={config} />;
 }

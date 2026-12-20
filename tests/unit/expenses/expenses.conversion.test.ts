@@ -20,7 +20,6 @@ function rate(services: ExpenseServices, date: string, from: string, to: string,
   return unwrap(services.rates.create({ date, from_currency: from, to_currency: to, rate: value }));
 }
 
-/** The expense as listed in `currency`: its converted amount and whether the rate was of that very date. */
 function converted(services: ExpenseServices, id: number, currency: string) {
   const row = services.expenses.list({ currency, size: 1000 }).items.find((r) => r.id === id);
   return row && { amount: row.amount, rate_match: row.rate_match };
@@ -325,10 +324,13 @@ describe('ExpenseService background refinement of cross rates', () => {
 describe('ExpenseService conversion of many rows at once', () => {
   it('reads rates by the same rules as a single conversion', () => {
     const services = newExpenseServices();
-    rate(services, '2026-03-10', 'UAH', 'EUR', 0.02); // inverse on the day
-    rate(services, '2026-03-01', 'EUR', 'USD', 1.1); // nearest earlier
-    rate(services, '2026-03-12', 'EUR', 'USD', 1.3); // nearest later, loses to the earlier one
-    rate(services, '2026-03-14', 'EUR', 'CZK', 25); // yesterday, for an expense dated today
+    const ratesByRule: Record<string, [string, string, string, number]> = {
+      inverseOnTheDay: ['2026-03-10', 'UAH', 'EUR', 0.02],
+      nearestEarlier: ['2026-03-01', 'EUR', 'USD', 1.1],
+      nearestLaterThatLosesToTheEarlier: ['2026-03-12', 'EUR', 'USD', 1.3],
+      yesterdayForAnExpenseDatedToday: ['2026-03-14', 'EUR', 'CZK', 25],
+    };
+    for (const byRule of Object.values(ratesByRule)) rate(services, ...byRule);
     const rows = Array.from({ length: 20 }, () => ['2026-03-10', '10', 'EUR', 'Food']);
     services.expenses.import([
       ['date', 'original_amount', 'original_currency', 'category'],
@@ -363,7 +365,8 @@ describe('ExpenseService conversion through a cross rate', () => {
 
   it('uses the first default currency in default order that has both steps', () => {
     const services = newExpenseServices();
-    rate(services, '2026-03-10', 'UAH', 'EUR', 0.5); // EUR has only the first step
+    const eurHasOnlyTheFirstStep = ['2026-03-10', 'UAH', 'EUR', 0.5] as const;
+    rate(services, ...eurHasOnlyTheFirstStep);
     rate(services, '2026-03-10', 'UAH', 'USD', 0.25);
     rate(services, '2026-03-10', 'USD', 'CZK', 16);
     const viaUsd = add(services, { original_currency: 'UAH' });

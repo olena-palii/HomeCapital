@@ -5,7 +5,6 @@ import { Dialog, SearchField } from '../../../src/components/base';
 import type { SearchFieldProps } from '../../../src/components/base';
 import { shownTooltip } from '../tooltip';
 
-/** A SearchField with an empty value and a spy unless the test sets them. */
 function search(props: Partial<SearchFieldProps> = {}) {
   return <SearchField value="" onChange={vi.fn()} {...props} />;
 }

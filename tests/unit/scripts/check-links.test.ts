@@ -4,7 +4,6 @@ import os from 'node:os';
 import path from 'node:path';
 import { checkLinks } from '../../../scripts/check-links';
 
-/** A folder with the files given, by their path inside it. */
 function folderOf(files: Record<string, string>): string {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'gc-links-'));
   for (const [file, text] of Object.entries(files)) {

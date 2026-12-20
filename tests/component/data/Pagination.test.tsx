@@ -3,7 +3,6 @@ import { render } from 'vitest-browser-react';
 import { Pagination } from '../../../src/components/data';
 import type { PaginationProps } from '../../../src/components/data';
 
-/** A Pagination with defaults for every prop the test does not set. */
 function pagination(props: Partial<PaginationProps>) {
   return <Pagination page={1} pageSize={10} total={248} onPageChange={vi.fn()} onPageSizeChange={vi.fn()} {...props} />;
 }
@@ -88,9 +87,25 @@ describe('Pagination', () => {
 });
 
 describe('Pagination layout', () => {
-  it('starts at the left with the range, then the page buttons, then Rows per page, and the buttons stay in place from page to page', async () => {
-    const screen = await render(<div className="w-[900px]">{pagination({ page: 1, total: 1248 })}</div>);
-    const left = (element: Element) => Math.round(element.getBoundingClientRect().left);
+  const renderIn900px = (page: number) => render(<div className="w-[900px]">{pagination({ page, total: 1248 })}</div>);
+  const left = (element: Element) => Math.round(element.getBoundingClientRect().left);
+
+  it('starts at the left with the range, then the page buttons, then Rows per page, and the row ends well before its 900px', async () => {
+    const screen = await renderIn900px(1);
+    await expect.element(screen.getByText('1-10 of 1,248')).toBeVisible();
+    const [range, firstPage, rowsPerPage] = [
+      screen.getByText(/ of 1,248$/).element(),
+      screen.getByRole('button', { name: 'First page' }).element(),
+      screen.getByText('Rows per page', { exact: true }).element(),
+    ].map(left);
+    expect(range < firstPage && firstPage < rowsPerPage).toBe(true);
+    expect(
+      screen.getByRole('combobox', { name: 'Rows per page' }).element().getBoundingClientRect().right,
+    ).toBeLessThan(700);
+  });
+
+  it('a longer range does not push the buttons: its room is that of the longest range, which starts at the left edge of the row and ends 16px before the buttons', async () => {
+    const screen = await renderIn900px(1);
     const parts = () => [
       screen.getByText(/ of 1,248$/).element(),
       screen.getByRole('button', { name: 'First page' }).element(),
@@ -98,29 +113,18 @@ describe('Pagination layout', () => {
     ];
     await expect.element(screen.getByText('1-10 of 1,248')).toBeVisible();
     const first = parts().map(left);
-    expect(first[0] < first[1] && first[1] < first[2]).toBe(true);
-    // Everything keeps to the left: the row ends well before its 900px.
-    expect(
-      screen.getByRole('combobox', { name: 'Rows per page' }).element().getBoundingClientRect().right,
-    ).toBeLessThan(700);
 
-    // A longer range does not push the buttons: its room is that of the longest range.
     await screen.rerender(<div className="w-[900px]">{pagination({ page: 125, total: 1248 })}</div>);
     await expect.element(screen.getByText('1,241-1,248 of 1,248')).toBeVisible();
     expect(parts().map(left).slice(1)).toEqual(first.slice(1));
-    // The longest range starts at the left edge of the row.
-    expect(left(parts()[0])).toBe(left(screen.container.firstElementChild!));
-    // The range always ends 16px before the buttons.
-    expect(
-      first[1] -
-        Math.round(
-          screen
-            .getByText(/ of 1,248$/)
-            .element()
-            .getBoundingClientRect().right,
-        ),
-    ).toBe(16);
-    // Nor does a longer page number push Next and Last.
+    const longestRange = parts()[0];
+    expect(left(longestRange)).toBe(left(screen.container.firstElementChild!));
+    expect(first[1] - Math.round(longestRange.getBoundingClientRect().right)).toBe(16);
+  });
+
+  it('a longer page number does not push Next and Last', async () => {
+    const screen = await renderIn900px(125);
+    await expect.element(screen.getByText('1,241-1,248 of 1,248')).toBeVisible();
     const next = () => left(screen.getByRole('button', { name: 'Next page' }).element());
     const onLast = next();
     await screen.rerender(<div className="w-[900px]">{pagination({ page: 1, total: 1248 })}</div>);
@@ -130,8 +134,7 @@ describe('Pagination layout', () => {
 });
 
 describe('Pagination on a narrow page', () => {
-  /** Vertical middle of an element, to tell whether elements stand on one line. */
-  const middle = (element: Element) => {
+  const verticalMiddleToTellWhetherOnOneLine = (element: Element) => {
     const box = element.getBoundingClientRect();
     return Math.round(box.top + box.height / 2);
   };
@@ -144,7 +147,7 @@ describe('Pagination on a narrow page', () => {
     const buttons = ['First page', 'Previous page', 'Next page', 'Last page'].map((name) =>
       screen.getByRole('button', { name }).element(),
     );
-    expect(new Set([page.element(), ...buttons].map(middle)).size).toBe(1);
+    expect(new Set([page.element(), ...buttons].map(verticalMiddleToTellWhetherOnOneLine)).size).toBe(1);
     expect(page.element().getBoundingClientRect().height).toBeLessThan(24);
   });
 
@@ -161,9 +164,9 @@ describe('Pagination on a narrow page', () => {
       screen.getByText('1-100 of 1,248').element(),
       screen.getByRole('button', { name: 'First page' }).element(),
       label.element(),
-    ].map(middle);
+    ].map(verticalMiddleToTellWhetherOnOneLine);
     expect(lines[0]).toBeLessThan(lines[1]);
     expect(lines[1]).toBeLessThan(lines[2]);
-    expect(middle(select.element())).toBe(lines[2]);
+    expect(verticalMiddleToTellWhetherOnOneLine(select.element())).toBe(lines[2]);
   });
 });

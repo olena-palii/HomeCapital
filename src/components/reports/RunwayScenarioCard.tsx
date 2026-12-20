@@ -21,7 +21,6 @@ const BADGE_CLASSES: Record<NonNullable<RunwayScenarioCardProps['badgeTone']>, s
   warning: 'border-warning-light/60 bg-warning-soft text-warning-text',
 };
 
-/** Card displaying one capital runway spending scenario without and with net passive income. */
 export function RunwayScenarioCard({
   title,
   badge,

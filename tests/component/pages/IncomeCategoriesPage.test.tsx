@@ -7,10 +7,10 @@ import { IncomeCategoriesPage } from '../../../src/pages/IncomeCategoriesPage';
 import { installFakeApi } from '../fake-api';
 import { PageLinksContext } from '../../../src/pages/data/relations';
 
-/** A listed income category: with its tax rate of the year asked for. */
 type IncomeCategoryRow = IncomeCategoryDto & { tax_rate: number | null };
 
-/** A listed income category with the defaults of the table. */
+const widenToKeepTableBesidePanel = () => browser.viewport(1280, 800);
+
 const incomeCategory = (id: number, name: string, fields: Partial<IncomeCategoryRow> = {}): IncomeCategoryRow => ({
   id,
   name,
@@ -24,15 +24,13 @@ const incomeCategory = (id: number, name: string, fields: Partial<IncomeCategory
   ...fields,
 });
 
-/** A `list` answer with these rows as the whole result. */
 const listOf = (items: IncomeCategoryRow[]) => ({ items, total: items.length, totalPages: 1, page: 1, size: 10 });
 
-/** An `incomeCategories.list` that answers with these rows and records every request. */
 const listStub = (items: IncomeCategoryRow[]) =>
   vi.fn<Api['incomeCategories']['list']>(() => Promise.resolve(listOf(items)));
 
 describe('Income Categories page', () => {
-  it('Tax % shows the rate of the header year as a column; Add has Color, Name, and Passive, and no Tax %', async () => {
+  it('Tax % shows the rate of the header year as entered, up to 3 decimals, in a column that does not sort; Add has Color, Name, and Passive, and no Tax %; with All years the list is asked for no year', async () => {
     const list = listStub([
       incomeCategory(1, 'Bonus', { tax_rate: 12.5 }),
       incomeCategory(2, 'Gift'),
@@ -44,11 +42,9 @@ describe('Income Categories page', () => {
     const screen = await render(<IncomeCategoriesPage scope={{ ...scope, year: 2025 }} />);
     const table = screen.getByRole('table', { name: 'Income Categories' });
     await expect.element(table.getByText('12.5%')).toBeVisible();
-    // As entered, up to 3 decimals, like the Expected Taxes of an income.
     await expect.element(table.getByText('19.125%')).toBeVisible();
     await expect.element(table.getByText('6%', { exact: true })).toBeVisible();
     expect(list.mock.lastCall?.[0]).toMatchObject({ year: 2025 });
-    // Tax % is not a column to sort by: a rate is of a year.
     await expect.element(table.getByRole('button', { name: /Tax %/ })).not.toBeInTheDocument();
 
     await screen.getByRole('button', { name: 'Add' }).click();
@@ -58,7 +54,6 @@ describe('Income Categories page', () => {
     await expect.element(dialog.getByRole('textbox', { name: 'Tax %' })).not.toBeInTheDocument();
     await screen.unmount();
 
-    // With All years the list is asked for no year, and answers the latest rates.
     await render(<IncomeCategoriesPage scope={{ ...scope, year: 'all' }} />);
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('year');
   });
@@ -243,8 +238,7 @@ describe('Income Categories page', () => {
     const screen = await render(<IncomeCategoriesPage />);
     const panel = screen.getByRole('complementary', { name: 'Category Details' });
     const rate = () => panel.getByText('Tax %', { exact: true }).element().nextElementSibling?.textContent;
-    // Wide enough for the panel to leave the table in reach.
-    await browser.viewport(1280, 800);
+    await widenToKeepTableBesidePanel();
     await screen.getByRole('table', { name: 'Income Categories' }).getByText('Bonus').click();
     await expect.poll(rate).toBe('12.5%');
     await screen.getByRole('table', { name: 'Income Categories' }).getByText('Gift').click();
@@ -271,7 +265,7 @@ describe('Income Categories page', () => {
         list: listStub([incomeCategory(1, 'Bonus', { tax_rate: 19.5 }), incomeCategory(2, 'Gift')]),
       },
     });
-    await browser.viewport(1280, 800);
+    await widenToKeepTableBesidePanel();
     const screen = await render(<IncomeCategoriesPage />);
     const table = screen.getByRole('table', { name: 'Income Categories' });
     const panel = screen.getByRole('complementary', { name: 'Category Details' });
@@ -284,7 +278,6 @@ describe('Income Categories page', () => {
       ['2024', '18%'],
       ['2025', '19.5%'],
     ]);
-    // After Related Records.
     const sections = [...panel.element().querySelectorAll('section')].map((s) => s.getAttribute('aria-label'));
     expect(sections).toEqual(['Related Records', 'Taxes']);
 
@@ -293,7 +286,7 @@ describe('Income Categories page', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the Taxes button of Category Details opens Category Taxes: a line per year, Add Year, and Save replaces the taxes', async () => {
+  it('the Taxes button of Category Details opens Category Taxes: a line per year, Add Year with a Year of four digits at most, and Save replaces the taxes and reloads the rows and the lines of the panel', async () => {
     const stored = [{ year: 2024, tax_rate: 18 }];
     const setTaxes = vi.fn<Api['incomeCategories']['setTaxes']>((_, taxes) => {
       stored.splice(0, stored.length, ...(taxes as typeof stored).map((tax) => ({ ...tax, year: Number(tax.year) })));
@@ -309,7 +302,7 @@ describe('Income Categories page', () => {
         list,
       },
     });
-    await browser.viewport(1280, 800);
+    await widenToKeepTableBesidePanel();
     const screen = await render(<IncomeCategoriesPage />);
     await screen.getByRole('table', { name: 'Income Categories' }).getByText('Bonus').click();
     const panel = screen.getByRole('complementary', { name: 'Category Details' });
@@ -322,7 +315,6 @@ describe('Income Categories page', () => {
     await expect.element(dialog.getByRole('textbox', { name: 'Year *' })).toHaveValue('2024');
     await expect.element(dialog.getByRole('textbox', { name: 'Tax % *' })).toHaveValue('18');
     await dialog.getByRole('button', { name: 'Add Year' }).click();
-    // The year takes digits only, four at most.
     await dialog.getByRole('textbox', { name: 'Year *' }).nth(1).fill('2025x7');
     await dialog.getByRole('textbox', { name: 'Tax % *' }).nth(1).fill('19.5');
     const calls = list.mock.calls.length;
@@ -336,7 +328,6 @@ describe('Income Categories page', () => {
         { year: '2025', tax_rate: 19.5 },
       ],
     ]);
-    // The rows load again, as the rate of the header year may have changed, and so do the lines of the panel.
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(calls);
     await expect.element(panel.getByRole('region', { name: 'Taxes' }).getByText('19.5%')).toBeVisible();
     await browser.viewport(414, 896);
@@ -363,7 +354,7 @@ describe('Income Categories page', () => {
         list: listStub([incomeCategory(1, 'Bonus', { tax_rate: 19.5 })]),
       },
     });
-    await browser.viewport(1280, 800);
+    await widenToKeepTableBesidePanel();
     const screen = await render(<IncomeCategoriesPage />);
     await screen.getByRole('table', { name: 'Income Categories' }).getByText('Bonus').click();
     await screen
@@ -379,7 +370,6 @@ describe('Income Categories page', () => {
     await expect.element(dialog.getByText('Tax % must be from 0 to 100')).toBeVisible();
     await expect.element(rate.nth(1)).toHaveAttribute('aria-invalid', 'true');
     await expect.element(rate.first()).not.toHaveAttribute('aria-invalid');
-    // The blank third line is not sent.
     expect(setTaxes.mock.lastCall?.[1]).toHaveLength(2);
 
     await dialog.getByRole('button', { name: 'Remove line 2' }).click();
@@ -389,7 +379,7 @@ describe('Income Categories page', () => {
     await browser.viewport(414, 896);
   });
 
-  it('the export holds Name, Color, Icon, Passive, Year, and Tax %, and a file has a row per year of a category', async () => {
+  it('the export holds Name, Color, Icon, Passive, Year, and Tax %, and a file of every year has a row per year of a category and no year in its name', async () => {
     const exported = vi.fn<Api['incomeCategories']['export']>(() => Promise.resolve({ ok: true, data: [[]] }));
     const saveCsv = vi.fn<Api['files']['saveCsv']>(() =>
       Promise.resolve({ ok: true as const, data: { saved: true as const, path: '/x.csv' } }),
@@ -413,7 +403,6 @@ describe('Income Categories page', () => {
     await expect
       .poll(() => saveCsv.mock.lastCall?.[1]?.[0])
       .toEqual(['Color', 'Icon', 'Name', 'Passive', 'Year', 'Tax %']);
-    // The file holds the rates of every year: its name has no year.
     expect(saveCsv.mock.lastCall?.[0]).toMatch(/^income-categories-\d{4}-\d{2}-\d{2}\.csv$/);
   });
 });

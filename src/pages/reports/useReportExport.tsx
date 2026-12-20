@@ -6,58 +6,45 @@ import { AlertDialog, Button } from '../../components/base';
 import type { ReportSectionProps } from '../../components/reports';
 import type { Result } from '@services';
 
-/**
- * How a chart is drawn: at twice the screen resolution, so it stays sharp on any screen, on the surface color of the theme,
- * so its text reads in any image viewer.
- */
+const EXPORT_PIXEL_RATIO_SHARP_ON_ANY_SCREEN = 2;
+
 function imageOptions() {
-  const surface = getComputedStyle(document.documentElement).getPropertyValue('--color-surface').trim();
-  return { pixelRatio: 2, backgroundColor: surface };
+  const themeSurfaceSoTextReadsInAnyViewer = getComputedStyle(document.documentElement)
+    .getPropertyValue('--color-surface')
+    .trim();
+  return { pixelRatio: EXPORT_PIXEL_RATIO_SHARP_ON_ANY_SCREEN, backgroundColor: themeSurfaceSoTextReadsInAnyViewer };
 }
 
-/** The message of a save that answered: `null` when it was saved or canceled. */
 function messageOf(result: Result<unknown>): string | null {
   return result.ok ? null : result.issues.map((issue) => issue.message).join('\n');
 }
 
-/**
- * The message of a failed call or drawing. html-to-image rejects with the error event of an image it could not load,
- * which has no message of its own.
- */
+const MESSAGE_OF_UNLOADED_IMAGE_EVENT = 'The chart could not be drawn';
+
 function errorOf(error: unknown): string {
-  return error instanceof Error ? error.message : 'The chart could not be drawn';
+  return error instanceof Error ? error.message : MESSAGE_OF_UNLOADED_IMAGE_EVENT;
 }
 
-/** The props of `ReportSection` that give it its export button. */
 export type SectionExport = Pick<ReportSectionProps<unknown>, 'exportAs' | 'exporting' | 'onExport'>;
 
-/** Saves the files of a report page's sections (user-interface.md 4.7). */
 export function useReportExport(): {
-  /** Whether the export of the section with this key runs. */
   exporting: (key: string) => boolean;
-  /** Draws the node and saves the image with `files.savePng`. */
   png: (key: string, node: HTMLElement, fileName: string) => void;
-  /** Saves the rows with `files.saveCsv`. */
   csv: (key: string, fileName: string, rows: string[][]) => void;
-  /** The export props of a section whose content is saved as an image. */
   pngOf: (key: string, fileName: string) => SectionExport;
-  /** The export props of a section whose rows are saved; `rows` answers `null` while there is nothing to save. */
   csvOf: (key: string, fileName: string, rows: () => string[][] | null) => SectionExport;
-  /** The "Could not export" alert while an export failed, else `null`. */
   alert: ReactNode;
 } {
-  // Keys of the sections whose export runs: each button stays disabled until its own save answers.
-  const [running, setRunning] = useState<ReadonlySet<string>>(new Set());
+  const [runningKeys, setRunningKeys] = useState<ReadonlySet<string>>(new Set());
   const [failed, setFailed] = useState<string | null>(null);
 
-  // A save or a cancel shows nothing; a failure says why, as on data pages (user-interface.md 4.6).
   const run = (key: string, save: () => Promise<Result<unknown>>) => {
-    setRunning((current) => new Set(current).add(key));
+    setRunningKeys((current) => new Set(current).add(key));
     void save()
       .then(messageOf, errorOf)
       .then((message) => message !== null && setFailed(message))
       .finally(() =>
-        setRunning((current) => {
+        setRunningKeys((current) => {
           const next = new Set(current);
           next.delete(key);
           return next;
@@ -72,17 +59,17 @@ export function useReportExport(): {
     run(key, () => window.api.files.saveCsv(fileName, rows));
 
   return {
-    exporting: (key) => running.has(key),
+    exporting: (key) => runningKeys.has(key),
     png,
     csv,
     pngOf: (key, fileName) => ({
       exportAs: 'png',
-      exporting: running.has(key),
+      exporting: runningKeys.has(key),
       onExport: (node) => png(key, node, fileName),
     }),
     csvOf: (key, fileName, rows) => ({
       exportAs: 'csv',
-      exporting: running.has(key),
+      exporting: runningKeys.has(key),
       onExport: () => {
         const lines = rows();
         if (lines !== null) csv(key, fileName, lines);

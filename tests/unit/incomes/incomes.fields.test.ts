@@ -154,14 +154,17 @@ describe('IncomeService expected taxes', () => {
     const gift = incomeCategoryId(services, 'Gift');
     const add = (v: object) => unwrap(services.incomes.create({ ...input, ...v }));
     const taxed = add({ category_id: salary, original_amount: 1600 });
-    const odd = add({ category_id: salary, original_amount: 33.33, original_currency: 'UAH' });
+    const expectedTaxesRoundedTo2Decimals = add({
+      category_id: salary,
+      original_amount: 33.33,
+      original_currency: 'UAH',
+    });
     const free = add({ category_id: gift });
 
     for (const options of [{}, { currency: 'EUR' }]) {
       const byId = new Map(services.incomes.list(options).items.map((row) => [row.id, row]));
       expect(byId.get(taxed.id)).toMatchObject({ tax_rate: 6, expected_taxes: 96 });
-      // Rounded to 2 decimals.
-      expect(byId.get(odd.id)).toMatchObject({ tax_rate: 6, expected_taxes: 2 });
+      expect(byId.get(expectedTaxesRoundedTo2Decimals.id)).toMatchObject({ tax_rate: 6, expected_taxes: 2 });
       expect(byId.get(free.id)).toMatchObject({ tax_rate: null, expected_taxes: null });
       expect(byId.get(taxed.id)).not.toHaveProperty('original_symbol');
     }
@@ -189,7 +192,7 @@ describe('IncomeService expected taxes', () => {
     });
   });
 
-  it('an income takes the rate of the year of its date, or else of the last year before it that has one: 5% of 2021 and 6% of 2025', () => {
+  it('an income takes the rate of the year of its date, or else of the last year before it that has one: 5% of 2021 and 6% of 2025, and 2020 the rate of 2021, as no earlier year has one', () => {
     const services = newIncomeServices();
     const salary = unwrap(services.incomeCategories.create({ name: 'Salary' })).id;
     unwrap(
@@ -204,7 +207,6 @@ describe('IncomeService expected taxes', () => {
     const ids = dates.map(add);
 
     const rows = new Map(services.incomes.list({ size: 10 }).items.map((row) => [row.id, row]));
-    // Until 2024 the rate of 2021, 2020 included, as no earlier year has one; from 2025 the rate of 2025.
     expect(ids.map((id) => rows.get(id)?.tax_rate)).toEqual([5, 5, 5, 6, 6]);
     expect(ids.map((id) => rows.get(id)?.expected_taxes)).toEqual([5, 5, 5, 6, 6]);
   });

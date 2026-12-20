@@ -2,13 +2,10 @@ import { describe, it, expect } from 'vitest';
 import type { DateRange } from '@services/core/periods';
 import { addExchangeAccount, bothSides, checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
 
-/** The current year of the header: up to the end of the year, with today inside it. */
-const YEAR_2026 = { from: '2026-01-01', to: '2026-12-31' };
+const CURRENT_YEAR_2026_TO_ITS_END = { from: '2026-01-01', to: '2026-12-31' };
 
-/** The setup with the gaps the page Accounts warns about. */
 function gapsSetup(now?: Date) {
   const setup = checkSetup(now);
-  /** The gaps of an account as `from - to`, in 2025 unless told otherwise; none when it is not in the answer. */
   const gaps = (accountId: number, period: DateRange | 'all' = YEAR_2025) =>
     setup.checks
       .gaps(period === 'all' ? undefined : period)
@@ -44,14 +41,14 @@ describe('BalanceCheckService gaps', () => {
     const behind = account({ name: 'Behind' });
     cover(black.id, '2026-01-01', '2026-02-28');
     cover(behind.id, '2026-01-01', '2026-01-31');
-    expect(gaps(black.id, YEAR_2026)).toBeUndefined();
-    expect(gaps(behind.id, YEAR_2026)).toEqual(['2026-02-01 - 2026-02-28']);
+    expect(gaps(black.id, CURRENT_YEAR_2026_TO_ITS_END)).toBeUndefined();
+    expect(gaps(behind.id, CURRENT_YEAR_2026_TO_ITS_END)).toEqual(['2026-02-01 - 2026-02-28']);
   });
 
   it('in January the current year has no day to check, and the year before is checked whole', () => {
     const { black, gaps, cover } = gapsSetup(new Date(2026, 0, 20, 12));
     cover(black.id, '2025-01-01', '2025-11-30');
-    expect(gaps(black.id, YEAR_2026)).toBeUndefined();
+    expect(gaps(black.id, CURRENT_YEAR_2026_TO_ITS_END)).toBeUndefined();
     expect(gaps(black.id)).toEqual(['2025-12-01 - 2025-12-31']);
   });
 
@@ -71,8 +68,8 @@ describe('BalanceCheckService gaps', () => {
     expect(gaps(wallet.id)).toBeUndefined();
     cover(wallet.id, '2025-01-01', '2025-03-31');
     expect(gaps(wallet.id)).toEqual(['2025-04-01 - 2025-12-31']);
-    // Its statement is of the year before.
-    expect(gaps(wallet.id, YEAR_2026)).toEqual(['2026-01-01 - 2026-02-28']);
+    const yearAfterItsStatement = CURRENT_YEAR_2026_TO_ITS_END;
+    expect(gaps(wallet.id, yearAfterItsStatement)).toEqual(['2026-01-01 - 2026-02-28']);
   });
 
   it('a closed account has a gap only before the last day of its last statement', () => {
@@ -97,10 +94,10 @@ describe('BalanceCheckService gaps', () => {
     const { checks, rows, account, start, transaction, written } = gapsSetup();
     account({ name: 'Empty' });
     start(account({ name: 'Started' }).id, '2025-01-01', 0);
-    // Balance Check counts up to today, so an operation of this month gives the account a row.
-    transaction(account({ name: 'New' }).id, '2026-03-10', 5);
+    const thisMonthUpToToday = '2026-03-10';
+    transaction(account({ name: 'New' }).id, thisMonthUpToToday, 5);
     written(account({ name: 'Noted' }).id, '2025-05-01', 1);
-    for (const period of [YEAR_2025, YEAR_2026]) {
+    for (const period of [YEAR_2025, CURRENT_YEAR_2026_TO_ITS_END]) {
       const withRow = new Set(rows({ period }).map((row) => row.account_id));
       const told = checks.gaps(period);
       expect(told.length).toBeGreaterThan(1);

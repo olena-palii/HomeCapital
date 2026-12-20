@@ -1,10 +1,3 @@
-/*
- * The chart colors other than Vivid (docs/user-interface.md 1.1, Chart Colors), set by styles/theme.ts as
- * data-charts: those chosen for the light or for the dark theme, whichever theme that is. Vivid is the colors of
- * index.css itself.
- */
-
-/* Soft: the same hues, less saturated. */
 :root[data-charts='soft'] {
   --chart-blue: #4a72c4;
   --chart-red: #c0463b;
@@ -25,7 +18,6 @@
   --chart-emerald: #3fa98a;
 }
 
-/* Soft in a dark theme: a little lighter, to stand out on a dark surface. */
 :root[data-charts='soft'][data-theme='dark'] {
   --chart-blue: #6a8fd6;
   --chart-red: #d9685e;
@@ -46,7 +38,6 @@
   --chart-emerald: #5cb89b;
 }
 
-/* Balanced: halfway between Soft and Vivid. */
 :root[data-charts='balanced'] {
   --chart-blue: #386ad8;
   --chart-red: #ce3630;
@@ -67,7 +58,6 @@
   --chart-emerald: #28b186;
 }
 
-/* Balanced in a dark theme: halfway between Soft of a dark theme and Vivid. */
 :root[data-charts='balanced'][data-theme='dark'] {
   --chart-blue: #4879e0;
   --chart-red: #da4742;
@@ -88,7 +78,6 @@
   --chart-emerald: #36b88e;
 }
 
-/* Pastel: light tints of the same hues, the same in a light and in a dark theme. */
 :root[data-charts='pastel'] {
   --chart-blue: #8fa8dc;
   --chart-red: #e09a92;

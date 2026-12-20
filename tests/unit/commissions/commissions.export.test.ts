@@ -44,12 +44,11 @@ describe('CommissionService.export', () => {
       ok: false,
       issues: [{ message: 'Unknown export column: income_id' }],
     });
-    // A column of a file named as the link is not read.
-    const imported = services.commissions.import([
+    const importedWithoutReadingTheLinkColumn = services.commissions.import([
       ['date', 'original_amount', 'original_currency', 'income_id'],
       ['2026-03-11', '4', 'EUR', String(income.id)],
     ]);
-    expect([imported.imported, imported.failed]).toEqual([1, 0]);
+    expect([importedWithoutReadingTheLinkColumn.imported, importedWithoutReadingTheLinkColumn.failed]).toEqual([1, 0]);
     expect(services.commissions.list({ linked: true }).items.map((row) => row.id)).toEqual([linked.id]);
     expect(services.commissions.batchUpdate([linked.id], { income_id: null })).toMatchObject({ ok: false });
     unwrap(services.commissions.batchUpdate([linked.id], { description: 'Fee' }));

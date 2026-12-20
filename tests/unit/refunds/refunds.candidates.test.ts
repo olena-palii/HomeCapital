@@ -42,18 +42,18 @@ describe('RefundService.candidates', () => {
     expect(ids(-180)).toEqual([]);
     expense({ original_amount: -150, refund_of_id: bought.id });
     expect(ids(-1)).toEqual([]);
-    // The refund itself does not count against its own original.
-    const linked = expense({ original_amount: -1 });
+    const refundNotCountedAgainstItsOwnOriginal = expense({ original_amount: -1 });
     const other = expense({ original_amount: 1 });
-    unwrap(services.refunds.link('expenses', linked.id, other.id));
-    expect(unwrap(services.refunds.candidates('expenses', linked.id)).map((row) => row.id)).toEqual([other.id]);
+    unwrap(services.refunds.link('expenses', refundNotCountedAgainstItsOwnOriginal.id, other.id));
+    expect(
+      unwrap(services.refunds.candidates('expenses', refundNotCountedAgainstItsOwnOriginal.id)).map((row) => row.id),
+    ).toEqual([other.id]);
   });
 
-  it('a refund in another currency takes nothing from the remainder of its original', () => {
+  it('a linked refund whose currency changed later keeps its link and takes nothing from the remainder of its original', () => {
     const { services, expense } = refundsSetup();
     const bought = expense({ original_amount: 100 });
     const foreign = expense({ original_amount: -5, refund_of_id: bought.id });
-    // The currency of a linked refund may be changed later: the link stays.
     unwrap(services.expenses.update(foreign.id, { original_amount: -5000, original_currency: 'USD' }));
     const back = expense({ original_amount: -100 });
 

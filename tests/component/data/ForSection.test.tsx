@@ -13,7 +13,6 @@ const record = {
   ],
 };
 
-/** A section with defaults for every prop the test does not set. */
 function section(props: Partial<ForSectionProps> = {}) {
   return <ForSection record={record} onLink={vi.fn()} onRemove={vi.fn()} {...props} />;
 }
@@ -68,17 +67,21 @@ describe('ForSection of a named link', () => {
     const button = card.getByRole('button', { name: 'Unlink transaction' }).element().getBoundingClientRect();
 
     await expect.element(card).toHaveTextContent('Food200.00 EUR2026-03-10');
-    // The button is level with the name, above the date; a fixed card has the date there.
-    expect(button.top).toBeLessThan(top('2026-03-10'));
+    const buttonLevelWithTheNameAboveTheDate = button.top;
+    expect(buttonLevelWithTheNameAboveTheDate).toBeLessThan(top('2026-03-10'));
     expect(button.bottom).toBeLessThanOrEqual(top('200.00 EUR') + 1);
 
-    await screen.rerender(section({ title: 'Refund For', record: one, fixed: true }));
+    const fixedCardWithTheDateInThePlaceOfTheButton = section({ title: 'Refund For', record: one, fixed: true });
+    await screen.rerender(fixedCardWithTheDateInThePlaceOfTheButton);
     await expect.element(card).toHaveTextContent('Food2026-03-10200.00 EUR');
 
-    // With the table of the record above its name the button stays in the corner, level with the table.
-    await screen.rerender(section({ title: 'Tax For', record: { ...one, caption: 'Income' } }));
+    const tableOfTheRecordAboveItsName = { ...one, caption: 'Income' };
+    await screen.rerender(section({ title: 'Tax For', record: tableOfTheRecordAboveItsName }));
     const tall = screen.getByRole('region', { name: 'Tax For' }).getByRole('listitem');
-    const corner = tall.getByRole('button', { name: 'Unlink transaction' }).element().getBoundingClientRect();
-    expect(corner.top).toBeLessThan(tall.getByText('Food').element().getBoundingClientRect().top);
+    const cornerLevelWithTheTable = tall
+      .getByRole('button', { name: 'Unlink transaction' })
+      .element()
+      .getBoundingClientRect();
+    expect(cornerLevelWithTheTable.top).toBeLessThan(tall.getByText('Food').element().getBoundingClientRect().top);
   });
 });

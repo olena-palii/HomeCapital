@@ -10,6 +10,8 @@ import type { StatusKind } from '../../../src/components/base';
 
 const kinds: StatusKind[] = ['success', 'warning', 'error', 'neutral'];
 
+const PAST_TOOLTIP_DELAY_MS = 500;
+
 describe('StatusBadge', () => {
   it('with onClick it is a button found by its label, and clicking it calls onClick', async () => {
     const onClick = vi.fn();
@@ -39,7 +41,7 @@ describe('StatusBadge', () => {
     await expect.element(await shownTooltip(screen)).toBeVisible();
     expect((screen.getByRole('tooltip').element() as HTMLElement).innerText.split('\n')).toEqual(lines);
     await screen.getByText('Synced').hover();
-    await new Promise((resolve) => setTimeout(resolve, 500)); // past the tooltip delay
+    await new Promise((resolve) => setTimeout(resolve, PAST_TOOLTIP_DELAY_MS));
     await expect.element(screen.getByRole('tooltip')).not.toBeInTheDocument();
   });
 

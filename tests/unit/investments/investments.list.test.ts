@@ -4,7 +4,8 @@ import { linksSetup } from '../transaction-links/helpers';
 import { importInto } from '../transactions/helpers';
 import { newInvestmentServices, addInvestment, addUsdRate, ibkrId } from './helpers';
 
-/** Services with four investments of 2026 and one of 2025. */
+const GBP_WITHOUT_A_RATE = 'GBP';
+
 function setup() {
   const services = newInvestmentServices();
   addUsdRate(services);
@@ -17,8 +18,12 @@ function setup() {
     original_amount: 50,
     original_currency: 'EUR',
   });
-  // No rate of GBP: not converted.
-  addInvestment(services, { date: '2026-03-12', quantity: 1, original_amount: 30, original_currency: 'GBP' });
+  addInvestment(services, {
+    date: '2026-03-12',
+    quantity: 1,
+    original_amount: 30,
+    original_currency: GBP_WITHOUT_A_RATE,
+  });
   addInvestment(services, {
     date: '2026-03-13',
     operation: 'sell',

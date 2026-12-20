@@ -3,7 +3,6 @@ import { unwrap } from '../helpers';
 import { HEADER, importInto, oneStep, row, setup } from '../transactions/helpers';
 import type { Services } from '../transactions/helpers';
 
-/** The stored statements: last four digits of the account number, file name of the import, and period. */
 function statementsOf(services: Services) {
   const lastFour = new Map(
     services.accounts.choices().map((account) => [account.id, account.account_number?.slice(-4)]),
