@@ -3,7 +3,6 @@ import { log } from '@logger';
 
 import { ClientError } from './errors';
 
-/** How the queue runs one request. */
 export type RunOptions = {
   /** How many more times to call the request right away when it fails. */
   retries?: number;
@@ -19,10 +18,7 @@ class Cooldown {
   /** Failures in a row so far. */
   private failures = 0;
 
-  /**
-   * @param until - timestamp when the block ends; a new cooldown blocks nothing.
-   * @param error - the failure that started the block.
-   */
+  /** @param until - timestamp when the block ends; a new cooldown blocks nothing. */
   constructor(
     public until = 0,
     public error?: ClientError,
@@ -62,16 +58,12 @@ export class RequestQueue {
   /** Per-url cooldowns after `client` errors, so one broken URL doesn't block unrelated requests. */
   private readonly cooldownsPerUrl = new Map<string, Cooldown>();
 
-  /** @param now - clock (default: the real one). */
   constructor(private readonly now: () => number = Date.now) {}
 
   /**
    * Runs `fn` after every previously queued call has settled, or joins the pending call with the same key.
    * While the queue is blocked, rejects immediately and does not call `fn`.
    * @param key - identifies the request; equal keys mean identical requests.
-   * @param fn - the request.
-   * @param options - how the queue runs one request.
-   * @returns the request's result.
    */
   run<T>(key: string, fn: () => Promise<T>, options?: RunOptions): Promise<T> {
     const pending = this.pendingRequests.get(key);
@@ -81,11 +73,7 @@ export class RequestQueue {
     return request;
   }
 
-  /**
-   * Adds `job` to the end of the queue: it starts once every earlier job has settled.
-   * @param job - the work to run in turn.
-   * @returns the job's result.
-   */
+  /** Adds `job` to the end of the queue: it starts once every earlier job has settled. */
   private enqueue<T>(job: () => Promise<T>): Promise<T> {
     const request = this.tail.then(job);
     // A failed job must not stop the jobs after it; its caller still gets the error through `request`.
@@ -96,8 +84,6 @@ export class RequestQueue {
   /**
    * Stores a pending request so callers using the same key can reuse it.
    * Removes the request when it succeeds or fails.
-   * @param key - the request's key.
-   * @param request - the queued request.
    */
   private track(key: string, request: Promise<unknown>): void {
     this.pendingRequests.set(key, request);
@@ -106,10 +92,7 @@ export class RequestQueue {
 
   /**
    * Calls `fn` unless blocked, and records a wait when it fails.
-   * @param key - identifies the request.
-   * @param fn - the request.
    * @param retries - how many more times to call `fn` right away when it fails.
-   * @returns the request's result.
    */
   private async call<T>(key: string, fn: () => Promise<T>, retries: number = 0): Promise<T> {
     this.checkCooldowns(key);
@@ -129,11 +112,7 @@ export class RequestQueue {
     }
   }
 
-  /**
-   * Sets a cooldown for the key or the whole service based on the error kind, and logs the failure with it.
-   * @param key - the failed request's key.
-   * @param err - the classified failure.
-   */
+  /** Sets a cooldown for the key or the whole service based on the error kind, and logs the failure with it. */
   private setCooldown(key: string, err: ClientError): void {
     const failedMessage = `Request failed (${err.kind}): ${err.message}`;
     const until = (cooldown: Cooldown) => dayjs(cooldown.until).format('HH:mm:ss');
@@ -158,10 +137,7 @@ export class RequestQueue {
     log.warn(`${failedMessage}. Cooldown for this server until ${until(cooldown)}`);
   }
 
-  /**
-   * Resets the service cooldown and the key's cooldown.
-   * @param key - identifies the request whose cooldowns should be reset.
-   */
+  /** Resets the service cooldown and the key's cooldown. */
   private resetCooldowns(key: string): void {
     this.cooldownThrottle = undefined;
     this.cooldownWholeService = undefined;
@@ -185,7 +161,6 @@ const queues = new Map<string, RequestQueue>();
 
 /**
  * The app-wide queue for the server that `url` points to. Every URL with the same origin shares it.
- * @param url - absolute URL.
  * @returns the origin's queue, created on first use.
  */
 export function queueFor(url: string): RequestQueue {

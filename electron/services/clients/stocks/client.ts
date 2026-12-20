@@ -1,7 +1,5 @@
-/** The close of one day as returned by an online source. */
 export type FetchedClose = { date: string; close: number };
 
-/** The source does not know the ticker. */
 export class StockNotFound extends Error {
   constructor(readonly ticker: string) {
     super(`Stock not found: ${ticker}`);
@@ -9,7 +7,6 @@ export class StockNotFound extends Error {
   }
 }
 
-/** Contract every online source of stock prices implements. */
 export interface StockPricesClient {
   /**
    * Daily closes of a stock dated within `[from, to]` inclusive, in the currency the stock is traded in; days

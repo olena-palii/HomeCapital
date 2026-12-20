@@ -45,11 +45,9 @@ function wallOf(date: string, time: string): number {
  * @param date - `YYYY-MM-DD`.
  * @param time - `HH:mm:ss`.
  * @param zone - the IANA name of the zone.
- * @returns the date and the time in UTC.
  */
 export function toUtc(date: string, time: string, zone: string): DateTime {
   const wall = wallOf(date, time);
-  // UTC is never ahead of itself.
   if (zone === 'UTC') return isoOf(wall);
   // Offsets run from -12:00 to +14:00, so the instant lies within a day of the wall clock, and a zone changes its
   // offset at most once in that time: the offsets a day either side are the only two candidates.

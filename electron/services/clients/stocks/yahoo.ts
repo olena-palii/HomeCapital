@@ -8,7 +8,6 @@ const YAHOO_CHART_URL = 'https://query1.finance.yahoo.com/v8/finance/chart';
 const DAY_SECONDS = 86_400;
 /** Yahoo stores prices as 32-bit floats (116.30000305175781); this many significant digits give back 116.3. */
 const CLOSE_PRECISION = 7;
-/** Decimals a close is stored with. */
 const CLOSE_DECIMALS = 6;
 
 const responseSchema = z.object({

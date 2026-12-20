@@ -7,9 +7,7 @@ export type DateRange = { from: string; to: string };
 
 /**
  * Shifts a `YYYY-MM-DD` date by whole days.
- * @param date - calendar date.
  * @param days - days to add (negative to subtract).
- * @returns the shifted calendar date.
  */
 export function addDays(date: string, days: number): string {
   const d = new Date(`${date}T00:00:00Z`);
@@ -20,20 +18,10 @@ export function addDays(date: string, days: number): string {
 /** Range with the number of months it is averaged over. */
 export type MonthlyDateRange = DateRange & { months: number };
 
-/**
- * First day of the month of a date.
- * @param date - `YYYY-MM-DD`.
- * @returns `YYYY-MM-01`.
- */
 function monthStart(date: string): string {
   return `${date.slice(0, 7)}-01`;
 }
 
-/**
- * Last day of the month of a date.
- * @param date - `YYYY-MM-DD`.
- * @returns `YYYY-MM-DD` of the month's last day.
- */
 export function monthEnd(date: string): string {
   const days = new Date(Number(date.slice(0, 4)), Number(date.slice(5, 7)), 0).getDate();
   return `${date.slice(0, 7)}-${String(days).padStart(2, '0')}`;
@@ -47,7 +35,6 @@ export function isMonthAligned(range: DateRange): boolean {
 /**
  * Whether a month starts inside a range.
  * @param month - the first day of the month, `YYYY-MM-01`.
- * @param range - the range.
  */
 export function monthStartsIn(month: string, range: DateRange): boolean {
   return month >= range.from && month <= range.to;
@@ -65,7 +52,6 @@ export function inWholeMonths(month: string, whole: DateRange): boolean {
 
 /**
  * First day of the month after the month of a date, across years.
- * @param date - `YYYY-MM-DD`.
  * @returns `YYYY-MM-01`: `2025-06-15` gives `2025-07-01`, `2025-12-20` gives `2026-01-01`.
  */
 function nextMonthStart(date: string): string {
@@ -76,7 +62,6 @@ function nextMonthStart(date: string): string {
 
 /**
  * Last day of the month before the month of a date, across years.
- * @param date - `YYYY-MM-DD`.
  * @returns `YYYY-MM-DD`: `2025-12-20` gives `2025-11-30`, `2026-01-10` gives `2025-12-31`.
  */
 export function previousMonthEnd(date: string): string {
@@ -85,12 +70,7 @@ export function previousMonthEnd(date: string): string {
   return month === 1 ? `${year - 1}-12-31` : monthEnd(`${year}-${String(month - 1).padStart(2, '0')}-01`);
 }
 
-/**
- * Dates two ranges share.
- * @param a - one range.
- * @param b - another range.
- * @returns the shared range, or `null` when they share no date.
- */
+/** Dates two ranges share, or `null` when they share no date. */
 export function overlap(a: DateRange, b: DateRange): DateRange | null {
   const from = a.from > b.from ? a.from : b.from;
   const to = a.to < b.to ? a.to : b.to;
@@ -124,9 +104,7 @@ export function wholeMonths(period: DateRange): MonthlyDateRange {
 /**
  * Checks one requested date: required, a real day.
  * @param fieldName - the option, such as `from` or `to`.
- * @param fieldValue - the requested date, possibly missing.
  * @param name - what messages call it; `date <fieldName>` by default.
- * @returns issues on that field.
  */
 export function dateIssues(fieldName: string, fieldValue: string | undefined, name = `date ${fieldName}`): Issue[] {
   if (!fieldValue) return [{ field: fieldName, message: errorRequired(name) }];
@@ -134,11 +112,7 @@ export function dateIssues(fieldName: string, fieldValue: string | undefined, na
   return parsed.success ? [] : parsed.error.issues.map((i) => ({ field: fieldName, message: i.message }));
 }
 
-/**
- * Checks a requested date range: both dates required real days, `from` not later than `to`.
- * @param range - requested range, possibly incomplete.
- * @returns issues on `from` and `to`.
- */
+/** Checks a requested date range: both dates required real days, `from` not later than `to`. */
 export function rangeIssues(range: Partial<DateRange>): Issue[] {
   const issues = [...dateIssues('from', range.from), ...dateIssues('to', range.to)];
   if (issues.length === 0 && range.from! > range.to!) {
@@ -152,7 +126,6 @@ export type YearRange = { from: number; to: number };
 
 /**
  * Every year of a range, both ends included.
- * @param range - inclusive range of years.
  * @returns the years, oldest first: `{ from: 2023, to: 2025 }` gives `[2023, 2024, 2025]`.
  */
 export function yearsInRange(range: YearRange): number[] {
@@ -162,8 +135,6 @@ export function yearsInRange(range: YearRange): number[] {
 /**
  * Checks one year of a requested range: required, an integer.
  * @param fieldName - `from` or `to`.
- * @param fieldValue - the requested year, possibly missing.
- * @returns issues on that field.
  */
 function yearIssues(fieldName: string, fieldValue: unknown): Issue[] {
   const name = `year ${fieldName}`;
@@ -172,11 +143,7 @@ function yearIssues(fieldName: string, fieldValue: unknown): Issue[] {
   return [];
 }
 
-/**
- * Checks a requested range of years: both years required integers, `from` not later than `to`.
- * @param range - requested range, possibly incomplete.
- * @returns issues on `from` and `to`.
- */
+/** Checks a requested range of years: both years required integers, `from` not later than `to`. */
 export function yearRangeIssues(range: Partial<YearRange>): Issue[] {
   const issues = [...yearIssues('from', range.from), ...yearIssues('to', range.to)];
   if (issues.length === 0 && range.from! > range.to!) {
@@ -185,11 +152,6 @@ export function yearRangeIssues(range: Partial<YearRange>): Issue[] {
   return issues;
 }
 
-/**
- * The whole calendar year.
- * @param year - the year.
- * @returns `YYYY-01-01..YYYY-12-31`.
- */
 export function yearBounds(year: number): DateRange {
   return { from: `${year}-01-01`, to: `${year}-12-31` };
 }
@@ -205,7 +167,6 @@ export function isPartialYear(period: DateRange): boolean {
 
 /**
  * The calendar year before the year a period starts in.
- * @param period - non-empty range.
  * @returns the whole previous year: `2025-03-01..2026-02-28` gives `2024-01-01..2024-12-31`.
  */
 export function previousCalendarYear(period: DateRange): DateRange {

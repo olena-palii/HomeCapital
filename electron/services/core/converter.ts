@@ -82,7 +82,6 @@ export class Converter {
   /**
    * Adds rows in a currency that has just become default, for the source rows that have none in it yet.
    * Rows kept from an earlier time the currency was default stay as they are; rate changes kept them current.
-   * @param code - the new default currency.
    */
   onDefaultAdded(code: string): void {
     const covered = new Set(this.converted.find({ currency: code }).map((r) => r.source_id));
@@ -103,7 +102,6 @@ export class Converter {
    * Recomputes converted rows a rate change may affect: rows of the changed pair, in either direction, on a changed
    * date, plus rows of that pair that used the nearest-date rate; and, whatever pair changed, every row converted
    * through a cross rate or not at all, since a rate of another pair may be one of their steps.
-   * @param changes - rates that were added, changed, or deleted.
    */
   onRatesChanged(changes: RateChange[]): void {
     if (changes.length === 0) return;
@@ -130,10 +128,7 @@ export class Converter {
     this.rewrite([...rows.values()]);
   }
 
-  /**
-   * Converted rows found through a cross rate or not found at all.
-   * @returns the rows, each once.
-   */
+  /** Converted rows found through a cross rate or not found at all, each once. */
   private withoutDirectRate(): ConvertedRow[] {
     return [...this.converted.find({ rate_match: 'cross' }), ...this.converted.find({ rate_match: 'missing' })];
   }
@@ -143,7 +138,6 @@ export class Converter {
    * used the nearest-date rate.
    * @param from - original currency.
    * @param to - converted currency.
-   * @param dates - dates whose rate changed.
    * @returns the rows, each once.
    */
   private affectedRows(from: string, to: string, dates: string[]): ConvertedRow[] {
@@ -166,7 +160,6 @@ export class Converter {
   /**
    * Recomputes the amount of each converted row from its stored copy of the source values, and writes back the
    * rows whose amount or rate match changed.
-   * @param rows - converted rows to recompute.
    */
   private rewrite(rows: ConvertedRow[]): void {
     const rates = this.rates.storedRates(rows.length > BULK_SIZE);
@@ -176,13 +169,7 @@ export class Converter {
     this.converted.replace(changed.map((c) => c.after));
   }
 
-  /**
-   * Converts one source row into one currency.
-   * @param rates - stored rates of this run.
-   * @param row - source row.
-   * @param currency - target currency code.
-   * @returns the converted row; `amount` is null when no rate is stored.
-   */
+  /** Converts one source row into one currency; `amount` is null when no rate is stored. */
   private convert(rates: RateLookup, row: ConvertibleRow, currency: string): ConvertedInsert {
     const found = rates.rate(row.original_currency, currency, row.date);
     return {

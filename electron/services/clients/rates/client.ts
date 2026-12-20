@@ -1,7 +1,6 @@
 /** One daily rate as returned by an online source: units of `to` per 1 `from`. */
 export type FetchedRate = { date: string; from: string; to: string; rate: number };
 
-/** Contract every online rates source implements. */
 export interface RatesClient {
   /**
    * Daily rates for `base` against each quote, dated within `[from, to]` inclusive. When `from` has no rate, a pair

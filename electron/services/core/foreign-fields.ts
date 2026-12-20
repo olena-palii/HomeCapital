@@ -18,7 +18,6 @@ export interface ResolvedLabels {
 export class ForeignFields<TFields extends Record<string, Field>> {
   private readonly refs: { key: string; column: string; field: ForeignIdField }[];
 
-  /** @param fields - fields of the service. */
   constructor(fields: TFields) {
     this.refs = Object.entries(fields)
       .filter((entry): entry is [string, ForeignIdField] => entry[1] instanceof ForeignIdField)
@@ -44,8 +43,6 @@ export class ForeignFields<TFields extends Record<string, Field>> {
    * Adds to every row the label of the row each id points at, under the column name (`category` for `category_id`),
    * for a field `withColor` its color under that name and `_color`, and for a field `withIcon` its icon under that name
    * and `_icon`; null when the id is empty or points at no row.
-   * @param rows - rows with ids.
-   * @returns the rows with labels.
    */
   addLabels<R extends object>(rows: R[]): (R & LabelsOf<TFields>)[] {
     if (this.refs.length === 0) return rows as (R & LabelsOf<TFields>)[];

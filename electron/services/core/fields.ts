@@ -89,19 +89,13 @@ export abstract class Field {
     protected readonly schemaImportOptional: z.ZodType = schemaOptional,
   ) {}
 
-  /**
-   * Marks the field as optional, switching `schema` and `schemaImport` to their optional variants.
-   * @returns the field instance for chaining.
-   */
+  /** Marks the field as optional, switching `schema` and `schemaImport` to their optional variants. */
   optional(): this {
     this.isOptional = true;
     return this;
   }
 
-  /**
-   * Marks the field as optional and its column as nullable: `''` or `null` in an update patch clears it.
-   * @returns the field instance for chaining.
-   */
+  /** Marks the field as optional and its column as nullable: `''` or `null` in an update patch clears it. */
   nullable(): this {
     this.isNullable = true;
     return this.optional();
@@ -110,18 +104,13 @@ export abstract class Field {
   /**
    * Makes the field optional with a value for new rows: create and import write `value` when the field is left
    * out; update keeps the stored value.
-   * @param value - the value of a new row without one.
-   * @returns the field instance for chaining.
    */
   default(value: unknown): this {
     this.defaultValue = value;
     return this.optional();
   }
 
-  /**
-   * Marks the field as unique: no two rows may have values with the same `matchKey`.
-   * @returns the field instance for chaining.
-   */
+  /** Marks the field as unique: no two rows may have values with the same `matchKey`. */
   unique(): this {
     this.isUnique = true;
     return this;
@@ -146,29 +135,19 @@ export abstract class Field {
     return this.isOptional ? this.schemaImportOptional : this.schemaImportMandatory;
   }
 
-  /**
-   * Header of this field's column in import and export files.
-   * @param key - the field's key.
-   * @returns the column name; default: the key.
-   */
+  /** Header of this field's column in import and export files. */
   importName(key: string): string {
     return key;
   }
 
   /**
    * Value used to decide whether two values of this field are the same (duplicates, lookups). Default: the value.
-   * @param value - a value of this field.
-   * @returns the comparison key.
    */
   matchKey(value: unknown): unknown {
     return value;
   }
 
-  /**
-   * Formats a stored value for CSV export.
-   * @param value - cell value as stored in the repository.
-   * @returns string representation.
-   */
+  /** Formats a stored value for CSV export. */
   abstract exportFormat(value: unknown): string;
 
   /**
@@ -219,12 +198,10 @@ export class StringField extends Field {
    */
   constructor(name: string, maxLength?: number, minLength?: number) {
     const base = maxLength === undefined ? z.string() : z.string().max(maxLength, errorMaxLength(name, maxLength));
-    // Mandatory
     let mandatoryBase = base;
     if (minLength && minLength > 1) mandatoryBase = base.min(minLength, errorMinLength(name, minLength));
     else mandatoryBase = base.min(1, errorRequired(name));
     const mandatory = z.preprocess(parseStringMandatory, mandatoryBase);
-    // Optional
     let optionalBase = base.optional();
     if (minLength) optionalBase = base.min(minLength, errorMinLength(name, minLength)).optional();
     const optional = z.preprocess(parseStringOptional, optionalBase);
@@ -294,7 +271,6 @@ export class EnumField<T extends string> extends Field {
 
   /**
    * @param name - field name in error messages.
-   * @param values - the values the field takes.
    * @param expected - what an error says is expected; the values joined by ` | ` by default, for a list too long to name.
    */
   constructor(name: string, values: readonly [T, ...T[]], expected = values.join(' | ')) {
@@ -387,14 +363,12 @@ export abstract class NumberField extends Field {
   }
 }
 
-/** Number greater than 0. */
 export class PositiveNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
     super(name, (schema) => schema.gt(0, errorPositive(name)), decimals);
   }
 }
 
-/** Any number: negative, zero, or positive. */
 export class SignedNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
     super(name, (schema) => schema, decimals);
@@ -408,7 +382,6 @@ export class WholeNumberField extends NumberField {
   }
 }
 
-/** Number 0 or greater. */
 export class NonNegativeNumberField extends NumberField {
   constructor(name: string, decimals?: number) {
     super(name, (schema) => schema.gte(0, errorNonNegative(name)), decimals);
@@ -421,9 +394,6 @@ const waived = new Set<string>();
 /**
  * Runs a write whose dates are not checked against today: the dates of a record made of a transaction are those of
  * the transaction.
- * @param names - the date fields that are not checked.
- * @param run - the write.
- * @returns what `run` returns.
  */
 export function withoutFutureCheck<T>(names: readonly string[], run: () => T): T {
   const added = names.filter((name) => !waived.has(name));
@@ -468,18 +438,13 @@ export class DateField extends Field {
   /**
    * Rejects dates after today's local calendar date, read from the clock on every check, unless the check is
    * waived by `withoutFutureCheck` for this field.
-   * @returns the field instance for chaining.
    */
   noFuture(): this {
     this.isNoFuture = true;
     return this;
   }
 
-  /**
-   * Rejects dates before `earliest`.
-   * @param earliest - the earliest date accepted, as `YYYY-MM-DD`.
-   * @returns the field instance for chaining.
-   */
+  /** Rejects dates before `earliest`, a `YYYY-MM-DD` date. */
   notBefore(earliest: string): this {
     this.earliest = earliest;
     return this;
@@ -511,7 +476,6 @@ export class DateField extends Field {
   /**
    * Adds the date rules turned on by `notBefore` and `noFuture` to a schema.
    * @param schema - schema that already checks the format.
-   * @returns the schema with the rules.
    */
   private withRules(schema: z.ZodType): z.ZodType {
     let ruled = schema;
@@ -536,11 +500,7 @@ export class DateField extends Field {
   }
 }
 
-/**
- * Checks that a string is `YYYY-MM-DD` and names a real calendar day.
- * @param value - candidate date string.
- * @returns true when the date exists.
- */
+/** Checks that a string is `YYYY-MM-DD` and names a real calendar day. */
 function isCalendarDate(value: string): boolean {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
   if (!match) return false;
@@ -588,10 +548,7 @@ export class CatalogCodeField extends Field {
   /** Type-only: value accepted by the filter DTO under this field's key. */
   declare readonly filterInput: string[];
 
-  /**
-   * @param name - field name used in error messages.
-   * @param codes - every code of the catalog.
-   */
+  /** @param name - field name used in error messages. */
   constructor(name: string, codes: readonly string[]) {
     const known = new Set(codes);
     const schema = z
@@ -696,20 +653,13 @@ export class ForeignIdField<
     this.labelSchema = labelSchema;
   }
 
-  /**
-   * Lets import add a row for a label that matches no row.
-   * @returns the field instance for chaining.
-   */
+  /** Lets import add a row for a label that matches no row. */
   autoCreate(): this {
     this.isAutoCreate = true;
     return this;
   }
 
-  /**
-   * Import reads a blank cell, or a missing column, as `id`; create and update still require a value.
-   * @param id - id of the row such imported rows point at.
-   * @returns the field instance for chaining.
-   */
+  /** Import reads a blank cell, or a missing column, as `id`; create and update still require a value. */
   importDefault(id: number): this {
     this.importDefaultId = id;
     return this;
@@ -719,7 +669,6 @@ export class ForeignIdField<
    * Lets `list` add the color of the pointed row next to its label (`category_color`); a row pointing at the
    * `importDefault` row, such as the built-in Unknown, has none.
    * @param key - field of the pointed rows that holds the color.
-   * @returns the field instance for chaining.
    */
   withColor(key: keyof TRow & string): ForeignIdField<TRow, string, TFilter, TIconKey> {
     const field = this as unknown as ForeignIdField<TRow, string, TFilter, TIconKey>;
@@ -731,7 +680,6 @@ export class ForeignIdField<
    * Lets `list` add the icon of the pointed row next to its label (`category_icon`); a row pointing at the
    * `importDefault` row, such as the built-in Unknown, has none.
    * @param key - field of the pointed rows that holds the icon.
-   * @returns the field instance for chaining.
    */
   withIcon(key: keyof TRow & string): ForeignIdField<TRow, TColorKey, TFilter, string> {
     const field = this as unknown as ForeignIdField<TRow, TColorKey, TFilter, string>;
@@ -763,7 +711,6 @@ export class ForeignIdField<
   }
 }
 
-/** @returns the text with its first letter in upper case. */
 export function capitalize(text: string): string {
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -771,8 +718,6 @@ export function capitalize(text: string): string {
 /**
  * Comparison key of a text: trimmed, lower-cased, and in plural, so `Gift`, ` gifts` and `GIFTS` match.
  * Text in other languages is compared trimmed and lower-cased; pluralizing it never throws.
- * @param value - text, or anything else (compared as an empty text when not a string).
- * @returns the comparison key.
  */
 export function textMatchKey(value: unknown): string {
   const text = typeof value === 'string' ? value.trim().toLowerCase() : '';

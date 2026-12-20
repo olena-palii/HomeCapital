@@ -57,11 +57,7 @@ export abstract class CategoryServiceBase<
       .map((row) => (row as unknown as { color: string }).color);
   }
 
-  /**
-   * Gives every row without a color a new one, far from the colors stored and those given to the rows before it.
-   * @param rows - category values.
-   * @returns the rows with colors.
-   */
+  /** Gives every row without a color a new one, far from the colors stored and those given to the rows before it. */
   private withColors(rows: Record<string, unknown>[]): Record<string, unknown>[] {
     if (!('color' in this.fields) || rows.every((row) => row.color !== undefined)) return rows;
     const used = this.storedColors();

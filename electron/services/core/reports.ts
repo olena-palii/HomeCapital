@@ -9,8 +9,6 @@ export type Difference = { diff: number; diff_percent: number };
 
 /**
  * Percentage `part` is of `base`.
- * @param part - the part.
- * @param base - the whole.
  * @returns not rounded; 0 when `base` is 0.
  */
 export function percentage(part: number, base: number): number {
@@ -40,8 +38,6 @@ export function shareOf(part: number, base: number): number | null {
 
 /**
  * Value divided by a divisor, such as a number of months.
- * @param value - the value.
- * @param divisor - the divisor.
  * @returns not rounded; 0 when `divisor` is 0.
  */
 export function divide(value: number, divisor: number): number {
@@ -76,8 +72,6 @@ export function change(first: number, second: number): Change {
 
 /**
  * The shift of a share from a first side to a second one.
- * @param first - the share of the first side.
- * @param second - the share of the second side.
  * @returns `second - first` in percentage points; `null` when either share is `null`.
  */
 export function shareShift(first: number | null, second: number | null): number | null {
@@ -86,8 +80,6 @@ export function shareShift(first: number | null, second: number | null): number 
 
 /**
  * Checks a report currency.
- * @param currency - currency code.
- * @param defaults - codes of the default currencies.
  * @returns issues on `currency`; empty for a default currency.
  */
 export function currencyIssues(currency: string, defaults: string[]): Issue[] {
@@ -96,12 +88,7 @@ export function currencyIssues(currency: string, defaults: string[]): Issue[] {
   return [];
 }
 
-/**
- * Issues of a nested option, named after it: `date_from` of `first` becomes `first.date_from`.
- * @param name - option name.
- * @param issues - its issues.
- * @returns the issues with prefixed fields.
- */
+/** Issues of a nested option, named after it: `date_from` of `first` becomes `first.date_from`. */
 function prefixed(name: string, issues: Issue[]): Issue[] {
   return issues.map((i) => ({ ...i, field: i.field ? `${name}.${i.field}` : name }));
 }
@@ -124,7 +111,6 @@ export type TotalsBy = 'month' | 'year';
 
 /**
  * The key of `totalsBy` of a day.
- * @param by - by month or by year.
  * @param date - a day `YYYY-MM-DD`.
  * @returns `YYYY-MM` by month, `YYYY` by year.
  */
@@ -134,8 +120,6 @@ export function totalsKey(by: TotalsBy, date: string): string {
 
 /**
  * The key of `totalsBy` of a month.
- * @param by - by month or by year.
- * @param year - the year.
  * @param month - the month, 1..12.
  */
 export function totalsKeyOf(by: TotalsBy, year: number, month: number): string {
@@ -191,8 +175,6 @@ export type Runway = { total_months: number; years: number; months: number };
 
 /**
  * Checks the options of a report of one period.
- * @param options - currency and date range.
- * @param defaults - codes of the default currencies.
  * @returns issues; empty when the options are valid.
  */
 export function periodReportIssues(options: ReportPeriodOptions, defaults: string[]): Issue[] {
@@ -201,8 +183,6 @@ export function periodReportIssues(options: ReportPeriodOptions, defaults: strin
 
 /**
  * Checks the options of a comparison.
- * @param options - currency and the two date ranges.
- * @param defaults - codes of the default currencies.
  * @returns issues, those of a range under `first.` or `second.`; empty when the options are valid.
  */
 export function comparisonIssues(options: ComparisonOptions, defaults: string[]): Issue[] {
@@ -215,8 +195,6 @@ export function comparisonIssues(options: ComparisonOptions, defaults: string[])
 
 /**
  * Checks the options of a report over years.
- * @param options - currency, range of years, and optional `current_period`.
- * @param defaults - codes of the default currencies.
  * @returns issues; empty when the options are valid.
  */
 export function historyIssues(
@@ -235,7 +213,6 @@ const TOP_LIMIT = 50;
 
 /**
  * Checks the number of records of a list of the largest records.
- * @param limit - the requested number, possibly missing.
  * @returns issues on `limit`; empty when it is missing or a whole number from 1 to `TOP_LIMIT`.
  */
 export function limitIssues(limit: number | undefined): Issue[] {
@@ -289,8 +266,6 @@ export function foldTopN<T>(items: T[], limit: number, toOther: (rest: T[]) => T
 
 /**
  * How long a capital lasts at a monthly spending.
- * @param capital - the capital.
- * @param monthlyExpenses - the spending per month.
  * @returns `null` when the expenses are not above 0; all zeros when the capital is not above 0; otherwise the whole
  * months, rounded down, as years and months.
  */
@@ -312,11 +287,7 @@ const EXTERNAL_INSTITUTION = 'External';
 /** Who took a commission without an institution, an account, or being External. */
 const UNKNOWN_INSTITUTION = 'Unknown';
 
-/**
- * An institution by its id.
- * @param id - the id of the institution.
- * @param names - the name of every institution by id.
- */
+/** An institution by its id. */
 export function institutionOf(id: number, names: Map<number, string>): FeeInstitution {
   return { institution_id: id, institution: names.get(id) ?? '', external: false };
 }
@@ -324,9 +295,6 @@ export function institutionOf(id: number, names: Map<number, string>): FeeInstit
 /**
  * Who took a commission: its institution, else the institution of its account, else `External` for an External
  * commission, else `Unknown`.
- * @param commission - the institution, the account, and the External mark of the commission.
- * @param names - the name of every institution by id.
- * @param institutionOfAccount - the institution of every account by id.
  */
 export function commissionInstitution(
   commission: { institution_id: number | null; account_id: number | null; external: boolean },

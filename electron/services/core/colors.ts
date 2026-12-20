@@ -30,12 +30,7 @@ function hueOf(hex: string): { hue: number; saturation: number } | undefined {
   return { hue: (hue + 360) % 360, saturation };
 }
 
-/**
- * `#rrggbb` of a color given by hue, saturation, and lightness.
- * @param hue - degrees.
- * @param saturation - 0-1.
- * @param lightness - 0-1.
- */
+/** `#rrggbb` of a color given by hue in degrees, and saturation and lightness 0-1. */
 function hexOf(hue: number, saturation: number, lightness: number): string {
   const a = saturation * Math.min(lightness, 1 - lightness);
   const channel = (n: number) => {

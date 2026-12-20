@@ -18,7 +18,6 @@ import {
 } from './fields';
 import type { CreateInputOf, FilterDtoOf, LabelsOf } from './fields';
 
-/** Sort chosen by the caller. */
 type SortOptions<T> = { sortBy?: keyof T; sortOrder?: 'asc' | 'desc' };
 
 /**
@@ -52,12 +51,7 @@ export type ListSummary = {
   count?: number;
 };
 
-/**
- * Date, Original Amount, and Original Currency: the fields of every convertible table.
- * @param currencyCodes - every currency code.
- * @param now - clock that sets today's date.
- * @returns the three fields.
- */
+/** Date, Original Amount, and Original Currency: the fields of every convertible table. */
 export function convertibleFields(currencyCodes: readonly string[], now: () => Date) {
   return {
     date: new DateField('date', now).notBefore(earliestRecordDate).noFuture(),
@@ -69,9 +63,6 @@ export function convertibleFields(currencyCodes: readonly string[], now: () => D
 /**
  * The fields of a convertible table whose records may be refunds: the amount takes any number, and an amount below
  * zero is a refund, money that came back.
- * @param currencyCodes - every currency code.
- * @param now - clock that sets today's date.
- * @returns the three fields.
  */
 export function refundFields(currencyCodes: readonly string[], now: () => Date) {
   return {
@@ -85,7 +76,6 @@ export function refundFields(currencyCodes: readonly string[], now: () => Date) 
 /**
  * The transaction a record was made of; none for a record typed by hand. Set only when the record is made of its
  * transaction, and never changed; a file never has it.
- * @returns the field.
  */
 export function transactionIdField(): RecordIdField {
   return new RecordIdField('transaction').nullable();
@@ -126,11 +116,7 @@ export abstract class LinkedFilter extends Field {
   declare readonly filterInput: boolean;
 }
 
-/**
- * The conditions of the refunds with an original, or without one.
- * @param linked - with an original, or without.
- * @returns conditions on the columns of a table with `refundFields`.
- */
+/** The conditions of the refunds with an original, or without one. */
 export function refundLinkConditions(linked: boolean) {
   const refund = { ranges: [{ column: 'original_amount' as const, lt: 0 }] };
   return linked ? { ...refund, notNull: ['refund_of_id' as const] } : { ...refund, filter: { refund_of_id: null } };
@@ -158,8 +144,6 @@ export abstract class AmountRangeFilter extends Field {
 /**
  * The alternatives of the records whose original amount, without its sign, is between the bounds: an amount of zero
  * or more in them, or one below zero whose opposite is in them.
- * @param range - the bounds.
- * @returns one `anyOf` group on `original_amount`.
  */
 function amountRangeConditions<TRow>({ from, to }: AmountRange): ColumnConditions<TRow>[] {
   const column = 'original_amount' as keyof TRow;
@@ -179,10 +163,6 @@ function amountRangeConditions<TRow>({ from, to }: AmountRange): ColumnCondition
   ];
 }
 
-/**
- * Description of every record: optional, up to 500 characters.
- * @returns the field.
- */
 export function descriptionField(): StringField {
   return new StringField('description', 500).nullable();
 }
@@ -264,18 +244,10 @@ export abstract class ConvertedService<
     defaultCurrencies.onDefaultsChanged(() => this.converter.onDefaultsChanged());
   }
 
-  /**
-   * Earliest record date.
-   * @returns the date; null when there are no records.
-   */
   earliestDate(): string | null {
     return this.repository.min('date');
   }
 
-  /**
-   * Conversions into the current default currencies without the rate of their date.
-   * @returns the date, pair, and rate match of each such conversion.
-   */
   lackingRates(): LackingRate[] {
     const defaults = new Set(this.defaultCurrencies.defaultCodes());
     return (['nearest', 'cross', 'missing'] as const).flatMap((match) =>
@@ -286,10 +258,6 @@ export abstract class ConvertedService<
     );
   }
 
-  /**
-   * How the amounts of each original currency into the current default currencies were found.
-   * @returns each original currency and rate match once.
-   */
   rateMatches(): { currency: string; match: RateMatch }[] {
     const defaults = new Set(this.defaultCurrencies.defaultCodes());
     const seen = new Set<string>();
@@ -318,8 +286,6 @@ export abstract class ConvertedService<
    * Without one (or with a currency that is not default), rows have no converted columns.
    * With any `currency`, the result has a `summary` of all matching rows, unless `summary` is false; in a currency that
    * is not default, every matching row is unconverted.
-   * @param options - filter DTO, sort, pagination, the currency to convert into, and whether to leave out the summary.
-   * @returns paginated result with totals, and the summary when a currency was given.
    */
   list(
     options: ListOptions<FilterDtoOf<TFields>, TRow & ConvertedColumns> & { currency?: string; summary?: boolean } = {},
@@ -328,11 +294,7 @@ export abstract class ConvertedService<
     return { ...result, items: this.withRefunded(result.items) };
   }
 
-  /**
-   * Adds to every listed record with refunds what they give back.
-   * @param rows - listed rows.
-   * @returns the rows; one with refunds also has `refunded`.
-   */
+  /** Adds to every listed record with refunds what they give back, as `refunded`. */
   private withRefunded<R extends { id: number; original_currency: string }>(rows: R[]): (R & RefundedColumn)[] {
     if (!this.refunds || rows.length === 0) return rows;
     const listed = new Map(rows.map((row) => [row.id, row]));
@@ -380,9 +342,6 @@ export abstract class ConvertedService<
   /**
    * The number of the matching rows, with their summary when it is asked for, in one read of the list view. A service
    * whose summary would take more reads may answer both from one read of its own.
-   * @param filter - repository filter of the list view, with the chosen currency.
-   * @param withSummary - whether the summary is asked for.
-   * @returns the number of the matching rows, and the summary when it is asked for.
    */
   protected listTotals(
     filter: FilterOptions<TRow & ConvertedColumns>,
@@ -394,9 +353,6 @@ export abstract class ConvertedService<
 
   /**
    * The summary of `list`: the sum and the unconverted count of the matching rows. A service may count otherwise.
-   * @param filter - repository filter of the list view, with the chosen currency.
-   * @param totals - sum and counts of the matching rows' converted amounts.
-   * @returns the summary.
    */
   protected summary(
     filter: FilterOptions<TRow & ConvertedColumns>,
@@ -408,13 +364,7 @@ export abstract class ConvertedService<
     return summary as TSummary;
   }
 
-  /**
-   * The summary of `list` in a currency the rows are not converted into: every matching row is unconverted.
-   * @param filter - service filter DTO of the list.
-   * @param currency - the currency asked for.
-   * @param count - number of matching rows.
-   * @returns the summary.
-   */
+  /** The summary of `list` in a currency the rows are not converted into: every matching row is unconverted. */
   protected unconvertedSummary(filter: FilterDtoOf<TFields>, currency: string, count: number): TSummary {
     void filter;
     const summary: ListSummary = { totalAmount: 0, currency, unconverted: count };
@@ -424,9 +374,6 @@ export abstract class ConvertedService<
   /**
    * Exports the selected rows; with a default `currency` in the selection, the `amount` and `currency` columns
    * hold the converted values.
-   * @param selection - explicit id list, or the list's filter DTO with sort, `excludeIds`, and `currency`.
-   * @param columns - ordered column names.
-   * @returns header row plus one row per selected entity, or issues when the columns are invalid.
    */
   export(
     selection: TableSelection<FilterDtoOf<TFields> & { currency?: string }, TRow & ConvertedColumns>,
@@ -453,10 +400,7 @@ export abstract class ConvertedService<
   /** The descriptions of the transactions of the rows of the running export. */
   private exportedDescriptions = new Map<number, string | null>();
 
-  /**
-   * Gives the export what reads the descriptions of the transactions, which this service does not know.
-   * @param read - the description of each of the given transactions by its id.
-   */
+  /** Gives the export what reads the descriptions of the transactions, which this service does not know. */
   setTransactionsSource(read: (ids: number[]) => Map<number, string | null>): void {
     this.transactionDescriptions = read;
   }
@@ -500,8 +444,8 @@ export abstract class ConvertedService<
   }
 
   /**
-   * Original currencies of every row of the table, whatever its year or the list's filters.
-   * @returns the currency codes: default currencies in default order, then the others A→Z.
+   * Original currencies of every row of the table, whatever its year or the list's filters: default currencies in
+   * default order, then the others A→Z.
    */
   originalCurrencies(): string[] {
     const codes = this.repository.distinct(['original_currency']).map((r) => r.original_currency);
@@ -513,9 +457,8 @@ export abstract class ConvertedService<
   }
 
   /**
-   * Distinct values of an option column over every row of the table, whatever its year or the list's filters.
-   * @param column - a column of `optionColumns`.
-   * @returns the values in alphanumeric order, each once; empty for any other column.
+   * Distinct values of an option column over every row of the table, whatever its year or the list's filters, in
+   * alphanumeric order; empty for a column not in `optionColumns`.
    */
   options(column: string): string[] {
     if (!this.optionColumns.includes(column as keyof TRow & string)) return [];
@@ -529,9 +472,7 @@ export abstract class ConvertedService<
    * Writes imported records, skipping copies already stored.
    * Records have no unique key, and the same record can happen twice a day, so rows are counted: with M stored and
    * N imported rows of the same `duplicateKey` values, `max(0, N - M)` rows are kept.
-   * @param rows - validated rows in file order.
    * @param onDuplicate - ignored; records are never overwritten.
-   * @returns the imported count (never updated), the given rows already stored, and the inserted rows.
    */
   protected write(rows: TInsert[], onDuplicate: DuplicatePolicy): WriteCounts<TRow, TInsert> {
     void onDuplicate;
@@ -581,8 +522,6 @@ export abstract class ConvertedService<
   /**
    * Whether an imported row and a stored record of the same `duplicateKey` values are the same record. A table
    * with a value that counts only when the row gives it compares that value here.
-   * @param imported - the imported row.
-   * @param stored - a stored record with the same `duplicateKey` values.
    */
   protected sameRecord(imported: TInsert, stored: TRow): boolean {
     void imported;
@@ -590,11 +529,7 @@ export abstract class ConvertedService<
     return true;
   }
 
-  /**
-   * Values that make two records the same, each compared by its field's `matchKey`.
-   * @param row - stored or imported record.
-   * @returns the comparison key.
-   */
+  /** Values that make two records the same, each compared by its field's `matchKey`. */
   private signature(row: unknown): string {
     const values = row as Record<string, unknown>;
     return JSON.stringify(this.duplicateKey.map((key) => this.fields[key].matchKey(values[key])));
@@ -602,9 +537,6 @@ export abstract class ConvertedService<
 
   /**
    * Sort chain over every column of the list view: the table's columns plus the converted ones.
-   * @param sortBy - primary sort column, or undefined for the default chain.
-   * @param sortOrder - direction for the primary column.
-   * @returns ordered sort spec list.
    * @throws Error when `sortBy` is not a column of the list view.
    */
   protected override toRepoSort(sortBy?: keyof TRow, sortOrder?: 'asc' | 'desc'): SortSpec<TRow>[] {
@@ -616,11 +548,7 @@ export abstract class ConvertedService<
   /** Whether the list that runs reads the table, not the view with the converted columns. */
   private listsTable = false;
 
-  /**
-   * Runs a read of the table.
-   * @param run - the read.
-   * @returns what `run` returns.
-   */
+  /** Runs a read of the table. */
   private onTable<T>(run: () => T): T {
     const before = this.listsTable;
     this.listsTable = true;
@@ -632,9 +560,8 @@ export abstract class ConvertedService<
   }
 
   /**
-   * Whether a column is one of the converted columns, which the table does not have.
-   * @param column - sort column, or undefined.
-   * @returns true for `currency`, `amount`, and `rate_match`.
+   * Whether a column is one of the converted columns, which the table does not have: `currency`, `amount`, and
+   * `rate_match`.
    */
   private isConvertedColumn(column: PropertyKey | undefined): boolean {
     return (
@@ -644,31 +571,18 @@ export abstract class ConvertedService<
     );
   }
 
-  /**
-   * Whether rows can be listed in this currency: it is one of the default currencies.
-   * @param currency - currency code, or undefined when none was chosen.
-   * @returns true for a default currency.
-   */
+  /** Whether rows can be listed in this currency: it is one of the default currencies. */
   private isDefault(currency: string | undefined): currency is string {
     return currency !== undefined && this.defaultCurrencies.defaultCodes().includes(currency);
   }
 
-  /**
-   * Repository filter of the list view: the service filter plus the chosen currency.
-   * @param filter - service filter DTO.
-   * @param currency - default currency to convert into.
-   * @returns the repository filter.
-   */
+  /** Repository filter of the list view: the service filter plus the chosen currency. */
   private convertedFilter(filter: object, currency: string) {
     const repo = this.toViewFilter(filter);
     return { ...repo, filter: { ...repo.filter, currency } } as FilterOptions<TRow & ConvertedColumns>;
   }
 
-  /**
-   * The service filter as options of the list view, which may filter on columns the table lacks.
-   * @param filter - service filter DTO.
-   * @returns the repository filter; by default the one of the table.
-   */
+  /** The service filter as options of the list view, which may filter on columns the table lacks. */
   protected toViewFilter(filter: object): FilterOptions<TRow & ConvertedColumns> {
     return this.toRepoFilter(filter) as FilterOptions<TRow & ConvertedColumns>;
   }
@@ -677,8 +591,6 @@ export abstract class ConvertedService<
    * The service filter as repository options. `refund` selects the records with an amount below zero, or the others;
    * `amount_range` the records whose original amount, without its sign, is between its bounds; `transaction` the
    * records made of a transaction, or the others.
-   * @param filter - service filter DTO.
-   * @returns the repository filter.
    */
   protected override toRepoFilter(filter: FilterDtoOf<TFields>): FilterOptions<TRow> {
     const {
@@ -708,11 +620,7 @@ export abstract class ConvertedService<
     return { ...repo, ranges: [...(repo.ranges ?? []), sign] };
   }
 
-  /**
-   * Stores a record. A refund that names its original takes the mirrored values of it.
-   * @param input - record values.
-   * @returns the stored record, or the issues.
-   */
+  /** Stores a record. A refund that names its original takes the mirrored values of it. */
   override create(input: CreateInputOf<TFields>): Result<TRow | TSavedElsewhere> {
     // The date of a record made of a transaction is the date of the transaction, which is not checked against today.
     if ((input as Record<string, unknown>).transaction_id != null)
@@ -734,9 +642,6 @@ export abstract class ConvertedService<
   /**
    * Updates a record. A refund that gets an original takes the mirrored values of it; one that keeps its original
    * keeps them, so a patch that changes one is rejected; one that stops being negative loses its original.
-   * @param id - record id.
-   * @param patch - partial record values.
-   * @returns the updated record, or the issues.
    */
   override update(id: number, patch: Partial<CreateInputOf<TFields>>): Result<TRow | TSavedElsewhere> {
     const locked = this.lockedIssues(id, patch);
@@ -778,11 +683,7 @@ export abstract class ConvertedService<
   /** Whether the write that goes on is one of a record following its transaction: nothing is locked. */
   private followsTransaction = false;
 
-  /**
-   * Runs writes of records that follow their transactions: the values they take from them are written.
-   * @param run - the writes.
-   * @returns what the writes return.
-   */
+  /** Runs writes of records that follow their transactions: the values they take from them are written. */
   unlocked<T>(run: () => T): T {
     const before = this.followsTransaction;
     this.followsTransaction = true;
@@ -796,9 +697,7 @@ export abstract class ConvertedService<
   /**
    * Writes the values a record made of a transaction takes from it, after the transaction changed. Not listed in
    * `methods`: `TransactionLinkService` calls it.
-   * @param id - the record.
    * @param values - its new date, amount, currency, or account.
-   * @returns the updated record, or the issues.
    */
   follow(id: number, values: Partial<CreateInputOf<TFields>>): Result<TRow | TSavedElsewhere> {
     return this.unlocked(() => this.update(id, values));
@@ -812,8 +711,6 @@ export abstract class ConvertedService<
   /**
    * Why a patch is not written to a record made of a transaction: it changes a value the record takes from its
    * transaction, or the transaction itself. A value sent as it is stored changes nothing.
-   * @param id - record id.
-   * @param patch - partial record values.
    * @returns the issues; none for a record of no transaction, an unknown id, or a patch that does not parse.
    */
   protected lockedIssues(id: number, patch: Record<string, unknown>): Issue[] {
@@ -831,8 +728,6 @@ export abstract class ConvertedService<
   /**
    * Runs a batch update; the records made of a transaction take the patch without the values they take from it,
    * and are counted in `locked`.
-   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
-   * @param patch - partial record values.
    * @param run - the batch update of the service.
    * @returns what `run` answers, with `locked` when a record kept its locked values.
    */
@@ -878,8 +773,6 @@ export abstract class ConvertedService<
    * values of the refunds linked to an original are left as they are: such a refund follows its original, which the
    * same update may change. A value a refund keeps as its own, as the institution of a refund with an account, is
    * written to it.
-   * @param selection - explicit id list, or filter DTO with optional `excludeIds`.
-   * @param patch - partial record values.
    * @returns the number of records updated, and `following`: the linked refunds whose mirrored values were kept.
    */
   override batchUpdate(
@@ -927,11 +820,7 @@ export abstract class ConvertedService<
     return [...super.rowIssues(row), ...this.originalIssues(row)];
   }
 
-  /**
-   * What is wrong with the original a row names.
-   * @param row - record values.
-   * @returns the issues; none for a row without an original, or in a table without linked refunds.
-   */
+  /** What is wrong with the original a row names. */
   private originalIssues(row: Record<string, unknown>): Issue[] {
     const linking = this.refunds;
     const id = row.refund_of_id;
@@ -965,8 +854,6 @@ export abstract class ConvertedService<
   /**
    * The columns a linked refund takes from its original: the mirrored ones, unless a table keeps one of them the
    * refund's own, as the institution of a refund that has an account.
-   * @param refund - the values of the refund.
-   * @returns the columns.
    */
   protected mirroredFor(refund: Record<string, unknown>): readonly string[] {
     void refund;
@@ -982,7 +869,6 @@ export abstract class ConvertedService<
   /**
    * Makes the refunds of written records follow them: the refunds of an original take its mirrored values as they
    * are stored, and the refunds of a record that became a refund itself lose it.
-   * @param rows - the written rows.
    */
   protected followRefunds(rows: TRow[]): void {
     const linking = this.refunds;
@@ -1038,11 +924,7 @@ export abstract class ConvertedService<
     }
   }
 
-  /**
-   * Sort of the list view. A row without a rate has no amount; it goes last in either direction.
-   * @param options - chosen sort column and order.
-   * @returns the sort chain.
-   */
+  /** Sort of the list view. A row without a rate has no amount; it goes last in either direction. */
   private convertedSort(options: SortOptions<TRow>): SortSpec<TRow & ConvertedColumns>[] {
     return this.toRepoSort(options.sortBy, options.sortOrder).map((spec) =>
       spec.column === 'amount' ? { ...spec, nulls: 'last' as const } : spec,
@@ -1052,7 +934,6 @@ export abstract class ConvertedService<
   /**
    * Converts the written rows from stored rates, then fetches the rates they lacked in the background; the rows are
    * updated again when those rates arrive.
-   * @param rows - the written rows.
    */
   protected afterWrite(rows: TRow[]): void {
     this.followRefunds(rows);
@@ -1070,9 +951,6 @@ export abstract class ConvertedService<
   /**
    * Runs a write of the given values. A record is converted by its date, amount, and currency: a write that gives
    * none of them leaves the converted amounts as they are.
-   * @param patch - the values the write gives.
-   * @param run - the write.
-   * @returns what the write returns.
    */
   protected writing<T>(patch: Record<string, unknown>, run: () => T): T {
     this.keepsConverted = !CONVERTED_FROM.some((key) => patch[key] !== undefined);

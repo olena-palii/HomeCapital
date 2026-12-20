@@ -9,11 +9,7 @@ export class SyncTracker<K> {
   private readonly syncing = new Map<K, number>();
   private readonly listeners: (() => void)[] = [];
 
-  /**
-   * Runs the work, unless work is already running: then the caller gets the result of the running work.
-   * @param work - the sync; at most one runs at a time.
-   * @returns the result of the work that ran.
-   */
+  /** Runs the work, unless work is already running: then the caller gets the result of the running work. */
   run<R>(work: () => Promise<R>): Promise<R> {
     this.running ??= work().finally(() => {
       this.running = null;
@@ -23,7 +19,6 @@ export class SyncTracker<K> {
 
   /**
    * Runs the work now, or after the work in progress has ended, so it sees what changed meanwhile.
-   * @param work - the sync; at most one runs at a time.
    * @returns the result of the work that ran after the work in progress.
    */
   runAfter<R>(work: () => Promise<R>): Promise<R> {
@@ -65,10 +60,7 @@ export class SyncTracker<K> {
     return key === undefined ? this.syncing.size > 0 : this.syncing.has(key);
   }
 
-  /**
-   * Registers a listener called whenever a download starts or ends, that is when the set of keys changes.
-   * @param listener - called with no arguments.
-   */
+  /** Registers a listener called whenever a download starts or ends, that is when the set of keys changes. */
   onChanged(listener: () => void): void {
     this.listeners.push(listener);
   }

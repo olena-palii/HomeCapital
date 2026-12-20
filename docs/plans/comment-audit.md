@@ -726,8 +726,8 @@ Platform, library, and outside-world facts the code cannot show. All stay. Some 
 
 ## Bugs to check
 
-Every bug or suspected bug the audit found. None is part of the comment cleanup PRs; a separate session fixes them,
-each with a failing test first (`tdd`).
+Every bug or suspected bug the audit found; 19 was found during PR 1. None is part of the comment cleanup PRs; a
+separate session fixes them, each with a failing test first (`tdd`).
 
 - **Confirmed** means the code was read and does what the entry says. Whether that is wrong may still need your call.
 - **Possible** means a comment and the code disagree, or an auditor reported it and the code was not read to the end.
@@ -928,6 +928,18 @@ each with a failing test first (`tdd`).
   itself, while `cash-flow-reports.ts` copies it.
   - Harmless unless someone mutates the result.
   - To verify, consolidate the 4 copies into one.
+
+### 19. Import `columns`: a header the mapping leaves out
+
+- **Where:** `electron/services/core/service.ts:67-68` (doc of `ImportOptions.columns`), against `:596-598` in
+  `importRows`.
+- **What:** the doc says a header not listed "maps to the field of the same name". The code maps it to `''`, so the
+  column is not read, and the inline comment at :596 says so.
+- **How sure:** confirmed in code. Either the doc is stale or the code is wrong.
+- **Likely effect:** an import with a partial mapping ignores the columns the mapping leaves out, even when they have
+  the name of a field.
+- **How to verify:** check `docs/import.md` for what a mapping does with other columns; a test that imports with a
+  mapping that leaves out a column named like a field.
 
 ### Checked, not bugs
 

@@ -78,7 +78,6 @@ const TIME_AFTER_DATE = new RegExp(`[ T]${TIME}`);
  * readTime('2:05 PM'); // => '14:05:00'
  * readTime('17:44:31.250+02:00'); // => '17:44:31'
  * readTime('24.12.2025 17:44:31'); // => undefined
- * @param value - trimmed cell value.
  * @returns the time as `HH:mm:ss`, or undefined when the cell is not a time.
  */
 export function readTime(value: string): string | undefined {
@@ -91,7 +90,6 @@ export function readTime(value: string): string | undefined {
  * readTimeAfterDate('24.12.2025 17:44:31'); // => '17:44:31'
  * readTimeAfterDate('2025-12-24T17:44:31.250Z'); // => '17:44:31'
  * readTimeAfterDate('2025-12-24'); // => undefined
- * @param value - trimmed cell value of a date.
  * @returns the time as `HH:mm:ss`, or undefined when the cell has none.
  */
 export function readTimeAfterDate(value: string): string | undefined {
@@ -118,7 +116,6 @@ function timeOf(match: RegExpExecArray | null): string | undefined {
  * When the format groups, the digits are either groups of exactly 3 after the first 1-3, or not grouped at all. A
  * space group also matches no-break spaces.
  * @param value - trimmed cell value.
- * @param format - number format of the cell.
  * @returns the number, or undefined when the value does not fit the format.
  */
 export function readNumber(value: string, format: NumberFormat): number | undefined {
@@ -252,8 +249,6 @@ function findFormat<F, T>(
 
 /**
  * Parses the values in one format, stopping as soon as too many fail for `min` of them to be parsed.
- * @param values - values to parse.
- * @param format - format to parse them in.
  * @param readFn - reads one value in a format; undefined when it does not fit.
  * @param min - fewest values that must be parsed.
  * @returns the parsed values, or undefined when fewer than `min` can be parsed.
@@ -309,11 +304,7 @@ function escape(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/**
- * Formats a moment as the local calendar date `YYYY-MM-DD`.
- * @param d - moment in time.
- * @returns local date string.
- */
+/** Formats a moment as the local calendar date `YYYY-MM-DD`. */
 export function localDate(d: Date): string {
   const pad = (n: number) => String(n).padStart(2, '0');
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;

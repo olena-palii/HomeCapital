@@ -15,9 +15,7 @@ class Rollback extends Error {
 
 /**
  * Runs work that writes through several services as one transaction, undoing every write when it fails.
- * @param transact - the database's transaction runner.
  * @param work - the writes; returns a failed result to undo them.
- * @returns the work's result.
  */
 export function inTransaction<T>(transact: Transact, work: () => Result<T>): Result<T> {
   try {

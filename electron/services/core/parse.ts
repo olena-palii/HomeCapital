@@ -33,10 +33,7 @@ export function parseBool(v: string | undefined): boolean | string | undefined {
   return trimmed;
 }
 
-/**
- * Reads a number cell written in `format`. A value that does not fit is returned trimmed, so the schema reports it.
- * @param format - number format of the cell.
- */
+/** Reads a number cell written in `format`. A value that does not fit is returned trimmed, so the schema reports it. */
 export function parseNumber(format: NumberFormat) {
   return (v: string | undefined): number | string | undefined => {
     const trimmed = v?.trim();
@@ -46,8 +43,8 @@ export function parseNumber(format: NumberFormat) {
 }
 
 /**
- * Reads a date cell written in `format` as `YYYY-MM-DD`. A value that does not parse is returned trimmed, so the schema reports it.
- * @param format - dayjs format of the cell.
+ * Reads a date cell written in the dayjs `format` as `YYYY-MM-DD`. A value that does not parse is returned trimmed, so
+ * the schema reports it.
  */
 export function parseDate(format: string) {
   return (v: string | undefined): string | undefined => {
