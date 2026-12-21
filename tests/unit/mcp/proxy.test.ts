@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
-import { CATALOG, NOT_OPEN } from '../../../electron/mcp/catalog';
+import { CATALOG, INSTRUCTIONS, NOT_OPEN } from '../../../electron/mcp/catalog';
 import type { ToolAnswer } from '../../../electron/mcp/catalog';
 import { McpSocket } from '../../../electron/mcp/socket';
 import { startProxy } from '../../../electron/mcp/proxy';
@@ -96,5 +96,18 @@ describe('MCP proxy', () => {
     const readTable = tools.find((tool) => tool.name === 'read_table');
     expect(readTable?.description).toBe(CATALOG.read_table.description);
     expect(readTable?.inputSchema.required).toEqual(['table']);
+  });
+
+  it('gives Claude the instructions of the server at the start, while the app is closed', async () => {
+    const client = await connectedClient(socketPath());
+
+    expect(client.getInstructions()).toBe(INSTRUCTIONS);
+  });
+
+  it('the instructions name only tools of the catalog, and name the tools that describe the files', () => {
+    const named = INSTRUCTIONS.match(/\b(?:get|list|read|export|preview|import|restore|describe)_[a-z_]+/g) ?? [];
+
+    expect(named.filter((name) => !(name in CATALOG))).toEqual([]);
+    expect(named).toEqual(expect.arrayContaining(['describe_rules_file', 'describe_statement_formats_file']));
   });
 });

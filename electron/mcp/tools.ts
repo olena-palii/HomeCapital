@@ -3,6 +3,7 @@ import type { DrizzleDB } from '@db';
 import type { Result, Services } from '@services';
 import { CATALOG, MAX_PAGE_SIZE, REPORTS, TABLES } from './catalog';
 import type { TableKey, ToolAnswer, ToolArgs, ToolName } from './catalog';
+import { FORMATS_GUIDE, RULES_GUIDE } from './file-guide';
 import { inCopy } from './sandbox';
 import { AREA_TITLES } from './settings';
 import type { McpArea, McpSettings } from './settings';
@@ -47,6 +48,8 @@ const NEEDS: Record<ToolName, Need[]> = {
     ['tables', 'read'],
   ],
   import_statement_formats: [['formats', 'write']],
+  describe_rules_file: [['rules', 'read']],
+  describe_statement_formats_file: [['formats', 'read']],
   list_versions: [],
   get_version: [],
   restore_version: [],
@@ -127,6 +130,10 @@ export class McpTools {
         return this.previewImport(args as ToolArgs<'preview_statement_import'>);
       case 'import_statement_formats':
         return this.replace('statement_formats', (args as ToolArgs<'import_statement_formats'>).formats_json);
+      case 'describe_rules_file':
+        return ok(RULES_GUIDE);
+      case 'describe_statement_formats_file':
+        return ok(FORMATS_GUIDE);
       case 'list_versions':
         return this.versions((args as ToolArgs<'list_versions'>).kind);
       case 'get_version':

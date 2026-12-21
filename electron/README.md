@@ -115,13 +115,14 @@ electron/
     handlers.ts           # registerHandlers — one ipcMain handler per method and per channel of the scheduled backups and of the demo, sender check, logging of user actions
     events.ts             # forwardEvents — main-to-renderer events: data-changed after rates change, sync-changed and price-sync-changed when a download of rates or prices starts or ends, prices-changed after a download stored prices
   mcp/                    # Claude MCP (docs/claude-mcp.md): a module of the main process, not a service
-    catalog.ts            # CATALOG: every tool with its description and input schema, TABLES and REPORTS it reads, NOT_OPEN; shared by the proxy and main
-    proxy.ts              # startProxy: the MCP server Claude Desktop talks to; lists the catalog and passes each call to the app over the socket, NOT_OPEN while no app listens
+    catalog.ts            # CATALOG: every tool with its description and input schema, TABLES and REPORTS it reads, INSTRUCTIONS of the server, NOT_OPEN; shared by the proxy and main
+    proxy.ts              # startProxy: the MCP server Claude Desktop talks to; gives INSTRUCTIONS at initialize, lists the catalog and passes each call to the app over the socket, NOT_OPEN while no app listens
     proxy-main.ts         # entry of dist-electron/mcp-proxy.mjs: startProxy over stdio with the socket of --socket
     socket.ts             # McpSocket: the local socket main listens on, one JSON line per call and per answer; socketPathFor: the socket of a data folder
     tools.ts              # McpTools: checks the arguments and the switches of a call and runs its tool through the open services
     settings.ts           # McpSettings: the four switches in the section mcp of settings.json
     sandbox.ts            # inCopy: work on a copy of the open database in memory, with services that reach no network, thrown away after
+    file-guide.ts         # RULES_GUIDE, FORMATS_GUIDE: the keys of the rules file and of the formats file, built from the enums of @db and the condition fields of @services; answered by describe_rules_file and describe_statement_formats_file
     statement-file.ts     # statementFile, readStatement, importArguments: a statement file read by a format, and what importStatement takes of it, as the wizard does
     channels.ts           # mcpChannels: the channels mcp:*, with the Claude Desktop config of this install
   demo/

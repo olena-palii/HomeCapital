@@ -9,6 +9,7 @@ change. Claude never writes the database file itself.
 ## Capabilities
 
 - [Add to Claude Desktop](#add-to-claude-desktop): connect Claude Desktop to the app once
+- [Instructions for Claude](#instructions-for-claude): how Claude works with the app, and what the keys of the files mean
 - [What Claude may use](#what-claude-may-use): the four switches of Settings
 - [Read data](#read-data): tables page by page and the summaries of the reports
 - [Preview a statement](#preview-a-statement): how a format reads a file, and what its import would do
@@ -54,6 +55,34 @@ change. Claude never writes the database file itself.
       `%APPDATA%\Claude\claude_desktop_config.json` on Windows.
 - [ ] Claude Desktop runs the proxy with the app binary as Node (`ELECTRON_RUN_AS_NODE=1`), so no Node install is
       needed.
+
+---
+
+### Instructions for Claude
+
+**Purpose.** Tell Claude how to work with the app safely, and what the files it changes mean, since it cannot read
+these docs.
+
+**Workflow.**
+
+1. When Claude Desktop connects, the proxy gives the instructions of the server, also while the app is closed.
+2. Before Claude changes a rules or formats file, it reads Describe the rules file or Describe the formats file.
+
+**Rules.**
+
+- [ ] The instructions say: start with Get status; read amounts by their sign (below zero is money out) and their
+      currency, a record by its original amount and its amount converted into a default currency; to change rules or
+      formats, export, change only what the user asked, preview, and import the whole file; an import replaces
+      everything and keeps a version, which a restore undoes; Claude never gives internal values such as `positions`
+      and `file_rows`, and cannot delete a version.
+- [ ] The instructions name only tools the server has.
+- [ ] Describe the rules file explains every key of the rules file of Export, every field of a condition and every
+      operator with the values it takes, the values of each table of a result, and the built-in rules. Describe the
+      formats file explains every key of the formats file, the filters, the sign rules, who paid a commission, the row
+      orders, and every field of a transaction a step maps or sets.
+- [ ] Both are built from the lists of the app (fields, operators, tables, types), so they change with them; a key the
+      export writes that they do not explain fails a test.
+- [ ] Describe the rules file needs Classification Rules: Read; Describe the formats file needs Statement Formats: Read.
 
 ---
 

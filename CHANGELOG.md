@@ -12,6 +12,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Claude Desktop reads app data and edits rules and formats through an MCP server.
 - Settings page Claude MCP with read and write switches and the Claude Desktop config.
 - Statement and classification previews for Claude on an in-memory copy of the data.
+- Instructions for Claude and a guide to the keys of the rules and formats files.
 
 ## [1.2.1] - 2026-12-21 - Mac Ad-hoc Signing
 

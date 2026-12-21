@@ -169,6 +169,18 @@ export const CATALOG = {
       'Replaces all statement formats with the given formats file: formats not in the file are deleted, the others are added or changed. The formats from before are kept as a version first, which restore_version brings back.',
     input: { formats_json: z.string().describe('A whole formats file, as export_statement_formats gives it') },
   },
+  describe_rules_file: {
+    title: 'Describe the rules file',
+    description:
+      'Explains every key of the rules file of export_rules: a rule, its conditions with their fields and operators, its results with the values of each table, the built-in rules, and Vacations. Read it before changing a rules file.',
+    input: {},
+  },
+  describe_statement_formats_file: {
+    title: 'Describe the formats file',
+    description:
+      'Explains every key of the formats file of export_statement_formats: a format, its steps with their filters, sign rules, mapped columns and set values, and the fields of a transaction a step fills. Read it before changing a formats file.',
+    input: {},
+  },
   list_versions: {
     title: 'List versions',
     description:
@@ -193,5 +205,22 @@ export type ToolName = keyof typeof CATALOG;
 export type ToolArgs<N extends ToolName> = z.infer<z.ZodObject<(typeof CATALOG)[N]['input']>>;
 
 export type ToolAnswer = { ok: true; data: unknown } | { ok: false; message: string };
+
+export const INSTRUCTIONS = `HomeCapital keeps the personal finances of the user: transactions imported from bank statements, the records made of them (expenses, incomes, taxes, commissions, transfers, investments, debts), and the classification rules and statement formats that turn statements into records.
+
+Start with get_status: it tells whether HomeCapital is open, which data is open (own data or the demo), and what the user allows in Settings > Claude MCP. A tool that is turned off says so; ask the user to allow it there instead of trying another way.
+
+Amounts:
+- An amount of a transaction has its sign: below zero is money out, above zero money in. original_amount is in original_currency, as the bank wrote it.
+- A record keeps original_amount in original_currency, and amount in currency: the same converted into one default currency of the user, with rate_match saying which rate it used (exact, nearest, cross, missing). An expense below zero is a refund.
+- The default currencies are the rows of the currencies table with default true. read_table and get_report take one of them as currency; without it read_table shows the first one.
+
+Changing rules or formats:
+1. Read the file first: export_rules or export_statement_formats. Read describe_rules_file or describe_statement_formats_file for the meaning of its keys.
+2. Change only what the user asked in that JSON, and keep the rest as it is. Never write a file from scratch: import_rules and import_statement_formats replace everything, and a rule or a format missing from the file is deleted.
+3. Preview before every import: preview_classification for rules; preview_statement_format and preview_statement_import for formats, with a statement file of the user. Previews run on a copy and change nothing. Show the user what changes.
+4. Import the whole file. HomeCapital keeps the set from before as a version: list_versions, get_version, and restore_version undo an import. Versions cannot be deleted.
+
+Claude gives only what the user can see and say: names, dates, amounts, files. Ids of rows inside a file and the inner fields of an import, such as positions and file_rows, are worked out by HomeCapital and are never given.`;
 
 export const NOT_OPEN = 'HomeCapital is not open. Open HomeCapital and try again.';

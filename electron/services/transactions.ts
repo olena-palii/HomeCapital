@@ -288,6 +288,12 @@ type Fields = ReturnType<typeof fields> & { amount_range: AmountRangeFilter };
 
 const VALUE_COLUMNS = Object.keys(fields(() => new Date(), [])).filter((key) => key !== 'account_id');
 
+export const STATEMENT_FIELDS = [
+  ...Object.keys(fields(() => new Date(), [])).filter((key) => key !== 'ignored'),
+  'card_number',
+  'account_number',
+];
+
 const EXPORT_COLUMNS = [
   'date',
   'time',
