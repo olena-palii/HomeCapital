@@ -18,6 +18,7 @@ export type VersionDto = {
   source: VersionSource;
   items: number;
   size: number;
+  current: boolean;
 };
 
 export type VersionList = { versions: VersionDto[]; total_size: number };
@@ -46,7 +47,13 @@ function fileNameOf({ kind, created_at: createdAt }: VersionRow): string {
   return `${FILE_PREFIX[kind]}-version-${day}-${pad(at.getHours())}${pad(at.getMinutes())}.json`;
 }
 
-const dtoOf = ({ id, kind, created_at: createdAt, source, items, size }: VersionListRow): VersionDto => ({
+const hashOf = (content: string) => createHash('sha256').update(content).digest('hex');
+
+const dtoOf = (
+  { id, kind, created_at: createdAt, source, items, size, hash }: VersionListRow,
+  currentHash: string,
+): VersionDto => ({
+  current: hash === currentHash,
   id,
   kind,
   created_at: createdAt,
@@ -63,7 +70,7 @@ export class VersionStore {
   ) {}
 
   take(kind: VersionKind, content: string, source: VersionSource): number {
-    const hash = createHash('sha256').update(content).digest('hex');
+    const hash = hashOf(content);
     const [latest] = this.list(kind);
     if (latest?.hash === hash) return latest.id;
     const { inserted } = this.table.insert([
@@ -110,7 +117,11 @@ export class VersionService {
 
   list(kind: VersionKind): VersionList {
     const rows = this.store.list(kind);
-    return { versions: rows.map(dtoOf), total_size: rows.reduce((sum, row) => sum + row.size, 0) };
+    const currentHash = hashOf(this.sets[kind].toFile());
+    return {
+      versions: rows.map((row) => dtoOf(row, currentHash)),
+      total_size: rows.reduce((sum, row) => sum + row.size, 0),
+    };
   }
 
   file(id: number): Result<string> {

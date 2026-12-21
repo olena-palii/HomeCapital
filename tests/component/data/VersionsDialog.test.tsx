@@ -3,12 +3,14 @@ import { render } from 'vitest-browser-react';
 import { VersionsDialog } from '../../../src/components/data';
 import type { VersionsDialogProps } from '../../../src/components/data';
 import { formatDateTime } from '../../../src/format/formatters';
+import { tokenColor } from '../token-color';
+import { shownTooltip } from '../tooltip';
 
 const AT = Math.floor(new Date(2026, 2, 15, 12, 30).getTime() / 1000);
 
 const versions: VersionsDialogProps['versions'] = [
-  { id: 2, created_at: AT + 60, source: 'mcp', items: 9, size: 2048 },
-  { id: 1, created_at: AT, source: 'manual', items: 1, size: 512 },
+  { id: 2, created_at: AT + 60, source: 'mcp', items: 9, size: 2048, current: true },
+  { id: 1, created_at: AT, source: 'manual', items: 1, size: 512, current: false },
 ];
 
 function dialogOf(props: Partial<VersionsDialogProps> = {}) {
@@ -27,7 +29,7 @@ function dialogOf(props: Partial<VersionsDialogProps> = {}) {
 }
 
 describe('VersionsDialog', () => {
-  it('lists date and time, source, count, and size of each version, and the total', async () => {
+  it('lists date and time, source, count, and size of each version, and the total above the table on the right', async () => {
     const screen = await render(dialogOf());
 
     const dialog = screen.getByRole('dialog', { name: 'Versions' });
@@ -35,6 +37,10 @@ describe('VersionsDialog', () => {
     await expect.element(rows.nth(1)).toHaveTextContent(`${formatDateTime(AT + 60)}Claude9 rules2 KB`);
     await expect.element(rows.nth(2)).toHaveTextContent(`${formatDateTime(AT)}Manual1 rule512 B`);
     await expect.element(dialog.getByText('Total size: 2.5 KB')).toBeVisible();
+    const total = dialog.getByText('Total size: 2.5 KB').element().getBoundingClientRect();
+    const table = dialog.getByRole('table').element().parentElement!.getBoundingClientRect();
+    expect(total.bottom).toBeLessThanOrEqual(table.top);
+    expect(Math.round(total.right)).toBe(Math.round(table.right));
   });
 
   it('Restore and Delete ask first and call back on confirm; Download JSON calls back at once', async () => {
@@ -69,5 +75,39 @@ describe('VersionsDialog', () => {
     const dialog = screen.getByRole('dialog', { name: 'Versions' });
     await expect.element(dialog.getByText('No versions yet')).toBeVisible();
     expect(dialog.getByText(/Total size/).query()).toBeNull();
+  });
+
+  it('marks with a green icon the version equal to the current rules, and with an orange one the others', async () => {
+    const screen = await render(dialogOf());
+    const rows = screen.getByRole('dialog', { name: 'Versions' }).getByRole('row');
+
+    const same = rows.nth(1).getByRole('img', { name: 'Same as the current rules' });
+    const other = rows.nth(2).getByRole('img', { name: 'Differs from the current rules' });
+    await expect.element(same).toBeVisible();
+    expect(getComputedStyle(same.element()).color).toBe(tokenColor('success'));
+    expect(getComputedStyle(other.element()).color).toBe(tokenColor('warning'));
+    await other.hover();
+    await expect.element(await shownTooltip(screen)).toHaveTextContent('Differs from the current rules');
+  });
+
+  it('Search keeps the versions whose date and time or source has the text', async () => {
+    const screen = await render(dialogOf());
+    const dialog = screen.getByRole('dialog', { name: 'Versions' });
+    const search = dialog.getByRole('textbox', { name: 'Search' });
+    const dates = () =>
+      [...dialog.getByRole('table').element().querySelectorAll('tbody tr:not([aria-hidden])')].map(
+        (row) => row.querySelector('td')?.textContent,
+      );
+
+    await search.fill('claude');
+    await expect.poll(dates).toEqual([formatDateTime(AT + 60)]);
+
+    await search.fill(formatDateTime(AT));
+    await expect.poll(dates).toEqual([formatDateTime(AT)]);
+
+    await search.fill('nothing like it');
+    await expect.element(dialog.getByText('No matching records')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Clear search and filters' }).click();
+    await expect.poll(dates).toEqual([formatDateTime(AT + 60), formatDateTime(AT)]);
   });
 });

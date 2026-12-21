@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { Download, RotateCcw, Trash2 } from 'lucide-react';
+import { CircleAlert, CircleCheck, Download, RotateCcw, Trash2 } from 'lucide-react';
+import { classes } from '../../styles/classes';
 import { countOf, formatDateTime, formatSize } from '../../format/formatters';
-import { AlertDialog, Button, Dialog, DialogBody, MessageBox, RowIconButton, Tooltip } from '../base';
+import { AlertDialog, Button, Dialog, DialogBody, MessageBox, RowIconButton, SearchField, Tooltip } from '../base';
 import { DataTable } from './DataTable';
 import { ConfirmDeleteDialog } from './DeleteDialogs';
 import type { Column } from './types';
@@ -13,6 +14,7 @@ export type VersionRow = {
   source: 'manual' | 'mcp';
   items: number;
   size: number;
+  current: boolean;
 };
 
 export type VersionsDialogProps = {
@@ -82,11 +84,38 @@ export function VersionsDialog({
 }: VersionsDialogProps) {
   const [restoring, setRestoring] = useState<VersionRow | null>(null);
   const [deleting, setDeleting] = useState<VersionRow | null>(null);
+  const [search, setSearch] = useState('');
+  const needle = search.trim().toLowerCase();
+  const shown = versions.filter((row) =>
+    `${formatDateTime(row.created_at)} ${SOURCES[row.source]}`.toLowerCase().includes(needle),
+  );
   const columns: Column<VersionRow>[] = [
     { id: 'created_at', header: 'Date', kind: 'date', render: (row) => formatDateTime(row.created_at) },
     { id: 'source', header: 'Source', kind: 'text', value: (row) => SOURCES[row.source] },
-    { id: 'items', header: 'Count', kind: 'text', value: (row) => countOf(row.items, noun) },
-    { id: 'size', header: 'Size', kind: 'amount', render: (row) => formatSize(row.size) },
+    {
+      id: 'items',
+      header: 'Count',
+      kind: 'text',
+      render: (row) => {
+        const match = row.current ? `Same as the current ${noun}s` : `Differs from the current ${noun}s`;
+        const Icon = row.current ? CircleCheck : CircleAlert;
+        return (
+          <span className="inline-flex items-center gap-1.5">
+            {countOf(row.items, noun)}
+            <Tooltip content={match}>
+              <span
+                role="img"
+                aria-label={match}
+                className={classes('inline-flex', row.current ? 'text-success' : 'text-warning')}
+              >
+                <Icon className="size-4" aria-hidden />
+              </span>
+            </Tooltip>
+          </span>
+        );
+      },
+    },
+    { id: 'size', header: 'Size', kind: 'amount', minWidth: '', render: (row) => formatSize(row.size) },
     {
       id: 'actions',
       header: 'Actions',
@@ -110,16 +139,18 @@ export function VersionsDialog({
   return (
     <Dialog title="Versions" size="wide" onClose={onClose}>
       <DialogBody>
+        <div className="mb-3 flex items-center justify-between gap-4">
+          <SearchField value={search} onChange={setSearch} className="w-64" />
+          {versions.length > 0 && <p className="font-body text-text-muted">Total size: {formatSize(totalSize)}</p>}
+        </div>
         <DataTable
           label="Versions"
           columns={columns}
-          rows={versions}
+          rows={shown}
           onSortChange={() => undefined}
-          total={versions.length}
+          total={shown.length}
+          onClearFilters={search === '' ? undefined : () => setSearch('')}
         />
-        {versions.length > 0 && (
-          <p className="font-body mt-3 text-right text-text-muted">Total size: {formatSize(totalSize)}</p>
-        )}
       </DialogBody>
       {restoring && (
         <RestoreDialog

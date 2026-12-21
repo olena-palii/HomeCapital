@@ -185,6 +185,18 @@ describe('VersionService.list', () => {
   });
 });
 
+describe('VersionService.list: the current set', () => {
+  it('marks the versions equal to the set as it is now as current', () => {
+    const { services } = setup();
+    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Fees')])));
+
+    expect(versionsOf(services).map((version) => version.current)).toEqual([true, false]);
+
+    unwrap(services.rules.create(ignoreRule('Added later')));
+    expect(versionsOf(services).map((version) => version.current)).toEqual([false, false]);
+  });
+});
+
 describe('VersionService: versions of the statement formats', () => {
   it('an import of statement formats keeps the formats before and after it', () => {
     const { services } = setup();

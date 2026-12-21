@@ -10,7 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - Versions of all rules and statement formats, kept before and after every import.
-- Restore, download, and delete a version from the Versions dialog on both pages.
+- Versions dialog on both pages marks the current version and restores, downloads, or deletes one.
 
 ## [1.0.12] - 2026-12-21 - Audit Hardening
 

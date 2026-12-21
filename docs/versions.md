@@ -132,6 +132,9 @@ saved as a file.
 
 - [ ] Each row has the date and time, the source, the number of rules or formats, the size, and Restore,
       Download JSON, and Delete.
-- [ ] Under the list is the total size of all the versions of that page.
+- [ ] Above the list is the total size of all the versions of that page, whatever the search keeps.
+- [ ] Search keeps the versions whose date and time, as the dialog shows it, or source has the text, case ignored.
+- [ ] A version equal to the rules or the formats as they are now is marked as the same as the current set; every
+      other version is marked as different.
 - [ ] With no versions the dialog says `No versions yet`.
 - [ ] The dialog is the same on both pages; only its versions and the word rules or formats differ.

@@ -203,7 +203,9 @@ describe('Statement Formats page', () => {
     const list = listOf([cardRow, savingsRow]);
     const versionsList = vi.fn<Api['versions']['list']>(() =>
       Promise.resolve({
-        versions: [{ id: 3, kind: 'statement_formats', created_at: USED, source: 'mcp', items: 2, size: 900 }],
+        versions: [
+          { id: 3, kind: 'statement_formats', created_at: USED, source: 'mcp', items: 2, size: 900, current: false },
+        ],
         total_size: 900,
       }),
     );
