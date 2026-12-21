@@ -70,6 +70,12 @@ export const syncedStatus = (codes: string[]): SyncStatus => ({
 
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
+  const claudeOfNewInstall = {
+    access: { rules: 'read', formats: 'read', tables: 'read', reports: 'read' } as const,
+    config: '{}',
+    config_file: '/Users/me/Library/Application Support/Claude/claude_desktop_config.json',
+  };
+
   const ownDatabaseNotDemo = { open: false, welcome: false };
   const symbols: Record<string, string> = { EUR: '€', USD: '$', UAH: '₴' };
   return installFakeApi({
@@ -77,6 +83,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     years: { list: () => Promise.resolve([2023, 2024, 2025].map(yearPeriod)), ...stubs.years },
     backups: { state: () => Promise.resolve(scheduleOfNewInstall), ...stubs.backups },
     demo: { state: () => Promise.resolve(ownDatabaseNotDemo), ...stubs.demo },
+    mcp: { state: () => Promise.resolve(claudeOfNewInstall), ...stubs.mcp },
     currencies: {
       defaultCodes: () => Promise.resolve(codes),
       list: () =>
