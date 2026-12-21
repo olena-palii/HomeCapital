@@ -73,6 +73,7 @@ export type ServiceDescription = {
   batchFields: string[];
   importFields: { required: string[]; optional: string[] };
   exportColumns: string[];
+  searchColumns: string[];
 };
 export type BatchDeleteResult<TRow> = { deleted: number; failed: number; errors: { row: TRow; message: string }[] };
 export type UpdateResult = {
@@ -447,6 +448,7 @@ export abstract class ImportService<
         optional: entries.filter(([, f]) => f.isImportOptional).map(([key, f]) => f.importName(key)),
       },
       exportColumns: this.exportColumns(),
+      searchColumns: this.searchColumns.map(String),
     };
   }
 

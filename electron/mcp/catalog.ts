@@ -70,8 +70,11 @@ const date = z
 const kind = z.enum(['rules', 'statement_formats']).describe('rules | statement_formats');
 
 const statementFile = {
-  file_path: z.string().optional().describe('Full path of statement file. This or file_text.'),
-  file_text: z.string().optional().describe('Whole statement text, as user gave. This or file_path.'),
+  file_path: z.string().optional().describe('Full path of statement file. Give exactly one: file_path or file_text.'),
+  file_text: z
+    .string()
+    .optional()
+    .describe('Whole statement text, as user gave. Give exactly one: file_path or file_text.'),
   file_name: z.string().optional().describe('File name shown for statement. Default: from file_path.'),
   format_name: z
     .string()
@@ -83,7 +86,9 @@ const statementFile = {
     .describe('One format, as item of export_statement_formats file. Tried, not saved.'),
 };
 
-const id = z.number().int().describe('Version id from list_versions');
+const id = z.number().int().describe('Version id from list_versions; one id sequence for rules and formats versions');
+
+const currency = 'One of user default currencies: currencies rows with default true (read_table currencies)';
 
 export const CATALOG = {
   get_status: {
@@ -93,13 +98,13 @@ export const CATALOG = {
   },
   list_tables: {
     title: 'List tables',
-    description: 'Readable tables: key, columns, sign note. Key for read_table.',
+    description: 'Readable tables: key, columns, search columns, sign note. Key for read_table.',
     input: {},
   },
   read_table: {
     title: 'Read table',
     description:
-      'One page of table + total rows. search = page search. from/to: period, dated tables. Converted amounts in currency, else first default currency. Signs: list_tables.',
+      'One page of table + total rows. search: text in columns listed as search in list_tables (tables with an account also match its name; accounts also match bank name). from/to: period, dated tables. Converted amounts in currency, else first default currency. Signs: list_tables.',
     input: {
       table: z.enum(tableKeys).describe('Key from list_tables'),
       search: z.string().optional().describe('Text, as page search'),
@@ -107,7 +112,7 @@ export const CATALOG = {
       order: z.enum(['asc', 'desc']).optional().describe('Default asc'),
       from: date.optional().describe('Period start, YYYY-MM-DD'),
       to: date.optional().describe('Period end, YYYY-MM-DD'),
-      currency: z.string().optional().describe('Default currency for converted amounts'),
+      currency: z.string().optional().describe(`${currency}. Default: first one`),
       page: z.number().int().min(1).optional().describe('From 1'),
       size: z.number().int().min(1).max(MAX_PAGE_SIZE).optional().describe(`Rows per page, max ${MAX_PAGE_SIZE}`),
     },
@@ -120,13 +125,13 @@ export const CATALOG = {
       report: z.enum(reportKeys).describe('Report page'),
       from: date.describe('Period start, YYYY-MM-DD'),
       to: date.describe('Period end, YYYY-MM-DD'),
-      currency: z.string().describe('Default currency, e.g. EUR'),
+      currency: z.string().describe(`${currency}, e.g. EUR`),
     },
   },
   get_transaction_approval: {
     title: 'Transaction approval',
     description:
-      'Why transaction approved/ignored. Per approval: action (made = records made or ignored; replaced = review answer, new records replaced old; category = review answer, category changed, previous_category = old; kept = review answered Keep as is), by (manual = user, auto = auto approval), at, rules that matched, record made (null for ignore), edited_after = record edited by user after approval. Pending: note only.',
+      'Why a transaction is approved or ignored, one entry per approval that still holds. action: made = approval made the records, or ignored the transaction; replaced = user answered a review, new records replaced the old ones; category = user answered a review, only the category changed (previous_category = category before); kept = user answered a review with Keep as is. by: manual = user approved, auto = auto approval at import. at: when approved. rules: rules that matched. record: its record, null for an ignore. edited_after: user edited that record after the approval. Pending transaction: note only.',
     input: { transaction_id: z.number().int().describe('Id from read_table transactions') },
   },
   export_rules: {
@@ -143,7 +148,7 @@ export const CATALOG = {
   import_rules: {
     title: 'Replace rules',
     description:
-      'Replaces ALL rules; missing = deleted. Before: export_rules, describe_rules_file, edit only asked, preview_classification, show user. Old set kept as version; restore_version undoes.',
+      'Replaces ALL rules; missing = deleted. Before: export_rules, describe_rules_file, change only what the user asked for, preview_classification, show user. Old set kept as version; restore_version undoes.',
     input: { rules_json: z.string().describe('Whole rules file, from export_rules, edited') },
   },
   export_statement_formats: {
@@ -155,13 +160,13 @@ export const CATALOG = {
   preview_statement_format: {
     title: 'Preview format',
     description:
-      'Reads statement by a format, writes nothing: fitting formats, steps, rows per step, untaken rows, first rows as read, period.',
+      'Reads statement by a format, writes nothing: fitting formats, steps, rows per step, untaken rows, first rows as read, period. Statement: give exactly one of file_path or file_text.',
     input: statementFile,
   },
   preview_statement_import: {
     title: 'Preview import',
     description:
-      'Real import on a copy: new transactions, duplicates, changed operations, failed rows + reason, rule proposals, auto approvals. Changes nothing, downloads nothing.',
+      'Real import on a copy: new transactions, duplicates, changed operations, failed rows + reason, rule proposals, auto approvals. Statement: give exactly one of file_path or file_text. Changes nothing; fetches no exchange rates or stock prices.',
     input: {
       ...statementFile,
       period_from: date.optional().describe('Statement start. Default: first row date'),
@@ -172,7 +177,7 @@ export const CATALOG = {
   import_statement_formats: {
     title: 'Replace formats',
     description:
-      'Replaces ALL formats; missing = deleted. Before: export_statement_formats, describe_statement_formats_file, edit only asked, preview_statement_format + preview_statement_import on user statement, show user. Old set kept as version; restore_version undoes.',
+      'Replaces ALL formats; missing = deleted. Before: export_statement_formats, describe_statement_formats_file, change only what the user asked for, preview_statement_format + preview_statement_import on user statement, show user. Old set kept as version; restore_version undoes.',
     input: { formats_json: z.string().describe('Whole formats file, from export_statement_formats, edited') },
   },
   describe_rules_file: {
@@ -188,17 +193,18 @@ export const CATALOG = {
   list_versions: {
     title: 'List versions',
     description:
-      'Kept versions of rules or formats, newest first: when, source, items, same as current? Source: edits = set before import/restore/Claude change; saved = Save Version; import = app import; restore = app restore; mcp = Claude change.',
+      'Kept versions of rules or formats, newest first. Each: id, created_at (Unix seconds), source, items (number of rules or formats), size (bytes), current (equals the set now). source: edits = user edits on the page, kept before an import, restore, or Claude change; saved = user clicked Save Version; import = set after user imported a file; restore = set after user restored a version; mcp = set after a Claude import or restore. Ids are shared by rules and formats versions.',
     input: { kind },
   },
   get_version: {
     title: 'Get version',
-    description: 'File JSON of one version, as its export.',
+    description: 'File JSON of one version of rules or formats, as its export. Ids are shared by both kinds.',
     input: { id },
   },
   restore_version: {
     title: 'Restore version',
-    description: 'Brings back version (= Restore on Versions). Set before kept as edits, after as mcp.',
+    description:
+      'Brings back a version of rules or formats (= Restore on Versions); its kind comes from the id. Set before kept as edits, after as mcp.',
     input: { id },
   },
 } as const satisfies Record<string, { title: string; description: string; input: z.ZodRawShape }>;

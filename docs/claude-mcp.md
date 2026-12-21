@@ -81,7 +81,8 @@ these docs.
       debts are never below zero; a start balance and a written balance are below zero for money owed.
 - [ ] Each import says, before it: export, read the guide, change only what the user asked, preview, show the user.
       It replaces everything, and the set from before is kept as a version, which a restore undoes.
-- [ ] The texts of the tools are terse, to cost Claude few tokens.
+- [ ] The texts of the tools are terse, to cost Claude few tokens, but spell out the safeguards and the meaning of
+      each field in plain words.
 - [ ] The instructions and the descriptions name only tools the server has.
 - [ ] Describe the rules file explains every key of the rules file of Export, every field of a condition and every
       operator with the values it takes, the values of each table of a result, and the built-in rules. Describe the
@@ -129,7 +130,8 @@ these docs.
 **Rules.**
 
 - [ ] A page has at most 100 rows, with the total and the number of pages.
-- [ ] A search finds what the search field of the page finds; a period keeps the rows of a table with a date by
+- [ ] List tables names the columns a search of each table looks in. A search finds what the search field of the
+      page finds; a period keeps the rows of a table with a date by
       that date.
 - [ ] Reading a table needs Other Data Tables: Read; a report summary needs Reports: Read. With Other Data Tables
       off, the list of tables is empty.
@@ -179,6 +181,7 @@ these docs.
 **Rules.**
 
 - [ ] A file by its path is read as the wizard reads it: its encoding and separator are found from its bytes.
+- [ ] A preview takes exactly one of a file path and a file text; with neither or both it answers which to give.
 - [ ] A file and its text give the same preview.
 - [ ] A format given as JSON is used for the preview only; it is never saved.
 - [ ] A file no format fits answers that, with the header of the file; a named format that does not fit or does not
@@ -242,4 +245,5 @@ these docs.
 - [ ] A restore keeps the set of before as Edits and the restored set as MCP, as Restore keeps Edits and Restore
       ([Versions](versions.md)).
 - [ ] Listing and reading need Read of the row of the kind; a restore needs Write.
+- [ ] Versions of rules and of formats share one sequence of ids, so an id names one version of either kind.
 - [ ] There is no tool to delete a version.

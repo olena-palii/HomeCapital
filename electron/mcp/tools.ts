@@ -78,7 +78,7 @@ type Listing = {
     page: number;
     size: number;
   };
-  describe?: () => { exportColumns: string[] };
+  describe?: () => { exportColumns: string[]; searchColumns: string[] };
 };
 
 type Summary = { summary(options: { from: string; to: string; currency: string }): Result<unknown> };
@@ -218,7 +218,9 @@ export class McpTools {
         return {
           key,
           title: table.title,
-          ...(listing.describe ? { columns: listing.describe().exportColumns } : {}),
+          ...(listing.describe
+            ? { columns: listing.describe().exportColumns, search: listing.describe().searchColumns }
+            : {}),
           ...(table.sign ? { sign: table.sign } : {}),
           ...(table.note ? { note: table.note } : {}),
         };
