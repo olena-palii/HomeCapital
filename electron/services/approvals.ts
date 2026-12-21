@@ -47,6 +47,8 @@ export type TransactionApproval = {
 
 export type StandingApproval = TransactionApproval & {
   action: ItemRow['action'];
+  rule_refs: { id: number; name: string }[];
+  previous_category_id: number | null;
   record: { table: LinkTable; id: number; direction: TransferDirection | null } | null;
 };
 
@@ -277,6 +279,8 @@ export class ApprovalService {
         rules: item.rules.map((rule) => rule.name),
         edited: each !== undefined && isEdited(each),
         action: item.action,
+        rule_refs: item.rules.map(({ id, name }) => ({ id, name })),
+        previous_category_id: item.previous_category_id,
         record: each
           ? { table: each.record.table, id: each.record.record_id, direction: each.record.direction ?? null }
           : null,

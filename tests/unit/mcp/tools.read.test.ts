@@ -55,6 +55,21 @@ describe('McpTools: tables', () => {
     ).toEqual([]);
   });
 
+  it('list_tables gives the note on amounts and a sign note on the tables with amounts', async () => {
+    const listed = (await dataOf(setupTools().tools.call('list_tables', {}))) as {
+      amounts: string;
+      tables: { key: string; sign?: string }[];
+    };
+    const signOf = (key: string) => listed.tables.find((table) => table.key === key)?.sign;
+
+    expect(listed.amounts).toMatch(/original_currency/);
+    expect(signOf('transactions')).toMatch(/Bank sign/);
+    expect(signOf('expenses')).toMatch(/refund/);
+    expect(signOf('transfers')).toBe('Never <0.');
+    expect(signOf('balances')).toMatch(/owed/);
+    expect(signOf('categories')).toBeUndefined();
+  });
+
   it('read_table answers one page with search, sort, and the total', async () => {
     const { tools, services } = setupTools();
     for (const name of ['Gym', 'Travel', 'Taxi', 'Toys']) unwrap(services.categories.create({ name }));

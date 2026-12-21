@@ -115,7 +115,7 @@ electron/
     handlers.ts           # registerHandlers — one ipcMain handler per method and per channel of the scheduled backups and of the demo, sender check, logging of user actions
     events.ts             # forwardEvents — main-to-renderer events: data-changed after rates change, sync-changed and price-sync-changed when a download of rates or prices starts or ends, prices-changed after a download stored prices
   mcp/                    # Claude MCP (docs/claude-mcp.md): a module of the main process, not a service
-    catalog.ts            # CATALOG: every tool with its description and input schema, TABLES and REPORTS it reads, INSTRUCTIONS of the server, NOT_OPEN; shared by the proxy and main
+    catalog.ts            # CATALOG: every tool with its description and input schema, TABLES and REPORTS it reads, with the sign note of each table and AMOUNTS_NOTE for list_tables, INSTRUCTIONS of the server, NOT_OPEN; shared by the proxy and main
     proxy.ts              # startProxy: the MCP server Claude Desktop talks to; gives INSTRUCTIONS at initialize, lists the catalog and passes each call to the app over the socket, NOT_OPEN while no app listens
     proxy-main.ts         # entry of dist-electron/mcp-proxy.mjs: startProxy over stdio with the socket of --socket
     socket.ts             # McpSocket: the local socket main listens on, one JSON line per call and per answer; socketPathFor: the socket of a data folder

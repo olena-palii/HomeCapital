@@ -12,6 +12,7 @@ change. Claude never writes the database file itself.
 - [Instructions for Claude](#instructions-for-claude): how Claude works with the app, and what the keys of the files mean
 - [What Claude may use](#what-claude-may-use): the four switches of Settings
 - [Read data](#read-data): tables page by page and the summaries of the reports
+- [Transaction approval](#transaction-approval): how a transaction was approved or ignored
 - [Preview a statement](#preview-a-statement): how a format reads a file, and what its import would do
 - [Preview classification](#preview-classification): what a rules file would change before it is imported
 - [Replace rules or formats](#replace-rules-or-formats): import a whole rules or formats file
@@ -66,17 +67,21 @@ these docs.
 **Workflow.**
 
 1. When Claude Desktop connects, the proxy gives the instructions of the server, also while the app is closed.
-2. Before Claude changes a rules or formats file, it reads Describe the rules file or Describe the formats file.
+2. Claude reads the signs of the amounts in List tables, and the steps of a change in the descriptions of the imports.
+3. Before Claude changes a rules or formats file, it reads Describe the rules file or Describe the formats file.
 
 **Rules.**
 
-- [ ] The instructions say: start with Get status; only a transaction has the sign of the bank (below zero is
-      money out); a record is 0 or above in the sign of its table, and below zero only as a refund, a return, or a
-      reversal; transfers, investments, crypto investments, and debts are never below zero; a start balance and a
-      written balance are below zero for money owed; a record has its original amount and its amount converted into a
-      default currency; to change rules or formats, export, change only what the user asked, preview, and import the
-      whole file; an import replaces everything and keeps a version, which a restore undoes.
-- [ ] The instructions name only tools the server has.
+- [ ] The instructions are short: what HomeCapital keeps, start with Get status, and ask the user to allow a tool
+      that is turned off.
+- [ ] List tables gives, once, what original amount, amount, and rate match are, and for each table with amounts a
+      note on their sign: only a transaction has the sign of the bank (below zero is money out); a record is 0 or
+      above, and below zero only as a refund, a return, or a reversal; transfers, investments, crypto investments, and
+      debts are never below zero; a start balance and a written balance are below zero for money owed.
+- [ ] Each import says, before it: export, read the guide, change only what the user asked, preview, show the user.
+      It replaces everything, and the set from before is kept as a version, which a restore undoes.
+- [ ] The texts of the tools are terse, to cost Claude few tokens.
+- [ ] The instructions and the descriptions name only tools the server has.
 - [ ] Describe the rules file explains every key of the rules file of Export, every field of a condition and every
       operator with the values it takes, the values of each table of a result, and the built-in rules. Describe the
       formats file explains every key of the formats file, the filters, the sign rules, who paid a commission, the row
@@ -127,6 +132,28 @@ these docs.
 - [ ] A report summary is the one its page shows, for Expenses, Incomes, Taxes & Fees, Investments, Cash Flow,
       Capital, and Debts.
 - [ ] Export of the rules and of the formats gives the files Export JSON writes; each needs Read of its own row.
+
+---
+
+### Transaction approval
+
+**Purpose.** Let Claude explain why a transaction is approved or ignored.
+
+**Workflow.**
+
+1. Claude reads the transactions and takes the id of one.
+2. Get transaction approval answers its status and every approval that still holds for it.
+
+**Rules.**
+
+- [ ] Each approval has its action, by whom, when, the rules that matched, the record it made, and whether the user
+      edited that record after the approval. An action is made (records made, or the transaction ignored), replaced
+      (an answer of a review that made new records in place of the old), category (an answer that changed the
+      category, with the category of before), or kept (an answer of Keep as is).
+- [ ] By whom is manual for the user, auto for auto approval.
+- [ ] A pending transaction answers that it is not approved and that its proposal is in the transactions table.
+- [ ] It only reads what the app keeps of an approval, as the history of the transaction does; it adds nothing.
+- [ ] An unknown transaction answers that it is not found. It needs Other Data Tables: Read.
 
 ---
 
