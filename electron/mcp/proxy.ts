@@ -8,8 +8,9 @@ import type { SocketResponse } from './socket';
 
 class AppConnection {
   private socket: net.Socket | null = null;
+  private connecting: Promise<net.Socket | null> | null = null;
   private nextId = 1;
-  private readonly pending = new Map<number, (answer: ToolAnswer) => void>();
+  private readonly pending = new Map<net.Socket, Map<number, (answer: ToolAnswer) => void>>();
 
   constructor(private readonly socketPath: string) {}
 
@@ -18,7 +19,7 @@ class AppConnection {
     if (!socket) return { ok: false, message: NOT_OPEN };
     const id = this.nextId++;
     return new Promise((resolve) => {
-      this.pending.set(id, resolve);
+      this.pending.get(socket)?.set(id, resolve);
       socket.write(`${JSON.stringify({ id, name, args })}\n`);
     });
   }
@@ -29,8 +30,17 @@ class AppConnection {
 
   private connected(): Promise<net.Socket | null> {
     if (this.socket && !this.socket.destroyed) return Promise.resolve(this.socket);
+    this.connecting ??= this.connect().finally(() => {
+      this.connecting = null;
+    });
+    return this.connecting;
+  }
+
+  private connect(): Promise<net.Socket | null> {
     return new Promise((resolve) => {
       const socket = net.connect(this.socketPath);
+      const calls = new Map<number, (answer: ToolAnswer) => void>();
+      this.pending.set(socket, calls);
       socket.once('connect', () => {
         this.socket = socket;
         resolve(socket);
@@ -38,9 +48,14 @@ class AppConnection {
       socket.on(
         'data',
         readLines((line) => {
-          const { id, answer } = JSON.parse(line) as SocketResponse;
-          this.pending.get(id)?.(answer);
-          this.pending.delete(id);
+          let response: SocketResponse;
+          try {
+            response = JSON.parse(line) as SocketResponse;
+          } catch {
+            return;
+          }
+          calls.get(response.id)?.(response.answer);
+          calls.delete(response.id);
         }),
       );
       socket.on('error', () => {
@@ -49,8 +64,8 @@ class AppConnection {
       });
       socket.on('close', () => {
         if (this.socket === socket) this.socket = null;
-        for (const answer of this.pending.values()) answer({ ok: false, message: NOT_OPEN });
-        this.pending.clear();
+        for (const answer of calls.values()) answer({ ok: false, message: NOT_OPEN });
+        this.pending.delete(socket);
       });
     });
   }

@@ -78,6 +78,8 @@ export class McpSocket {
       server.once('error', reject);
       server.listen(socketPath, () => {
         server.off('error', reject);
+        server.on('error', () => {});
+        if (!socketPath.startsWith('\\\\')) fs.chmodSync(socketPath, 0o600);
         resolve(new McpSocket(server, sockets));
       });
     });

@@ -89,6 +89,15 @@ describe('McpTools: preview_statement_format', () => {
     expect(services.statementFormats.all()).toEqual([]);
   });
 
+  it('a format JSON that is not an object answers a clean issue', async () => {
+    const { tools } = setup();
+
+    for (const given of ['null', '7', '"text"'])
+      expect(await messageOf(tools.call('preview_statement_format', { file_path: FILE, format_json: given }))).toBe(
+        'format_json holds one format',
+      );
+  });
+
   it('needs Read of Statement Formats', async () => {
     expect(
       await messageOf(setup({ formats: 'off' }).tools.call('preview_statement_format', { file_path: FILE })),

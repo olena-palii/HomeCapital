@@ -48,6 +48,18 @@ describe('McpTools: writes', () => {
     expect(written).toEqual([1]);
   });
 
+  it('import_rules of the rules as they are does not tell the pages', async () => {
+    const { tools, services, written } = setupTools({ rules: 'write' });
+    unwrap(services.rules.importFile(JSON.stringify([ignoreFileRule('Same')]), { replace: true }));
+
+    const replaced = (await dataOf(tools.call('import_rules', { rules_json: services.rules.toFile() }))) as {
+      saved_version: number | null;
+    };
+
+    expect(replaced.saved_version).toBeNull();
+    expect(written).toEqual([]);
+  });
+
   it('a write tool with Read only answers the switch error and writes nothing', async () => {
     const { tools, services, written } = setupTools();
     unwrap(services.rules.importFile(JSON.stringify([ignoreFileRule('Kept')]), { replace: true }));

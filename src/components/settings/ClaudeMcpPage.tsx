@@ -40,7 +40,7 @@ const readRows = [
 
 export function ClaudeMcpPage({ state, refusal, onChange, onCopy }: ClaudeMcpProps) {
   const [copied, setCopied] = useState<boolean | null>(null);
-  if (!state) return null;
+  if (!state) return refusal ? <MessageBox kind="error">{refusal}</MessageBox> : null;
   const copy = () => void onCopy(state.config).then(setCopied, () => setCopied(false));
   return (
     <>

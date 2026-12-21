@@ -88,6 +88,24 @@ describe('SettingsDialog, the page Claude MCP', () => {
     await expect.element(settings.getByText('Copied')).toBeVisible();
   });
 
+  it('shows the refusal when the state of the app could not be read', async () => {
+    const screen = await render(
+      <SettingsDialog
+        appearance={defaultAppearance}
+        onAppearanceChange={() => {}}
+        backups={backups}
+        updates={updates}
+        claude={{ state: null, refusal: 'HomeCapital could not read the settings', onChange: vi.fn(), onCopy: vi.fn() }}
+        initialPage="claude"
+        onClose={() => {}}
+      />,
+    );
+
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Settings' }).getByRole('alert'))
+      .toHaveTextContent('HomeCapital could not read the settings');
+  });
+
   it('shows a refusal of the app', async () => {
     const settings = await open({ refusal: 'Reports can be off or read' });
 

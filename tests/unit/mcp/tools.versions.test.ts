@@ -43,6 +43,18 @@ describe('McpTools: versions', () => {
     expect(written).toEqual([1]);
   });
 
+  it('restore_version of the version equal to the current set does not tell the pages', async () => {
+    const { tools, services, written } = withRuleVersions({ rules: 'write' });
+    const [latest] = services.versions.list('rules').versions;
+
+    const restored = (await dataOf(tools.call('restore_version', { id: latest.id }))) as {
+      saved_version: number | null;
+    };
+
+    expect(restored.saved_version).toBeNull();
+    expect(written).toEqual([]);
+  });
+
   it('versions need Read of their kind to be read and Write to be restored', async () => {
     const { tools, services } = withRuleVersions({ rules: 'off' });
     const [latest] = services.versions.list('rules').versions;

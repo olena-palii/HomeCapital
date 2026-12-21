@@ -43,6 +43,28 @@ describe('McpSocket', () => {
   });
 });
 
+describe('McpSocket: safety', () => {
+  it.skipIf(process.platform === 'win32')('the socket file can be opened only by its owner', async () => {
+    const at = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-')), 'mcp.sock');
+    opened.push(await McpSocket.listen(at, (name) => Promise.resolve({ ok: true, data: name })));
+
+    expect(fs.statSync(at).mode & 0o777).toBe(0o600);
+  });
+
+  it('an error of the server after it listens does not throw, and the socket still answers', async () => {
+    const at = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'mcp-')), 'mcp.sock');
+    const socket = await McpSocket.listen(at, (name) => Promise.resolve({ ok: true, data: name }));
+    opened.push(socket);
+    const { server } = socket as unknown as { server: net.Server };
+
+    expect(() => server.emit('error', new Error('EMFILE'))).not.toThrow();
+    expect(JSON.parse(await ask(at, JSON.stringify({ id: 2, name: 'get_status', args: {} })))).toEqual({
+      id: 2,
+      answer: { ok: true, data: 'get_status' },
+    });
+  });
+});
+
 describe('socketPathFor', () => {
   it('is mcp.sock in the data folder when the path fits', () => {
     expect(socketPathFor('/Users/me/Library/Application Support/home-capital', 'darwin', '/tmp')).toBe(

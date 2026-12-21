@@ -203,7 +203,7 @@ export class McpTools {
 
   private replace(kind: VersionKind, text: string): ToolAnswer {
     const replaced = this.services.versions.replace(kind, text, 'mcp');
-    if (replaced.ok) this.deps.onWritten();
+    if (replaced.ok && replaced.data.saved_version !== null) this.deps.onWritten();
     return answerOf(replaced);
   }
 
@@ -234,7 +234,7 @@ export class McpTools {
     const need: Need = [AREA_OF_KIND[kind], 'write'];
     if (!this.deps.settings.allows(...need)) return failed(turnedOff(need));
     const restored = this.services.versions.restore(id, 'mcp');
-    if (restored.ok) this.deps.onWritten();
+    if (restored.ok && restored.data.saved_version !== null) this.deps.onWritten();
     return answerOf(restored);
   }
 
@@ -276,6 +276,8 @@ export class McpTools {
       } catch {
         return { ok: false, issues: [{ message: 'format_json is not JSON' }] };
       }
+      if (item === null || typeof item !== 'object')
+        return { ok: false, issues: [{ message: 'format_json holds one format' }] };
       const given = (Array.isArray((item as { formats?: unknown }).formats) ? item : { formats: [item] }) as {
         formats: { name?: unknown }[];
       };
