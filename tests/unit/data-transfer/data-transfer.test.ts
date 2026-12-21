@@ -391,6 +391,25 @@ describe('DataTransferService.removeAll', () => {
     });
   });
 
+  it('deletes the versions', () => {
+    const services = newDataTransferServices(null);
+    unwrap(
+      services.rules.importFile(
+        JSON.stringify([
+          {
+            name: 'Fees',
+            conditions: [{ field: 'amount', operator: 'equals', values: [0] }],
+            results: [{ action: 'ignore' }],
+          },
+        ]),
+      ),
+    );
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.versions.list('rules')).toEqual({ versions: [], total_size: 0 });
+  });
+
   it('deletes the imports and keeps no transaction of them', () => {
     const services = newDataTransferServices(null);
     fill(services);

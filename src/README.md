@@ -18,6 +18,7 @@ src/
   layout/                # the frame of the app (user-interface.md 3): header, sidebar, working area, placeholder, menu, year and currency selection, sync indicator, and DemoBar.tsx, the bar of the demo above the working area, which cannot be closed
   pages/                 # what the working area shows: one <Name>Page.tsx per menu item with what only pages use (IncomeCategoryTaxesDialog.tsx, stocks.ts), and folders of what pages share
     shared/              # what every folder of pages/ may use; imports nothing else of pages/
+      VersionsButton.tsx   # Versions of Statement Formats and Classification Rules (user-interface.md 4.10): loads the versions, restores, downloads, and deletes through window.api; the page shows what a restore skipped
       PageTitle.tsx        # the page title row (user-interface.md 4.1): keeps the height of the header buttons with or without actions
       useDataChanged.ts    # whether rates written since the page loaded changed its converted amounts (user-interface.md 4.9); every page that shows them uses it
       currency-choices.ts  # every currency with its name, default ones first: the fields that pick any currency

@@ -159,7 +159,8 @@ snapshot, back in place of the database.
 
 **Rules.**
 
-- [ ] A backup holds every saved change and replaces a file of the same name.
+- [ ] A backup holds every saved change, the [versions](versions.md) of the rules and of the formats included, and
+      replaces a file of the same name.
 - [ ] A backup opens in the same version, and in every later version: a
       restore applies the schema changes the backup lacks.
 - [ ] A restore never changes the chosen file.
@@ -332,8 +333,8 @@ institution, category, and rate is deleted. The current database is kept as a sn
 **Rules.**
 
 - [ ] Every row of every table of the export of all data is deleted, rates included, and so are the statement
-      formats, the rules of the user, and the approvals; the built-in rules get their first values
-      ([Classification rules](classification-rules.md)).
+      formats, the rules of the user, the approvals, and the [versions](versions.md) of the rules and of the formats;
+      the built-in rules get their first values ([Classification rules](classification-rules.md)).
 - [ ] The built-in rows stay: the institution Cash and the Unknown category of expenses and of incomes. The
       currencies stay, and so do the default currencies.
 - [ ] No seed data is loaded after it.

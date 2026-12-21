@@ -102,8 +102,13 @@ const saveApprovingNothing =
     return stored.ok ? { ok: true, data: { saved: true, rule: stored.data, reviews: 0, auto_approved: null } } : stored;
   };
 
-const installApi = (stubs: NonNullable<ApiStubs['rules']> = {}, saveRule = saveApprovingNothing(stubs)) =>
+const installApi = (
+  stubs: NonNullable<ApiStubs['rules']> = {},
+  saveRule = saveApprovingNothing(stubs),
+  others: ApiStubs = {},
+) =>
   installFakeApi({
+    ...others,
     proposals: { saveRule },
     rules: { list: listOf([silpo, zero]), conditionFields: () => Promise.resolve(conditionFieldsByName), ...stubs },
     institutions: {
@@ -851,6 +856,60 @@ describe('Classification Rules page', () => {
     await alert.getByRole('button', { name: 'OK' }).click();
     await screen.getByRole('button', { name: 'Export JSON' }).click();
     expect(exportFile).toHaveBeenCalledWith();
+  });
+
+  it('Versions opens the rule versions; a restore reloads the rules and names the skipped ones', async () => {
+    const list = listOf([silpo, zero]);
+    const versionsList = vi.fn<Api['versions']['list']>(() =>
+      Promise.resolve({
+        versions: [
+          { id: 4, kind: 'rules', created_at: 1_773_576_000, source: 'manual', items: 9, size: 2048, current: true },
+        ],
+        total_size: 2048,
+      }),
+    );
+    const restore = vi.fn<Api['versions']['restore']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: { items: 8, failed: [{ name: 'Pets', message: 'Category "Pets" is not found' }], saved_version: 5 },
+      }),
+    );
+    installApi({ list }, undefined, { versions: { list: versionsList, restore } });
+    const screen = await render(<ClassificationRulesPage />);
+    await expect.element(screen.getByText('Silpo groceries')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Versions' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Versions' });
+    await expect.element(dialog.getByText('9 rules')).toBeVisible();
+    expect(versionsList).toHaveBeenCalledWith('rules');
+    await dialog.getByRole('button', { name: 'Restore' }).click();
+    await screen.getByRole('dialog', { name: 'Restore Version' }).getByRole('button', { name: 'Restore' }).click();
+
+    const alert = screen.getByRole('dialog', { name: '1 rule was not restored' });
+    await expect.element(alert.getByText('Rule "Pets": Category "Pets" is not found')).toBeVisible();
+    expect(restore).toHaveBeenCalledWith(4);
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(1);
+  });
+
+  it('Save Version in Versions keeps the current rules and lists the versions again', async () => {
+    const versionsList = vi.fn<Api['versions']['list']>(() =>
+      Promise.resolve({
+        versions: [
+          { id: 4, kind: 'rules', created_at: 1_773_576_000, source: 'manual', items: 9, size: 2048, current: false },
+        ],
+        total_size: 2048,
+      }),
+    );
+    const save = vi.fn<Api['versions']['save']>(() => Promise.resolve({ ok: true, data: { id: 5, added: true } }));
+    installApi({}, undefined, { versions: { list: versionsList, save } });
+    const screen = await render(<ClassificationRulesPage />);
+    await expect.element(screen.getByText('Silpo groceries')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Versions' }).click();
+    await screen.getByRole('dialog', { name: 'Versions' }).getByRole('button', { name: 'Save Version' }).click();
+
+    await expect.poll(() => versionsList.mock.calls.length).toBe(2);
+    expect(save).toHaveBeenCalledWith('rules');
   });
 
   it('Import JSON of a file with stored names asks first, naming them, and sends replace on Replace', async () => {

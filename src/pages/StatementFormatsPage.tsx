@@ -16,6 +16,7 @@ import type { Column, PageContext, SaveErrors } from '../components/data';
 import type { StatementFormat, StoredFormat } from '../csv';
 import { formatDateTime } from '../format/formatters';
 import { DataPage } from './data/DataPage';
+import { VersionsButton } from './shared/VersionsButton';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { institutionOption, institutionsByName } from './accounts/institutions';
 import { StatementFormatEditor } from './TransactionsPage';
@@ -264,6 +265,19 @@ export function StatementFormatsPage() {
       <Button variant="secondary" icon={Download} size="wide" onClick={() => void exportAll()}>
         Export JSON
       </Button>
+      <VersionsButton
+        kind="statement_formats"
+        noun="format"
+        onRestored={(failed) => {
+          reload();
+          if (failed.length === 0) return setNotice(null);
+          setNotice({
+            kind: 'failed',
+            title: failed.length === 1 ? '1 format was not restored' : `${failed.length} formats were not restored`,
+            message: failed.map((format) => `Format "${format.name}": ${format.message}`).join('\n'),
+          });
+        }}
+      />
     </>
   );
 

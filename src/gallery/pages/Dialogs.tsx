@@ -26,6 +26,7 @@ import {
   RecordChooser,
   RecordDialog,
   ResyncDialog,
+  VersionsDialog,
 } from '../../components/data';
 import type { FormFields, SaveErrors } from '../../components/data';
 import { TransferDialog } from '../../pages/transfers/TransferDialog';
@@ -328,6 +329,8 @@ type RecordExample =
   | 'confirmFees'
   | 'confirmRow'
   | 'resync'
+  | 'versions'
+  | 'versionsEmpty'
   | 'kept'
   | 'notUpdated'
   | 'transfer'
@@ -336,6 +339,12 @@ type RecordExample =
   | 'transferLocked'
   | 'feeChooser'
   | 'recordChooser';
+
+const galleryVersions = [
+  { id: 3, created_at: 1_773_580_500, source: 'mcp' as const, items: 24, size: 21_504, current: true },
+  { id: 2, created_at: 1_773_580_440, source: 'manual' as const, items: 23, size: 20_480, current: false },
+  { id: 1, created_at: 1_773_400_000, source: 'manual' as const, items: 21, size: 19_456, current: false },
+];
 
 const recordTabs = [
   { value: 'incomes', label: 'Incomes' },
@@ -431,6 +440,12 @@ export function RecordDialogsPage() {
       </Button>
       <Button variant="secondary" onClick={() => setOpen('resync')}>
         Resync
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('versions')}>
+        Versions
+      </Button>
+      <Button variant="secondary" onClick={() => setOpen('versionsEmpty')}>
+        Versions, none yet
       </Button>
       <Button variant="secondary" onClick={() => setOpen('notUpdated')}>
         Cannot Update
@@ -573,6 +588,18 @@ export function RecordDialogsPage() {
             ones, and downloaded again from Yahoo Finance. This action cannot be undone.
           </p>
         </ResyncDialog>
+      )}
+      {(open === 'versions' || open === 'versionsEmpty') && (
+        <VersionsDialog
+          noun="rule"
+          versions={open === 'versions' ? galleryVersions : []}
+          totalSize={open === 'versions' ? 61_440 : 0}
+          onRestore={() => later('Category "Pets" is not found')}
+          onDownload={() => undefined}
+          onDelete={() => later(null)}
+          onSave={() => later(null)}
+          onClose={close}
+        />
       )}
       {open === 'notUpdated' && (
         <AlertDialog tone="warning" icon={TriangleAlert} title="Cannot Update" onClose={close} actions={ok(close)}>

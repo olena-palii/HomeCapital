@@ -134,6 +134,20 @@ export function formatTime(seconds: EpochSeconds): string {
   return dayjs(seconds * MILLISECONDS_PER_SECOND).format(formatConfigs.time);
 }
 
+const BYTES_PER_KB = 1024;
+
+const SIZE_UNITS = ['B', 'KB', 'MB', 'GB'] as const;
+
+export function formatSize(bytes: number): string {
+  let value = bytes;
+  let unit = 0;
+  while (value >= BYTES_PER_KB && unit < SIZE_UNITS.length - 1) {
+    value /= BYTES_PER_KB;
+    unit += 1;
+  }
+  return `${formatNumber(value, unit === 0 ? 0 : 1, 0)} ${SIZE_UNITS[unit]}`;
+}
+
 export function agree(singular: string, count: number): string {
   return pluralize(singular, count);
 }

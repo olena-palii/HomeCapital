@@ -215,6 +215,7 @@ describe('registerHandlers', () => {
         ...['list', 'all', 'get', 'create', 'update', 'batchDelete', 'exportFile', 'importFile'].map(
           (m) => `statementFormats:${m}`,
         ),
+        ...['list', 'save', 'download', 'restore', 'delete'].map((m) => `versions:${m}`),
         'files:savePng',
         ...['state', 'update', 'chooseFolder', 'runNow'].map((m) => `backups:${m}`),
         ...['state', 'open', 'openOwn', 'remove', 'dismissWelcome'].map((m) => `demo:${m}`),

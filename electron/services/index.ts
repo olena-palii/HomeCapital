@@ -53,3 +53,4 @@ export * from './years';
 export * from './files';
 export * from './data-transfer';
 export * from './services';
+export * from './versions';
