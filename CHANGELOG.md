@@ -11,6 +11,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Monobank connection by personal token that syncs its operations into transactions.
 
+## [1.4.1] - 2026-12-21 - Clearer MCP Descriptions
+
+### Changed
+
+- Clearer tool descriptions for Claude, with the searchable columns of each table.
+
 ## [1.4.0] - 2026-12-21 - Claude MCP Approvals
 
 ### Added
