@@ -8,11 +8,14 @@ import { BackupsPage } from './BackupsPage';
 import type { BackupsProps } from './BackupsPage';
 import { offersRule, storeOffersRule } from './offers';
 import { SettingsGroup, SettingsRow } from './SettingsGroup';
+import { UpdatesGroup } from './UpdatesGroup';
+import type { UpdatesProps } from './UpdatesGroup';
 
 export type SettingsDialogProps = {
   appearance: Appearance;
   onAppearanceChange: (appearance: Appearance) => void;
   backups: BackupsProps;
+  updates: UpdatesProps;
   initialPage?: SettingsPage;
   onClose: () => void;
 };
@@ -34,6 +37,7 @@ export function SettingsDialog({
   appearance,
   onAppearanceChange,
   backups,
+  updates,
   initialPage = 'appearance',
   onClose,
 }: SettingsDialogProps) {
@@ -63,11 +67,14 @@ export function SettingsDialog({
           {page === 'backups' ? (
             <BackupsPage {...backups} />
           ) : page === 'general' ? (
-            <SettingsGroup id="settings-offers" title="Offers">
-              <SettingsRow label="Offer a rule after New record">
-                <Switch aria-label="Offer a rule after New record" checked={ruleOffer} onChange={changeRuleOffer} />
-              </SettingsRow>
-            </SettingsGroup>
+            <>
+              <UpdatesGroup {...updates} />
+              <SettingsGroup id="settings-offers" title="Offers">
+                <SettingsRow label="Offer a rule after New record">
+                  <Switch aria-label="Offer a rule after New record" checked={ruleOffer} onChange={changeRuleOffer} />
+                </SettingsRow>
+              </SettingsGroup>
+            </>
           ) : (
             <>
               <SettingsGroup id="settings-general" title="General">

@@ -111,6 +111,10 @@ model {
     description 'Stock prices'
   }
 
+  githubReleases = external 'GitHub Releases' {
+    description 'The published releases of the app with their update files'
+  }
+
   app = system 'Home Capital' {
     description 'Desktop app for personal finances'
 
@@ -227,6 +231,9 @@ model {
       backups = wiring 'Scheduled backups' {
         description 'backup-schedule.ts, settings-file.ts: backups into a folder the user picks, daily or weekly, the latest few kept; their settings in settings.json'
       }
+      updates = wiring 'App updates' {
+        description 'app-updates.ts, installer-file.ts: finds, downloads, and installs a new release through electron-updater, passed in by Entry, or on macOS downloads its dmg and opens it; Automatic in settings.json'
+      }
       demo = wiring 'Demo' {
         description 'electron/demo: demo.db generated through the services, opened, left, and removed in place of data.db, which it never writes; the choice in settings.json'
       }
@@ -331,6 +338,7 @@ model {
       entry -[imports]-> ipc 'registerHandlers, forwardEvents'
       entry -[imports]-> logger
       entry -[imports]-> backups 'builds the schedule, checks it at the start and hourly'
+      entry -[imports]-> updates 'builds the updates on electron-updater, checks them at the start and hourly'
 
       entry -[imports]-> demo 'opens the demo at the start and from the menu, switches the database'
 
@@ -345,10 +353,14 @@ model {
       backups -[imports]-> logger
       backups -[runtime]-> db 'createBackup, passed in by Entry'
 
+      updates -[types]-> ipc 'the state and the channels of the updates (type only)'
+      updates -[imports]-> logger
+
       ipc -[types]-> services 'calls allowlisted methods (type only)'
       ipc -[imports]-> logger 'logs user actions'
       ipc -[runtime]-> backups 'backups:state, update, chooseFolder, runNow'
       ipc -[runtime]-> demo 'demo:state, openOwn, remove'
+      ipc -[runtime]-> updates 'updates:state, check, setAutomatic, install, openReleaseNotes'
 
       services -[imports]-> core 'extends'
       services -[imports]-> db 'repositories'
@@ -379,7 +391,7 @@ model {
 
     settings = store 'settings.json' {
       technology 'JSON'
-      description 'In the userData folder: the settings of the scheduled backups and whether the demo is open, never in the database'
+      description 'In the userData folder: the settings of the scheduled backups, whether the demo is open, and whether updates are checked automatically, never in the database'
     }
 
     backupFolder = store 'Backup folder' {
@@ -399,15 +411,17 @@ model {
   app.main.ipc -[runtime]-> app.preload 'data-changed, sync-changed, prices-changed, price-sync-changed events'
   app.preload -[runtime]-> app.renderer.pages 'data-changed, prices-changed, price-sync-changed'
   app.preload -[runtime]-> app.renderer.pageParts 'data-changed, price-sync-changed'
-  app.preload -[runtime]-> app.renderer.layout 'sync-changed'
+  app.preload -[runtime]-> app.renderer.layout 'sync-changed, update-changed'
   app.main.db -[runtime]-> app.data 'reads and writes'
   app.main.db -[runtime]-> app.demoData 'reads and writes while the demo is open'
   app.main.demo -[runtime]-> app.demoData 'generates, deletes'
   app.main.demo -[runtime]-> app.settings 'reads and writes whether the demo is open'
   app.main.backups -[runtime]-> app.settings 'reads and writes'
+  app.main.updates -[runtime]-> app.settings 'reads and writes Automatic'
+  app.main.updates -[runtime]-> githubReleases 'HTTPS, through electron-updater'
   app.main.backups -[runtime]-> app.backupFolder 'writes backups, deletes those beyond Keep'
-  app.main.entry -[runtime]-> app.preload 'backup-failed event'
-  app.preload -[runtime]-> app.renderer.root 'backup-failed'
+  app.main.entry -[runtime]-> app.preload 'backup-failed and update-changed events'
+  app.preload -[runtime]-> app.renderer.root 'backup-failed, update-changed'
   app.main.clients -[runtime]-> frankfurter 'HTTPS'
   app.main.clients -[runtime]-> yahoo 'HTTPS'
 
@@ -425,7 +439,7 @@ views {
   view index {
     title 'Containers'
     description 'The three pieces of code of the app, its data file, and the online sources it calls.'
-    include user, frankfurter, yahoo, app.*,
+    include user, frankfurter, yahoo, githubReleases, app.*,
       app.preload -> app.renderer with {
         title 'the events'
       },
@@ -445,15 +459,15 @@ views {
         title 'client interfaces'
       }
     exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.data, app.demoData, app.settings,
-      app.backupFolder, frankfurter, yahoo
+      app.backupFolder, frankfurter, yahoo, githubReleases
     autoLayout TopBottom
   }
 
   view outside {
     title 'Main process: outside'
     description 'What crosses the edge of the main process: the data file and the demo, the settings and the backup folder, the preload, and the online sources.'
-    include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.main.demo, app.preload, app.data,
-      app.demoData, app.settings, app.backupFolder, frankfurter, yahoo,
+    include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.main.updates, app.main.demo, app.preload,
+      app.data, app.demoData, app.settings, app.backupFolder, frankfurter, yahoo, githubReleases,
       app.preload -> app.main.ipc with {
         title 'ipcRenderer.invoke service:method'
         color ash
@@ -546,7 +560,7 @@ views {
   view everything {
     title 'Everything'
     description 'Every box and every arrow of the model, for reference: open it in the interactive viewer and follow one box at a time.'
-    include user, frankfurter, yahoo, app.preload, app.data, app.demoData, app.settings, app.backupFolder, app.renderer.*, app.main.*,
+    include user, frankfurter, yahoo, githubReleases, app.preload, app.data, app.demoData, app.settings, app.backupFolder, app.renderer.*, app.main.*,
       app.main.services.*
     autoLayout TopBottom 160 80
   }

@@ -12,6 +12,17 @@ test('window.api lists the seeded categories of a new database', async ({ window
   expect(total).toBe(SEEDED_CATEGORIES);
 });
 
+test('window.api reaches the app updates, which do not check in an app run from the sources', async ({
+  window: page,
+}) => {
+  const version = (JSON.parse(fs.readFileSync(path.join(process.cwd(), 'package.json'), 'utf8')) as { version: string })
+    .version;
+
+  const state = await page.evaluate(() => window.api.updates.state());
+
+  expect(state).toMatchObject({ version, status: 'not-packaged' });
+});
+
 test('the menu of the app on macOS names Home Capital, not the name of the package', async ({ app, window: page }) => {
   test.skip(process.platform !== 'darwin', 'Only macOS has the menu of the app');
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');

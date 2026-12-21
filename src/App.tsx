@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
-import { TriangleAlert } from 'lucide-react';
+import { Download, TriangleAlert } from 'lucide-react';
 import { MessageBox, Spinner, Toast, useLoadingIndicator } from './components/base';
-import type { SettingsPage } from './components/settings';
+import { installLabel } from './components/settings';
+import type { SettingsPage, UpdatesState } from './components/settings';
 import { ReportShownContext } from './components/reports';
 import { DemoBar, DemoGenerating, DemoWelcome } from './layout/DemoBar';
 import { Header } from './layout/Header';
@@ -131,6 +132,18 @@ function App() {
     [],
   );
   const closeBackupFailure = useCallback(() => setBackupFailure(null), []);
+  const [readyUpdate, setReadyUpdate] = useState<Pick<UpdatesState, 'available' | 'installs'> | null>(null);
+  const toldReady = useRef(new Set<string>());
+  useEffect(
+    () =>
+      window.api.onUpdateChanged(({ status, available, installs }) => {
+        if (status !== 'ready' || available === null || toldReady.current.has(available)) return;
+        toldReady.current.add(available);
+        if (!settingsOpen.current) setReadyUpdate({ available, installs });
+      }),
+    [],
+  );
+  const closeReadyUpdate = useCallback(() => setReadyUpdate(null), []);
   const [pageFilters, setPageFilters] = useState<PageFilters | undefined>(undefined);
   const [returnPoint, setReturnPoint] = useState<ReturnPoint | null>(null);
   const [kept, setKept] = useState<KeptPage | null>(null);
@@ -394,6 +407,21 @@ function App() {
           )}
         </WorkingArea>
       </div>
+      {readyUpdate && !settings && (
+        <Toast
+          icon={Download}
+          message={`Version ${readyUpdate.available ?? ''} is ready`}
+          action={{
+            label: installLabel(readyUpdate),
+            onClick: () => {
+              closeReadyUpdate();
+              void window.api.updates.install();
+            },
+          }}
+          durationMs={0}
+          onClose={closeReadyUpdate}
+        />
+      )}
       {backupFailure && !settings && (
         <Toast
           key={backupFailure.key}

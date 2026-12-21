@@ -21,8 +21,8 @@ In Home Capital I set up a bank's format once, and its statements import correct
 sort transactions into types automatically. It's much faster, and I get more detailed reports than I could build in
 Excel.
 
-All data stays on my computer and is never sent anywhere. The app needs the internet only to fetch exchange rates and
-stock prices.
+All data stays on my computer and is never sent anywhere. The app needs the internet only to fetch exchange rates,
+stock prices, and its own updates.
 
 ## Features
 
@@ -34,6 +34,7 @@ stock prices.
   [stock prices](docs/stock-prices.md).
 - [Balance Check](docs/balances.md): account balances checked against statements.
 - [Reports](docs/reports.md): cash flow, expenses, incomes, taxes and fees, investments, capital, debts, years.
+- [App Updates](docs/app-updates.md): new versions download in the background, ready to install.
 
 ## Install
 

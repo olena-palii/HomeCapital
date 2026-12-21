@@ -6,9 +6,10 @@ import {
   PRICE_SYNC_CHANGED,
   PRICES_CHANGED,
   SYNC_CHANGED,
+  UPDATE_CHANGED,
   methods,
 } from '@ipc/contract';
-import type { Api } from '@ipc/contract';
+import type { Api, UpdateState } from '@ipc/contract';
 
 const invokers = Object.fromEntries(
   Object.entries(methods).map(([name, names]) => [
@@ -25,6 +26,7 @@ const invokers = Object.fromEntries(
   | 'onPricesChanged'
   | 'onBackupFailed'
   | 'onDemoGenerating'
+  | 'onUpdateChanged'
   | 'platform'
 >;
 
@@ -47,6 +49,12 @@ function subscribeDemoGenerating(cb: (generating: boolean) => void): Unsubscribe
   return () => ipcRenderer.off(DEMO_GENERATING, listener);
 }
 
+function subscribeUpdateChanged(cb: (state: UpdateState) => void): Unsubscribe {
+  const listener = (_event: unknown, state: UpdateState) => cb(state);
+  ipcRenderer.on(UPDATE_CHANGED, listener);
+  return () => ipcRenderer.off(UPDATE_CHANGED, listener);
+}
+
 const api: Api = {
   ...invokers,
   onDataChanged: (cb) => subscribeWithoutIpcEvent(DATA_CHANGED, cb),
@@ -55,6 +63,7 @@ const api: Api = {
   onPricesChanged: (cb) => subscribeWithoutIpcEvent(PRICES_CHANGED, cb),
   onBackupFailed: subscribeBackupFailed,
   onDemoGenerating: subscribeDemoGenerating,
+  onUpdateChanged: subscribeUpdateChanged,
   platform: process.platform,
 };
 
