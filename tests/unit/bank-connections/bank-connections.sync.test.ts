@@ -1,0 +1,257 @@
+import { describe, it, expect, vi } from 'vitest';
+import {
+  WINDOW,
+  type FakeBankClient,
+  bankAccount,
+  connect,
+  connectionOf,
+  draftOf,
+  idle,
+  mapping,
+  operation,
+  secondsOf,
+  setup,
+  syncAgain,
+  transactionsOf,
+  NOW,
+} from './helpers';
+import { unwrap } from '../helpers';
+
+const LATEST = NOW.getTime() / 1000;
+
+function heldRead(bank: FakeBankClient) {
+  const before = bank.reads.length;
+  let answer = () => {};
+  bank.operationsOf = () => new Promise((resolve) => (answer = () => resolve([])));
+  return {
+    answer: () => {
+      bank.operationsOf = () => [];
+      answer();
+    },
+    asked: async () => {
+      while (bank.reads.length === before) await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+  };
+}
+
+describe('BankConnectionService sync', () => {
+  it('a sync imports the operations of a mapped account as transactions of its account, with the status, the id, and the Kyiv date', async () => {
+    const { services, bank } = setup();
+    bank.operationsOf = () => [operation({ pending: true })];
+
+    await connect(services);
+
+    const account = services.accounts.choices().find((a) => a.name === 'black UAH •• 1234');
+    expect(transactionsOf(services)).toMatchObject([
+      {
+        account_id: account?.id,
+        date: '2026-12-11',
+        original_amount: -100,
+        original_currency: 'UAH',
+        bank_transaction_id: 'op-1',
+        bank_status: 'pending',
+        origin: 'imported',
+      },
+    ]);
+  });
+
+  it('an account set to Do not sync is not asked for', async () => {
+    const { services, bank } = setup();
+    bank.accounts = [bankAccount(), bankAccount({ id: 'jar', kind: 'jar', iban: null })];
+
+    await connect(services, [mapping(), mapping({ provider_account_id: 'jar', account_id: null })]);
+
+    expect([...new Set(bank.reads.map((read) => read.accountId))]).toEqual(['uah']);
+  });
+
+  it('a first sync reads from Import from in windows of 31 days and 1 hour, oldest first', async () => {
+    const { services, bank } = setup();
+
+    await connect(services, [mapping({ sync_from: '2026-10-01' })]);
+
+    const start = secondsOf('2026-09-30T21:00:00Z');
+    expect(bank.reads.map((read) => [read.from, read.to])).toEqual([
+      [start, start + WINDOW],
+      [start + WINDOW, start + 2 * WINDOW],
+      [start + 2 * WINDOW, LATEST],
+    ]);
+  });
+
+  it('a second sync reads from 7 days before the end of the first', async () => {
+    const { services, bank, clock } = setup();
+    await connect(services);
+    bank.reads = [];
+    clock.now = new Date(NOW.getTime() + 3_600_000);
+
+    await syncAgain(services);
+
+    expect(bank.reads.map((read) => [read.from, read.to])).toEqual([[LATEST - 7 * 86_400, LATEST + 3600]]);
+  });
+
+  it('a second sync reads from Import from when 7 days before the end of the first are earlier', async () => {
+    const { services, bank, clock } = setup();
+    await connect(services, [mapping({ sync_from: '2026-12-20' })]);
+    bank.reads = [];
+    clock.now = new Date(NOW.getTime() + 3_600_000);
+
+    await syncAgain(services);
+
+    expect(bank.reads.map((read) => [read.from, read.to])).toEqual([
+      [secondsOf('2026-12-19T22:00:00Z'), LATEST + 3600],
+    ]);
+  });
+
+  it('an Import from changed during a sync is read from by the next sync', async () => {
+    const { services, bank } = setup();
+    await connect(services);
+    const { id } = connectionOf(services);
+    const account = services.accounts.choices().find((a) => a.name === 'black UAH •• 1234');
+    const held = heldRead(bank);
+    unwrap(services.bankConnections.sync(id));
+    await held.asked();
+
+    unwrap(
+      services.bankConnections.updateAccounts(id, [mapping({ account_id: account?.id, sync_from: '2026-11-20' })]),
+    );
+    held.answer();
+    await idle(services);
+    bank.reads = [];
+    await syncAgain(services);
+
+    expect(bank.reads[0].from).toBe(secondsOf('2026-11-19T22:00:00Z'));
+  });
+
+  it('a disconnect during a sync cancels the session the bank client was given', async () => {
+    const { services, bank } = setup();
+    await connect(services);
+    const { id } = connectionOf(services);
+    const held = heldRead(bank);
+    unwrap(services.bankConnections.sync(id));
+    await held.asked();
+    const session = bank.clientCalls[bank.clientCalls.length - 1];
+
+    expect(session.cancelled?.()).toBe(false);
+    unwrap(services.bankConnections.disconnect(id));
+
+    expect(session.cancelled?.()).toBe(true);
+    held.answer();
+  });
+
+  it('state does not decrypt the token', async () => {
+    const { services, secrets } = setup();
+    await connect(services);
+    const read = vi.spyOn(secrets, 'read');
+
+    services.bankConnections.state();
+
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  it('an operation read again is not stored twice, and a pending one that became booked is updated', async () => {
+    const { services, bank } = setup();
+    const time = secondsOf('2026-12-18T10:00:00Z');
+    bank.operationsOf = () => [operation({ pending: true, time })];
+    await connect(services);
+    bank.operationsOf = () => [operation({ pending: false, time })];
+
+    await syncAgain(services);
+
+    expect(transactionsOf(services)).toMatchObject([{ bank_transaction_id: 'op-1', bank_status: 'booked' }]);
+    expect(connectionOf(services).last_sync_written).toBe(1);
+  });
+
+  it('a sync that read operations records a statement named Monobank sync with the period of its window', async () => {
+    const { services, bank } = setup();
+    bank.operationsOf = () => [operation()];
+
+    await connect(services);
+
+    const listed = services.statementImports.list({}).items;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ file_name: 'Monobank sync' });
+    expect(JSON.stringify(listed[0])).toContain('2026-12-01');
+    expect(JSON.stringify(listed[0])).toContain('2026-12-21');
+  });
+
+  it('a window without operations moves synced_to and records no statement', async () => {
+    const { services, bank, clock } = setup();
+    await connect(services);
+    expect(services.statementImports.list({}).items).toEqual([]);
+    bank.reads = [];
+    clock.now = new Date(NOW.getTime() + 3_600_000);
+
+    await syncAgain(services);
+
+    expect(bank.reads[0].from).toBe(LATEST - 7 * 86_400);
+  });
+
+  it('a sync that ends well sets the time of the last sync and how many transactions it wrote, and clears the problem', async () => {
+    const { services, bank } = setup();
+    bank.operationsOf = () => [operation(), operation({ id: 'op-2', description: 'ATB' })];
+
+    await connect(services);
+
+    expect(connectionOf(services)).toMatchObject({
+      last_sync_at: NOW.toISOString(),
+      last_sync_written: 2,
+      problem: null,
+      syncing: null,
+    });
+  });
+
+  it('a bank account the token got since the last sync is added unmapped', async () => {
+    const { services, bank } = setup();
+    await connect(services);
+    bank.accounts = [bankAccount(), bankAccount({ id: 'new-card', label: 'white UAH •• 9999', iban: null })];
+
+    await syncAgain(services);
+
+    expect(connectionOf(services)).toMatchObject({ accounts_synced: 1, accounts_total: 2 });
+    expect(services.bankConnections.accounts(connectionOf(services).id)[1]).toMatchObject({
+      provider_account_id: 'new-card',
+      account_id: null,
+    });
+  });
+
+  it('sync answers at once with the state syncing, and a second sync meanwhile starts no second read', async () => {
+    const { services, bank } = setup();
+    await connect(services);
+    bank.clientCalls = [];
+    const { id } = connectionOf(services);
+
+    const first = unwrap(services.bankConnections.sync(id));
+    const second = unwrap(services.bankConnections.sync(id));
+
+    expect(first.syncing).toMatchObject({ account: 'black UAH •• 1234', to: '2026-12-21' });
+    expect(second.syncing).not.toBeNull();
+    await idle(services);
+    expect(bank.clientCalls).toHaveLength(1);
+  });
+
+  it('onChanged is told when a sync starts, after each window, and when it ends; onWritten only when a transaction was written', async () => {
+    const { services, bank } = setup();
+    await connect(services, [mapping({ sync_from: '2026-11-01' })]);
+    let changed = 0;
+    let written = 0;
+    services.bankConnections.onChanged(() => changed++);
+    services.bankConnections.onWritten(() => written++);
+
+    await syncAgain(services);
+    expect([changed, written]).toEqual([3, 0]);
+
+    bank.operationsOf = () => [operation({ time: secondsOf('2026-12-18T10:00:00Z') })];
+    await syncAgain(services);
+    expect([changed, written]).toEqual([6, 1]);
+  });
+
+  it('a draft is replaced by the next check', async () => {
+    const { services } = setup();
+    const first = await draftOf(services);
+    await draftOf(services);
+
+    expect(services.bankConnections.connect(first.draft, { institution_id: null, accounts: [] })).toMatchObject({
+      ok: false,
+    });
+  });
+});

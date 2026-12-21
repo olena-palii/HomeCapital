@@ -1,5 +1,6 @@
-import { describe, it, expect, afterEach } from 'vitest';
-import { RequestQueue, queueFor, resetQueues } from '@services/clients/queue';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import { queueRequest } from '@services/clients/http';
+import { RequestCancelled, RequestQueue, queueFor, resetQueues } from '@services/clients/queue';
 import { ClientError } from '@services/clients/errors';
 import { expectClientError } from '../helpers';
 
@@ -20,6 +21,7 @@ function newQueue() {
 }
 
 afterEach(() => {
+  vi.unstubAllGlobals();
   resetQueues();
 });
 
@@ -251,5 +253,99 @@ describe('queueFor', () => {
     );
     expect(err.kind).toBe('cooldown');
     await expect(queueFor('https://b.test/y').run('https://b.test/y', () => Promise.resolve('ok'))).resolves.toBe('ok');
+  });
+});
+
+describe('RequestQueue owners', () => {
+  it('queue sends two requests to one address with different owners', async () => {
+    const fetchMock = vi.fn(() => Promise.resolve(new Response('[]', { status: 200 })));
+    vi.stubGlobal('fetch', fetchMock);
+    await Promise.all([
+      queueRequest('https://a.test/me', undefined, { owner: 'first' }),
+      queueRequest('https://a.test/me', undefined, { owner: 'second' }),
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('queue keeps the cooldown of an address of one owner from the same address of another', async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('', { status: 401 }))
+      .mockResolvedValue(new Response('[]', { status: 200 }));
+    vi.stubGlobal('fetch', fetchMock);
+    await expectClientError(queueRequest('https://a.test/me', undefined, { owner: 'first' }));
+    await expect(queueRequest('https://a.test/me', undefined, { owner: 'second' })).resolves.toEqual([]);
+    const err = await expectClientError(queueRequest('https://a.test/me', undefined, { owner: 'first' }));
+    expect(err.kind).toBe('cooldown');
+  });
+});
+
+function newSpacedQueue() {
+  let time = 0;
+  const waits: number[] = [];
+  const queue = new RequestQueue(
+    () => time,
+    (ms) => {
+      waits.push(ms);
+      time += ms;
+      return Promise.resolve();
+    },
+  );
+  const started: number[] = [];
+  const send = () => {
+    started.push(time);
+    return Promise.resolve('ok');
+  };
+  return { queue, send, started, waits, advance: (ms: number) => (time += ms) };
+}
+
+const spaced = (owner: string) => ({ spacing: { owner, ms: 61_000 } });
+
+describe('RequestQueue spacing', () => {
+  it('queue waits until the interval passed since the last request of the owner started', async () => {
+    const { queue, send, started, advance } = newSpacedQueue();
+    await queue.run('a', send, spaced('one'));
+    advance(10_000);
+    await queue.run('b', send, spaced('one'));
+    expect(started).toEqual([0, 61_000]);
+  });
+
+  it('queue does not make another owner wait for the interval of the first', async () => {
+    const { queue, send, started, waits } = newSpacedQueue();
+    await queue.run('a', send, spaced('one'));
+    await queue.run('b', send, spaced('two'));
+    expect(started).toEqual([0, 0]);
+    expect(waits).toEqual([]);
+  });
+
+  it('queue counts a failed request as the last request of its owner', async () => {
+    const { queue, send, started, advance } = newSpacedQueue();
+    await expect(
+      queue.run('a', () => Promise.reject(new ClientError('client', '400')), spaced('one')),
+    ).rejects.toThrow();
+    advance(1_000);
+    await queue.run('b', send, spaced('one'));
+    expect(started).toEqual([61_000]);
+  });
+
+  it('queue does not send a request that was cancelled while it waited for its turn', async () => {
+    const { queue, send, started, waits } = newSpacedQueue();
+    await queue.run('a', send, spaced('one'));
+
+    const cancelledAfterTheWait = { ...spaced('one'), cancelled: () => waits.length > 0 };
+    await expect(queue.run('b', send, cancelledAfterTheWait)).rejects.toBeInstanceOf(RequestCancelled);
+
+    expect(started).toEqual([0]);
+  });
+
+  it('queue refuses a request under a cooldown without waiting for the turn of its owner', async () => {
+    const { queue, send, waits } = newSpacedQueue();
+    await expect(
+      queue.run('a', () => Promise.reject(new ClientError('throttled', '429')), spaced('one')),
+    ).rejects.toThrow();
+
+    await expectClientError(queue.run('b', send, spaced('one')));
+
+    expect(waits).toEqual([]);
   });
 });

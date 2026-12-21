@@ -23,6 +23,7 @@ import {
   ReportTooltipPage,
 } from './pages/Reports';
 import { SelectionControlsPage } from './pages/SelectionControls';
+import { BankConnectionsGalleryPage } from './pages/BankConnections';
 
 export type GalleryPage = {
   id: string;
@@ -70,6 +71,7 @@ export const galleryGroups: GalleryGroup[] = [
       { id: 'dialogs/start-balances', label: 'Start balances', component: StartBalancesPage },
       { id: 'dialogs/statement-wizard', label: 'Statement wizard', component: StatementWizardPage },
       { id: 'dialogs/format-editor', label: 'Format editor', component: FormatEditorPage },
+      { id: 'dialogs/bank-connections', label: 'Bank connections', component: BankConnectionsGalleryPage },
       { id: 'dialogs/rule-from-record', label: 'Rule from a record', component: RuleFromRecordPage },
     ],
   },

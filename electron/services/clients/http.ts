@@ -12,10 +12,19 @@ export type HttpOptions<T = unknown> = {
   json?: boolean;
   schema?: z.ZodType<T>;
   retries?: number;
+  owner?: string;
+  minIntervalMs?: number;
+  cancelled?: () => boolean;
 };
 
 export function queueRequest(url: string, init?: RequestInit, options: HttpOptions = {}): Promise<unknown> {
-  return queueFor(url).run(url, () => httpRequest(url, init, options), { retries: options.retries });
+  const key = options.owner === undefined ? url : `${options.owner} ${url}`;
+  return queueFor(url).run(key, () => httpRequest(url, init, options), {
+    retries: options.retries,
+    cancelled: options.cancelled,
+    spacing:
+      options.minIntervalMs === undefined ? undefined : { owner: options.owner ?? '', ms: options.minIntervalMs },
+  });
 }
 
 async function httpRequest(url: string, init: RequestInit | undefined, options: HttpOptions): Promise<unknown> {

@@ -9,6 +9,7 @@ import { useAppearance } from '../styles/useAppearance';
 import { AppMark } from './AppMark';
 import { SyncIndicator } from './SyncIndicator';
 import { useBackupSettings } from './useBackupSettings';
+import { useBankConnections } from './useBankConnections';
 import { useClaudeMcpSettings } from './useClaudeMcpSettings';
 import { useUpdates } from './useUpdates';
 import type { Selection } from './useSelection';
@@ -83,6 +84,7 @@ function AppSettings({
   onClose,
 }: { page: SettingsPage; onClose: () => void } & ReturnType<typeof useAppearance>) {
   const backups = useBackupSettings();
+  const banks = useBankConnections();
   const claude = useClaudeMcpSettings();
   const updates = useUpdates();
   return (
@@ -90,6 +92,7 @@ function AppSettings({
       appearance={appearance}
       onAppearanceChange={setAppearance}
       backups={backups}
+      banks={banks}
       claude={claude}
       updates={updates}
       initialPage={page}

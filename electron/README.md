@@ -62,6 +62,8 @@ electron/
     fee-links.ts          # the link of a commission or a tax to its record: fields, rule, filter, the listed record, and the base a record gives a tax
     withheld-fees.ts      # WithheldFeeService — AccountRecordService of a commission or a tax: only a fee withheld from a payment takes a record, an External fee is always withheld, and losing it unlinks
     record-accounts.ts    # AccountRecordService — ConvertedService of a table whose records have an optional account: its rules, list columns, filters, sort, search, and file columns; the account helpers transactions and statements share
+    bank-connections.ts   # BankConnectionService: the check of a token, the connections with the account each bank account goes to, and their sync; SecretStore, where their tokens are
+    bank-sync.ts          # the windows of a sync, the statement step of the operations of a window, and the problem an error of a bank client means: pure functions
     transactions.ts       # TransactionService — the operations of imported statements: the statement import with the account of a row, the duplicate and changed-operation rules, and the list
     statements.ts         # StatementService — records a statement import with its periods and what it wrote to each transaction, and reads them back
     statement-formats.ts  # StatementFormatService — how the files of one kind of one institution are read: stored and replaced whole, with the checks of the format editor; a formats file names institutions by name and accounts by name and shown number
@@ -109,11 +111,14 @@ electron/
       stocks/
         client.ts         # StockPricesClient contract, StockNotFound
         yahoo.ts          # YahooClient implements StockPricesClient
+      banks/
+        client.ts         # BankClient contract, BankAnswerIncomplete
+        monobank.ts       # MonobankClient implements BankClient
   ipc/
     index.ts              # barrel re-exports only
-    contract.ts           # methods (allowlist of service methods the renderer may call, and the channels of the scheduled backups, of the demo, of the app updates, and of Claude MCP), Api, BackupChannels with the state of the backups, DemoChannels, UpdateChannels with the state of the updates, McpChannels with the switches of Claude MCP, UPDATE_CHANGED, DATA_CHANGED, SYNC_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, BACKUP_FAILED
+    contract.ts           # methods (allowlist of service methods the renderer may call, and the channels of the scheduled backups, of the demo, of the app updates, and of Claude MCP), Api, BackupChannels with the state of the backups, DemoChannels, UpdateChannels with the state of the updates, McpChannels with the switches of Claude MCP, UPDATE_CHANGED, BANK_SYNC_CHANGED, DATA_CHANGED, SYNC_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, BACKUP_FAILED
     handlers.ts           # registerHandlers — one ipcMain handler per method and per channel of the scheduled backups and of the demo, sender check, logging of user actions
-    events.ts             # forwardEvents — main-to-renderer events: data-changed after rates change, sync-changed and price-sync-changed when a download of rates or prices starts or ends, prices-changed after a download stored prices
+    events.ts             # forwardEvents — main-to-renderer events: data-changed after rates change, sync-changed and price-sync-changed when a download of rates or prices starts or ends, prices-changed after a download stored prices, bank-sync-changed when a connection or its sync changes
   mcp/                    # Claude MCP (docs/claude-mcp.md): a module of the main process, not a service
     catalog.ts            # CATALOG: every tool with its description and input schema, TABLES and REPORTS it reads, with the sign note of each table and AMOUNTS_NOTE for list_tables, INSTRUCTIONS of the server, NOT_OPEN; shared by the proxy and main
     proxy.ts              # startProxy: the MCP server Claude Desktop talks to; gives INSTRUCTIONS at initialize, lists the catalog and passes each call to the app over the socket, NOT_OPEN while no app listens
@@ -135,10 +140,11 @@ electron/
   app-menu.ts             # PRODUCT_NAME, Home Capital, the name the user reads; appMenuOf: the menu of the app on macOS with it, as `app.name` is the name of the package and of the data folder
   data-folder.ts          # moveOldFolder: the folder of the name before 1.0.0 moved to the new name with one rename, at the first start
   settings-file.ts        # SettingsFile: one section of settings.json in the folder of the app, the settings of the computer
+  secrets-file.ts         # SecretsFile: the SecretStore on secrets.json in the folder of the app, each secret encrypted by the cipher main passes in; demoSecrets, the store of the demo
   logger.ts               # app-wide log (`@logger`): initLog, log.error / warn / info; one file per launch
   menu.ts                 # setAppMenu: native app menu with File -> Open Demo or Open My Data, export and removal of all data, backups, Help -> Open Logs Folder
   main.ts                 # builds AppUpdates on electron-updater and checks it once the page has loaded and every hour; moves the data folder of the old name, takes the single-instance lock (a second start shows the window of the first and quits), then wires logging, crash handlers, DB, services, IPC handlers and events, the scheduled backups, the demo and the switch of the database, the socket of Claude MCP, BrowserWindow
-  preload.ts              # contextBridge: window.api built from `methods`, plus onDataChanged, onSyncChanged, onPriceSyncChanged, onPricesChanged, onBackupFailed, and onUpdateChanged
+  preload.ts              # contextBridge: window.api built from `methods`, plus onDataChanged, onSyncChanged, onPriceSyncChanged, onPricesChanged, onBackupFailed, onUpdateChanged, and onBankSyncChanged
 ```
 
 ## Imports
@@ -182,6 +188,10 @@ electron/
 - `mcp/statement-file.ts` reads a file by a format with `src/csv` (the alias `@csv`), which only `mcp/` imports in main: the steps and the options of `importStatement` are those the wizard gives (`StatementWizard`, `TransactionsPage`), and change with them.
 - The channels `mcp:*` (`state`, `update`) are listed in `methods` under `mcp` and typed by `McpChannels` in `ipc/contract.ts`; `main.ts` builds them with `mcpChannels`.
 - The channels `backups:*` are listed in `methods` under `backups` and typed by `BackupChannels` in `ipc/contract.ts`, which also holds the state of the backups, as the contract imports only types of the services. `main.ts` builds them with `backupChannels` from the schedule and the system folder dialog and passes them to `registerHandlers`.
+- A token of a bank is a secret: it is kept only through `SecretStore` and never goes into the database, `settings.json`, an answer to the renderer, or the log. It reaches main only as an argument of `bankConnections.check` and `changeToken`, and `registerHandlers` never logs it. `main.ts` builds `SecretsFile` with a cipher over `safeStorage`, which counts the `basic_text` backend of Linux as no encryption, and passes `demoSecrets` to the services of the demo.
+- A bank client names the owner and the minimal interval of every request: the queue of the origin keeps the requests of one owner that far apart. `BankConnectionService` makes the owner from the token (its SHA-256), so every request of one token shares one interval, and the token itself names nothing. It is one queue per origin, so a request that waits holds back the other requests of that origin.
+- `BankConnectionService` writes transactions only through `TransactionService.importStatement`, and moves `synced_to` of a bank account in the database transaction of that import.
+- Bank connections are data of the database: Remove All Data deletes them and their secrets, a backup has them without the secrets, and Export All Data leaves them out.
 - Adding a domain: define the table via `baseTable('<domain>', { ...extra columns })` in `db/schema/<domain>.ts`, re-export from the barrel, then run `npm run db:generate`.
 - `ReadRepository<TRow, TColumn>` (`db/repository.ts`: `find`, `list`, `export`, and the aggregates `sum`, `totals`, `min`, `max`, `years`) is implemented by `DrizzleReadRepository<T extends ReadSource>` (`db/drizzle.ts`) over a table or a view. `Repository<TRow, TInsert, TColumn>` extends it with writes and is implemented by `DrizzleRepository<T extends TableSource>`, which extends `DrizzleReadRepository` and takes tables only. A view gets a `DrizzleReadRepository`. Row/insert types are inferred from the table — no hand-written `*Db` interfaces, no per-domain subclasses. Joins live in SQL views, never in the repository.
 - Fields (`services/core/fields.ts`) only describe a value: validation, parsing of imported cells, export format, and `matchKey`. They never read or write data; lookups in other tables (does the id exist, which row has this label, adding a missing row) happen in services. A `ForeignIdField` may hold the service it points at and the label field of that service, as part of its description only: it never calls that service. Every lookup through it lives in `ForeignFields` (`services/core/foreign-fields.ts`): id checks in create and update, labels in `list` and `export`, label to id in import. Text the user types is a `StringField` and sorts alphanumerically, numbers by value (the SQL function `sort_key`, registered in `openDb`); codes, enums, and dates use their own fields and sort as stored.

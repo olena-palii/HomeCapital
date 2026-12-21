@@ -7,6 +7,12 @@ import { memoryDb } from '@db';
 import { FakeRatesClient, HeldClient, SYNC_NOW } from '../rates/helpers';
 import { newServices } from './helpers';
 import { FakePricesClient, newPriceServices, addBuy, addPrice } from '../stock-prices/helpers';
+import {
+  connect as connectBank,
+  operation as bankOperation,
+  secondsOf as bankSeconds,
+  setup as setupBank,
+} from '../bank-connections/helpers';
 
 function newEvents() {
   const services = newServices();
@@ -162,5 +168,23 @@ describe('forwardEvents', () => {
     services.stockPrices.resync(services.stocks.findByTicker('IAU')!.id);
     await vi.waitFor(() => expect(services.stockPrices.isSyncing()).toBe(false));
     expect(sent).toEqual(['price-sync-changed', 'price-sync-changed', 'prices-changed']);
+  });
+});
+
+describe('forwardEvents of bank connections', () => {
+  it('sends bank-sync-changed for a change of a connection, and data-changed for a written transaction', async () => {
+    const { services, bank } = setupBank();
+    const sent: string[] = [];
+    forwardEvents(services, (channel) => sent.push(channel));
+    await connectBank(services);
+    expect(sent).toContain('bank-sync-changed');
+    expect(sent).not.toContain('data-changed');
+    bank.operationsOf = () => [bankOperation({ time: bankSeconds('2026-12-18T10:00:00Z') })];
+    sent.length = 0;
+
+    await services.bankConnections.syncDue();
+
+    expect(sent.filter((channel) => channel === 'data-changed')).toEqual(['data-changed']);
+    expect(sent).toContain('bank-sync-changed');
   });
 });

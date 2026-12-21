@@ -1,4 +1,4 @@
-import { app, BrowserWindow, dialog, ipcMain, net, screen, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, safeStorage, screen, shell } from 'electron';
 import electronUpdater from 'electron-updater';
 import type { IpcMainInvokeEvent } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -9,6 +9,8 @@ import { createBackup, launchDatabase, openDb, restoreBackup, takeSnapshot } fro
 import type { DatabasePaths, DrizzleDB, LaunchChoice, LaunchProblem } from '@db';
 import { loadSeeds } from '@db/seed';
 import { createServices, startServices, stopServices } from '@services';
+import type { SecretStore } from '@services';
+import { MonobankClient } from '@services/clients/banks/monobank';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
 import { claudeDesktopConfigFile, mcpChannels } from './mcp/channels';
 import { McpSettings } from './mcp/settings';
@@ -24,6 +26,8 @@ import { PRODUCT_NAME } from './app-menu';
 import { OLD_NAME, moveOldFolder } from './data-folder';
 import { DemoDatabase, demoChannels } from './demo/demo-database';
 import { setAppMenu } from './menu';
+import { SecretsFile, demoSecrets } from './secrets-file';
+import type { Cipher } from './secrets-file';
 import { SettingsFile } from './settings-file';
 import { initLog, log } from '@logger';
 
@@ -183,11 +187,21 @@ void app.whenReady().then(async () => {
   const migrationsFolder = path.join(app.getAppPath(), 'electron/db/migrations');
   const seedDir = path.join(app.getAppPath(), 'electron/db/seed');
   const settingsPath = path.join(userData, 'settings.json');
-  const servicesOf = (opened: DrizzleDB) =>
-    createServices(opened, new FrankfurterClient(), undefined, chooseSavePath, chooseFolder, new YahooClient(), () => {
-      const snapshot = takeSnapshot(ownPaths);
-      log.info(`Snapshot taken: ${snapshot.path}`);
-    });
+  const secrets = new SecretsFile(path.join(userData, 'secrets.json'), systemCipher);
+  const servicesOf = (opened: DrizzleDB, secretStore: SecretStore = demoSecrets) =>
+    createServices(
+      opened,
+      new FrankfurterClient(),
+      undefined,
+      chooseSavePath,
+      chooseFolder,
+      new YahooClient(),
+      () => {
+        const snapshot = takeSnapshot(ownPaths);
+        log.info(`Snapshot taken: ${snapshot.path}`);
+      },
+      { clients: { monobank: new MonobankClient() }, secrets: secretStore },
+    );
   let activeDbPath = path.join(userData, 'data.db');
   let running = false;
   const demo = new DemoDatabase({
@@ -293,7 +307,7 @@ void app.whenReady().then(async () => {
   };
 
   const start = (createdNew: boolean): void => {
-    const services = servicesOf(db);
+    const services = servicesOf(db, demo.isOpen() ? demoSecrets : secrets);
     openServices = services;
     if (createdNew) loadSeeds(services, seedDir);
     else log.info('Seeds skipped: database already existed');
@@ -387,6 +401,15 @@ void app.whenReady().then(async () => {
   win?.webContents.once('did-finish-load', () => appUpdates.tick());
   setInterval(() => appUpdates.tick(), UPDATE_CHECK_MS);
 });
+
+const storesPlainTextOnLinux = (): boolean =>
+  process.platform === 'linux' && safeStorage.getSelectedStorageBackend() === 'basic_text';
+
+const systemCipher: Cipher = {
+  available: () => safeStorage.isEncryptionAvailable() && !storesPlainTextOnLinux(),
+  encrypt: (text) => safeStorage.encryptString(text),
+  decrypt: (encrypted) => safeStorage.decryptString(encrypted),
+};
 
 function proxyPathOutsideAsar(): string {
   const besideMain = path.join(__dirname, 'mcp-proxy.mjs');

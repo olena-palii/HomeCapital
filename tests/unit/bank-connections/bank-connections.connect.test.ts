@@ -1,0 +1,136 @@
+import { describe, it, expect } from 'vitest';
+import { unwrap } from '../helpers';
+import {
+  IBAN,
+  addAccount,
+  addBank,
+  bankAccount,
+  connect,
+  connectionOf,
+  draftOf,
+  idle,
+  mapping,
+  setup,
+} from './helpers';
+
+describe('BankConnectionService connect', () => {
+  it('check then connect stores a connection whose state names its institution, client, and accounts, with its secret', async () => {
+    const { services, bank, secrets } = setup();
+    bank.accounts = [bankAccount(), bankAccount({ id: 'jar', kind: 'jar', label: 'Car', iban: null })];
+
+    await connect(services, [mapping()]);
+
+    expect(connectionOf(services)).toMatchObject({
+      provider: 'monobank',
+      institution_name: 'Monobank',
+      client_name: 'Olena P.',
+      accounts_synced: 1,
+      accounts_total: 2,
+      problem: null,
+    });
+    expect([...secrets.entries.values()]).toEqual(['token-1']);
+  });
+
+  it('check suggests the account of the institution with the same IBAN', async () => {
+    const { services } = setup();
+    const mono = addBank(services);
+    addAccount(services, { institution_id: mono.id, name: 'Other' });
+    const same = addAccount(services, { institution_id: mono.id, iban: IBAN });
+
+    const { accounts } = await draftOf(services);
+
+    expect(accounts[0]).toMatchObject({ suggested_account_id: same.id, last_fours: ['1234'] });
+  });
+
+  it('check suggests Import from as the day after the last transaction of the suggested account, and 31 days ago without one', async () => {
+    const { services, bank } = setup();
+    const mono = addBank(services);
+    const black = addAccount(services, { institution_id: mono.id, account_number: '26001234' });
+    unwrap(
+      services.transactions.importStatement(
+        [
+          {
+            name: 'file',
+            rows: [
+              ['date', 'original_amount', 'original_currency', 'bank_description'],
+              ['2026-12-05', '-1', 'UAH', 'Coffee'],
+            ],
+            columns: {
+              date: 'date',
+              original_amount: 'original_amount',
+              original_currency: 'original_currency',
+              bank_description: 'bank_description',
+            },
+          },
+        ],
+        { institution_id: mono.id, account_id: black.id, file_name: 'statement.csv' },
+      ),
+    );
+    bank.accounts = [bankAccount({ iban: null }), bankAccount({ id: 'other', iban: null, masked_pans: [] })];
+
+    const { accounts } = await draftOf(services);
+
+    expect(accounts.map((account) => [account.suggested_account_id, account.suggested_from])).toEqual([
+      [black.id, '2026-12-06'],
+      [null, '2026-11-20'],
+    ]);
+  });
+
+  it('connect without an institution creates Monobank, and takes the stored one of that name', async () => {
+    const created = setup();
+    await connect(created.services);
+    expect(created.services.institutions.choices(['bank']).map((i) => i.name)).toEqual(['Monobank']);
+
+    const stored = setup();
+    const mono = addBank(stored.services);
+    await connect(stored.services);
+    expect(connectionOf(stored.services).institution_id).toBe(mono.id);
+    expect(stored.services.institutions.choices(['bank'])).toHaveLength(1);
+  });
+
+  it('connect with New account creates an account of the institution with the label, the currency, and the IBAN', async () => {
+    const { services } = setup();
+
+    await connect(services);
+
+    expect(services.accounts.choices().find((account) => account.name === 'black UAH •• 1234')).toMatchObject({
+      institution_id: connectionOf(services).institution_id,
+      currency: 'UAH',
+      iban: IBAN,
+    });
+  });
+
+  it('connect writes the IBAN of the bank to a chosen account that has none', async () => {
+    const { services } = setup();
+    const mono = addBank(services);
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black' });
+
+    await connect(services, [mapping({ account_id: black.id })]);
+
+    expect(services.accounts.get(black.id)).toMatchObject({ iban: IBAN });
+  });
+
+  it('connect keeps the IBAN of a chosen account that differs from the one of the bank', async () => {
+    const { services } = setup();
+    const mono = addBank(services);
+    const other = 'UA903052992990004149123456789';
+    const black = addAccount(services, { institution_id: mono.id, name: 'Black', iban: other });
+
+    await connect(services, [mapping({ account_id: black.id })]);
+
+    expect(services.accounts.get(black.id)).toMatchObject({ iban: other });
+    expect(connectionOf(services).accounts_synced).toBe(1);
+  });
+
+  it('connect asks the bank for nothing', async () => {
+    const { services, bank } = setup();
+    const { draft } = await draftOf(services);
+    const asked = bank.clientCalls.length;
+
+    unwrap(services.bankConnections.connect(draft, { institution_id: null, accounts: [mapping()] }));
+
+    expect(bank.clientCalls).toHaveLength(asked);
+    expect(bank.reads).toHaveLength(0);
+    await idle(services);
+  });
+});

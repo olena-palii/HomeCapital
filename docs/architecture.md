@@ -20,21 +20,21 @@ npm run architecture:png   # regenerates the pictures on this page
 
 A color is a layer:
 
-| Layer       | Color  | Where                                                                                                               | What it is                                                            |
-| ----------- | ------ | ------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
-| Screen      | indigo | `src/App.tsx`, `src/layout`, `src/pages`                                                                            | Knows the app: the menu, the open page, `window.api`                  |
-| Control     | sky    | `src/components`                                                                                                    | Knows nothing about the app: only props                               |
-| Transport   | orange | `electron/preload.ts`, `electron/ipc`                                                                               | Carries calls between the two processes                               |
-| Logic       | teal   | `electron/services`                                                                                                 | Business logic, never SQL                                             |
-| Persistence | blue   | `electron/db`, `data.db`                                                                                            | Tables, repositories, migrations, seed                                |
-| Helper      | gray   | `electron/logger.ts`, `src/csv`, `src/format`                                                                       | Depends on nothing else in the app                                    |
-| Wiring      | slate  | `electron/main.ts`, `electron/menu.ts`, `electron/backup-schedule.ts`, `electron/settings-file.ts`, `electron/demo` | Builds everything and connects it; the scheduled backups and the demo |
+| Layer       | Color  | Where                                                                                                                                           | What it is                                                            |
+| ----------- | ------ | ----------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| Screen      | indigo | `src/App.tsx`, `src/layout`, `src/pages`                                                                                                        | Knows the app: the menu, the open page, `window.api`                  |
+| Control     | sky    | `src/components`                                                                                                                                | Knows nothing about the app: only props                               |
+| Transport   | orange | `electron/preload.ts`, `electron/ipc`                                                                                                           | Carries calls between the two processes                               |
+| Logic       | teal   | `electron/services`                                                                                                                             | Business logic, never SQL                                             |
+| Persistence | blue   | `electron/db`, `data.db`                                                                                                                        | Tables, repositories, migrations, seed                                |
+| Helper      | gray   | `electron/logger.ts`, `src/csv`, `src/format`                                                                                                   | Depends on nothing else in the app                                    |
+| Wiring      | slate  | `electron/main.ts`, `electron/menu.ts`, `electron/backup-schedule.ts`, `electron/settings-file.ts`, `electron/secrets-file.ts`, `electron/demo` | Builds everything and connects it; the scheduled backups and the demo |
 
 Two pictures color by level instead, because all their boxes are of one layer: on **Domain services** and on **Renderer: screens** a color tells the levels of imports apart, from the boxes everything imports at the bottom to the ones that import the rest.
 
 An arrow is a dependency:
 
-- **Solid gray**: a call or an event while the app runs (`window.api`, IPC, SQLite, HTTPS to the rate and stock price APIs).
+- **Solid gray**: a call or an event while the app runs (`window.api`, IPC, SQLite, HTTPS to the rate, stock price, and Monobank APIs).
 - **Dotted light gray**: an import of types only; no code crosses.
 - **Dashed dark gray**: an ordinary import. It says that at least one file of a folder imports the other folder, not how many.
 - **`[...]`**: several relationships drawn as one; the interactive view lists them.
@@ -49,7 +49,7 @@ The app is three pieces of code, its data file, the demo, the settings file, and
 
 ## Across the process boundary
 
-The only code the renderer and the preload share with the main process is `ipc/contract.ts`. The screens import types from `@services` and `@ipc`, never code, so no main-process code gets into the renderer bundle; `src/components` imports not even the types. Events (`data-changed`, `sync-changed`, `prices-changed`, `price-sync-changed`, and `backup-failed` from `main.ts`) go the other way, through the preload.
+The only code the renderer and the preload share with the main process is `ipc/contract.ts`. The screens import types from `@services` and `@ipc`, never code, so no main-process code gets into the renderer bundle; `src/components` imports not even the types. Events (`data-changed`, `sync-changed`, `prices-changed`, `price-sync-changed`, `bank-sync-changed`, and `backup-failed` from `main.ts`) go the other way, through the preload.
 
 ![Across the process boundary](architecture/png/boundary.png)
 
@@ -59,7 +59,7 @@ Dependencies point down: transport, then logic, then persistence. The wiring (`m
 
 ![Main process: layers](architecture/png/main.png)
 
-Six parts reach out of the main process: persistence reads and writes `data.db`, or `demo.db` while the demo is open, the demo generates and deletes `demo.db` and keeps whether it is open in `settings.json`, the scheduled backups read and write `settings.json` and write into the backup folder, Claude MCP answers the MCP proxy that Claude Desktop starts and keeps its switches in `settings.json`, the API clients call the two online sources, and IPC answers the preload and sends it the events.
+Seven parts reach out of the main process: persistence reads and writes `data.db`, or `demo.db` while the demo is open, the demo generates and deletes `demo.db` and keeps whether it is open in `settings.json`, the scheduled backups read and write `settings.json` and write into the backup folder, Claude MCP answers the MCP proxy that Claude Desktop starts and keeps its switches in `settings.json`, the API clients call the two online sources and the Monobank API, `secrets-file.ts` reads and writes the tokens of the banks in `secrets.json`, and IPC answers the preload and sends it the events.
 
 ![Main process: outside](architecture/png/outside.png)
 

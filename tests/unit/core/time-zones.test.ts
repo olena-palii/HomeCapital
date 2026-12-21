@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { offsetOf, toUtc } from '@services';
+import { fromUtc, offsetOf, toUtc } from '@services';
 
 describe('toUtc', () => {
   it('14:30 in Prague in July is 12:30 UTC, and in January 13:30 UTC', () => {
@@ -56,5 +56,14 @@ describe('offsetOf', () => {
     expect(offsetOf('America/New_York', '2026-01-01')).toBe('-05:00');
     expect(offsetOf('Asia/Kolkata', '2026-01-01')).toBe('+05:30');
     expect(offsetOf('UTC', '2026-01-01')).toBe('+00:00');
+  });
+});
+
+describe('fromUtc', () => {
+  const seconds = (instant: string) => Date.parse(instant) / 1000;
+
+  it('gives the wall clock of a zone in winter and in summer time', () => {
+    expect(fromUtc(seconds('2026-01-15T22:30:00Z'), 'Europe/Kyiv')).toEqual({ date: '2026-01-16', time: '00:30:00' });
+    expect(fromUtc(seconds('2026-07-15T12:30:45Z'), 'Europe/Kyiv')).toEqual({ date: '2026-07-15', time: '15:30:45' });
   });
 });

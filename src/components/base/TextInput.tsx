@@ -7,6 +7,7 @@ export type TextInputProps = FieldProps & {
   value: string;
   onChange: (value: string) => void;
   placeholder?: string;
+  secret?: boolean;
 };
 
 export function TextInput({
@@ -19,12 +20,15 @@ export function TextInput({
   value,
   onChange,
   placeholder,
+  secret,
 }: TextInputProps) {
   return (
     <FieldFrame label={label} required={required} error={error} info={info}>
       {(control) => (
         <input
           {...control}
+          type={secret ? 'password' : 'text'}
+          autoComplete={secret ? 'off' : undefined}
           className={textField(error, 'py-1.5')}
           aria-label={name}
           disabled={disabled}

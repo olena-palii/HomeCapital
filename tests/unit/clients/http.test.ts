@@ -186,3 +186,24 @@ describe('httpGet', () => {
     expect(err.kind).toBe('client');
   });
 });
+
+describe('queueRequest owner and interval', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('queueRequest passes the owner and the interval to the queue, and the headers to fetch', async () => {
+    vi.useFakeTimers();
+    const fetchMock = stubFetch(() => Promise.resolve(new Response('[]', { status: 200 })));
+    const init = { headers: { 'X-Token': 'secret' } };
+    const options = { owner: 'one', minIntervalMs: 61_000 };
+    await queueRequest(`${URL}/a`, init, options);
+    const second = queueRequest(`${URL}/b`, init, options);
+    await vi.advanceTimersByTimeAsync(60_999);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    await vi.advanceTimersByTimeAsync(1);
+    await second;
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(fetchMock).toHaveBeenLastCalledWith(`${URL}/b`, expect.objectContaining(init));
+  });
+});

@@ -62,6 +62,11 @@ function utcDateTimeOf(instant: number): DateTime {
   return { date: iso.slice(0, 10), time: iso.slice(11, 19) };
 }
 
+export function fromUtc(unixSeconds: number, zone: IanaZone): DateTime {
+  const instant = unixSeconds * 1000;
+  return utcDateTimeOf(instant + utcOffsetMs(zone, instant));
+}
+
 export function offsetOf(zone: IanaZone, date: IsoDate): string {
   const minutes = utcOffsetMs(zone, wallClockAsUtcMs(date, NOON)) / 60_000;
   const sign = minutes < 0 ? '-' : '+';

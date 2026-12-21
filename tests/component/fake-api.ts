@@ -10,6 +10,7 @@ type Services = Omit<
   | 'onBackupFailed'
   | 'onDemoGenerating'
   | 'onUpdateChanged'
+  | 'onBankSyncChanged'
   | 'platform'
 >;
 
@@ -23,6 +24,7 @@ export type FakeApi = {
   emitBackupFailed(message: string): void;
   emitDemoGenerating(generating: boolean): void;
   emitUpdateChanged(state: UpdateState): void;
+  emitBankSyncChanged(): void;
 };
 
 function eventChannel() {
@@ -62,6 +64,7 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
   const syncChanged = eventChannel();
   const priceSyncChanged = eventChannel();
   const pricesChanged = eventChannel();
+  const bankSyncChanged = eventChannel();
   const backupFailed = new Set<(message: string) => void>();
   const demoGenerating = new Set<(generating: boolean) => void>();
   const updateChanged = new Set<(state: UpdateState) => void>();
@@ -86,6 +89,7 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
       updateChanged.add(listener);
       return () => updateChanged.delete(listener);
     },
+    onBankSyncChanged: bankSyncChanged.subscribe,
     platform: 'test',
   };
 
@@ -103,5 +107,6 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
     emitUpdateChanged: (state) => {
       for (const listener of [...updateChanged]) listener(state);
     },
+    emitBankSyncChanged: bankSyncChanged.emit,
   };
 }

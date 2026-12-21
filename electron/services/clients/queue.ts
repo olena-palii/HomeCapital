@@ -3,9 +3,23 @@ import { log } from '@logger';
 
 import { ClientError } from './errors';
 
+export type Spacing = {
+  owner: string;
+  ms: number;
+};
+
 export type RunOptions = {
   retries?: number;
+  spacing?: Spacing;
+  cancelled?: () => boolean;
 };
+
+export class RequestCancelled extends Error {
+  constructor() {
+    super('Request was cancelled');
+    this.name = 'RequestCancelled';
+  }
+}
 
 const DEFAULT_THROTTLE_WAIT_MS = 15 * 60_000;
 const COOLDOWN_STEPS_MS = [2_000, 30_000, 5 * 60_000, 15 * 60_000];
@@ -33,13 +47,17 @@ export class RequestQueue {
   private cooldownThrottle?: Cooldown;
   private cooldownWholeService?: Cooldown;
   private readonly cooldownsPerUrl = new Map<string, Cooldown>();
+  private readonly lastStartsByOwner = new Map<string, number>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {}
 
   run<T>(key: string, fn: () => Promise<T>, options?: RunOptions): Promise<T> {
     const pending = this.pendingRequestsByKey.get(key);
     if (pending) return pending as Promise<T>;
-    const request = this.enqueue(() => this.call(key, fn, options?.retries));
+    const request = this.enqueue(() => this.call(key, fn, options));
     this.track(key, request);
     return request;
   }
@@ -55,9 +73,25 @@ export class RequestQueue {
     void request.finally(() => this.pendingRequestsByKey.delete(key)).catch(() => {});
   }
 
-  private async call<T>(key: string, fn: () => Promise<T>, retries: number = 0): Promise<T> {
-    this.checkCooldowns(key);
+  private async waitForTurnOfOwner({ owner, ms }: Spacing): Promise<void> {
+    const lastStart = this.lastStartsByOwner.get(owner);
+    if (lastStart === undefined) return;
+    const remaining = lastStart + ms - this.now();
+    if (remaining > 0) await this.sleep(remaining);
+  }
+
+  private async call<T>(
+    key: string,
+    fn: () => Promise<T>,
+    { retries = 0, spacing, cancelled }: RunOptions = {},
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
+      if (cancelled?.()) throw new RequestCancelled();
+      if (attempt === 0) this.checkCooldowns(key);
+      if (spacing) await this.waitForTurnOfOwner(spacing);
+      if (cancelled?.()) throw new RequestCancelled();
+      if (attempt === 0) this.checkCooldowns(key);
+      if (spacing) this.lastStartsByOwner.set(spacing.owner, this.now());
       try {
         const result = await fn();
         this.resetCooldowns(key);

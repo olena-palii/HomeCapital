@@ -5,6 +5,7 @@ import { SettingsDialog } from '../../../src/components/settings';
 import type { BackupAttempt, BackupsProps, BackupsState, UpdatesProps } from '../../../src/components/settings';
 import { tokenColor } from '../token-color';
 import { defaultTestViewport, viewportOfOpeningAppWindow } from '../viewport';
+import { bankProps } from './bank-props';
 
 const noClaude = { state: null, refusal: null, onChange: () => {}, onCopy: () => Promise.resolve(true) };
 import { defaultAppearance } from '../../../src/styles/theme';
@@ -43,6 +44,7 @@ async function openBackups(props: BackupsProps) {
       appearance={defaultAppearance}
       onAppearanceChange={() => {}}
       backups={props}
+      banks={bankProps()}
       claude={noClaude}
       updates={noUpdates}
       initialPage="backups"
@@ -56,6 +58,33 @@ beforeEach(viewportOfOpeningAppWindow);
 
 afterEach(defaultTestViewport);
 
+describe('SettingsDialog, the page Bank API', () => {
+  it('Settings opens Bank API from its menu', async () => {
+    const screen = await render(
+      <SettingsDialog
+        appearance={defaultAppearance}
+        onAppearanceChange={() => {}}
+        backups={backups()}
+        banks={bankProps()}
+        claude={noClaude}
+        updates={noUpdates}
+        onClose={() => {}}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+    const menu = dialog.getByRole('navigation', { name: 'Settings' });
+    const labels = menu
+      .getByRole('button')
+      .elements()
+      .map((button) => button.textContent);
+
+    await menu.getByRole('button', { name: 'Bank API' }).click();
+
+    expect(labels).toEqual(['Appearance', 'General', 'Backups', 'Bank API', 'Claude MCP']);
+    await expect.element(dialog.getByRole('group', { name: 'Monobank' })).toBeVisible();
+  });
+});
+
 describe('SettingsDialog, the page General', () => {
   it('shows Updates above Offers', async () => {
     const screen = await render(
@@ -63,6 +92,7 @@ describe('SettingsDialog, the page General', () => {
         appearance={defaultAppearance}
         onAppearanceChange={() => {}}
         backups={backups()}
+        banks={bankProps()}
         claude={noClaude}
         updates={{
           ...noUpdates,

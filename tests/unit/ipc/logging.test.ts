@@ -158,3 +158,28 @@ describe('IPC logging', () => {
     expect(logLinesOfThisLaunchWithoutTimestamp()).toEqual(['[INFO] categories:export args=[{},["name"]] -> rows=2']);
   });
 });
+
+describe('IPC logging of bank tokens', () => {
+  it('logs check and changeToken of a bank connection without the token', async () => {
+    const ipc = newIpc();
+
+    await ipc.call('bankConnections:check', 'monobank', 'secret-token-1');
+    await ipc.call('bankConnections:changeToken', 7, 'secret-token-2');
+
+    const lines = logLinesOfThisLaunchWithoutTimestamp();
+    expect(lines).toEqual([
+      expect.stringMatching(/^\[INFO\] bankConnections:check args="monobank" token=<given> -> /),
+      expect.stringMatching(/^\[INFO\] bankConnections:changeToken args=7 token=<given> -> /),
+    ]);
+    expect(lines.join('\n')).not.toContain('secret-token');
+  });
+
+  it('logs a failed call with a token without it', async () => {
+    const ipc = newIpc();
+    ipc.closeDb();
+
+    await ipc.call('bankConnections:changeToken', 7, 'secret-token').catch(() => undefined);
+
+    expect(logLinesOfThisLaunchWithoutTimestamp().join('\n')).not.toContain('secret-token');
+  });
+});

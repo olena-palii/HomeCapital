@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Every feature that goes online (fetching exchange rates, fetching stock prices)
+Every feature that goes online (fetching exchange rates, stock prices, and the operations of a bank)
 sends its requests the same way, so a slow, broken, or rate-limited online
 source is handled once and is not flooded with requests. Features decide
 what to do with a failed request, such as falling back to stored data or showing an error.
@@ -31,8 +31,13 @@ most once an hour, and do not go through this queue.
 - [ ] Requests to one source are sent one at a time, in the order they
       were made.
 - [ ] Requests to different sources do not wait for each other.
+- [ ] A feature can set the shortest time between two requests of one owner, such as a token of a bank. The requests
+      to Monobank of one token are 61 seconds apart, and while one waits, the other requests to Monobank wait
+      behind it.
+- [ ] A feature can cancel a request that waits for its turn: it is not sent. A request under a cooldown is refused
+      without waiting for the turn of its owner.
 - [ ] Identical requests made while one is already waiting or running
-      share its result, so only one request is sent.
+      share its result, so only one request is sent. Requests of different owners are never identical.
 - [ ] A request that takes too long is stopped and counts as source not
       reachable.
 
@@ -66,6 +71,7 @@ most once an hour, and do not go through this queue.
       away by default.
 - [ ] A request that changes data is not retried by default.
 - [ ] Each feature can choose how many times its requests are retried.
+- [ ] Requests to a bank are not retried.
 - [ ] Throttled requests are not retried.
 
 ### Cooldowns

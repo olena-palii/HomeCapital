@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { SettingsDialog } from '../../../src/components/settings';
+import { bankProps } from './bank-props';
 import type { ClaudeAccess, ClaudeMcpProps } from '../../../src/components/settings';
 import { defaultAppearance } from '../../../src/styles/theme';
 
@@ -29,6 +30,7 @@ function Kept({ onCopy = () => Promise.resolve(true), refusal = null }: Partial<
       appearance={defaultAppearance}
       onAppearanceChange={() => {}}
       backups={backups}
+      banks={bankProps()}
       updates={updates}
       claude={{
         state: { access, config: CONFIG, config_file: '/Users/me/claude_desktop_config.json' },
@@ -94,6 +96,7 @@ describe('SettingsDialog, the page Claude MCP', () => {
         appearance={defaultAppearance}
         onAppearanceChange={() => {}}
         backups={backups}
+        banks={bankProps()}
         updates={updates}
         claude={{ state: null, refusal: 'HomeCapital could not read the settings', onChange: vi.fn(), onCopy: vi.fn() }}
         initialPage="claude"

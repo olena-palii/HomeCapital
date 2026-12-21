@@ -1,6 +1,7 @@
 import { contextBridge, ipcRenderer } from 'electron';
 import {
   BACKUP_FAILED,
+  BANK_SYNC_CHANGED,
   DATA_CHANGED,
   DEMO_GENERATING,
   PRICE_SYNC_CHANGED,
@@ -27,6 +28,7 @@ const invokers = Object.fromEntries(
   | 'onBackupFailed'
   | 'onDemoGenerating'
   | 'onUpdateChanged'
+  | 'onBankSyncChanged'
   | 'platform'
 >;
 
@@ -64,6 +66,7 @@ const api: Api = {
   onBackupFailed: subscribeBackupFailed,
   onDemoGenerating: subscribeDemoGenerating,
   onUpdateChanged: subscribeUpdateChanged,
+  onBankSyncChanged: (cb) => subscribeWithoutIpcEvent(BANK_SYNC_CHANGED, cb),
   platform: process.platform,
 };
 
