@@ -12,20 +12,38 @@ function setup(content?: string) {
 }
 
 describe('McpSettings', () => {
-  it('defaults to Read for rules, formats, other data tables, and reports', () => {
-    expect(setup().settings.state()).toEqual({ rules: 'read', formats: 'read', tables: 'read', reports: 'read' });
+  it('defaults to Write for rules and formats, and Read for other data tables and reports', () => {
+    expect(setup().settings.state()).toEqual({ rules: 'write', formats: 'write', tables: 'read', reports: 'read' });
+  });
+
+  it('keeps only the rows the user chose, so the others follow the defaults', () => {
+    const { file, settings } = setup();
+
+    settings.update({ tables: 'off' });
+
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({ mcp: { tables: 'off' } });
+    expect(settings.state()).toEqual({ rules: 'write', formats: 'write', tables: 'off', reports: 'read' });
+  });
+
+  it('a choice the user saved stays, also Read', () => {
+    expect(setup(JSON.stringify({ mcp: { rules: 'read', formats: 'off' } })).settings.state()).toEqual({
+      rules: 'read',
+      formats: 'off',
+      tables: 'read',
+      reports: 'read',
+    });
   });
 
   it('keeps a change in the section mcp of the settings file', () => {
     const { file, settings } = setup(JSON.stringify({ backups: { enabled: true } }));
 
-    settings.update({ rules: 'write', tables: 'off' });
+    settings.update({ rules: 'read', tables: 'off' });
 
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual({
       backups: { enabled: true },
-      mcp: { rules: 'write', formats: 'read', tables: 'off', reports: 'read' },
+      mcp: { rules: 'read', tables: 'off' },
     });
-    expect(new McpSettings(new SettingsFile(file, 'mcp')).state().rules).toBe('write');
+    expect(new McpSettings(new SettingsFile(file, 'mcp')).state().rules).toBe('read');
   });
 
   it('Write includes Read and Off turns both off', () => {
@@ -40,19 +58,22 @@ describe('McpSettings', () => {
   });
 
   it('Read does not allow Write', () => {
-    expect(setup().settings.allows('rules', 'write')).toBe(false);
+    const { settings } = setup();
+    settings.update({ rules: 'read' });
+
+    expect(settings.allows('rules', 'write')).toBe(false);
   });
 
   it('a broken section or broken values give the defaults for what is broken', () => {
     expect(setup(JSON.stringify({ mcp: 'yes' })).settings.state()).toEqual({
-      rules: 'read',
-      formats: 'read',
+      rules: 'write',
+      formats: 'write',
       tables: 'read',
       reports: 'read',
     });
     expect(setup(JSON.stringify({ mcp: { rules: 'write', tables: 'write', reports: 1 } })).settings.state()).toEqual({
       rules: 'write',
-      formats: 'read',
+      formats: 'write',
       tables: 'read',
       reports: 'read',
     });

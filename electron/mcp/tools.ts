@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import type { DrizzleDB } from '@db';
 import type { Result, Services } from '@services';
-import { CATALOG, MAX_PAGE_SIZE, REPORTS, TABLES } from './catalog';
+import { AMOUNTS_NOTE, CATALOG, MAX_PAGE_SIZE, REPORTS, TABLES } from './catalog';
 import type { TableKey, ToolAnswer, ToolArgs, ToolName } from './catalog';
 import { FORMATS_GUIDE, RULES_GUIDE } from './file-guide';
 import { inCopy } from './sandbox';
@@ -28,6 +28,8 @@ const AREA_OF_KIND: Record<VersionKind, McpArea> = { rules: 'rules', statement_f
 
 const FIRST_ROWS = 5;
 
+const PENDING_NOTE = 'Not approved. Proposal: proposal_* columns of read_table transactions.';
+
 const LISTED_TRANSACTIONS = 200;
 
 const NEEDS: Record<ToolName, Need[]> = {
@@ -53,6 +55,7 @@ const NEEDS: Record<ToolName, Need[]> = {
   list_versions: [],
   get_version: [],
   restore_version: [],
+  get_transaction_approval: [['tables', 'read']],
 };
 
 const LEVEL_TITLE = { read: 'Read', write: 'Write' };
@@ -140,11 +143,55 @@ export class McpTools {
         return this.version((args as ToolArgs<'get_version'>).id);
       case 'restore_version':
         return this.restore((args as ToolArgs<'restore_version'>).id);
+      case 'get_transaction_approval':
+        return this.approval((args as ToolArgs<'get_transaction_approval'>).transaction_id);
     }
   }
 
   private get services(): Services {
     return this.deps.services();
+  }
+
+  private approval(transactionId: number): ToolAnswer {
+    const records = this.services.transactionLinks.records(transactionId);
+    if (!records.ok) return answerOf(records);
+    const { status } = records.data;
+    if (status === 'pending') return ok({ transaction_id: transactionId, status, note: PENDING_NOTE });
+    const shown = records.data.records;
+    return ok({
+      transaction_id: transactionId,
+      status,
+      approvals: this.services.approvals.standingOf(transactionId).map((approval) => {
+        const linked = approval.record
+          ? shown.find(
+              (each) =>
+                each.table === approval.record?.table &&
+                each.id === approval.record.id &&
+                (each.direction ?? null) === approval.record.direction,
+            )
+          : undefined;
+        return {
+          action: approval.action,
+          by: approval.source,
+          at: new Date(approval.approved_at * 1000).toISOString(),
+          rules: approval.rule_refs,
+          previous_category:
+            approval.previous_category_id === null
+              ? null
+              : (this.services.categories.get(approval.previous_category_id)?.name ?? null),
+          record: linked
+            ? {
+                table: linked.table,
+                id: linked.id,
+                label: linked.label,
+                original_amount: linked.original_amount,
+                description: linked.description,
+              }
+            : null,
+          edited_after: approval.edited,
+        };
+      }),
+    });
   }
 
   private status(): ToolAnswer {
@@ -164,12 +211,16 @@ export class McpTools {
   private tables(): ToolAnswer {
     if (!this.deps.settings.allows('tables', 'read')) return ok({ tables: [], note: turnedOff(['tables', 'read']) });
     return ok({
+      amounts: AMOUNTS_NOTE,
       tables: (Object.keys(TABLES) as TableKey[]).map((key) => {
         const listing = this.listing(key);
+        const table: { title: string; sign?: string; note?: string } = TABLES[key];
         return {
           key,
-          title: TABLES[key].title,
+          title: table.title,
           ...(listing.describe ? { columns: listing.describe().exportColumns } : {}),
+          ...(table.sign ? { sign: table.sign } : {}),
+          ...(table.note ? { note: table.note } : {}),
         };
       }),
     });

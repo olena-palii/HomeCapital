@@ -1,4 +1,5 @@
 import type { ReactNode } from 'react';
+import { FieldLabelHidden } from '../base';
 
 export function SettingsGroup({ id, title, children }: { id: string; title: string; children: ReactNode }) {
   return (
@@ -11,13 +12,28 @@ export function SettingsGroup({ id, title, children }: { id: string; title: stri
   );
 }
 
-export function SettingsRow({ label, children }: { label: string; children: ReactNode }) {
+export function SettingsRow({
+  label,
+  children,
+  halves = false,
+}: {
+  label: string;
+  children: ReactNode;
+  halves?: boolean;
+}) {
+  const layout = halves ? 'grid grid-cols-2' : 'flex justify-between';
   return (
-    <div role="group" aria-label={label} className="flex min-h-13 items-center justify-between gap-4 px-4 py-2">
+    <div role="group" aria-label={label} className={`${layout} min-h-13 items-center gap-4 px-4 py-2`}>
       <span aria-hidden className="font-body shrink-0 text-text">
         {label}
       </span>
-      {children}
+      {halves ? (
+        <div className="justify-self-start">
+          <FieldLabelHidden value>{children}</FieldLabelHidden>
+        </div>
+      ) : (
+        children
+      )}
     </div>
   );
 }

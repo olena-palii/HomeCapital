@@ -4,7 +4,7 @@ import { dataOf, messageOf, setupTools } from './helpers';
 
 describe('McpTools: status and switches', () => {
   it('get_status tells the open database, the version, and what each switch allows', async () => {
-    const { tools } = setupTools({ rules: 'write', reports: 'off' }, true);
+    const { tools } = setupTools({ formats: 'read', reports: 'off' }, true);
 
     expect(await dataOf(tools.call('get_status', {}))).toEqual({
       open: true,
@@ -53,6 +53,21 @@ describe('McpTools: tables', () => {
     expect(
       ((await dataOf(setupTools({ tables: 'off' }).tools.call('list_tables', {}))) as { tables: unknown[] }).tables,
     ).toEqual([]);
+  });
+
+  it('list_tables gives the note on amounts and a sign note on the tables with amounts', async () => {
+    const listed = (await dataOf(setupTools().tools.call('list_tables', {}))) as {
+      amounts: string;
+      tables: { key: string; sign?: string }[];
+    };
+    const signOf = (key: string) => listed.tables.find((table) => table.key === key)?.sign;
+
+    expect(listed.amounts).toMatch(/original_currency/);
+    expect(signOf('transactions')).toMatch(/Bank sign/);
+    expect(signOf('expenses')).toMatch(/refund/);
+    expect(signOf('transfers')).toBe('Never <0.');
+    expect(signOf('balances')).toMatch(/owed/);
+    expect(signOf('categories')).toBeUndefined();
   });
 
   it('read_table answers one page with search, sort, and the total', async () => {

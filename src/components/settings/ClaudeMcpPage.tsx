@@ -46,7 +46,7 @@ export function ClaudeMcpPage({ state, refusal, onChange, onCopy }: ClaudeMcpPro
     <>
       <SettingsGroup id="settings-claude-access" title="What Claude may use">
         {writeRows.map(({ key, label }) => (
-          <SettingsRow key={key} label={label}>
+          <SettingsRow key={key} label={label} halves>
             <ToggleGroup
               type="single"
               label={label}
@@ -57,7 +57,7 @@ export function ClaudeMcpPage({ state, refusal, onChange, onCopy }: ClaudeMcpPro
           </SettingsRow>
         ))}
         {readRows.map(({ key, label }) => (
-          <SettingsRow key={key} label={label}>
+          <SettingsRow key={key} label={label} halves>
             <ToggleGroup
               type="single"
               label={label}
@@ -73,11 +73,10 @@ export function ClaudeMcpPage({ state, refusal, onChange, onCopy }: ClaudeMcpPro
         <div className="flex flex-col gap-3 px-4 py-3">
           <p className="font-body text-text">
             Add this to <span className="font-numeric text-text">{state.config_file}</span> and restart Claude Desktop.
-            Claude reaches your data only while HomeCapital is open. Claude Desktop asks you before each tool Claude uses, unless you allowed it always.
+            Claude reaches your data only while HomeCapital is open. Claude Desktop asks you before each tool Claude
+            uses, unless you allowed it always.
           </p>
-          <pre
-            className="font-numeric overflow-x-auto rounded-md border border-border bg-surface p-3 text-text"
-          >
+          <pre className="font-numeric overflow-x-auto rounded-md border border-border bg-surface p-3 text-text">
             {state.config}
           </pre>
           <div className="flex items-center justify-end gap-3">

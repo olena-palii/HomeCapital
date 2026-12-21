@@ -5,7 +5,7 @@ import { SettingsDialog } from '../../../src/components/settings';
 import type { ClaudeAccess, ClaudeMcpProps } from '../../../src/components/settings';
 import { defaultAppearance } from '../../../src/styles/theme';
 
-const CONFIG = '{\n  "mcpServers": {\n    "home-capital": {}\n  }\n}';
+const CONFIG = '{\n  "mcpServers": {\n    "Home Capital": {}\n  }\n}';
 
 const backups = { state: null, refusal: null, onChange: vi.fn(), onChooseFolder: vi.fn(), onRunNow: vi.fn() };
 
@@ -80,7 +80,7 @@ describe('SettingsDialog, the page Claude MCP', () => {
     const onCopy = vi.fn(() => Promise.resolve(true));
     const settings = await open({ onCopy });
 
-    await expect.element(settings.getByText('"home-capital"', { exact: false })).toBeVisible();
+    await expect.element(settings.getByText('"Home Capital"', { exact: false })).toBeVisible();
     await expect.element(settings.getByText('/Users/me/claude_desktop_config.json')).toBeVisible();
     await settings.getByRole('button', { name: 'Copy' }).click();
 
@@ -104,6 +104,19 @@ describe('SettingsDialog, the page Claude MCP', () => {
     await expect
       .element(screen.getByRole('dialog', { name: 'Settings' }).getByRole('alert'))
       .toHaveTextContent('HomeCapital could not read the settings');
+  });
+
+  it('the switches of all four rows start at one place, with no label above them', async () => {
+    const settings = await open();
+    const rows = ['Classification Rules', 'Statement Formats', 'Other Data Tables', 'Reports'];
+    const offOf = (row: string) =>
+      settings.getByRole('group', { name: row }).getByRole('radio', { name: 'Off' }).element().getBoundingClientRect();
+
+    await expect.element(settings.getByRole('group', { name: 'Reports' }).first()).toBeVisible();
+    expect(new Set(rows.map((row) => Math.round(offOf(row).left))).size).toBe(1);
+    expect(new Set(rows.map((row) => Math.round(offOf(row).top - offOf(row).height))).size).toBe(4);
+    for (const row of rows)
+      expect(settings.getByRole('group', { name: row }).first().element().textContent?.split(row).length).toBe(2);
   });
 
   it('shows a refusal of the app', async () => {

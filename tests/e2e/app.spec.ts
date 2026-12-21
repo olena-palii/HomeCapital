@@ -682,7 +682,7 @@ test('Claude Desktop runs the proxy of the config with the app binary, lists the
   const { mcpServers } = JSON.parse(state.config) as {
     mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
   };
-  const server = mcpServers['home-capital'];
+  const server = mcpServers['Home Capital'];
   const client = new Client({ name: 'e2e', version: '1.0.0' });
   await client.connect(new StdioClientTransport({ command: server.command, args: server.args, env: server.env }));
   try {

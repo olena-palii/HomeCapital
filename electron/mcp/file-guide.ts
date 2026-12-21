@@ -6,45 +6,44 @@ import type { AmountSign, FormatFilter } from '@csv';
 
 const VALUES_OF_KIND: Record<RuleFieldKind, string> = {
   text: 'text',
-  number: 'a number with its sign',
+  number: 'number with sign',
   choice: 'names from its list',
-  date: 'a date YYYY-MM-DD',
+  date: 'YYYY-MM-DD',
 };
 
 const CHOICE_VALUES: Record<string, string> = {
-  institution: 'names of banks and brokers',
-  account: 'objects { institution, account, account_number } as export_rules writes them',
+  institution: 'bank/broker names',
+  account: '{ institution, account, account_number }, as export_rules writes',
 };
 
 const COUNT_TEXT = {
   none: 'no value',
-  one: 'one value',
-  two: 'two values, the smaller or the earlier first',
-  many: 'one value or more',
+  one: '1 value',
+  two: '2 values, smaller/earlier first',
+  many: '1+ values',
 } as const;
 
 const RESULT_TABLES: Record<RuleTable, string> = {
-  expenses: 'An expense. Needs category, the name of an expense category.',
-  incomes: 'An income. Needs income_category, the name of an income category.',
-  taxes: `A tax. tax_type is one of ${taxTypes.join(', ')}; tax_base is one of ${taxBases.join(', ')}. unknown when left out.`,
-  commissions: `A commission. commission_type is one of ${commissionTypes.join(', ')}. unknown when left out.`,
-  dividends: 'A dividend. No values.',
-  transfers: `One side of a transfer: the outgoing side for money out, the incoming side for money in. transfer_type is one of ${ruleTransferTypes.join(', ')}, transfer when left out.`,
-  investments: 'An investment. No values. Fits only trades, transactions with a quantity other than 0.',
-  crypto_investments: 'A crypto investment. No values. Fits only trades, transactions with a quantity other than 0.',
-  debts: `A new debt. debt_direction is one of ${debtDirections.join(', ')} and is required: lent fits only money out, borrowed only money in. debt_deadline_days, a whole number of 0 or more, sets the deadline that many days after the transaction.`,
+  expenses: 'Expense. Needs category (expense category name).',
+  incomes: 'Income. Needs income_category (income category name).',
+  taxes: `Tax. tax_type: ${taxTypes.join('|')}; tax_base: ${taxBases.join('|')}. Missing = unknown.`,
+  commissions: `Commission. commission_type: ${commissionTypes.join('|')}. Missing = unknown.`,
+  dividends: 'Dividend. No values.',
+  transfers: `Transfer side: outgoing for money out, incoming for money in. transfer_type: ${ruleTransferTypes.join('|')}; missing = transfer.`,
+  investments: 'Investment. No values. Only trades (quantity ≠ 0).',
+  crypto_investments: 'Crypto investment. No values. Only trades (quantity ≠ 0).',
+  debts: `New debt. debt_direction required: ${debtDirections.join('|')}; lent only money out, borrowed only money in. debt_deadline_days: whole ≥0, deadline that many days after transaction.`,
 };
 
 const BUILT_IN_KINDS: Record<BuiltInRuleKind, string> = {
-  transfer:
-    'Opposite side of transfer: finds the other side of a transfer. Limits exact_days, close_days, close_percent.',
-  cash: 'Opposite side of cash transfer: the same for a side on a Cash account. Limits exact_days, close_days, close_percent.',
-  refund: 'Refund of operation: finds the purchase money in gives back. Limits exact_days, close_days.',
-  commission: 'Commission of transaction: finds the operation of a fee. Limits close_days, close_percent.',
-  tax: 'Tax withheld of income: finds the income of a tax. Limits exact_days, close_days.',
+  transfer: 'Opposite side of transfer: finds other side. Limits exact_days, close_days, close_percent.',
+  cash: 'Opposite side of cash transfer: same, for side on Cash account. Limits exact_days, close_days, close_percent.',
+  refund: 'Refund of operation: finds purchase a money-in gives back. Limits exact_days, close_days.',
+  commission: 'Commission of transaction: finds operation of a fee. Limits close_days, close_percent.',
+  tax: 'Tax withheld of income: finds income of a tax. Limits exact_days, close_days.',
   vacation:
-    'Vacations: during its periods, adds its category as the first option to every rule that proposes one of its categories. Has category, categories, periods, enabled, and conditions only.',
-  debt: 'Debt repayment: finds the open debt a transaction repays. Limit close_percent.',
+    'Vacations: in its periods, adds its category as first option to every rule proposing one of its categories. Only category, categories, periods, enabled, conditions.',
+  debt: 'Debt repayment: finds open debt a transaction repays. Limit close_percent.',
 };
 
 const operators = Object.fromEntries(
@@ -52,158 +51,150 @@ const operators = Object.fromEntries(
     const kinds = (Object.keys(RULE_OPERATORS) as RuleFieldKind[]).filter((kind) =>
       RULE_OPERATORS[kind].includes(operator),
     );
-    return [operator, `Takes ${COUNT_TEXT[valueCount(operator)]}. For fields of kind ${kinds.join(', ')}.`];
+    return [operator, `${COUNT_TEXT[valueCount(operator)]}. Field kinds: ${kinds.join(', ')}.`];
   }),
 );
 
 const conditionFields = Object.fromEntries(
   Object.entries(RULE_FIELDS).map(([field, spec]) => [
     field,
-    `${spec.label}, kind ${spec.kind}; values are ${CHOICE_VALUES[field] ?? VALUES_OF_KIND[spec.kind]}.`,
+    `${spec.label}, ${spec.kind}; values: ${CHOICE_VALUES[field] ?? VALUES_OF_KIND[spec.kind]}.`,
   ]),
 );
 
 export const RULES_GUIDE = {
-  file: 'A JSON list of rules. A rule fits a transaction when every condition fits; of the rules that fit, only those of the highest priority count. Conditions read the transaction, with the sign of the bank. A rule only proposes: records are made when the user approves, or by auto approval, with the amount above zero in the sign of the table; an expense, a commission, a tax, an income, or a dividend made of money the other way is below zero, a refund, a return, or a reversal. Built-in rules have a kind and keep their name; they are never added or deleted.',
+  file: 'JSON list of rules. Rule fits when all conditions fit; of fitting rules only highest priority counts. Conditions read transaction, bank sign. Rule only proposes: records made on user approval or auto approval, amount ≥0 in sign of table; money the other way = <0 (refund, return, reversal). Built-in rules have kind, keep name, never added/deleted.',
   keys: {
-    name: 'Name of the rule, unique ignoring case. A built-in rule keeps its name.',
-    kind: 'Only on a built-in rule: which one it is, see built_in_kinds. A rule of the user has no kind.',
-    enabled: 'true or false, true when left out. A disabled rule proposes nothing.',
-    conditions: 'List of conditions, all of which must fit. A rule of the user needs one at least.',
-    field: 'Field of the transaction a condition reads, see condition_fields.',
-    operator: 'How a condition compares, see operators.',
-    values: 'Values of a condition, as many as its operator takes.',
-    institution: 'In a value of the field account: the name of the bank or broker of the account.',
-    account: 'In a value of the field account: the name of the account.',
-    account_number: 'In a value of the field account: the account number or IBAN, empty when the account has none.',
-    results: 'List of results of a rule of the user, in the order they are offered. Several results make a Choice.',
-    action: 'create makes a record of table, ignore ignores the transaction and has no table and no values.',
-    table: 'Table of the record a result makes, see result_tables.',
-    category: 'Name of an expense category. In Vacations: the category its option gives.',
-    income_category: 'Name of an income category.',
-    tax_type: 'Type of a tax result.',
-    tax_base: 'Base of a tax result.',
-    commission_type: 'Type of a commission result.',
-    transfer_type: 'Type of a transfer result.',
-    debt_direction: 'Direction of a debt result.',
-    debt_deadline_days: 'Days from the transaction to the deadline of a debt result.',
-    level:
-      'sure or suggestion, suggestion when left out. A rule of several results is always a suggestion. Built-in rules have none.',
+    name: 'Rule name, unique ignoring case. Built-in keeps its name.',
+    kind: 'Built-in only: which one, see built_in_kinds. User rule has none.',
+    enabled: 'Default true. Disabled proposes nothing.',
+    conditions: 'Conditions, all must fit. User rule needs ≥1.',
+    field: 'Transaction field read, see condition_fields.',
+    operator: 'How compared, see operators.',
+    values: 'Condition values, as many as operator takes.',
+    institution: 'In account value: bank/broker name.',
+    account: 'In account value: account name.',
+    account_number: 'In account value: account number/IBAN, empty if none.',
+    results: 'User rule results, in offer order. Several = Choice.',
+    action: 'create: record of table. ignore: ignores transaction, no table, no values.',
+    table: 'Table of record made, see result_tables.',
+    category: 'Expense category name. In Vacations: category of its option.',
+    income_category: 'Income category name.',
+    tax_type: 'Tax result type.',
+    tax_base: 'Tax result base.',
+    commission_type: 'Commission result type.',
+    transfer_type: 'Transfer result type.',
+    debt_direction: 'Debt result direction.',
+    debt_deadline_days: 'Days from transaction to debt deadline.',
+    level: 'sure | suggestion, default suggestion. Several results = always suggestion. Built-ins: none.',
     auto_approve:
-      'true or false, false when left out. Only a sure rule of one result, or a built-in rule but Vacations, approves on its own at the end of an import.',
+      'Default false. Only sure rule of 1 result, or built-in except Vacations, approves itself at end of import.',
     priority:
-      'Whole number, may be negative, 0 when left out. A narrower rule takes a higher one: 100 technical, 50 a type of transaction, 20 a period, 10 one shop of a narrower rule, 0 shops, -10 general rules by bank category.',
-    exact_days: 'Limit of a built-in rule: days within which a match is exact (sure).',
-    close_days: 'Limit of a built-in rule: days within which a match is close (suggestion), not below exact_days.',
-    close_percent: 'Limit of a built-in rule: whole percent from 0 to 100 a close match may differ by.',
-    categories: 'Only in Vacations: names of the expense categories it applies to.',
-    periods: 'Only in Vacations: list of periods, each with date_from and date_to.',
-    date_from: 'First day of a period of Vacations, YYYY-MM-DD, counted.',
-    date_to: 'Last day of a period of Vacations, YYYY-MM-DD, counted.',
+      'Whole, may be <0, default 0. Narrower = higher: 100 technical, 50 transaction type, 20 period, 10 one shop of narrower rule, 0 shops, -10 general by bank category.',
+    exact_days: 'Built-in limit: days for exact (sure) match.',
+    close_days: 'Built-in limit: days for close (suggestion) match, ≥ exact_days.',
+    close_percent: 'Built-in limit: whole % 0-100 a close match may differ.',
+    categories: 'Vacations only: expense category names it applies to.',
+    periods: 'Vacations only: periods, each date_from + date_to.',
+    date_from: 'Vacations period first day, YYYY-MM-DD, included.',
+    date_to: 'Vacations period last day, YYYY-MM-DD, included.',
   },
   condition_fields: conditionFields,
   operators,
   matching:
-    'Text is compared ignoring case and the spaces around it. Numbers are compared at two decimals with the sign of the transaction: amount less than 0 is money out, above 0 money in. between includes both ends. A transaction without the value fits is empty and every negative operator.',
+    'Text: ignoring case and surrounding spaces. Numbers: at 2 decimals, transaction sign: amount <0 out, >0 in. between includes ends. Transaction without the value fits is empty and every negative operator.',
   result_tables: RESULT_TABLES,
   built_in_kinds: BUILT_IN_KINDS,
 };
 
 const SIGNS: Record<AmountSign, string> = {
-  'as-is': 'As is: takes every row, the amount as the file writes it.',
-  absolute: 'Absolute: takes every row, the amount without its minus.',
-  invert:
-    'Invert: takes every row, the sign of the amount turned over (for a file that writes money out without a minus).',
-  negative: 'Only negative: takes only rows below zero, the amount without its minus.',
-  positive: 'Only positive: takes only rows above zero, as written.',
-  'non-negative': 'Non-negative: takes rows of zero or more, as written.',
-  'non-positive': 'Non-positive: takes rows of zero or less, the amount without its minus.',
+  'as-is': 'As is: every row, amount as written.',
+  absolute: 'Absolute: every row, amount without minus.',
+  invert: 'Invert: every row, sign flipped (file writes money out without minus).',
+  negative: 'Only negative: rows <0, amount without minus.',
+  positive: 'Only positive: rows >0, as written.',
+  'non-negative': 'Non-negative: rows ≥0, as written.',
+  'non-positive': 'Non-positive: rows ≤0, amount without minus.',
 };
 
 const FILTERS: Record<FormatFilter['condition'], string> = {
-  'one-of':
-    'The cell of column, without the spaces around it, is exactly one of values; an empty list takes every row.',
-  'not-one-of': 'The cell of column, without the spaces around it, is exactly none of values.',
-  contains: 'The cell of column contains text, ignoring case.',
-  'not-contains': 'The cell of column does not contain text, ignoring case.',
+  'one-of': 'Cell of column, trimmed, exactly one of values; empty list takes every row.',
+  'not-one-of': 'Cell of column, trimmed, exactly none of values.',
+  contains: 'Cell of column contains text, ignoring case.',
+  'not-contains': 'Cell of column lacks text, ignoring case.',
 };
 
 const ROW_ORDERS: Record<RowOrder, string> = {
-  auto: 'Oldest first when the first row is dated before the last, else newest first.',
-  'oldest-first': 'The first row of the file is the oldest.',
-  'newest-first': 'The first row of the file is the newest.',
+  auto: 'Oldest first if first row dated before last, else newest first.',
+  'oldest-first': 'First row = oldest.',
+  'newest-first': 'First row = newest.',
 };
 
 const PAYERS: Record<CommissionPayer, string> = {
-  'this-account': 'This account paid the commission: it is added back to the amount. Meant when left out.',
-  'other-side': 'The other side paid the commission: it is taken out of the amount and not kept.',
+  'this-account': 'This account paid: commission added back to amount. Default.',
+  'other-side': 'Other side paid: commission taken out of amount, not kept.',
 };
 
 export const STEP_FIELDS: Record<string, string> = {
-  date: 'Date of the operation, required.',
-  time: 'Time of the operation, when the file has it in its own column.',
-  original_amount:
-    'Amount of the transaction with the sign of the bank after the sign rule of the step: below zero is money out. Required.',
-  original_currency: 'Currency code; else the currency of the card or of the account.',
+  date: 'Operation date. Required.',
+  time: 'Operation time, if file has own column.',
+  original_amount: 'Transaction amount, bank sign after step sign rule: <0 out. Required.',
+  original_currency: 'Currency code; else currency of card or account.',
   account_id:
-    'Set only: the account of the rows of the step, by name and shown number, or an account of Cash or of a crypto exchange with its institution (Binance - Main).',
-  card_number: 'Mapped only: the card number of the row; the last four digits name the card and its account.',
-  account_number: 'Mapped only: the account number or IBAN of the row, naming its account.',
+    'Set only: account of step rows, by name + shown number, or Cash/crypto exchange account with institution (Binance - Main).',
+  card_number: 'Mapped only: row card number; last 4 digits name card and its account.',
+  account_number: 'Mapped only: row account number/IBAN, names its account.',
   bank_description: 'Description.',
-  bank_transaction_id: 'Transaction ID of the bank.',
+  bank_transaction_id: 'Bank transaction ID.',
   bank_variable_symbol: 'Variable Symbol.',
   bank_constant_symbol: 'Constant Symbol.',
   bank_specific_symbol: 'Specific Symbol.',
   bank_reference: 'Reference.',
-  bank_status: 'Status the bank gives.',
-  bank_direction: 'Direction the bank writes, such as Buy or Sell.',
-  bank_transaction_type: 'Transaction type the bank writes.',
+  bank_status: 'Bank status.',
+  bank_direction: 'Bank direction, e.g. Buy/Sell.',
+  bank_transaction_type: 'Bank transaction type.',
   bank_counterparty: 'Counterparty.',
-  bank_counterparty_account: 'Account number of the counterparty.',
-  bank_original_amount: 'Amount of the purchase or payment in its own currency, needs bank_original_currency.',
+  bank_counterparty_account: 'Counterparty account number.',
+  bank_original_amount: 'Purchase/payment amount in own currency; needs bank_original_currency.',
   bank_original_currency: 'Currency of bank_original_amount.',
-  bank_exchange_rate: 'Exchange rate the bank used.',
-  bank_balance_after: 'Balance of the account after the operation.',
-  bank_category: 'Category the bank gives, such as an MCC code.',
-  bank_commission_amount: 'Commission, may be written with its currency (10,00 USD).',
-  bank_commission_currency: 'Currency of the commission.',
-  bank_commission_type: 'Commission type, such as OUR or SHA.',
-  bank_commission_description: 'Description of the commission.',
-  bank_counterparty_amount: 'Amount the counterparty sent, with its currency.',
+  bank_exchange_rate: 'Bank exchange rate.',
+  bank_balance_after: 'Account balance after operation.',
+  bank_category: 'Bank category, e.g. MCC.',
+  bank_commission_amount: 'Commission, may include currency (10,00 USD).',
+  bank_commission_currency: 'Commission currency.',
+  bank_commission_type: 'Commission type, e.g. OUR/SHA.',
+  bank_commission_description: 'Commission description.',
+  bank_counterparty_amount: 'Amount counterparty sent, with currency.',
   bank_counterparty_currency: 'Currency of bank_counterparty_amount.',
-  bank_external_commission: 'Commission taken on the way, kept as text.',
-  bank_asset: 'Asset of a trade or dividend, such as a ticker.',
-  bank_quantity:
-    'Quantity of a trade; a step that maps it reads trades, each needs a quantity other than 0 and an asset.',
-  bank_price: 'Price of a trade.',
+  bank_external_commission: 'Commission taken on the way, as text.',
+  bank_asset: 'Trade/dividend asset, e.g. ticker.',
+  bank_quantity: 'Trade quantity; step mapping it reads trades, each needs quantity ≠ 0 + asset.',
+  bank_price: 'Trade price.',
 };
 
 export const FORMATS_GUIDE = {
-  file: 'A JSON object { formats: [...] }. A format reads the statement files of one bank or broker: the header names the columns, and each step takes the rows its filters keep and turns them into transactions. One row may be taken by several steps, as both sides of a transfer.',
+  file: 'JSON { formats: [...] }. Format reads statements of one bank/broker: header names columns; each step takes rows its filters keep, makes transactions. One row may be taken by several steps (both transfer sides).',
   keys: {
-    formats: 'List of statement formats.',
-    name: 'Name of the format or of a step, unique among formats.',
-    institution: 'Name of the bank or broker the files are of.',
-    account:
-      'Account of the whole file, by name and shown number (Main 47••••3344). Left out when the rows name their account.',
-    card: 'Card of that account for the whole file, by name, currency, and last four digits (Black UAH •• 0727).',
-    header:
-      'The columns of the file in their order; a file fits the format when its header has the columns the steps use.',
-    steps: 'List of steps.',
-    filters: 'Conditions on the cells of a row that a step takes, all of which must fit; none takes every row.',
-    column: 'A column of the header a filter reads.',
-    condition: 'How a filter compares, see filter_conditions.',
-    values: 'Cells a filter of one-of or not-one-of compares with.',
-    text: 'Text a filter of contains or not-contains looks for.',
-    columns: 'Object from a column of the header to the field of the transaction it fills, see step_fields.',
-    fixed:
-      'Object from a field of the transaction to the value set by hand for every row of the step, see step_fields.',
-    sign: 'Which rows a step takes by the sign of the amount, and how the amount is stored, see signs.',
+    formats: 'Statement formats.',
+    name: 'Format or step name; format names unique.',
+    institution: 'Bank/broker name of the files.',
+    account: 'Account of whole file, name + shown number (Main 47••••3344). Omitted when rows name account.',
+    card: 'Card of that account for whole file: name, currency, last 4 (Black UAH •• 0727).',
+    header: 'File columns in order; file fits when header has columns steps use.',
+    steps: 'Steps.',
+    filters: 'Row conditions, all must fit; none = every row.',
+    column: 'Header column a filter reads.',
+    condition: 'How filter compares, see filter_conditions.',
+    values: 'Cells one-of/not-one-of compares with.',
+    text: 'Text contains/not-contains looks for.',
+    columns: 'Header column → transaction field it fills, see step_fields.',
+    fixed: 'Transaction field → value set for every step row, see step_fields.',
+    sign: 'Rows taken by amount sign + how amount stored, see signs.',
     amount_includes_commission:
-      'true when the amount of the file includes the commission; the step must map bank_commission_amount. Written only when true.',
-    commission_paid_by: 'Who paid the included commission, see commission_payers. Written only for other-side.',
-    time_zone: 'Time zone of the times of the file, such as Europe/Prague; UTC when left out.',
-    row_order: 'Which end of the file holds the oldest row, see row_orders; auto when left out.',
+      'true if file amount includes commission; step must map bank_commission_amount. Written only if true.',
+    commission_paid_by: 'Who paid included commission, see commission_payers. Written only for other-side.',
+    time_zone: 'Time zone of file times, e.g. Europe/Prague. Default UTC.',
+    row_order: 'Which end holds oldest row, see row_orders. Default auto.',
   },
   filter_conditions: FILTERS,
   signs: SIGNS,

@@ -13,7 +13,7 @@ export const AREA_TITLES: Record<McpArea, string> = {
   reports: 'Reports',
 };
 
-const DEFAULTS: McpAccess = { rules: 'read', formats: 'read', tables: 'read', reports: 'read' };
+const DEFAULTS: McpAccess = { rules: 'write', formats: 'write', tables: 'read', reports: 'read' };
 
 const CHOICES: Record<McpArea, readonly string[]> = {
   rules: ['off', 'read', 'write'],
@@ -37,14 +37,7 @@ export class McpSettings {
   constructor(private readonly file: SettingsFile) {}
 
   state(): McpAccess {
-    const stored = this.file.read();
-    const section = typeof stored === 'object' && stored !== null ? (stored as Record<string, unknown>) : {};
-    return Object.fromEntries(
-      areas.map((area) => {
-        const value = section[area];
-        return [area, typeof value === 'string' && CHOICES[area].includes(value) ? value : DEFAULTS[area]];
-      }),
-    ) as McpAccess;
+    return { ...DEFAULTS, ...this.chosen() };
   }
 
   update(patch: Partial<McpAccess>): Result<McpAccess> {
@@ -53,9 +46,20 @@ export class McpSettings {
       if (value !== undefined && !CHOICES[area].includes(value))
         return { ok: false, issues: [{ field: area, message: `${AREA_TITLES[area]} can be ${CHOICE_TEXT[area]}` }] };
     }
-    const next = { ...this.state(), ...patch };
-    this.file.write(next);
-    return { ok: true, data: next };
+    const chosen = { ...this.chosen(), ...patch };
+    this.file.write(chosen);
+    return { ok: true, data: { ...DEFAULTS, ...chosen } };
+  }
+
+  private chosen(): Partial<McpAccess> {
+    const stored = this.file.read();
+    const section = typeof stored === 'object' && stored !== null ? (stored as Record<string, unknown>) : {};
+    return Object.fromEntries(
+      areas.flatMap((area) => {
+        const value = section[area];
+        return typeof value === 'string' && CHOICES[area].includes(value) ? [[area, value]] : [];
+      }),
+    );
   }
 
   allows(area: McpArea, level: 'read' | 'write'): boolean {

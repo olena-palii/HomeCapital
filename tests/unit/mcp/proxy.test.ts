@@ -136,16 +136,32 @@ describe('MCP proxy', () => {
     expect(readTable?.inputSchema.required).toEqual(['table']);
   });
 
+  it('names the server Home Capital', async () => {
+    const client = await connectedClient(socketPath());
+
+    expect(client.getServerVersion()?.name).toBe('Home Capital');
+  });
+
   it('gives Claude the instructions of the server at the start, while the app is closed', async () => {
     const client = await connectedClient(socketPath());
 
     expect(client.getInstructions()).toBe(INSTRUCTIONS);
   });
 
-  it('the instructions name only tools of the catalog, and name the tools that describe the files', () => {
-    const named = INSTRUCTIONS.match(/\b(?:get|list|read|export|preview|import|restore|describe)_[a-z_]+/g) ?? [];
+  it('the instructions and the descriptions name only tools of the catalog', () => {
+    const texts = [INSTRUCTIONS, ...Object.values(CATALOG).map((tool) => tool.description)];
+    const named = texts.flatMap(
+      (text) => text.match(/\b(?:get|list|read|export|preview|import|restore|describe)_[a-z_]+/g) ?? [],
+    );
 
     expect(named.filter((name) => !(name in CATALOG))).toEqual([]);
-    expect(named).toEqual(expect.arrayContaining(['describe_rules_file', 'describe_statement_formats_file']));
+    expect(named).toContain('get_status');
+  });
+
+  it('each import names the export, the guide, and the preview to use before it', () => {
+    expect(CATALOG.import_rules.description).toMatch(/export_rules.*describe_rules_file.*preview_classification/);
+    expect(CATALOG.import_statement_formats.description).toMatch(
+      /export_statement_formats.*describe_statement_formats_file.*preview_statement_format.*preview_statement_import/,
+    );
   });
 });

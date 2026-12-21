@@ -1,10 +1,9 @@
 import path from 'node:path';
 import type { McpChannels, McpState } from '@ipc';
+import { SERVER_NAME } from './catalog';
 import type { McpSettings } from './settings';
 
 export type ProxyLaunch = { command: string; proxy: string; socket: string };
-
-export const SERVER_NAME = 'home-capital';
 
 export function claudeDesktopConfig({ command, proxy, socket }: ProxyLaunch): string {
   const server = { command, args: [proxy, '--socket', socket], env: { ELECTRON_RUN_AS_NODE: '1' } };

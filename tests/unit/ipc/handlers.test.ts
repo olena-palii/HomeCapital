@@ -377,11 +377,11 @@ describe('the channels of Claude MCP', () => {
     const ipc = newIpc(true, noBackups(), noDemo(), noUpdates(), defaultMcp(path.join(temp.dir, 'settings.json')));
 
     expect(await ipc.call('mcp:state')).toEqual({
-      access: { rules: 'read', formats: 'read', tables: 'read', reports: 'read' },
+      access: { rules: 'write', formats: 'write', tables: 'read', reports: 'read' },
       config: JSON.stringify(
         {
           mcpServers: {
-            'home-capital': {
+            'Home Capital': {
               command: '/Applications/Home Capital.app/Contents/MacOS/Home Capital',
               args: ['/proxy.js', '--socket', '/mcp.sock'],
               env: { ELECTRON_RUN_AS_NODE: '1' },
@@ -393,8 +393,8 @@ describe('the channels of Claude MCP', () => {
       ),
       config_file: '/claude_desktop_config.json',
     });
-    const updated = unwrap((await ipc.call('mcp:update', { rules: 'write' })) as Result<{ access: object }>);
-    expect(updated.access).toMatchObject({ rules: 'write' });
+    const updated = unwrap((await ipc.call('mcp:update', { rules: 'off' })) as Result<{ access: object }>);
+    expect(updated.access).toMatchObject({ rules: 'off' });
   });
 
   it('mcp:update returns a refusal unchanged', async () => {

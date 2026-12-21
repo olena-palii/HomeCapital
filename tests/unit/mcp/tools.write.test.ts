@@ -61,7 +61,7 @@ describe('McpTools: writes', () => {
   });
 
   it('a write tool with Read only answers the switch error and writes nothing', async () => {
-    const { tools, services, written } = setupTools();
+    const { tools, services, written } = setupTools({ rules: 'read', formats: 'read' });
     unwrap(services.rules.importFile(JSON.stringify([ignoreFileRule('Kept')]), { replace: true }));
 
     expect(await messageOf(tools.call('import_rules', { rules_json: JSON.stringify([]) }))).toBe(
