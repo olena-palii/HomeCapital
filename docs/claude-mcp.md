@@ -73,8 +73,7 @@ these docs.
 - [ ] The instructions say: start with Get status; read amounts by their sign (below zero is money out) and their
       currency, a record by its original amount and its amount converted into a default currency; to change rules or
       formats, export, change only what the user asked, preview, and import the whole file; an import replaces
-      everything and keeps a version, which a restore undoes; Claude never gives internal values such as `positions`
-      and `file_rows`, and cannot delete a version.
+      everything and keeps a version, which a restore undoes.
 - [ ] The instructions name only tools the server has.
 - [ ] Describe the rules file explains every key of the rules file of Export, every field of a condition and every
       operator with the values it takes, the values of each table of a result, and the built-in rules. Describe the
@@ -209,4 +208,4 @@ these docs.
 - [ ] A restore keeps the set of before as a version with the source Claude, as Restore does
       ([Versions](versions.md)).
 - [ ] Listing and reading need Read of the row of the kind; a restore needs Write.
-- [ ] Claude cannot delete a version.
+- [ ] There is no tool to delete a version.
