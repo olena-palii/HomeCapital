@@ -197,6 +197,21 @@ describe('VersionService.list: the current set', () => {
   });
 });
 
+describe('VersionService.save', () => {
+  it('keeps the set as it is now as the newest version, and nothing when the newest one equals it', () => {
+    const { services } = setup();
+    unwrap(services.rules.create(ignoreRule('Zero amounts')));
+
+    const saved = unwrap(services.versions.save('rules'));
+
+    const [newest] = versionsOf(services);
+    expect(saved).toEqual({ id: newest.id, added: true });
+    expect(newest).toMatchObject({ source: 'manual', items: 8, current: true });
+    expect(unwrap(services.versions.save('rules'))).toEqual({ id: newest.id, added: false });
+    expect(versionsOf(services)).toHaveLength(1);
+  });
+});
+
 describe('VersionService: versions of the statement formats', () => {
   it('an import of statement formats keeps the formats before and after it', () => {
     const { services } = setup();

@@ -22,6 +22,7 @@ function dialogOf(props: Partial<VersionsDialogProps> = {}) {
       onRestore={() => Promise.resolve(null)}
       onDownload={() => {}}
       onDelete={() => Promise.resolve(null)}
+      onSave={() => Promise.resolve(null)}
       onClose={() => {}}
       {...props}
     />
@@ -109,5 +110,26 @@ describe('VersionsDialog', () => {
     await expect.element(dialog.getByText('No matching records')).toBeVisible();
     await dialog.getByRole('button', { name: 'Clear search and filters' }).click();
     await expect.poll(dates).toEqual([formatDateTime(AT + 60), formatDateTime(AT)]);
+  });
+
+  it('the footer has Cancel, which closes the dialog, and Save Version, which keeps the current rules', async () => {
+    const onSave = vi.fn(() => Promise.resolve(null));
+    const onClose = vi.fn();
+    const changed = versions.map((version) => ({ ...version, current: false }));
+    const screen = await render(dialogOf({ versions: changed, onSave, onClose }));
+    const dialog = screen.getByRole('dialog', { name: 'Versions' });
+
+    await dialog.getByRole('button', { name: 'Save Version' }).click();
+    expect(onSave).toHaveBeenCalledTimes(1);
+    await dialog.getByRole('button', { name: 'Cancel' }).click();
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('Save Version is disabled while the newest version is the current rules', async () => {
+    const screen = await render(dialogOf());
+
+    await expect
+      .element(screen.getByRole('dialog', { name: 'Versions' }).getByRole('button', { name: 'Save Version' }))
+      .toBeDisabled();
   });
 });

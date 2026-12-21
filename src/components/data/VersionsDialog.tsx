@@ -2,7 +2,17 @@ import { useState } from 'react';
 import { CircleAlert, CircleCheck, Download, RotateCcw, Trash2 } from 'lucide-react';
 import { classes } from '../../styles/classes';
 import { countOf, formatDateTime, formatSize } from '../../format/formatters';
-import { AlertDialog, Button, Dialog, DialogBody, MessageBox, RowIconButton, SearchField, Tooltip } from '../base';
+import {
+  AlertDialog,
+  Button,
+  Dialog,
+  DialogBody,
+  DialogFooter,
+  MessageBox,
+  RowIconButton,
+  SearchField,
+  Tooltip,
+} from '../base';
 import { DataTable } from './DataTable';
 import { ConfirmDeleteDialog } from './DeleteDialogs';
 import type { Column } from './types';
@@ -24,6 +34,7 @@ export type VersionsDialogProps = {
   onRestore: (id: number) => Promise<string | null>;
   onDownload: (id: number) => void;
   onDelete: (id: number) => Promise<string | null>;
+  onSave: () => Promise<string | null>;
   onClose: () => void;
 };
 
@@ -80,8 +91,14 @@ export function VersionsDialog({
   onRestore,
   onDownload,
   onDelete,
+  onSave,
   onClose,
 }: VersionsDialogProps) {
+  const saving = useSave(async () => {
+    const error = await onSave();
+    return error === null ? null : { fields: {}, message: error };
+  });
+  const newestIsCurrent = versions[0]?.current ?? false;
   const [restoring, setRestoring] = useState<VersionRow | null>(null);
   const [deleting, setDeleting] = useState<VersionRow | null>(null);
   const [search, setSearch] = useState('');
@@ -137,8 +154,13 @@ export function VersionsDialog({
     },
   ];
   return (
-    <Dialog title="Versions" size="wide" onClose={onClose}>
+    <Dialog title="Versions" size="wide" onClose={onClose} busy={saving.saving}>
       <DialogBody>
+        {saving.message && (
+          <MessageBox kind="error" className="mb-3">
+            {saving.message}
+          </MessageBox>
+        )}
         <div className="mb-3 flex items-center justify-between gap-4">
           <SearchField value={search} onChange={setSearch} className="w-64" />
           {versions.length > 0 && <p className="font-body text-text-muted">Total size: {formatSize(totalSize)}</p>}
@@ -152,6 +174,14 @@ export function VersionsDialog({
           onClearFilters={search === '' ? undefined : () => setSearch('')}
         />
       </DialogBody>
+      <DialogFooter>
+        <Button variant="secondary" onClick={onClose} disabled={saving.saving}>
+          Cancel
+        </Button>
+        <Button variant="primary" onClick={() => void saving.save()} disabled={saving.saving || newestIsCurrent}>
+          {saving.saving ? 'Saving...' : 'Save Version'}
+        </Button>
+      </DialogFooter>
       {restoring && (
         <RestoreDialog
           version={restoring}

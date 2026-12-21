@@ -9,6 +9,7 @@ saved as a file.
 ## Capabilities
 
 - [Keeping a version](#keeping-a-version): what an import keeps, and when it keeps nothing
+- [Save Version](#save-version): keep the current set by hand, before trying a change
 - [Restore](#restore): bring back the whole set of a version
 - [Download JSON](#download-json): save a version as a file
 - [Delete](#delete): remove a version for good
@@ -26,8 +27,8 @@ saved as a file.
 - [ ] The source of a version is Manual for an import or a restore the user made in the app. Claude is kept for
       those Claude will make through the app; until then every version is Manual.
 - [ ] Versions are kept until the user deletes them; there is no limit on their number or size.
-- [ ] Editing, adding, or deleting a rule or a format on its page keeps no version. The next import or restore keeps
-      the set as it is then, so those edits are kept too.
+- [ ] Editing, adding, or deleting a rule or a format on its page keeps no version by itself. Save Version, the next
+      import, or the next restore keeps the set as it is then, so those edits are kept too.
 - [ ] A version equal to the latest version of its kind is not kept again.
 - [ ] Remove All Data deletes the versions. Export All Data does not write them. A backup holds them, as it holds
       the whole database ([Data storage](data-storage.md)).
@@ -52,6 +53,23 @@ saved as a file.
 - [ ] Two imports one after the other keep three versions, not four: the set after the first is the set before the
       second.
 - [ ] The rules of a new database, of the demo, and of the seed keep no version.
+
+---
+
+### Save Version
+
+**Purpose.** Keep the current set before changing it by hand, so it can be brought back after a try.
+
+**Workflow.**
+
+1. User opens Versions and clicks Save Version.
+2. The app keeps the rules or the formats as they are now as the newest version, with the source Manual.
+3. The list shows it on top, marked as the same as the current set.
+
+**Rules.**
+
+- [ ] Save Version is disabled while the newest version is the same as the current set: it would keep nothing.
+- [ ] A failure is shown in the dialog, and no version is kept.
 
 ---
 

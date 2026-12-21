@@ -65,7 +65,7 @@ export const methods = {
   statements: [],
   statementImports: ['list', 'get', 'choices', 'relations', 'export', 'updatePeriod', 'undoCounts', 'batchDelete'],
   statementFormats: ['list', 'all', 'get', 'create', 'update', 'batchDelete', 'exportFile', 'importFile'],
-  versions: ['list', 'download', 'restore', 'delete'],
+  versions: ['list', 'save', 'download', 'restore', 'delete'],
   fees: ['of', 'candidates', 'records', 'link', 'unlink', 'counts'],
   refunds: ['of', 'candidates', 'link', 'unlink'],
   transactionLinks: ['records', 'defaults', 'create', 'split', 'of'],

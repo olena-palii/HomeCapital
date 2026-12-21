@@ -891,6 +891,27 @@ describe('Classification Rules page', () => {
     await expect.poll(() => list.mock.calls.length).toBeGreaterThan(1);
   });
 
+  it('Save Version in Versions keeps the current rules and lists the versions again', async () => {
+    const versionsList = vi.fn<Api['versions']['list']>(() =>
+      Promise.resolve({
+        versions: [
+          { id: 4, kind: 'rules', created_at: 1_773_576_000, source: 'manual', items: 9, size: 2048, current: false },
+        ],
+        total_size: 2048,
+      }),
+    );
+    const save = vi.fn<Api['versions']['save']>(() => Promise.resolve({ ok: true, data: { id: 5, added: true } }));
+    installApi({}, undefined, { versions: { list: versionsList, save } });
+    const screen = await render(<ClassificationRulesPage />);
+    await expect.element(screen.getByText('Silpo groceries')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Versions' }).click();
+    await screen.getByRole('dialog', { name: 'Versions' }).getByRole('button', { name: 'Save Version' }).click();
+
+    await expect.poll(() => versionsList.mock.calls.length).toBe(2);
+    expect(save).toHaveBeenCalledWith('rules');
+  });
+
   it('Import JSON of a file with stored names asks first, naming them, and sends replace on Replace', async () => {
     const importFile = vi.fn<Api['rules']['importFile']>((_text, options) =>
       Promise.resolve({

@@ -597,6 +597,7 @@ export function RecordDialogsPage() {
           onRestore={() => later('Category "Pets" is not found')}
           onDownload={() => undefined}
           onDelete={() => later(null)}
+          onSave={() => later(null)}
           onClose={close}
         />
       )}

@@ -23,6 +23,8 @@ export type VersionDto = {
 
 export type VersionList = { versions: VersionDto[]; total_size: number };
 
+export type SavedVersion = { id: number; added: boolean };
+
 export type SkippedItem = { name: string; message: string };
 
 export type VersionRestore = { items: number; failed: SkippedItem[]; saved_version: number | null };
@@ -69,10 +71,10 @@ export class VersionStore {
     private readonly now: () => Date = () => new Date(),
   ) {}
 
-  take(kind: VersionKind, content: string, source: VersionSource): number {
+  take(kind: VersionKind, content: string, source: VersionSource): SavedVersion {
     const hash = hashOf(content);
     const [latest] = this.list(kind);
-    if (latest?.hash === hash) return latest.id;
+    if (latest?.hash === hash) return { id: latest.id, added: false };
     const { inserted } = this.table.insert([
       {
         kind,
@@ -84,7 +86,7 @@ export class VersionStore {
         created_at: Math.floor(this.now().getTime() / 1000),
       },
     ]);
-    return inserted[0].id;
+    return { id: inserted[0].id, added: true };
   }
 
   list(kind: VersionKind): VersionListRow[] {
@@ -124,6 +126,10 @@ export class VersionService {
     };
   }
 
+  save(kind: VersionKind, source: VersionSource = 'manual'): Result<SavedVersion> {
+    return { ok: true, data: this.store.take(kind, this.sets[kind].toFile(), source) };
+  }
+
   file(id: number): Result<string> {
     const version = this.store.find(id);
     return version ? { ok: true, data: version.content } : { ok: false, issues: [{ message: errorNotFound(id) }] };
@@ -151,7 +157,7 @@ export class VersionService {
       const changed = set.toFile() !== before;
       return {
         ok: true,
-        data: { ...replaced.data, saved_version: changed ? this.store.take(version.kind, before, source) : null },
+        data: { ...replaced.data, saved_version: changed ? this.store.take(version.kind, before, source).id : null },
       };
     });
   }

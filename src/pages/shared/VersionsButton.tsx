@@ -39,6 +39,11 @@ export function VersionsButton({ kind, noun, onRestored }: VersionsButtonProps) 
             if (result.ok) await load();
             return errorOf(result);
           }}
+          onSave={async () => {
+            const result = await window.api.versions.save(kind);
+            if (result.ok) await load();
+            return errorOf(result);
+          }}
           onClose={() => setList(null)}
         />
       )}
