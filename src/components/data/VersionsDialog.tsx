@@ -2,17 +2,7 @@ import { useState } from 'react';
 import { CircleAlert, CircleCheck, Download, RotateCcw, Trash2 } from 'lucide-react';
 import { classes } from '../../styles/classes';
 import { countOf, formatDateTime, formatSize } from '../../format/formatters';
-import {
-  AlertDialog,
-  Button,
-  Dialog,
-  DialogBody,
-  DialogFooter,
-  MessageBox,
-  RowIconButton,
-  SearchField,
-  Tooltip,
-} from '../base';
+import { AlertDialog, Button, Dialog, DialogFooter, MessageBox, RowIconButton, SearchField, Tooltip } from '../base';
 import { DataTable } from './DataTable';
 import { ConfirmDeleteDialog } from './DeleteDialogs';
 import type { Column } from './types';
@@ -155,25 +145,27 @@ export function VersionsDialog({
   ];
   return (
     <Dialog title="Versions" size="wide" onClose={onClose} busy={saving.saving}>
-      <DialogBody>
+      <div className="flex min-h-0 flex-col px-6 py-4">
         {saving.message && (
-          <MessageBox kind="error" className="mb-3">
+          <MessageBox kind="error" className="mb-3 shrink-0">
             {saving.message}
           </MessageBox>
         )}
-        <div className="mb-3 flex items-center justify-between gap-4">
+        <div className="mb-3 flex shrink-0 items-center justify-between gap-4">
           <SearchField value={search} onChange={setSearch} className="w-64" />
           {versions.length > 0 && <p className="font-body text-text-muted">Total size: {formatSize(totalSize)}</p>}
         </div>
-        <DataTable
-          label="Versions"
-          columns={columns}
-          rows={shown}
-          onSortChange={() => undefined}
-          total={shown.length}
-          onClearFilters={search === '' ? undefined : () => setSearch('')}
-        />
-      </DialogBody>
+        <div className="min-h-0 overflow-y-auto">
+          <DataTable
+            label="Versions"
+            columns={columns}
+            rows={shown}
+            onSortChange={() => undefined}
+            total={shown.length}
+            onClearFilters={search === '' ? undefined : () => setSearch('')}
+          />
+        </div>
+      </div>
       <DialogFooter>
         <Button variant="secondary" onClick={onClose} disabled={saving.saving}>
           Cancel

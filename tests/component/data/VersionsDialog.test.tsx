@@ -1,10 +1,11 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { VersionsDialog } from '../../../src/components/data';
 import type { VersionsDialogProps } from '../../../src/components/data';
 import { formatDateTime } from '../../../src/format/formatters';
 import { tokenColor } from '../token-color';
 import { shownTooltip } from '../tooltip';
+import { defaultTestViewport, viewportOfOpeningAppWindow } from '../viewport';
 
 const AT = Math.floor(new Date(2026, 2, 15, 12, 30).getTime() / 1000);
 
@@ -131,5 +132,34 @@ describe('VersionsDialog', () => {
     await expect
       .element(screen.getByRole('dialog', { name: 'Versions' }).getByRole('button', { name: 'Save Version' }))
       .toBeDisabled();
+  });
+
+  it('with many versions only the table scrolls: the search and the total stay in place', async () => {
+    await viewportOfOpeningAppWindow();
+    onTestFinished(defaultTestViewport);
+    const many = Array.from({ length: 30 }, (_, index) => ({
+      id: index + 1,
+      created_at: AT + index * 60,
+      source: 'manual' as const,
+      items: 5,
+      size: 1024,
+      current: false,
+    }));
+    const screen = await render(dialogOf({ versions: many }));
+    const dialog = screen.getByRole('dialog', { name: 'Versions' });
+    await expect.element(dialog.getByRole('table')).toBeVisible();
+
+    const scrolling = (from: Element): Element[] => {
+      const found: Element[] = [];
+      for (let node: Element | null = from; node && node !== dialog.element(); node = node.parentElement) {
+        const { overflowY } = getComputedStyle(node);
+        if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) found.push(node);
+      }
+      return found;
+    };
+    const [box] = scrolling(dialog.getByRole('table').element());
+    expect(box).toBeDefined();
+    expect(box.contains(dialog.getByRole('textbox', { name: 'Search' }).element())).toBe(false);
+    expect(box.contains(dialog.getByText(/Total size/).element())).toBe(false);
   });
 });
