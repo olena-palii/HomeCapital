@@ -40,7 +40,7 @@ stock prices, and its own updates.
 
 Download the installer from [releases](https://github.com/olena-palii/HomeCapital/releases).
 
-The app is not signed. macOS: System Settings → Privacy & Security → Open Anyway. Windows: More info → Run anyway.
+The app is not signed with a certificate of Apple or Microsoft. macOS: System Settings → Privacy & Security → Open Anyway. Windows: More info → Run anyway.
 
 ## Development
 
