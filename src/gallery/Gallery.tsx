@@ -2,7 +2,15 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { IconButton, Select, Switch, ToggleGroup } from '../components/base';
 import { SettingsDialog } from '../components/settings';
-import type { BackupsProps, BackupsState, UpdatesProps, UpdatesState, UpdatesStatus } from '../components/settings';
+import type {
+  BackupsProps,
+  BackupsState,
+  ClaudeAccess,
+  ClaudeMcpProps,
+  UpdatesProps,
+  UpdatesState,
+  UpdatesStatus,
+} from '../components/settings';
 import { classes, focusRingInside } from '../styles/classes';
 import { chartPaletteOptions, darkThemes, lightThemes, shownCharts, shownKind } from '../styles/theme';
 import type { DarkTheme, LightTheme, ThemeSwatch } from '../styles/theme';
@@ -46,6 +54,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   const { appearance, setAppearance } = useAppearance();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const backups = useGalleryBackups();
+  const claude = useGalleryClaude();
   const updates = useGalleryUpdates();
   const setTheme = (theme: LightTheme | DarkTheme) => {
     const light = lightThemes.find((option) => option.value === theme)?.value;
@@ -112,6 +121,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             appearance={appearance}
             onAppearanceChange={setAppearance}
             backups={backups}
+            claude={claude}
             updates={updates}
             onClose={() => setSettingsOpen(false)}
           />
@@ -179,6 +189,43 @@ const galleryBackups: BackupsState = {
     message: 'folder not found',
   },
 };
+
+const GALLERY_CLAUDE_CONFIG = JSON.stringify(
+  {
+    mcpServers: {
+      'home-capital': {
+        command: '/Applications/Home Capital.app/Contents/MacOS/Home Capital',
+        args: [
+          '/Applications/Home Capital.app/Contents/Resources/app.asar.unpacked/dist-electron/mcp-proxy.mjs',
+          '--socket',
+          '/Users/me/Library/Application Support/home-capital/mcp.sock',
+        ],
+        env: { ELECTRON_RUN_AS_NODE: '1' },
+      },
+    },
+  },
+  null,
+  2,
+);
+
+function useGalleryClaude(): ClaudeMcpProps {
+  const [access, setAccess] = useState<ClaudeAccess>({
+    rules: 'read',
+    formats: 'read',
+    tables: 'read',
+    reports: 'read',
+  });
+  return {
+    state: {
+      access,
+      config: GALLERY_CLAUDE_CONFIG,
+      config_file: '/Users/me/Library/Application Support/Claude/claude_desktop_config.json',
+    },
+    refusal: null,
+    onChange: (patch) => setAccess((shown) => ({ ...shown, ...patch })),
+    onCopy: () => Promise.resolve(true),
+  };
+}
 
 type GalleryUpdate = UpdatesStatus | 'ready-installer';
 

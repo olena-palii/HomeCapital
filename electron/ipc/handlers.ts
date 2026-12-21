@@ -2,7 +2,7 @@ import type { IpcMainInvokeEvent } from 'electron';
 import type { Services } from '@services';
 import { log } from '@logger';
 import { methods } from './contract';
-import type { BackupChannels, DemoChannels, MethodName, ServiceName, UpdateChannels } from './contract';
+import type { BackupChannels, DemoChannels, McpChannels, MethodName, ServiceName, UpdateChannels } from './contract';
 
 export type Handle = (channel: string, fn: (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown) => void;
 
@@ -13,8 +13,9 @@ export function registerHandlers(
   backups: BackupChannels,
   demo: DemoChannels,
   updates: UpdateChannels,
+  mcp: McpChannels,
 ): string[] {
-  const reachable = { ...services, backups, demo, updates };
+  const reachable = { ...services, backups, demo, updates, mcp };
   const channels: string[] = [];
   for (const [name, names] of Object.entries(methods) as [ServiceName, readonly string[]][]) {
     const service = reachable[name] as unknown as Record<string, (...args: unknown[]) => unknown>;

@@ -711,6 +711,17 @@ Under the groups, **Back up now** (secondary) makes a scheduled backup at once; 
 
 A scheduled backup is the file `home-capital-auto-YYYY-MM-DD-HHmmss-<version>.db`, written as File → Create Backup... writes one, and restored by File → Restore Backup.... It never replaces a file: when one of that name is already in the folder, the attempt fails with `a file named <name> is already in the folder`. After a backup succeeds, the files of the folder named `grand-capital-auto-*.db` beyond Keep are deleted, oldest first; no other file of the folder is touched. A backup that fails deletes nothing, stays due, and is tried again at the next check. While Settings are closed, each failed attempt shows a [toast](#2-components) with a `TriangleAlert` icon in `warning`, `Scheduled backup failed: <reason>`, and **Open Settings**, which opens Settings on Backups. While Settings are open, a failure shows no toast: Status and the result of Back up now show it. A backup that succeeds shows no toast.
 
+**Claude MCP** (`Bot`): what Claude Desktop may read and change through the app, and how to connect it ([Claude MCP](claude-mcp.md)). The switches are kept on the computer (`settings.json` in the folder of the app), never in the database. A new install has every row on Read.
+
+| Group               | Setting              | Control                                       | Behavior                                                                                                    |
+| ------------------- | -------------------- | --------------------------------------------- | ----------------------------------------------------------------------------------------------------------- |
+| What Claude may use | Classification Rules | Toggle group, single choice: Off, Read, Write | Write includes Read: export, previews, and versions, plus replacing the rules and restoring their versions. |
+| What Claude may use | Statement Formats    | Toggle group, single choice: Off, Read, Write | The same for the statement formats.                                                                         |
+| What Claude may use | Other Data Tables    | Toggle group, single choice: Off, Read        | Every other table, page by page; the previews that answer transactions need it too.                         |
+| What Claude may use | Reports              | Toggle group, single choice: Off, Read        | The summaries of the report pages.                                                                          |
+
+**Add to Claude Desktop**, a group without rows: the text `Add this to <file> and restart Claude Desktop. Claude reaches your data only while HomeCapital is open. Claude Desktop asks you before each tool Claude uses, unless you allowed it always.`, with the file of Claude Desktop in Numeric style; under it the config of this install in Numeric style on a `surface` block with a `border` line, which scrolls sideways when it is wider; under it, at the right, **Copy** (secondary), which copies the config and shows `Copied` (or `Not copied`) in `text-muted` to its left. A refused change shows its reason in an error [message box](#22-message-boxes) between the groups, and the setting stays as it was.
+
 ### 3.6 Demo
 
 The demo is a database of invented data of its own, opened from File → Open Demo and left by File → Open My Data ([Data storage](data-storage.md#demo)).

@@ -156,9 +156,15 @@ export const methods = {
   backups: ['state', 'update', 'chooseFolder', 'runNow'],
   demo: ['state', 'open', 'openOwn', 'remove', 'dismissWelcome'],
   updates: ['state', 'check', 'setAutomatic', 'install', 'openReleaseNotes'],
+  mcp: ['state', 'update'],
 } as const satisfies { [N in keyof Reachable]: readonly (keyof Reachable[N])[] };
 
-export type Reachable = Services & { backups: BackupChannels; demo: DemoChannels; updates: UpdateChannels };
+export type Reachable = Services & {
+  backups: BackupChannels;
+  demo: DemoChannels;
+  updates: UpdateChannels;
+  mcp: McpChannels;
+};
 
 type Methods = typeof methods;
 
@@ -206,6 +212,20 @@ export type DemoChannels = {
   openOwn(): void;
   remove(): Result<void>;
   dismissWelcome(): void;
+};
+
+export type McpAccess = {
+  rules: 'off' | 'read' | 'write';
+  formats: 'off' | 'read' | 'write';
+  tables: 'off' | 'read';
+  reports: 'off' | 'read';
+};
+
+export type McpState = { access: McpAccess; config: string; config_file: string };
+
+export type McpChannels = {
+  state(): McpState;
+  update(patch: Partial<McpAccess>): Result<McpState>;
 };
 
 export type UpdateStatus = 'not-packaged' | 'idle' | 'checking' | 'latest' | 'downloading' | 'ready' | 'failed';

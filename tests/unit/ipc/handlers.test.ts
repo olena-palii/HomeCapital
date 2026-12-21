@@ -12,7 +12,7 @@ import { INIT, tempFolder } from '../db/files';
 import { DemoDatabase, demoChannels } from '../../../electron/demo/demo-database';
 import { AppUpdates, updateChannels } from '../../../electron/app-updates';
 import { FakeUpdater } from '../app-updates/fake-updater';
-import { newIpc, newServices, noBackups, noDemo, noUpdates } from './helpers';
+import { defaultMcp, newIpc, newServices, noBackups, noDemo, noUpdates } from './helpers';
 
 describe('registerHandlers', () => {
   it('categories:list returns the same result as the service', async () => {
@@ -30,6 +30,7 @@ describe('registerHandlers', () => {
       noBackups(),
       noDemo(),
       noUpdates(),
+      defaultMcp(),
     );
     expect(returned).toEqual(registered);
     expect(returned.length).toBeGreaterThan(0);
@@ -222,6 +223,7 @@ describe('registerHandlers', () => {
         'files:savePng',
         ...['state', 'update', 'chooseFolder', 'runNow'].map((m) => `backups:${m}`),
         ...['state', 'open', 'openOwn', 'remove', 'dismissWelcome'].map((m) => `demo:${m}`),
+        ...['state', 'update'].map((m) => `mcp:${m}`),
         ...['state', 'check', 'setAutomatic', 'install', 'openReleaseNotes'].map((m) => `updates:${m}`),
       ].sort(),
     );
@@ -365,6 +367,47 @@ describe('the channels of the scheduled backups', () => {
       ok: false,
       issues: [{ message: 'Choose a folder first' }],
     });
+  });
+});
+
+describe('the channels of Claude MCP', () => {
+  const temp = tempFolder();
+
+  it('mcp:state answers the switches and the Claude Desktop config, and mcp:update changes the switches', async () => {
+    const ipc = newIpc(true, noBackups(), noDemo(), noUpdates(), defaultMcp(path.join(temp.dir, 'settings.json')));
+
+    expect(await ipc.call('mcp:state')).toEqual({
+      access: { rules: 'read', formats: 'read', tables: 'read', reports: 'read' },
+      config: JSON.stringify(
+        {
+          mcpServers: {
+            'home-capital': {
+              command: '/Applications/Home Capital.app/Contents/MacOS/Home Capital',
+              args: ['/proxy.js', '--socket', '/mcp.sock'],
+              env: { ELECTRON_RUN_AS_NODE: '1' },
+            },
+          },
+        },
+        null,
+        2,
+      ),
+      config_file: '/claude_desktop_config.json',
+    });
+    const updated = unwrap((await ipc.call('mcp:update', { rules: 'write' })) as Result<{ access: object }>);
+    expect(updated.access).toMatchObject({ rules: 'write' });
+  });
+
+  it('mcp:update returns a refusal unchanged', async () => {
+    const ipc = newIpc(true, noBackups(), noDemo(), noUpdates(), defaultMcp(path.join(temp.dir, 'other.json')));
+
+    expect(await ipc.call('mcp:update', { reports: 'write' })).toEqual({
+      ok: false,
+      issues: [{ field: 'reports', message: 'Reports can be off or read' }],
+    });
+  });
+
+  it('the channels of Claude MCP refuse a sender that is not the app page', async () => {
+    await expect(newIpc(false).call('mcp:state')).rejects.toThrow('Untrusted IPC sender');
   });
 });
 

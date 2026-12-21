@@ -71,6 +71,13 @@ Hooks run only on Claude Code commands, not on git commands typed by hand.
 - **E2E** (`tests/e2e/`, Playwright): the built app with a fresh data and logs folder and a hidden window, the whole
   chain renderer → preload → main → service. Smoke tests and main flows, not every UI state.
 
+## Claude MCP in development
+
+`npx vite build` builds the MCP proxy, `dist-electron/mcp-proxy.mjs`, after the main bundle. A development run shows in
+Settings > Claude MCP a config with the Electron binary of `node_modules` and the socket of its own data folder (in the
+temp folder when the path of `.dev-data` is too long for a socket), so Claude Desktop can be pointed at a worktree.
+The e2e test of the proxy runs it the same way ([Claude MCP](claude-mcp.md)).
+
 ## How it is built
 
 Written with AI coding agents ([Claude Code](https://claude.com/claude-code)) in small releases, each with a design, a

@@ -10,6 +10,10 @@ import type { DatabasePaths, DrizzleDB, LaunchChoice, LaunchProblem } from '@db'
 import { loadSeeds } from '@db/seed';
 import { createServices, startServices, stopServices } from '@services';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
+import { claudeDesktopConfigFile, mcpChannels } from './mcp/channels';
+import { McpSettings } from './mcp/settings';
+import { McpSocket, socketPathFor } from './mcp/socket';
+import { McpTools } from './mcp/tools';
 import { BACKUP_FAILED, DEMO_GENERATING, UPDATE_CHANGED, forwardEvents, registerHandlers } from '@ipc';
 import type { Result, Services } from '@services';
 import { AppUpdates, releaseFileUrl, updateChannels } from './app-updates';
@@ -238,6 +242,13 @@ void app.whenReady().then(async () => {
   });
   schedule.onFailed((message) => send(BACKUP_FAILED, message));
   const backups = backupChannels(schedule, chooseFolder);
+  const mcpSettings = new McpSettings(new SettingsFile(settingsPath, 'mcp'));
+  const mcpSocketPath = socketPathFor(userData);
+  const mcpIpc = mcpChannels(
+    mcpSettings,
+    { command: process.execPath, proxy: proxyPathOutsideAsar(), socket: mcpSocketPath },
+    claudeDesktopConfigFile(process.platform, app.getPath('home'), app.getPath('appData')),
+  );
   const appUpdates = newAppUpdates(settingsPath);
   appUpdates.onChanged((state) => send(UPDATE_CHANGED, state));
   const updates = updateChannels(appUpdates, (url) => void shell.openExternal(url));
@@ -251,7 +262,11 @@ void app.whenReady().then(async () => {
     }
   };
   let db = openDb(activeDbPath);
-  app.on('will-quit', () => db.close());
+  let mcpSocket: McpSocket | null = null;
+  app.on('will-quit', () => {
+    void mcpSocket?.close();
+    db.close();
+  });
   let channels: string[] = [];
   let openServices: Services | null = null;
   const toMenuResult = (result: Result<void>) =>
@@ -283,7 +298,15 @@ void app.whenReady().then(async () => {
     if (createdNew) loadSeeds(services, seedDir);
     else log.info('Seeds skipped: database already existed');
     schedule.pause(demo.isOpen());
-    channels = registerHandlers(ipcMain.handle.bind(ipcMain), services, isFromAppPage, backups, demoIpc, updates);
+    channels = registerHandlers(
+      ipcMain.handle.bind(ipcMain),
+      services,
+      isFromAppPage,
+      backups,
+      demoIpc,
+      updates,
+      mcpIpc,
+    );
     forwardEvents(services, send);
     showMenu = () =>
       setAppMenu(logsPath, {
@@ -335,6 +358,28 @@ void app.whenReady().then(async () => {
 
   start(createdOwnDatabase);
   running = true;
+  const mcpTools = new McpTools({
+    services: () => {
+      if (!openServices) throw new Error('HomeCapital is still opening its data');
+      return openServices;
+    },
+    db: () => db,
+    settings: mcpSettings,
+    demoOpen: () => demo.isOpen(),
+    version: app.getVersion(),
+    now: () => new Date(),
+    onWritten: reloadWindows,
+  });
+  McpSocket.listen(mcpSocketPath, async (name, args) => {
+    const answer = await mcpTools.call(name, args);
+    log.info(`mcp:${name} -> ${answer.ok ? 'ok' : `refused: ${answer.message}`}`);
+    return answer;
+  })
+    .then((socket) => {
+      mcpSocket = socket;
+      log.info(`Claude MCP listens at ${mcpSocketPath}`);
+    })
+    .catch((err: unknown) => log.error(`Claude MCP does not listen at ${mcpSocketPath}`, err));
   createWindow();
   const checkOncePageCanShowFailureToast = () => checkBackup(schedule);
   win?.webContents.once('did-finish-load', checkOncePageCanShowFailureToast);
@@ -342,6 +387,11 @@ void app.whenReady().then(async () => {
   win?.webContents.once('did-finish-load', () => appUpdates.tick());
   setInterval(() => appUpdates.tick(), UPDATE_CHECK_MS);
 });
+
+function proxyPathOutsideAsar(): string {
+  const besideMain = path.join(__dirname, 'mcp-proxy.mjs');
+  return besideMain.replace(`app.asar${path.sep}`, `app.asar.unpacked${path.sep}`);
+}
 
 const MAX_PAINT_WAIT_MS = 1000;
 

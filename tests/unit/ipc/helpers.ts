@@ -6,11 +6,13 @@ import type { DrizzleDB } from '@db';
 import os from 'node:os';
 import path from 'node:path';
 import { registerHandlers } from '@ipc/handlers';
-import type { BackupChannels, DemoChannels, UpdateChannels } from '@ipc';
+import type { BackupChannels, DemoChannels, McpChannels, UpdateChannels } from '@ipc';
 import { AppUpdates, updateChannels } from '../../../electron/app-updates';
 import { FakeUpdater } from '../app-updates/fake-updater';
 import { BackupSchedule, backupChannels, backupFolder } from '../../../electron/backup-schedule';
 import { SettingsFile } from '../../../electron/settings-file';
+import { mcpChannels } from '../../../electron/mcp/channels';
+import { McpSettings } from '../../../electron/mcp/settings';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 
 type Handler = (event: IpcMainInvokeEvent, ...args: unknown[]) => unknown;
@@ -61,6 +63,14 @@ export function noDemo(): DemoChannels {
   };
 }
 
+export function defaultMcp(settingsPath = SETTINGS_NEVER_WRITTEN): McpChannels {
+  return mcpChannels(
+    new McpSettings(new SettingsFile(settingsPath, 'mcp')),
+    { command: '/Applications/Home Capital.app/Contents/MacOS/Home Capital', proxy: '/proxy.js', socket: '/mcp.sock' },
+    '/claude_desktop_config.json',
+  );
+}
+
 export function noUpdates(): UpdateChannels {
   const updates = new AppUpdates({
     updater: new FakeUpdater(),
@@ -74,7 +84,13 @@ export function noUpdates(): UpdateChannels {
   });
 }
 
-export function newIpc(everySenderTrusted = true, backups = noBackups(), demo = noDemo(), updates = noUpdates()): Ipc {
+export function newIpc(
+  everySenderTrusted = true,
+  backups = noBackups(),
+  demo = noDemo(),
+  updates = noUpdates(),
+  mcp = defaultMcp(),
+): Ipc {
   const db = memoryDb();
   const services = newServices(db);
   const handlers = new Map<string, Handler>();
@@ -85,6 +101,7 @@ export function newIpc(everySenderTrusted = true, backups = noBackups(), demo = 
     backups,
     demo,
     updates,
+    mcp,
   );
   return {
     services,

@@ -11,7 +11,7 @@ import { useSave } from './useSave';
 export type VersionRow = {
   id: number;
   created_at: number;
-  source: 'manual' | 'mcp';
+  source: 'edits' | 'saved' | 'import' | 'restore' | 'mcp';
   items: number;
   size: number;
   current: boolean;
@@ -28,7 +28,13 @@ export type VersionsDialogProps = {
   onClose: () => void;
 };
 
-const SOURCES: Record<VersionRow['source'], string> = { manual: 'Manual', mcp: 'Claude' };
+const SOURCES: Record<VersionRow['source'], string> = {
+  edits: 'Edits',
+  saved: 'Saved',
+  import: 'Import',
+  restore: 'Restore',
+  mcp: 'MCP',
+};
 
 type RestoreDialogProps = {
   version: VersionRow;

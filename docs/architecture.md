@@ -59,7 +59,7 @@ Dependencies point down: transport, then logic, then persistence. The wiring (`m
 
 ![Main process: layers](architecture/png/main.png)
 
-Five parts reach out of the main process: persistence reads and writes `data.db`, or `demo.db` while the demo is open, the demo generates and deletes `demo.db` and keeps whether it is open in `settings.json`, the scheduled backups read and write `settings.json` and write into the backup folder, the API clients call the two online sources, and IPC answers the preload and sends it the events.
+Six parts reach out of the main process: persistence reads and writes `data.db`, or `demo.db` while the demo is open, the demo generates and deletes `demo.db` and keeps whether it is open in `settings.json`, the scheduled backups read and write `settings.json` and write into the backup folder, Claude MCP answers the MCP proxy that Claude Desktop starts and keeps its switches in `settings.json`, the API clients call the two online sources, and IPC answers the preload and sends it the events.
 
 ![Main process: outside](architecture/png/outside.png)
 

@@ -341,9 +341,12 @@ type RecordExample =
   | 'recordChooser';
 
 const galleryVersions = [
-  { id: 3, created_at: 1_773_580_500, source: 'mcp' as const, items: 24, size: 21_504, current: true },
-  { id: 2, created_at: 1_773_580_440, source: 'manual' as const, items: 23, size: 20_480, current: false },
-  { id: 1, created_at: 1_773_400_000, source: 'manual' as const, items: 21, size: 19_456, current: false },
+  { id: 6, created_at: 1_773_580_500, source: 'mcp' as const, items: 24, size: 21_504, current: true },
+  { id: 5, created_at: 1_773_580_500, source: 'edits' as const, items: 23, size: 20_480, current: false },
+  { id: 4, created_at: 1_773_500_000, source: 'restore' as const, items: 21, size: 19_456, current: false },
+  { id: 3, created_at: 1_773_450_000, source: 'saved' as const, items: 22, size: 19_968, current: false },
+  { id: 2, created_at: 1_773_400_000, source: 'import' as const, items: 21, size: 19_456, current: false },
+  { id: 1, created_at: 1_773_400_000, source: 'edits' as const, items: 9, size: 8_192, current: false },
 ];
 
 const recordTabs = [
