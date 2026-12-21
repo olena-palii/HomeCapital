@@ -1284,9 +1284,9 @@ Rates, Stock Prices, and Stocks show stored reference data, not converted amount
 
 **Versions** (secondary, `History` icon, after **Export JSON**) on Statement Formats and Classification Rules opens the dialog "Versions" (wide, [2.3](#23-dialog-frame)) of the [versions](versions.md) of that page. The dialog is the same on both pages.
 
-- A table "Versions", newest first: Date (date and time, `2026-03-15 12:30`), Source (`Manual` or `Claude`), Count (`9 rules`, `1 format`), Size (`512 B`, `2 KB`, `1.5 MB`), and three row icon buttons: **Restore** (`RotateCcw`), **Download JSON** (`Download`), **Delete** (`Trash2`).
-- Under the table, right-aligned in `text-muted`: `Total size: 2.5 KB`.
-- With no versions the table is replaced by an empty state with a `History` icon: "No versions yet. A version is kept before and after each import."
+- A table "Versions" with the look of the [data table](#41-data-page), without sorting or selection, newest first: Date (date and time, `2026-03-15 12:30`), Source (`Manual` or `Claude`), Count (`9 rules`, `1 format`), Size (`512 B`, `2 KB`, `1.5 MB`), and three row icon buttons: **Restore** (`RotateCcw`), **Download JSON** (`Download`), **Delete** (`Trash2`).
+- Under the table, right-aligned in `text-muted`: `Total size: 2.5 KB`; none while there are no versions.
+- With no versions the table shows its empty state, "No versions yet"
 - **Restore** opens the alert "Restore Version" (Warning, `RotateCcw` icon): "Restore the rules of `2026-03-15 12:30`? The current rules are kept as a new version first.", with **Cancel** and **Restore** (primary, "Restoring..." while it runs). A failure is shown in the alert, which stays open. On success both dialogs close, the page loads its rows again, and the rules or formats that were skipped are listed in an alert dialog under "1 rule was not restored", `Rule "Pets": Category "Pets" is not found` (`Format "Wallet": ...` on Statement Formats).
 - **Download JSON** opens the system save dialog with `rules-version-2026-03-15-1230.json` or `statement-formats-version-2026-03-15-1230.json`. A save or a cancel shows nothing.
 - **Delete** opens Confirm Deletion ([4.4](#44-deletion)) of "the version of `2026-03-15 12:30`". On Delete the row leaves the table and the total goes down.

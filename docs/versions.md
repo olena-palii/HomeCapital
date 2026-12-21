@@ -133,5 +133,5 @@ saved as a file.
 - [ ] Each row has the date and time, the source, the number of rules or formats, the size, and Restore,
       Download JSON, and Delete.
 - [ ] Under the list is the total size of all the versions of that page.
-- [ ] With no versions the dialog says `No versions yet. A version is kept before and after each import.`
+- [ ] With no versions the dialog says `No versions yet`.
 - [ ] The dialog is the same on both pages; only its versions and the word rules or formats differ.

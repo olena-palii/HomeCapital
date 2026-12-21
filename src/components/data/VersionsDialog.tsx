@@ -1,8 +1,10 @@
 import { useState } from 'react';
-import { Download, History, RotateCcw, Trash2 } from 'lucide-react';
+import { Download, RotateCcw, Trash2 } from 'lucide-react';
 import { countOf, formatDateTime, formatSize } from '../../format/formatters';
-import { AlertDialog, Button, Dialog, DialogBody, EmptyState, MessageBox, RowIconButton } from '../base';
+import { AlertDialog, Button, Dialog, DialogBody, MessageBox, RowIconButton, Tooltip } from '../base';
+import { DataTable } from './DataTable';
 import { ConfirmDeleteDialog } from './DeleteDialogs';
+import type { Column } from './types';
 import { useSave } from './useSave';
 
 export type VersionRow = {
@@ -24,8 +26,6 @@ export type VersionsDialogProps = {
 };
 
 const SOURCES: Record<VersionRow['source'], string> = { manual: 'Manual', mcp: 'Claude' };
-
-const header = 'font-overline px-3 py-2 whitespace-nowrap text-text-secondary';
 
 type RestoreDialogProps = {
   version: VersionRow;
@@ -82,55 +82,43 @@ export function VersionsDialog({
 }: VersionsDialogProps) {
   const [restoring, setRestoring] = useState<VersionRow | null>(null);
   const [deleting, setDeleting] = useState<VersionRow | null>(null);
+  const columns: Column<VersionRow>[] = [
+    { id: 'created_at', header: 'Date', kind: 'date', render: (row) => formatDateTime(row.created_at) },
+    { id: 'source', header: 'Source', kind: 'text', value: (row) => SOURCES[row.source] },
+    { id: 'items', header: 'Count', kind: 'text', value: (row) => countOf(row.items, noun) },
+    { id: 'size', header: 'Size', kind: 'amount', render: (row) => formatSize(row.size) },
+    {
+      id: 'actions',
+      header: 'Actions',
+      headerHidden: true,
+      kind: 'buttons',
+      render: (row) => (
+        <div className="flex gap-1">
+          <Tooltip content="Restore">
+            <RowIconButton icon={RotateCcw} label="Restore" onClick={() => setRestoring(row)} />
+          </Tooltip>
+          <Tooltip content="Download JSON">
+            <RowIconButton icon={Download} label="Download JSON" onClick={() => onDownload(row.id)} />
+          </Tooltip>
+          <Tooltip content="Delete">
+            <RowIconButton icon={Trash2} label="Delete" onClick={() => setDeleting(row)} />
+          </Tooltip>
+        </div>
+      ),
+    },
+  ];
   return (
     <Dialog title="Versions" size="wide" onClose={onClose}>
       <DialogBody>
-        {versions.length === 0 ? (
-          <EmptyState
-            icon={History}
-            text="No versions yet. A version is kept before and after each import."
-            className="py-8"
-          />
-        ) : (
-          <>
-            <table aria-label="Versions" className="w-full border-collapse">
-              <thead className="bg-surface-muted">
-                <tr>
-                  <th className={`${header} text-left`}>Date</th>
-                  <th className={`${header} text-left`}>Source</th>
-                  <th className={`${header} text-right`}>Count</th>
-                  <th className={`${header} text-right`}>Size</th>
-                  <th className={header}>
-                    <span className="sr-only">Actions</span>
-                  </th>
-                </tr>
-              </thead>
-              <tbody>
-                {versions.map((version) => (
-                  <tr key={version.id} className="border-t border-border">
-                    <td className="font-numeric px-3 py-2 whitespace-nowrap text-text">
-                      {formatDateTime(version.created_at)}
-                    </td>
-                    <td className="font-body px-3 py-2 text-text">{SOURCES[version.source]}</td>
-                    <td className="font-body px-3 py-2 text-right whitespace-nowrap text-text">
-                      {countOf(version.items, noun)}
-                    </td>
-                    <td className="font-numeric px-3 py-2 text-right whitespace-nowrap text-text">
-                      {formatSize(version.size)}
-                    </td>
-                    <td className="px-3 py-2">
-                      <div className="flex justify-end gap-1">
-                        <RowIconButton icon={RotateCcw} label="Restore" onClick={() => setRestoring(version)} />
-                        <RowIconButton icon={Download} label="Download JSON" onClick={() => onDownload(version.id)} />
-                        <RowIconButton icon={Trash2} label="Delete" onClick={() => setDeleting(version)} />
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <p className="font-body mt-3 text-right text-text-muted">Total size: {formatSize(totalSize)}</p>
-          </>
+        <DataTable
+          label="Versions"
+          columns={columns}
+          rows={versions}
+          onSortChange={() => undefined}
+          total={versions.length}
+        />
+        {versions.length > 0 && (
+          <p className="font-body mt-3 text-right text-text-muted">Total size: {formatSize(totalSize)}</p>
         )}
       </DialogBody>
       {restoring && (

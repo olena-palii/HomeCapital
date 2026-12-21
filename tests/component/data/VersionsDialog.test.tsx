@@ -67,9 +67,7 @@ describe('VersionsDialog', () => {
     const screen = await render(dialogOf({ versions: [], totalSize: 0 }));
 
     const dialog = screen.getByRole('dialog', { name: 'Versions' });
-    await expect
-      .element(dialog.getByText('No versions yet. A version is kept before and after each import.'))
-      .toBeVisible();
-    expect(dialog.getByRole('table').query()).toBeNull();
+    await expect.element(dialog.getByText('No versions yet')).toBeVisible();
+    expect(dialog.getByText(/Total size/).query()).toBeNull();
   });
 });
