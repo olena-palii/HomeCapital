@@ -211,8 +211,11 @@ export const INSTRUCTIONS = `HomeCapital keeps the personal finances of the user
 Start with get_status: it tells whether HomeCapital is open, which data is open (own data or the demo), and what the user allows in Settings > Claude MCP. A tool that is turned off says so; ask the user to allow it there instead of trying another way.
 
 Amounts:
-- An amount of a transaction has its sign: below zero is money out, above zero money in. original_amount is in original_currency, as the bank wrote it.
-- A record keeps original_amount in original_currency, and amount in currency: the same converted into one default currency of the user, with rate_match saying which rate it used (exact, nearest, cross, missing). An expense below zero is a refund.
+- Only a transaction (the transactions table, matched on Reconciliation) has the sign of the bank: below zero is money out, above zero money in. A trade is a transaction with a quantity other than 0: a buy for money out, a sale for money in.
+- A record has no sign of direction: its table says which way the money went, and its amount is 0 or above. Below zero is the opposite: a refund of an expense or of a commission, a return of a tax, a reversal of an income or of a dividend.
+- Transfers, investments, crypto investments, and debts are never below zero: the operation of an investment (buy or sell) and the direction of a debt (lent or borrowed) say the way. The quantity of an investment is above zero too.
+- A start balance of an account and a written balance are below zero for money owed.
+- original_amount is in original_currency, as written. amount is the same converted into currency, one default currency of the user, with rate_match saying which rate it used (exact, nearest, cross, missing).
 - The default currencies are the rows of the currencies table with default true. read_table and get_report take one of them as currency; without it read_table shows the first one.
 
 Changing rules or formats:

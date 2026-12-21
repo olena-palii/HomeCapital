@@ -64,7 +64,7 @@ const conditionFields = Object.fromEntries(
 );
 
 export const RULES_GUIDE = {
-  file: 'A JSON list of rules. A rule fits a transaction when every condition fits; of the rules that fit, only those of the highest priority count. A rule only proposes: records are made when the user approves, or by auto approval. Built-in rules have a kind and keep their name; they are never added or deleted.',
+  file: 'A JSON list of rules. A rule fits a transaction when every condition fits; of the rules that fit, only those of the highest priority count. Conditions read the transaction, with the sign of the bank. A rule only proposes: records are made when the user approves, or by auto approval, with the amount above zero in the sign of the table; an expense, a commission, a tax, an income, or a dividend made of money the other way is below zero, a refund, a return, or a reversal. Built-in rules have a kind and keep their name; they are never added or deleted.',
   keys: {
     name: 'Name of the rule, unique ignoring case. A built-in rule keeps its name.',
     kind: 'Only on a built-in rule: which one it is, see built_in_kinds. A rule of the user has no kind.',
@@ -104,7 +104,7 @@ export const RULES_GUIDE = {
   condition_fields: conditionFields,
   operators,
   matching:
-    'Text is compared ignoring case and the spaces around it. Numbers are compared at two decimals and keep their sign: amount less than 0 is money out. between includes both ends. A transaction without the value fits is empty and every negative operator.',
+    'Text is compared ignoring case and the spaces around it. Numbers are compared at two decimals with the sign of the transaction: amount less than 0 is money out, above 0 money in. between includes both ends. A transaction without the value fits is empty and every negative operator.',
   result_tables: RESULT_TABLES,
   built_in_kinds: BUILT_IN_KINDS,
 };
@@ -142,7 +142,8 @@ const PAYERS: Record<CommissionPayer, string> = {
 export const STEP_FIELDS: Record<string, string> = {
   date: 'Date of the operation, required.',
   time: 'Time of the operation, when the file has it in its own column.',
-  original_amount: 'Amount with its sign, below zero is money out, required.',
+  original_amount:
+    'Amount of the transaction with the sign of the bank after the sign rule of the step: below zero is money out. Required.',
   original_currency: 'Currency code; else the currency of the card or of the account.',
   account_id:
     'Set only: the account of the rows of the step, by name and shown number, or an account of Cash or of a crypto exchange with its institution (Binance - Main).',

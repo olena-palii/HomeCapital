@@ -70,10 +70,12 @@ these docs.
 
 **Rules.**
 
-- [ ] The instructions say: start with Get status; read amounts by their sign (below zero is money out) and their
-      currency, a record by its original amount and its amount converted into a default currency; to change rules or
-      formats, export, change only what the user asked, preview, and import the whole file; an import replaces
-      everything and keeps a version, which a restore undoes.
+- [ ] The instructions say: start with Get status; only a transaction has the sign of the bank (below zero is
+      money out); a record is 0 or above in the sign of its table, and below zero only as a refund, a return, or a
+      reversal; transfers, investments, crypto investments, and debts are never below zero; a start balance and a
+      written balance are below zero for money owed; a record has its original amount and its amount converted into a
+      default currency; to change rules or formats, export, change only what the user asked, preview, and import the
+      whole file; an import replaces everything and keeps a version, which a restore undoes.
 - [ ] The instructions name only tools the server has.
 - [ ] Describe the rules file explains every key of the rules file of Export, every field of a condition and every
       operator with the values it takes, the values of each table of a result, and the built-in rules. Describe the
