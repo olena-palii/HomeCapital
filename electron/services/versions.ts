@@ -1,11 +1,19 @@
 import { createHash } from 'node:crypto';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
-import type { ReadRepository, Repository, VersionKind, VersionSource, versions, versionsView } from '@db';
+import type {
+  ReadRepository,
+  Repository,
+  VersionChange,
+  VersionKind,
+  VersionSource,
+  versions,
+  versionsView,
+} from '@db';
 import { errorNotFound, inTransaction } from './core';
 import type { Result, Transact } from './core';
 import type { FileService, SaveFileResult } from './files';
 
-export type { VersionKind, VersionSource };
+export type { VersionChange, VersionKind, VersionSource };
 
 type VersionRow = InferSelectModel<typeof versions>;
 type VersionInsert = InferInsertModel<typeof versions>;
@@ -126,8 +134,8 @@ export class VersionService {
     };
   }
 
-  save(kind: VersionKind, source: VersionSource = 'manual'): Result<SavedVersion> {
-    return { ok: true, data: this.store.take(kind, this.sets[kind].toFile(), source) };
+  save(kind: VersionKind): Result<SavedVersion> {
+    return { ok: true, data: this.store.take(kind, this.sets[kind].toFile(), 'saved') };
   }
 
   file(id: number): Result<string> {
@@ -146,23 +154,23 @@ export class VersionService {
     return deleted === 0 ? { ok: false, issues: [{ message: errorNotFound(id) }] } : { ok: true, data: { deleted } };
   }
 
-  restore(id: number, source: VersionSource = 'manual'): Result<VersionRestore> {
+  restore(id: number, source: 'restore' | 'mcp' = 'restore'): Result<VersionRestore> {
     const version = this.store.find(id);
     if (!version) return { ok: false, issues: [{ message: errorNotFound(id) }] };
     return this.replace(version.kind, version.content, source);
   }
 
-  replace(kind: VersionKind, content: string, source: VersionSource = 'manual'): Result<VersionRestore> {
+  replace(kind: VersionKind, content: string, source: VersionChange): Result<VersionRestore> {
     const set = this.sets[kind];
-    return inTransaction(this.transact, () => {
+    return inTransaction(this.transact, (): Result<VersionRestore> => {
       const before = set.toFile();
       const replaced = set.replaceAll(content);
       if (!replaced.ok) return replaced;
-      const changed = set.toFile() !== before;
-      return {
-        ok: true,
-        data: { ...replaced.data, saved_version: changed ? this.store.take(kind, before, source).id : null },
-      };
+      const after = set.toFile();
+      if (after === before) return { ok: true, data: { ...replaced.data, saved_version: null } };
+      const saved = this.store.take(kind, before, 'edits');
+      this.store.take(kind, after, source);
+      return { ok: true, data: { ...replaced.data, saved_version: saved.id } };
     });
   }
 }

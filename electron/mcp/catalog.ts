@@ -134,7 +134,7 @@ export const CATALOG = {
   import_rules: {
     title: 'Replace classification rules',
     description:
-      'Replaces all classification rules with the given rules file: rules not in the file are deleted, the others are added or changed. The rules from before are kept as a version first, which restore_version brings back.',
+      'Replaces all classification rules with the given rules file: rules not in the file are deleted, the others are added or changed. The rules from before are kept as a version first, which restore_version brings back, and the rules after as a version with the source mcp.',
     input: { rules_json: z.string().describe('A whole rules file, as export_rules gives it') },
   },
   export_statement_formats: {
@@ -166,7 +166,7 @@ export const CATALOG = {
   import_statement_formats: {
     title: 'Replace statement formats',
     description:
-      'Replaces all statement formats with the given formats file: formats not in the file are deleted, the others are added or changed. The formats from before are kept as a version first, which restore_version brings back.',
+      'Replaces all statement formats with the given formats file: formats not in the file are deleted, the others are added or changed. The formats from before are kept as a version first, which restore_version brings back, and the formats after as a version with the source mcp.',
     input: { formats_json: z.string().describe('A whole formats file, as export_statement_formats gives it') },
   },
   describe_rules_file: {
@@ -184,7 +184,7 @@ export const CATALOG = {
   list_versions: {
     title: 'List versions',
     description:
-      'Lists the kept versions of the classification rules or of the statement formats, newest first, as Versions on their page shows them: when, from where (manual, imported, or mcp), how many items, and whether it equals the current set.',
+      'Lists the kept versions of the classification rules or of the statement formats, newest first, as Versions on their page shows them: when, where its set came from (edits: the set before an import, restore, or change by Claude; saved: Save Version; import: an import in the app; restore: a restore in the app; mcp: a change by Claude), how many items, and whether it equals the current set.',
     input: { kind },
   },
   get_version: {
@@ -195,7 +195,7 @@ export const CATALOG = {
   restore_version: {
     title: 'Restore a version',
     description:
-      'Brings back a kept version of the rules or of the formats, as Restore on Versions does. The set from before is kept as a version first.',
+      'Brings back a kept version of the rules or of the formats, as Restore on Versions does. The set from before is kept as a version first, and the set after as a version with the source mcp.',
     input: { id: z.number().int().describe('Id of the version, from list_versions') },
   },
 } as const satisfies Record<string, { title: string; description: string; input: z.ZodRawShape }>;

@@ -44,9 +44,10 @@ describe('VersionService.replace', () => {
     expect(customNames(services)).toEqual(['New']);
     expect(replaced.failed).toEqual([]);
     const versions = services.versions.list('rules').versions;
-    expect(versions).toHaveLength(kept + 1);
-    expect(versions[0]).toMatchObject({ id: replaced.saved_version, source: 'mcp' });
-    expect(unwrap(services.versions.file(versions[0].id))).toBe(before);
+    expect(versions).toHaveLength(kept + 2);
+    expect(versions[0]).toMatchObject({ source: 'mcp', current: true });
+    expect(versions[1]).toMatchObject({ id: replaced.saved_version, source: 'edits' });
+    expect(unwrap(services.versions.file(versions[1].id))).toBe(before);
   });
 
   it('replaces all statement formats and keeps the formats of before', () => {
@@ -59,11 +60,9 @@ describe('VersionService.replace', () => {
     const replaced = unwrap(services.versions.replace('statement_formats', JSON.stringify(file), 'mcp'));
 
     expect(services.statementFormats.all().map((each) => each.name)).toEqual(['New']);
-    expect(services.versions.list('statement_formats').versions[0]).toMatchObject({
-      id: replaced.saved_version,
-      source: 'mcp',
-      items: 1,
-    });
+    const [after, edits] = services.versions.list('statement_formats').versions;
+    expect(after).toMatchObject({ source: 'mcp', items: 1, current: true });
+    expect(edits).toMatchObject({ id: replaced.saved_version, source: 'edits', items: 1 });
   });
 
   it('a file equal to the current set changes nothing and keeps no version', () => {

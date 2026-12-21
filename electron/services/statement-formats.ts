@@ -5,7 +5,7 @@ import type { FilterOptions, ListResult, Repository, RowOrder, Selection, SortSp
 import { errorNotFound, errorRowOrder, inTransaction, localDate } from './core';
 import type { BatchDeleteResult, Issue, Result, Transact } from './core';
 import type { FileService, SaveFileResult } from './files';
-import type { SkippedItem, VersionSource, VersionStore } from './versions';
+import type { SkippedItem, VersionStore } from './versions';
 import type { AccountChoice, AccountDto } from './accounts';
 import { shownNumber } from './accounts';
 import { commissionPayers, errorAccountOfInstitution, errorCommissionPayer } from './transactions';
@@ -325,8 +325,8 @@ export class StatementFormatService {
     return this.files.saveText(`statement-formats-${localDate(this.now())}.json`, this.toFile(selection));
   }
 
-  importFile(text: string, options: { replace?: boolean; source?: VersionSource } = {}): Result<FormatsImport> {
-    return this.read(text, options.replace ? 'replace' : 'ask', options.source ?? 'manual');
+  importFile(text: string, options: { replace?: boolean } = {}): Result<FormatsImport> {
+    return this.read(text, options.replace ? 'replace' : 'ask');
   }
 
   replaceAll(text: string): Result<{ items: number; failed: SkippedItem[] }> {
@@ -359,7 +359,7 @@ export class StatementFormatService {
     });
   }
 
-  private read(text: string, stored: StoredNames, source: VersionSource): Result<FormatsImport> {
+  private read(text: string, stored: StoredNames): Result<FormatsImport> {
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
@@ -391,7 +391,7 @@ export class StatementFormatService {
     const existing = formats.filter((format) => storedId(format) !== undefined).map((format) => format.name.trim());
     if (stored === 'ask' && existing.length > 0) return { ok: true, data: { imported: 0, replaced: 0, existing } };
     return inTransaction(this.transact, () => {
-      if (formats.length > 0) this.versions.take('statement_formats', this.toFile(), source);
+      if (formats.length > 0) this.versions.take('statement_formats', this.toFile(), 'edits');
       let imported = 0;
       let replaced = 0;
       for (const format of formats) {
@@ -401,7 +401,7 @@ export class StatementFormatService {
         if (id === undefined) imported += 1;
         else replaced += 1;
       }
-      if (formats.length > 0) this.versions.take('statement_formats', this.toFile(), source);
+      if (formats.length > 0) this.versions.take('statement_formats', this.toFile(), 'import');
       return { ok: true, data: { imported, replaced, existing: [] } };
     });
   }

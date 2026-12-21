@@ -62,7 +62,7 @@ import {
 } from './core';
 import type { CreateInputOf, FilterDtoOf, Issue, Result, Transact } from './core';
 import type { FileService, SaveFileResult } from './files';
-import type { SkippedItem, VersionSource, VersionStore } from './versions';
+import type { SkippedItem, VersionStore } from './versions';
 import { ACCOUNT_COLUMNS } from './record-accounts';
 import { BUILT_IN_FIRST } from './built-in-rules';
 import type { Origin } from '@db';
@@ -800,8 +800,8 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
     return this.files.saveText(`rules-${localDate(this.now())}.json`, this.toFile());
   }
 
-  importFile(text: string, options: { replace?: boolean; source?: VersionSource } = {}): Result<RulesImport> {
-    return this.read(text, options.replace ? 'replace' : 'ask', 'imported', options.source ?? 'manual');
+  importFile(text: string, options: { replace?: boolean } = {}): Result<RulesImport> {
+    return this.read(text, options.replace ? 'replace' : 'ask', 'imported', true);
   }
 
   replaceAll(text: string): Result<{ items: number; failed: SkippedItem[] }> {
@@ -822,7 +822,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
         .filter((rule) => rule.kind === 'custom' && !kept.has(rule.name.trim().toLowerCase()))
         .map((rule) => rule.id);
       if (gone.length > 0) this.batchDelete(gone);
-      const read = this.read(text, 'replace', 'imported', null);
+      const read = this.read(text, 'replace', 'imported', false);
       if (!read.ok) return read;
       return {
         ok: true,
@@ -835,15 +835,10 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
   }
 
   importNew(text: string, origin: 'imported' | 'preloaded' = 'imported'): Result<RulesImport> {
-    return this.read(text, 'skip', origin, null);
+    return this.read(text, 'skip', origin, false);
   }
 
-  private read(
-    text: string,
-    stored: StoredNames,
-    origin: Origin,
-    versioned: VersionSource | null,
-  ): Result<RulesImport> {
+  private read(text: string, stored: StoredNames, origin: Origin, versioned: boolean): Result<RulesImport> {
     let parsed: unknown;
     try {
       parsed = JSON.parse(text);
@@ -933,9 +928,9 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
     const builtInReplacesEvenWithoutAsking = ({ builtIn }: (typeof differing)[number]) =>
       stored === 'replace' || builtIn;
     const replaced = differing.filter(builtInReplacesEvenWithoutAsking);
-    const versionedWrite = versioned !== null && fresh.length + replaced.length > 0 ? versioned : null;
+    const versionedWrite = versioned && fresh.length + replaced.length > 0;
     return inTransaction(this.transact, () => {
-      if (versionedWrite) this.versions.take('rules', this.toFile(), versionedWrite);
+      if (versionedWrite) this.versions.take('rules', this.toFile(), 'edits');
       const written = this.store.write(
         fresh.map((row) => ({ ...row, origin }) as RuleInsert),
         replaced.map(({ id, input, builtIn }) => {
@@ -946,7 +941,7 @@ export class RuleService extends CrudService<RuleRow, RuleInsert, Fields> {
         }),
       );
       if (written.length > 0) this.tell(written, builtIns.get('vacation'));
-      if (versionedWrite) this.versions.take('rules', this.toFile(), versionedWrite);
+      if (versionedWrite) this.versions.take('rules', this.toFile(), 'import');
       return {
         ok: true,
         data: {

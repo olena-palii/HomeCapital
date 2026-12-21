@@ -51,7 +51,7 @@ const versionsOf = (services: Services, kind: 'rules' | 'statement_formats' = 'r
   services.versions.list(kind).versions;
 
 describe('VersionService: versions of the rules', () => {
-  it('an import of rules keeps the rules from before it as a version with its time, source manual, count, and size', () => {
+  it('an import of rules keeps the rules from before it as a version with its time, source edits, count, and size', () => {
     const { services } = setup();
     unwrap(services.rules.create(ignoreRule('Zero amounts')));
     const before = services.rules.toFile();
@@ -61,7 +61,7 @@ describe('VersionService: versions of the rules', () => {
     const [, oldest] = versionsOf(services);
     expect(oldest).toMatchObject({
       kind: 'rules',
-      source: 'manual',
+      source: 'edits',
       created_at: Math.floor(NOW.getTime() / 1000),
       items: 8,
       size: Buffer.byteLength(before, 'utf8'),
@@ -69,13 +69,13 @@ describe('VersionService: versions of the rules', () => {
     expect(unwrap(services.versions.file(oldest.id))).toBe(before);
   });
 
-  it('an import of rules also keeps the rules after it as the newest version', () => {
+  it('an import of rules also keeps the rules after it as the newest version with source import', () => {
     const { services } = setup();
 
     unwrap(services.rules.importFile(fileOf([ignoreFileRule('Fees')])));
 
     const [newest] = versionsOf(services);
-    expect(newest.items).toBe(8);
+    expect(newest).toMatchObject({ items: 8, source: 'import' });
     expect(unwrap(services.versions.file(newest.id))).toBe(services.rules.toFile());
   });
 
@@ -100,12 +100,41 @@ describe('VersionService: versions of the rules', () => {
     expect(versionsOf(services).map((version) => version.items)).toEqual([9, 8, 7]);
   });
 
-  it('an import with source mcp keeps its versions as mcp', () => {
+  it('two imports keep three versions: the edits before the first, and the set after each import', () => {
     const { services } = setup();
 
-    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Fees')]), { source: 'mcp' }));
+    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Fees')])));
+    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Zero amounts')])));
 
-    expect(versionsOf(services).map((version) => version.source)).toEqual(['mcp', 'mcp']);
+    expect(versionsOf(services).map((version) => version.source)).toEqual(['import', 'import', 'edits']);
+  });
+
+  it('edits on the page after an import are kept as edits before the next import', () => {
+    const { services } = setup();
+    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Fees')])));
+    unwrap(services.rules.create(ignoreRule('Added by hand')));
+    const edited = services.rules.toFile();
+
+    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Zero amounts')])));
+
+    const [after, edits] = versionsOf(services);
+    expect([after.source, edits.source]).toEqual(['import', 'edits']);
+    expect(unwrap(services.versions.file(edits.id))).toBe(edited);
+  });
+
+  it('edits on the page and then a change by Claude keep the edits as edits and the change as mcp', () => {
+    const { services } = setup();
+    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Fees')])));
+    unwrap(services.rules.create(ignoreRule('Added by hand')));
+    const edited = services.rules.toFile();
+
+    const replaced = unwrap(services.versions.replace('rules', fileOf([ignoreFileRule('From Claude')]), 'mcp'));
+
+    const [after, edits, imported] = versionsOf(services);
+    expect([after.source, edits.source, imported.source]).toEqual(['mcp', 'edits', 'import']);
+    expect(unwrap(services.versions.file(edits.id))).toBe(edited);
+    expect(replaced.saved_version).toBe(edits.id);
+    expect(unwrap(services.versions.file(after.id))).toBe(services.rules.toFile());
   });
 });
 
@@ -136,7 +165,9 @@ describe('VersionService.restore: rules', () => {
 
     const { saved_version: saved } = unwrap(services.versions.restore(oldest.id, 'mcp'));
 
-    expect(versionsOf(services)[0]).toMatchObject({ id: saved, source: 'mcp', items: 9 });
+    const [after, edits] = versionsOf(services);
+    expect(after).toMatchObject({ source: 'mcp', items: 7, current: true });
+    expect(edits).toMatchObject({ id: saved, source: 'edits', items: 9 });
     unwrap(services.versions.restore(saved!));
     expect(services.rules.toFile()).toBe(before);
   });
@@ -206,7 +237,7 @@ describe('VersionService.save', () => {
 
     const [newest] = versionsOf(services);
     expect(saved).toEqual({ id: newest.id, added: true });
-    expect(newest).toMatchObject({ source: 'manual', items: 8, current: true });
+    expect(newest).toMatchObject({ source: 'saved', items: 8, current: true });
     expect(unwrap(services.versions.save('rules'))).toEqual({ id: newest.id, added: false });
     expect(versionsOf(services)).toHaveLength(1);
   });
@@ -270,6 +301,18 @@ describe('VersionService: versions of the statement formats', () => {
     unwrap(services.versions.restore(oldest.id));
 
     expect(services.statementFormats.toFile()).toBe(unwrap(services.versions.file(oldest.id)));
+  });
+});
+
+describe('VersionService.restore: sources', () => {
+  it('a restore in the app keeps the set after it with source restore', () => {
+    const { services } = setup();
+    unwrap(services.rules.importFile(fileOf([ignoreFileRule('Fees')])));
+    const [, oldest] = versionsOf(services);
+
+    unwrap(services.versions.restore(oldest.id));
+
+    expect(versionsOf(services).map((version) => version.source)).toEqual(['restore', 'import', 'edits']);
   });
 });
 

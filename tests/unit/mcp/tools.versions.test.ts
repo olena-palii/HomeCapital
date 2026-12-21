@@ -25,7 +25,7 @@ describe('McpTools: versions', () => {
     );
   });
 
-  it('restore_version restores, keeps the set of before with source mcp, and tells the pages', async () => {
+  it('restore_version restores, keeps the set after it with source mcp, and tells the pages', async () => {
     const { tools, services, written } = withRuleVersions({ rules: 'write' });
     const listed = services.versions.list('rules').versions;
     const oldest = listed[listed.length - 1];
@@ -39,6 +39,7 @@ describe('McpTools: versions', () => {
     expect(restored.saved_version === null || unwrap(services.versions.file(restored.saved_version)) === before).toBe(
       true,
     );
+    expect(services.versions.list('rules').versions[0]).toMatchObject({ source: 'mcp', current: true });
     expect(written).toEqual([1]);
   });
 

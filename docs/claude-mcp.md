@@ -184,7 +184,8 @@ these docs.
 **Workflow.**
 
 1. Claude gives a whole rules file or formats file, usually an export it changed.
-2. The app keeps the current set as a version with the source Claude, then replaces the set with the file.
+2. The app keeps the current set as a version with the source Edits, replaces the set with the file, and keeps the
+   new set with the source MCP.
 3. The open pages load again.
 
 **Rules.**
@@ -207,7 +208,7 @@ these docs.
 
 **Rules.**
 
-- [ ] A restore keeps the set of before as a version with the source Claude, as Restore does
+- [ ] A restore keeps the set of before as Edits and the restored set as MCP, as Restore keeps Edits and Restore
       ([Versions](versions.md)).
 - [ ] Listing and reading need Read of the row of the kind; a restore needs Write.
 - [ ] There is no tool to delete a version.

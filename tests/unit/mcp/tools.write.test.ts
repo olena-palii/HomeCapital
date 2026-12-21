@@ -10,7 +10,7 @@ const customNames = (services: ReturnType<typeof setupTools>['services']) =>
     .map((rule) => rule.name);
 
 describe('McpTools: writes', () => {
-  it('import_rules replaces all rules, keeps a version of before with source mcp, and tells the pages', async () => {
+  it('import_rules replaces all rules, keeps the rules after it as mcp, and tells the pages', async () => {
     const { tools, services, written } = setupTools({ rules: 'write' });
     unwrap(services.rules.importFile(JSON.stringify([ignoreFileRule('Old')]), { replace: true }));
     const before = services.rules.toFile();
@@ -21,10 +21,16 @@ describe('McpTools: writes', () => {
 
     expect(customNames(services)).toEqual(['New']);
     expect(unwrap(services.versions.file(replaced.saved_version))).toBe(before);
+    expect(
+      services.versions
+        .list('rules')
+        .versions.map((v) => v.source)
+        .slice(0, 2),
+    ).toEqual(['mcp', 'import']);
     expect(written).toEqual([1]);
   });
 
-  it('import_statement_formats replaces all formats and keeps a version of before with source mcp', async () => {
+  it('import_statement_formats replaces all formats and keeps the formats of before as edits', async () => {
     const { tools, services, written } = setupTools({ formats: 'write' });
     const north = addBank(services, 'Northbank');
     unwrap(services.statementFormats.create(format(north.id, { name: 'Old' })));
@@ -38,7 +44,7 @@ describe('McpTools: writes', () => {
     expect(services.statementFormats.all().map((each) => each.name)).toEqual(['New']);
     expect(
       services.versions.list('statement_formats').versions.find((v) => v.id === replaced.saved_version)?.source,
-    ).toBe('mcp');
+    ).toBe('edits');
     expect(written).toEqual([1]);
   });
 

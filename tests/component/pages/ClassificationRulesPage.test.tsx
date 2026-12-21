@@ -863,7 +863,7 @@ describe('Classification Rules page', () => {
     const versionsList = vi.fn<Api['versions']['list']>(() =>
       Promise.resolve({
         versions: [
-          { id: 4, kind: 'rules', created_at: 1_773_576_000, source: 'manual', items: 9, size: 2048, current: true },
+          { id: 4, kind: 'rules', created_at: 1_773_576_000, source: 'import', items: 9, size: 2048, current: true },
         ],
         total_size: 2048,
       }),
@@ -895,7 +895,7 @@ describe('Classification Rules page', () => {
     const versionsList = vi.fn<Api['versions']['list']>(() =>
       Promise.resolve({
         versions: [
-          { id: 4, kind: 'rules', created_at: 1_773_576_000, source: 'manual', items: 9, size: 2048, current: false },
+          { id: 4, kind: 'rules', created_at: 1_773_576_000, source: 'import', items: 9, size: 2048, current: false },
         ],
         total_size: 2048,
       }),

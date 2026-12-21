@@ -11,7 +11,7 @@ const AT = Math.floor(new Date(2026, 2, 15, 12, 30).getTime() / 1000);
 
 const versions: VersionsDialogProps['versions'] = [
   { id: 2, created_at: AT + 60, source: 'mcp', items: 9, size: 2048, current: true },
-  { id: 1, created_at: AT, source: 'manual', items: 1, size: 512, current: false },
+  { id: 1, created_at: AT, source: 'edits', items: 1, size: 512, current: false },
 ];
 
 function dialogOf(props: Partial<VersionsDialogProps> = {}) {
@@ -36,8 +36,8 @@ describe('VersionsDialog', () => {
 
     const dialog = screen.getByRole('dialog', { name: 'Versions' });
     const rows = dialog.getByRole('row');
-    await expect.element(rows.nth(1)).toHaveTextContent(`${formatDateTime(AT + 60)}Claude9 rules2 KB`);
-    await expect.element(rows.nth(2)).toHaveTextContent(`${formatDateTime(AT)}Manual1 rule512 B`);
+    await expect.element(rows.nth(1)).toHaveTextContent(`${formatDateTime(AT + 60)}MCP9 rules2 KB`);
+    await expect.element(rows.nth(2)).toHaveTextContent(`${formatDateTime(AT)}Edits1 rule512 B`);
     await expect.element(dialog.getByText('Total size: 2.5 KB')).toBeVisible();
     const total = dialog.getByText('Total size: 2.5 KB').element().getBoundingClientRect();
     const table = dialog.getByRole('table').element().parentElement!.getBoundingClientRect();
@@ -101,7 +101,7 @@ describe('VersionsDialog', () => {
         (row) => row.querySelector('td')?.textContent,
       );
 
-    await search.fill('claude');
+    await search.fill('mcp');
     await expect.poll(dates).toEqual([formatDateTime(AT + 60)]);
 
     await search.fill(formatDateTime(AT));
@@ -140,7 +140,7 @@ describe('VersionsDialog', () => {
     const many = Array.from({ length: 30 }, (_, index) => ({
       id: index + 1,
       created_at: AT + index * 60,
-      source: 'manual' as const,
+      source: 'saved' as const,
       items: 5,
       size: 1024,
       current: false,

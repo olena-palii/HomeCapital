@@ -14,6 +14,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Statement and classification previews for Claude on an in-memory copy of the data.
 - Instructions for Claude and a guide to the keys of the rules and formats files.
 
+### Changed
+
+- Version sources say where a set came from: Edits, Saved, Import, Restore, or MCP.
+
 ## [1.2.1] - 2026-12-21 - Mac Ad-hoc Signing
 
 ### Fixed
