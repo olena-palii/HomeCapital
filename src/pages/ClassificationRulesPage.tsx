@@ -44,6 +44,7 @@ import { countOf } from '../format/formatters';
 import { usePageLinks } from './data/relations';
 import { classes } from '../styles/classes';
 import { DataPage } from './data/DataPage';
+import { VersionsButton } from './shared/VersionsButton';
 import type { DataPageConfig, ListPage } from './data/useDataPage';
 import { approvedText } from './transactions/links';
 import { AutoApprovalField, RuleForm } from './rules/RuleForm';
@@ -942,6 +943,19 @@ export function ClassificationRulesPage() {
       <Button variant="secondary" icon={Download} size="wide" onClick={() => void exportAll()}>
         Export JSON
       </Button>
+      <VersionsButton
+        kind="rules"
+        noun="rule"
+        onRestored={(failed) => {
+          reload();
+          if (failed.length === 0) return setNotice(null);
+          setNotice({
+            kind: 'failed',
+            title: failed.length === 1 ? '1 rule was not restored' : `${failed.length} rules were not restored`,
+            message: failed.map((rule) => `Rule "${rule.name}": ${rule.message}`).join('\n'),
+          });
+        }}
+      />
     </>
   );
 

@@ -106,6 +106,7 @@ export class DataTransferService {
     private readonly formats: FormatsSource,
     private readonly rules: RulesSource,
     private readonly approvals: { removeAll(): void },
+    private readonly versions: { removeAll(): void },
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
     private readonly takeSnapshot: () => void,
@@ -159,6 +160,7 @@ export class DataTransferService {
   private deleteFormatsAndRulesBeforeTheTablesTheyPointAt(): void {
     this.formats.batchDelete({});
     this.approvals.removeAll();
+    this.versions.removeAll();
     this.rules.batchDelete({});
     this.rules.resetBuiltIn();
   }

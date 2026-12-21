@@ -483,6 +483,7 @@ the operation`), or of another row only with a condition. One that equals the co
       category the file leaves out is none, as categories and periods. A name the database does not have fails the
       rule with its place (`Category "Trips" is not found`).
 - [ ] Export All writes `rules.json`. Remove All Data removes the rules.
+- [ ] An import that writes keeps the rules before and after it as [versions](versions.md), which can be restored.
 
 ---
 

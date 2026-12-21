@@ -9,6 +9,7 @@ import {
   formatCompactAmount,
   formatDate,
   formatDateTime,
+  formatSize,
   formatPercent,
   formatSignedAmount,
   formatSignedCompactAmount,
@@ -87,6 +88,14 @@ describe('formatDateTime', () => {
   it('shows a time in seconds as the local date and the hours and minutes', () => {
     const seconds = new Date(2026, 2, 5, 9, 7, 45).getTime() / 1000;
     expect(formatDateTime(seconds)).toBe('2026-03-05 09:07');
+  });
+});
+
+describe('formatSize', () => {
+  it('shows bytes as B, KB, and MB', () => {
+    expect(formatSize(512)).toBe('512 B');
+    expect(formatSize(1536)).toBe('1.5 KB');
+    expect(formatSize(2 * 1024 * 1024 + 300 * 1024)).toBe('2.3 MB');
   });
 });
 

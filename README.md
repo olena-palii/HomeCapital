@@ -144,6 +144,8 @@ Every feature has a doc in [docs/](docs/): what it does and the rules it follows
   Reconciliation.
 - [Classification Rules](docs/classification-rules.md): rules that propose a record or Ignore for every pending
   transaction, the proposals, and Approve.
+- [Versions](docs/versions.md): the rules and the statement formats as they were before and after each import, to
+  restore, download, or delete.
 - [Balances](docs/balances.md): account balances from transactions, checked against written balances and statements.
 - [Expenses](docs/expenses.md) and [Categories](docs/categories.md): expenses in one chosen currency, and their
   categories.

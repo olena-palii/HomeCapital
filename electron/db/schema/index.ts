@@ -39,3 +39,4 @@ export * from './rulePeriods';
 export * from './proposalCandidates';
 export * from './transactionReviews';
 export * from './approvals';
+export * from './versions';

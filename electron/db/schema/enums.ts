@@ -301,6 +301,12 @@ export type TransactionStatus = (typeof transactionStatuses)[number];
 export const approvalSources = ['manual', 'auto'] as const;
 export type ApprovalSource = (typeof approvalSources)[number];
 
+export const versionKinds = ['rules', 'statement_formats'] as const;
+export type VersionKind = (typeof versionKinds)[number];
+
+export const versionSources = ['manual', 'mcp'] as const;
+export type VersionSource = (typeof versionSources)[number];
+
 export const approvalActions = ['made', 'category', 'kept', 'replaced'] as const;
 
 export const reviewReasons = ['vacation', 'bank'] as const;

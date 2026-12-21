@@ -56,6 +56,7 @@ electron/
     stock-prices.ts       # StockPriceService — daily closes of the stocks, their sync from the online source, and the price status of a stock
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in
+    versions.ts           # VersionStore, VersionService: a version of all the rules or all the statement formats, kept by their imports before and after they write and by a restore before it, unless equal to the latest; list, file, download, restore, delete
     data-transfer.ts      # DataTransferService: every table to a folder of CSV files, the statement formats as statement_formats.json, the rules as rules.json, and Remove All Data, for the File menu
     fees.ts               # FeeService — the fees of a record with the hidden fee of a transfer and the percent, and linking from both ends
     fee-links.ts          # the link of a commission or a tax to its record: fields, rule, filter, the listed record, and the base a record gives a tax
@@ -271,6 +272,9 @@ Reasons the code of the services cannot show:
 - A transfer or a record has no unique key, so an import counts copies: of M stored and N imported with the same key,
   `max(0, N - M)` are kept.
 - `TransferStore` throws on a failed write, so the database transaction of the whole write rolls back.
+- A version is taken only in `importFile` of the rules and of the formats and in `VersionService.restore`, in the
+  database transaction of the write, so a failed write keeps none. Its content is the export of the set, so the
+  export stays deterministic: two equal sets give one hash. `VersionService.delete` is for the renderer only.
 
 ## Database
 

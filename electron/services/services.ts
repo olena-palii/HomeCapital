@@ -82,6 +82,8 @@ import {
   transactionReviews,
   openReviewsView,
   vacationFitsView,
+  versions,
+  versionsView,
 } from '@db';
 import type { DrizzleDB, OptionSource, ReadRepository, TableSource } from '@db';
 import { ClientError } from './clients';
@@ -139,6 +141,7 @@ import { DebtService } from './debts';
 import { DebtReportService } from './debt-reports';
 import { DebtRecordService } from './debt-records';
 import type { ChooseFolder } from './data-transfer';
+import { VersionService, VersionStore } from './versions';
 
 const UNREACHABLE_PRICES_CLIENT: StockPricesClient = {
   fetchCloses: () => Promise.reject(new ClientError('offline', 'No source of stock prices')),
@@ -158,6 +161,11 @@ export function createServices(
   const keeping = <T extends TableSource>(table: T, source: OptionSource) =>
     proposalOptions.keeping(new DrizzleRepository(db, table), source);
   const fileService = new FileService(chooseSavePath);
+  const versionStore = new VersionStore(
+    new DrizzleRepository(db, versions),
+    new DrizzleReadRepository(db, versionsView),
+    now,
+  );
   const currencyRepo = new DrizzleRepository(db, currencies);
   const currencyService = new CurrencyService(currencyRepo);
   const rateService = new RateService(
@@ -397,6 +405,7 @@ export function createServices(
     timeZoneService,
     fileService,
     transact,
+    versionStore,
     now,
   );
   transactionService.setFormatsSource((id) => statementFormatService.markUsed(id));
@@ -503,6 +512,7 @@ export function createServices(
     transactionService,
     fileService,
     transact,
+    versionStore,
     now,
   );
   const approvalService = new ApprovalService(
@@ -617,6 +627,7 @@ export function createServices(
     statementFormatService,
     ruleService,
     approvalService,
+    versionStore,
     chooseFolder,
     transact,
     takeSnapshot,
@@ -702,6 +713,12 @@ export function createServices(
     capitalReports: capitalReportService,
     comparisonReports: new ComparisonReportService(cashFlowReportService, capitalReportService, currencyService),
     debtReports: new DebtReportService(debtService, rateService, currencyService),
+    versions: new VersionService(
+      versionStore,
+      { rules: ruleService, statement_formats: statementFormatService },
+      fileService,
+      transact,
+    ),
     files: fileService,
     dataTransfer: dataTransferService,
   };

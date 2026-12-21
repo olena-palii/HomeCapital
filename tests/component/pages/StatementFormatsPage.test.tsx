@@ -129,8 +129,9 @@ const timeZones: ApiStubs['timeZones'] = {
   local: () => Promise.resolve('Europe/Prague'),
 };
 
-const installApi = (stubs: ApiStubs['statementFormats'] = {}) =>
+const installApi = (stubs: ApiStubs['statementFormats'] = {}, others: ApiStubs = {}) =>
   installFakeApi({
+    ...others,
     statementFormats: { list: listOf([cardRow, savingsRow]), get: () => Promise.resolve(cardFormat), ...stubs },
     institutions: { choices: () => Promise.resolve([institution(1, 'Northbank'), institution(2, 'Southbank')]) },
     accounts: { choices: () => Promise.resolve([account, savings, exchange]) },
@@ -185,7 +186,7 @@ describe('Statement Formats page', () => {
     ]);
   });
 
-  it('the title row has Add, Import JSON, and Export JSON, in this order', async () => {
+  it('the title row has Add, Import JSON, Export JSON, and Versions, in this order', async () => {
     installApi();
     const screen = await render(<StatementFormatsPage />);
     await expect.element(screen.getByText('Northbank card')).toBeVisible();
@@ -194,7 +195,42 @@ describe('Statement Formats page', () => {
       'Add',
       'Import JSON',
       'Export JSON',
+      'Versions',
     ]);
+  });
+
+  it('Versions opens the format versions; a restore reloads the formats and names the skipped ones', async () => {
+    const list = listOf([cardRow, savingsRow]);
+    const versionsList = vi.fn<Api['versions']['list']>(() =>
+      Promise.resolve({
+        versions: [{ id: 3, kind: 'statement_formats', created_at: USED, source: 'mcp', items: 2, size: 900 }],
+        total_size: 900,
+      }),
+    );
+    const restore = vi.fn<Api['versions']['restore']>(() =>
+      Promise.resolve({
+        ok: true,
+        data: {
+          items: 1,
+          failed: [{ name: 'Wallet', message: 'Institution "Southbank" is not found' }],
+          saved_version: 4,
+        },
+      }),
+    );
+    installApi({ list }, { versions: { list: versionsList, restore } });
+    const screen = await render(<StatementFormatsPage />);
+    await expect.element(screen.getByText('Northbank card')).toBeVisible();
+
+    await screen.getByRole('button', { name: 'Versions' }).click();
+    const dialog = screen.getByRole('dialog', { name: 'Versions' });
+    await expect.element(dialog.getByText('2 formats')).toBeVisible();
+    expect(versionsList).toHaveBeenCalledWith('statement_formats');
+    await dialog.getByRole('button', { name: 'Restore' }).click();
+    await screen.getByRole('dialog', { name: 'Restore Version' }).getByRole('button', { name: 'Restore' }).click();
+
+    const alert = screen.getByRole('dialog', { name: '1 format was not restored' });
+    await expect.element(alert.getByText('Format "Wallet": Institution "Southbank" is not found')).toBeVisible();
+    await expect.poll(() => list.mock.calls.length).toBeGreaterThan(1);
   });
 
   it('Add opens the format editor, and Save adds the format to the list', async () => {

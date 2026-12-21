@@ -113,3 +113,5 @@ export { NUMBER_OPERATORS, RANGE_OPERATORS, startOperator, valueKind } from './c
 export type { ConditionDraft, ConditionFieldKind, ConditionFieldOption } from './conditions';
 export { ResultCardEditor } from './ResultCardEditor';
 export type { ResultCardEditorProps, ResultDraft, ResultKind, ResultOptions } from './ResultCardEditor';
+export { VersionsDialog } from './VersionsDialog';
+export type { VersionRow, VersionsDialogProps } from './VersionsDialog';

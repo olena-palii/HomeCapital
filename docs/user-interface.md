@@ -1280,6 +1280,17 @@ Rates, Stock Prices, and Stocks show stored reference data, not converted amount
 - The load keeps the search, filters, sorting, column choice, rows per page, the current page, and the row selection, as Refresh does.
 - **The rows never move under an open details panel or dialog.** While the details panel or any dialog of the page is open, the load waits; it runs as soon as both are closed. Several changes meanwhile give one load. Stocks is the exception for the details panel: a price download changes the statuses only and moves no row, so its load waits for dialogs only, and the open panel shows the status as it changes.
 
+### 4.10 Versions
+
+**Versions** (secondary, `History` icon, after **Export JSON**) on Statement Formats and Classification Rules opens the dialog "Versions" (wide, [2.3](#23-dialog-frame)) of the [versions](versions.md) of that page. The dialog is the same on both pages.
+
+- A table "Versions", newest first: Date (date and time, `2026-03-15 12:30`), Source (`Manual` or `Claude`), Count (`9 rules`, `1 format`), Size (`512 B`, `2 KB`, `1.5 MB`), and three row icon buttons: **Restore** (`RotateCcw`), **Download JSON** (`Download`), **Delete** (`Trash2`).
+- Under the table, right-aligned in `text-muted`: `Total size: 2.5 KB`.
+- With no versions the table is replaced by an empty state with a `History` icon: "No versions yet. A version is kept before and after each import."
+- **Restore** opens the alert "Restore Version" (Warning, `RotateCcw` icon): "Restore the rules of `2026-03-15 12:30`? The current rules are kept as a new version first.", with **Cancel** and **Restore** (primary, "Restoring..." while it runs). A failure is shown in the alert, which stays open. On success both dialogs close, the page loads its rows again, and the rules or formats that were skipped are listed in an alert dialog under "1 rule was not restored", `Rule "Pets": Category "Pets" is not found` (`Format "Wallet": ...` on Statement Formats).
+- **Download JSON** opens the system save dialog with `rules-version-2026-03-15-1230.json` or `statement-formats-version-2026-03-15-1230.json`. A save or a cancel shows nothing.
+- **Delete** opens Confirm Deletion ([4.4](#44-deletion)) of "the version of `2026-03-15 12:30`". On Delete the row leaves the table and the total goes down.
+
 ---
 
 ## 5. Data Pages
@@ -2112,7 +2123,7 @@ How the statement files of each institution are read on [Transactions](#519-tran
 | Default sort | Name, A→Z                                                                    |
 | Total        | None                                                                         |
 
-**Title row**: **Add**, then **Import JSON** and **Export JSON** (secondary). Export JSON saves every format as `statement-formats-{today}.json`, the institution and the accounts by name. Import JSON reads such a file: a format of a name that is stored asks "Replace 2 formats?" with the names, and **Replace** replaces them; **Cancel** stores nothing. A file with an institution or an account the database lacks, or with a format the editor would refuse, stores nothing and says why: `Format "Card": Institution "Southbank" is not found`.
+**Title row**: **Add**, then **Import JSON**, **Export JSON**, and **Versions** ([4.10](#410-versions)) (secondary). Export JSON saves every format as `statement-formats-{today}.json`, the institution and the accounts by name. Import JSON reads such a file: a format of a name that is stored asks "Replace 2 formats?" with the names, and **Replace** replaces them; **Cancel** stores nothing. A file with an institution or an account the database lacks, or with a format the editor would refuse, stores nothing and says why: `Format "Card": Institution "Southbank" is not found`.
 
 **Columns**: Name, Institution, Account (the account of the file, empty while the rows name their accounts), Steps (the number of steps), Time Zone (the name of the zone, `Europe/Prague`), Last Used (the time of the last import by the format, empty when never used).
 
@@ -2165,7 +2176,7 @@ The rules of the user that propose a record or Ignore for every pending transact
 | Default sort | Name, A→Z                                                                    |
 | Total        | None                                                                         |
 
-**Title row**: **Add**, then **Import JSON** and **Export JSON** (secondary). Export JSON saves every rule as `rules-{today}.json`. Import JSON reads such a file: a rule of a name that is stored asks "Replace 2 rules?" with the names, and **Replace** replaces them; **Cancel** stores nothing. The rules of the file that were not stored are listed in an alert dialog, `Rule 2 "Pets": Category "Pets" is not found`, under "1 rule was not imported". No toast.
+**Title row**: **Add**, then **Import JSON**, **Export JSON**, and **Versions** ([4.10](#410-versions)) (secondary). Export JSON saves every rule as `rules-{today}.json`. Import JSON reads such a file: a rule of a name that is stored asks "Replace 2 rules?" with the names, and **Replace** replaces them; **Cancel** stores nothing. The rules of the file that were not stored are listed in an alert dialog, `Rule 2 "Pets": Category "Pets" is not found`, under "1 rule was not imported". No toast.
 
 **Columns**, each sortable, one line a row: Name, Enabled (a check or a cross, as Mandatory of Expenses), Priority (a number), Result (`Expense · Groceries`; `Ignore` in `text-muted`; `3 options` for a rule of several results), Level (a `LevelBadge`: Sure, Suggestion, or Choice for a rule of several results), Auto Approval (a check for a rule that has it, empty otherwise), Pending, Conflicts (`danger-text` above 0). A disabled rule is dimmed. A built-in rule has a `Lock` (`text-muted`) after its name with the tooltip `Built-in rule`, its fixed result (`Transfer to it`), the level `By match`, and no Delete; Vacations has no priority, the result `Expense · Vacation` or `No category`, and the level Choice. The selection offers Delete only, and none when it holds a built-in rule.
 

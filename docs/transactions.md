@@ -97,6 +97,8 @@ account can be checked against what the institution says, and browse them in one
       the exchange. The other side follows the rules of any row: its currency, its duplicates, and its failed rows.
 - [ ] A statement format keeps an other side account in a step, and refuses any other account of another institution
       with `Step "P2P to exchange": Account must be of the institution, Cash, or a crypto exchange`.
+- [ ] An import of a formats file that writes keeps the formats before and after it as [versions](versions.md),
+      which can be restored.
 - [ ] A formats file names an account of the institution by its name and its number (`Main 47••••3344`), and an other
       side account with its institution (`Binance - Main`). The import of the file looks for the account of a step
       among those of the institution first, then among those of Cash and of the crypto exchanges. A name of no account,
