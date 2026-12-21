@@ -50,6 +50,7 @@ change. Claude never writes the database file itself.
 
 **Rules.**
 
+- [ ] The config names the server Home Capital, as Claude Desktop shows it.
 - [ ] The config names the app binary, the proxy shipped with the app, and the socket of this data folder, so a
       config copied from one install fits only that install and its data folder.
 - [ ] The file is `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
@@ -105,7 +106,10 @@ these docs.
 
 - [ ] Classification Rules and Statement Formats are Off, Read, or Write. Write includes Read; Off allows neither.
 - [ ] Other Data Tables (every table but the rules and the formats) and Reports are Off or Read.
-- [ ] A new install has every row on Read.
+- [ ] A new install has Classification Rules and Statement Formats on Write, Other Data Tables and Reports on Read.
+- [ ] Only a row the user changed is kept; the others follow the defaults. A row kept by 1.3.0, which kept all four
+      rows at every change, stays as it was kept.
+- [ ] The switches of the four rows start at one place, so their choices are under one another.
 - [ ] A change applies to the next call at once.
 - [ ] The switches are kept on the computer, in `settings.json` in the folder of the app, never in the database, so a
       restored backup does not bring them along.

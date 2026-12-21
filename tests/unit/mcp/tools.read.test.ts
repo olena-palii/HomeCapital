@@ -4,7 +4,7 @@ import { dataOf, messageOf, setupTools } from './helpers';
 
 describe('McpTools: status and switches', () => {
   it('get_status tells the open database, the version, and what each switch allows', async () => {
-    const { tools } = setupTools({ rules: 'write', reports: 'off' }, true);
+    const { tools } = setupTools({ formats: 'read', reports: 'off' }, true);
 
     expect(await dataOf(tools.call('get_status', {}))).toEqual({
       open: true,

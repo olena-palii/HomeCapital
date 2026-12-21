@@ -136,6 +136,12 @@ describe('MCP proxy', () => {
     expect(readTable?.inputSchema.required).toEqual(['table']);
   });
 
+  it('names the server Home Capital', async () => {
+    const client = await connectedClient(socketPath());
+
+    expect(client.getServerVersion()?.name).toBe('Home Capital');
+  });
+
   it('gives Claude the instructions of the server at the start, while the app is closed', async () => {
     const client = await connectedClient(socketPath());
 

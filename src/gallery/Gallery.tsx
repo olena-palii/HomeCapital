@@ -193,7 +193,7 @@ const galleryBackups: BackupsState = {
 const GALLERY_CLAUDE_CONFIG = JSON.stringify(
   {
     mcpServers: {
-      'home-capital': {
+      'Home Capital': {
         command: '/Applications/Home Capital.app/Contents/MacOS/Home Capital',
         args: [
           '/Applications/Home Capital.app/Contents/Resources/app.asar.unpacked/dist-electron/mcp-proxy.mjs',
@@ -210,8 +210,8 @@ const GALLERY_CLAUDE_CONFIG = JSON.stringify(
 
 function useGalleryClaude(): ClaudeMcpProps {
   const [access, setAccess] = useState<ClaudeAccess>({
-    rules: 'read',
-    formats: 'read',
+    rules: 'write',
+    formats: 'write',
     tables: 'read',
     reports: 'read',
   });

@@ -212,4 +212,6 @@ export type ToolAnswer = { ok: true; data: unknown } | { ok: false; message: str
 export const INSTRUCTIONS =
   "HomeCapital: user's finances (bank transactions, records made from them, classification rules, statement formats). Call get_status first: app open, own/demo data, what allowed. Tool off → ask user to enable in Settings > Claude MCP.";
 
+export const SERVER_NAME = 'Home Capital';
+
 export const NOT_OPEN = 'HomeCapital is not open. Open HomeCapital and try again.';
