@@ -25,7 +25,8 @@
       "@services/*": ["./electron/services/*"],
       "@logger": ["./electron/logger"],
       "@ipc": ["./electron/ipc/index"],
-      "@ipc/*": ["./electron/ipc/*"]
+      "@ipc/*": ["./electron/ipc/*"],
+      "@csv": ["./src/csv/index"]
     }
   },
   "include": ["src", "electron", "scripts", "tests"],

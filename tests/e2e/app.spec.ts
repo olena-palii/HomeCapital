@@ -2,6 +2,8 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { test, expect } from './fixtures';
 
 const SEEDED_CATEGORIES =
@@ -660,4 +662,29 @@ test('Open Demo, the demo bar, Open My Data, and Remove Demo work in the built a
   await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toHaveText('Transactions');
   expect(await transactions()).toBe(0);
   expect(fs.existsSync(demoFile)).toBe(false);
+});
+
+test('Claude Desktop runs the proxy of the config with the app binary, lists the tools, and reaches the open app', async ({
+  window: page,
+}) => {
+  const state = (await page.evaluate(() => window.api.mcp.state())) as { config: string };
+  const { mcpServers } = JSON.parse(state.config) as {
+    mcpServers: Record<string, { command: string; args: string[]; env: Record<string, string> }>;
+  };
+  const server = mcpServers['home-capital'];
+  const client = new Client({ name: 'e2e', version: '1.0.0' });
+  await client.connect(new StdioClientTransport({ command: server.command, args: server.args, env: server.env }));
+  try {
+    const { tools } = await client.listTools();
+    const status = await client.callTool({ name: 'get_status', arguments: {} });
+
+    expect(tools.map((tool) => tool.name)).toContain('preview_statement_import');
+    expect(status.isError).toBeFalsy();
+    expect(JSON.parse((status.content as { text: string }[])[0].text)).toMatchObject({
+      open: true,
+      database: 'own data',
+    });
+  } finally {
+    await client.close();
+  }
 });

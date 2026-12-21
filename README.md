@@ -34,6 +34,7 @@ stock prices.
   [stock prices](docs/stock-prices.md).
 - [Balance Check](docs/balances.md): account balances checked against statements.
 - [Reports](docs/reports.md): cash flow, expenses, incomes, taxes and fees, investments, capital, debts, years.
+- [Claude MCP](docs/claude-mcp.md): Claude Desktop reads the data and changes rules and formats, as allowed.
 
 ## Install
 

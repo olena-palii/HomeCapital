@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { DatabaseBackup, Monitor, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
+import { Bot, DatabaseBackup, Monitor, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Dialog, MenuItem, Select, Switch, ToggleGroup } from '../base';
 import { chartPaletteOptions, darkThemes, lightThemes, themeModes } from '../../styles/theme';
 import type { Appearance, ThemeMode } from '../../styles/theme';
 import { BackupsPage } from './BackupsPage';
 import type { BackupsProps } from './BackupsPage';
+import { ClaudeMcpPage } from './ClaudeMcpPage';
+import type { ClaudeMcpProps } from './ClaudeMcpPage';
 import { offersRule, storeOffersRule } from './offers';
 import { SettingsGroup, SettingsRow } from './SettingsGroup';
 
@@ -13,16 +15,18 @@ export type SettingsDialogProps = {
   appearance: Appearance;
   onAppearanceChange: (appearance: Appearance) => void;
   backups: BackupsProps;
+  claude: ClaudeMcpProps;
   initialPage?: SettingsPage;
   onClose: () => void;
 };
 
-export type SettingsPage = 'appearance' | 'general' | 'backups';
+export type SettingsPage = 'appearance' | 'general' | 'backups' | 'claude';
 
 const pages: readonly { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'backups', label: 'Backups', icon: DatabaseBackup },
+  { id: 'claude', label: 'Claude MCP', icon: Bot },
 ];
 
 const modeIcons: Record<ThemeMode, LucideIcon> = { system: Monitor, light: Sun, dark: Moon };
@@ -34,6 +38,7 @@ export function SettingsDialog({
   appearance,
   onAppearanceChange,
   backups,
+  claude,
   initialPage = 'appearance',
   onClose,
 }: SettingsDialogProps) {
@@ -62,6 +67,8 @@ export function SettingsDialog({
         <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-4">
           {page === 'backups' ? (
             <BackupsPage {...backups} />
+          ) : page === 'claude' ? (
+            <ClaudeMcpPage {...claude} />
           ) : page === 'general' ? (
             <SettingsGroup id="settings-offers" title="Offers">
               <SettingsRow label="Offer a rule after New record">

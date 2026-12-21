@@ -1,0 +1,183 @@
+# Claude MCP
+
+## Purpose
+
+Lets Claude Desktop read the data of the user and change their classification rules and statement formats through the
+running app, as the user would: with the checks of the app, the switches the user set, and a version kept before every
+change. Claude never writes the database file itself.
+
+## Capabilities
+
+- [Add to Claude Desktop](#add-to-claude-desktop): connect Claude Desktop to the app once
+- [What Claude may use](#what-claude-may-use): the four switches of Settings
+- [Read data](#read-data): tables page by page and the summaries of the reports
+- [Preview a statement](#preview-a-statement): how a format reads a file, and what its import would do
+- [Preview classification](#preview-classification): what a rules file would change before it is imported
+- [Replace rules or formats](#replace-rules-or-formats): import a whole rules or formats file
+- [Versions](#versions): list, read, and restore the kept versions
+
+## Global rules
+
+- [ ] Claude reaches the data only while HomeCapital is open. With the app closed, every tool answers
+      `HomeCapital is not open. Open HomeCapital and try again.`, and the next call after the app opens works without
+      a restart of Claude Desktop.
+- [ ] Claude Desktop lists the tools with their descriptions also while the app is closed.
+- [ ] Claude works on the data that is open: the own data of the user, or the demo while it is open. Get status says
+      which.
+- [ ] A tool whose switch does not allow it changes nothing and answers which switch it needs:
+      `Turned off in HomeCapital: Settings > Claude MCP > Classification Rules needs Write. Ask the user to allow it there.`
+- [ ] Claude gives only what a user gives: a statement file, the name of a format, a rules file, a formats file.
+      The internal values the import wizard works out are never given or answered.
+- [ ] No tool imports a statement, writes a table other than the rules and the formats, or deletes a version.
+- [ ] The confirmation of a change is the permission prompt of Claude Desktop; the app asks nothing.
+- [ ] A preview never changes the data of the user and never reaches the network: it runs on a copy of the open
+      database in memory, which is thrown away after it.
+- [ ] Every call is written to the log with its tool and whether it was refused ([Logging](logger.md)).
+
+---
+
+### Add to Claude Desktop
+
+**Purpose.** Connect Claude Desktop once, without typing paths.
+
+**Workflow.**
+
+1. User opens Settings > Claude MCP.
+2. Add to Claude Desktop shows the config and the file of Claude Desktop it goes into.
+3. User clicks Copy, adds the config to that file, and restarts Claude Desktop.
+
+**Rules.**
+
+- [ ] The config names the app binary, the proxy shipped with the app, and the socket of this data folder, so a
+      config copied from one install fits only that install and its data folder.
+- [ ] The file is `~/Library/Application Support/Claude/claude_desktop_config.json` on macOS and
+      `%APPDATA%\Claude\claude_desktop_config.json` on Windows.
+- [ ] Claude Desktop runs the proxy with the app binary as Node (`ELECTRON_RUN_AS_NODE=1`), so no Node install is
+      needed.
+
+---
+
+### What Claude may use
+
+**Purpose.** Let the user decide what Claude reads and changes.
+
+**Workflow.**
+
+1. User opens Settings > Claude MCP.
+2. User sets each row of What Claude may use.
+
+**Rules.**
+
+- [ ] Classification Rules and Statement Formats are Off, Read, or Write. Write includes Read; Off allows neither.
+- [ ] Other Data Tables (every table but the rules and the formats) and Reports are Off or Read.
+- [ ] A new install has every row on Read.
+- [ ] A change applies to the next call at once.
+- [ ] The switches are kept on the computer, in `settings.json` in the folder of the app, never in the database, so a
+      restored backup does not bring them along.
+
+---
+
+### Read data
+
+**Purpose.** Let Claude answer questions about the data.
+
+**Workflow.**
+
+1. Claude lists the tables it may read, with their columns.
+2. Claude reads a table one page at a time, with a search, a sort, and a period; or
+3. _Alternatively,_ Claude gets the summary of a report page for a period and a default currency.
+
+**Rules.**
+
+- [ ] A page has at most 100 rows, with the total and the number of pages.
+- [ ] A search finds what the search field of the page finds; a period keeps the rows of a table with a date by
+      that date.
+- [ ] Reading a table needs Other Data Tables: Read; a report summary needs Reports: Read. With Other Data Tables
+      off, the list of tables is empty.
+- [ ] A report summary is the one its page shows, for Expenses, Incomes, Taxes & Fees, Investments, Cash Flow,
+      Capital, and Debts.
+- [ ] Export of the rules and of the formats gives the files Export JSON writes; each needs Read of its own row.
+
+---
+
+### Preview a statement
+
+**Purpose.** Let Claude set up and check a statement format before the user imports a file.
+
+**Workflow.**
+
+1. Claude gives a statement file, by its path on the computer or as its text.
+2. Claude names a stored format, gives one as JSON to try, or names none: then the most recently used format that
+   fits the file is taken, as the wizard takes it.
+3. Preview of the format answers the formats that fit, the steps with how many rows each takes and its first rows,
+   the rows no step takes, and the period of the statement.
+4. _Alternatively,_ Preview of the import runs the real import on a copy and answers the new transactions, the
+   duplicates, the changed operations, the rows that fail with their reason, what the rules propose, and what is
+   approved on its own.
+
+**Rules.**
+
+- [ ] A file by its path is read as the wizard reads it: its encoding and separator are found from its bytes.
+- [ ] A file and its text give the same preview.
+- [ ] A format given as JSON is used for the preview only; it is never saved.
+- [ ] A file no format fits answers that, with the header of the file; a named format that does not fit or does not
+      exist answers which.
+- [ ] The period of an import preview is the first and the last date of the rows, unless Claude gives one.
+- [ ] Preview of the format needs Statement Formats: Read; Preview of the import also needs Other Data Tables: Read,
+      as it answers transactions.
+- [ ] After a preview the transactions, the statements, the rates, and the formats of the user are as they were.
+
+---
+
+### Preview classification
+
+**Purpose.** Show what a rules file would change before Claude imports it.
+
+**Workflow.**
+
+1. Claude gives a whole rules file.
+2. On a copy, the app replaces the rules with the file.
+3. The app answers, for every rule now or in the file, its pending transactions and conflicts now and after.
+
+**Rules.**
+
+- [ ] A rule only in the current set has nothing after; a rule only in the file has nothing now.
+- [ ] A file that is not a rules file answers `The file is not a file of rules` and changes nothing.
+- [ ] Needs Classification Rules: Read and Other Data Tables: Read.
+
+---
+
+### Replace rules or formats
+
+**Purpose.** Let Claude change the rules or the formats as a whole, the way Import JSON does.
+
+**Workflow.**
+
+1. Claude gives a whole rules file or formats file, usually an export it changed.
+2. The app keeps the current set as a version with the source Claude, then replaces the set with the file.
+3. The open pages load again.
+
+**Rules.**
+
+- [ ] The replace is whole: a rule or a format not in the file is deleted, the others are added or changed.
+- [ ] A file equal to the current set changes nothing and keeps no version.
+- [ ] A file that cannot be read changes nothing and keeps no version.
+- [ ] Needs Write of its row.
+
+---
+
+### Versions
+
+**Purpose.** Let Claude undo its own changes, or bring back an earlier set.
+
+**Workflow.**
+
+1. Claude lists the versions of the rules or of the formats, newest first, as Versions shows them.
+2. Claude reads the file of a version, or restores it.
+
+**Rules.**
+
+- [ ] A restore keeps the set of before as a version with the source Claude, as Restore does
+      ([Versions](versions.md)).
+- [ ] Listing and reading need Read of the row of the kind; a restore needs Write.
+- [ ] Claude cannot delete a version.

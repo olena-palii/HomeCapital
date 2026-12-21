@@ -239,6 +239,26 @@ const zones = [
       { group: ['@ipc', '@ipc/*'], allowTypeImports: true, message: 'The demo imports only types of @ipc.' },
     ],
   },
+  {
+    name: 'mcp',
+    extends: 'main',
+    files: ['electron/mcp/**/*.ts'],
+    forbid: [
+      { group: ['electron'], message: 'Claude MCP never imports electron: main passes in the paths and the senders.' },
+      { group: ['@ipc', '@ipc/*'], allowTypeImports: true, message: 'Claude MCP imports only types of @ipc.' },
+    ],
+  },
+  {
+    name: 'mcp/proxy',
+    extends: 'mcp',
+    files: ['electron/mcp/proxy.ts', 'electron/mcp/proxy-main.ts'],
+    forbid: [
+      {
+        regex: '^(@services|@db|@logger|@csv|@ipc)(/|$)|^\\./(tools|sandbox|settings|statement-file|channels)$',
+        message: 'The proxy runs in Claude Desktop: it holds the catalog and the socket, never the data of the app.',
+      },
+    ],
+  },
   { name: 'ipc', extends: 'main', files: ['electron/ipc/**/*.ts'], forbid: [servicesTypesOnly, noDb] },
   {
     name: 'ipc/contract',

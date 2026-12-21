@@ -5,6 +5,8 @@ import { SettingsDialog } from '../../../src/components/settings';
 import type { BackupAttempt, BackupsProps, BackupsState } from '../../../src/components/settings';
 import { tokenColor } from '../token-color';
 import { defaultTestViewport, viewportOfOpeningAppWindow } from '../viewport';
+
+const noClaude = { state: null, refusal: null, onChange: () => {}, onCopy: () => Promise.resolve(true) };
 import { defaultAppearance } from '../../../src/styles/theme';
 
 const onWithMorningBackupAndFailedAttemptHourLater: BackupsState = {
@@ -33,6 +35,7 @@ async function openBackups(props: BackupsProps) {
       appearance={defaultAppearance}
       onAppearanceChange={() => {}}
       backups={props}
+      claude={noClaude}
       initialPage="backups"
       onClose={() => {}}
     />,

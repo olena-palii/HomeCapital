@@ -72,6 +72,9 @@ around.
 - [ ] A backup, a restore, a scheduled backup, Export All Data, and Remove
       All Data are recorded; a failed scheduled backup as a warning with its
       reason.
+- [ ] Every call of Claude ([Claude MCP](claude-mcp.md)) is recorded with its
+      tool, and with the reason when it was refused; where the app listens for
+      Claude is recorded at the start.
 
 ---
 

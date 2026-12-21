@@ -24,8 +24,8 @@ saved as a file.
       ([Rules file](classification-rules.md#rules-file), [Statement import](transactions.md#statement-import)).
 - [ ] Every version has its date and time, its source, the number of rules or formats in it, and its size: the bytes
       of its file in UTF-8.
-- [ ] The source of a version is Manual for an import or a restore the user made in the app. Claude is kept for
-      those Claude will make through the app; until then every version is Manual.
+- [ ] The source of a version is Manual for an import or a restore the user made in the app, and Claude for a
+      replace or a restore Claude made through the app ([Claude MCP](claude-mcp.md)).
 - [ ] Versions are kept until the user deletes them; there is no limit on their number or size.
 - [ ] Editing, adding, or deleting a rule or a format on its page keeps no version by itself. Save Version, the next
       import, or the next restore keeps the set as it is then, so those edits are kept too.

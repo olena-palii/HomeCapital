@@ -9,6 +9,7 @@ import { useAppearance } from '../styles/useAppearance';
 import { AppMark } from './AppMark';
 import { SyncIndicator } from './SyncIndicator';
 import { useBackupSettings } from './useBackupSettings';
+import { useClaudeMcpSettings } from './useClaudeMcpSettings';
 import type { Selection } from './useSelection';
 import { stepYearSelection } from './years';
 
@@ -81,11 +82,13 @@ function AppSettings({
   onClose,
 }: { page: SettingsPage; onClose: () => void } & ReturnType<typeof useAppearance>) {
   const backups = useBackupSettings();
+  const claude = useClaudeMcpSettings();
   return (
     <SettingsDialog
       appearance={appearance}
       onAppearanceChange={setAppearance}
       backups={backups}
+      claude={claude}
       initialPage={page}
       onClose={onClose}
     />

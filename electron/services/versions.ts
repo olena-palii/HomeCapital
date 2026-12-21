@@ -149,15 +149,19 @@ export class VersionService {
   restore(id: number, source: VersionSource = 'manual'): Result<VersionRestore> {
     const version = this.store.find(id);
     if (!version) return { ok: false, issues: [{ message: errorNotFound(id) }] };
-    const set = this.sets[version.kind];
+    return this.replace(version.kind, version.content, source);
+  }
+
+  replace(kind: VersionKind, content: string, source: VersionSource = 'manual'): Result<VersionRestore> {
+    const set = this.sets[kind];
     return inTransaction(this.transact, () => {
       const before = set.toFile();
-      const replaced = set.replaceAll(version.content);
+      const replaced = set.replaceAll(content);
       if (!replaced.ok) return replaced;
       const changed = set.toFile() !== before;
       return {
         ok: true,
-        data: { ...replaced.data, saved_version: changed ? this.store.take(version.kind, before, source).id : null },
+        data: { ...replaced.data, saved_version: changed ? this.store.take(kind, before, source).id : null },
       };
     });
   }

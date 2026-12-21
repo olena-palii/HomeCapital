@@ -56,7 +56,7 @@ electron/
     stock-prices.ts       # StockPriceService — daily closes of the stocks, their sync from the online source, and the price status of a stock
     years.ts              # YearService — year list with each year's period, across every convertible table
     files.ts              # FileService — saves a CSV or PNG file where the user picks, through a save dialog main passes in
-    versions.ts           # VersionStore, VersionService: a version of all the rules or all the statement formats, kept by their imports before and after they write and by a restore before it, and by save, unless equal to the latest; list, save, file, download, restore, delete
+    versions.ts           # VersionStore, VersionService: a version of all the rules or all the statement formats, kept by their imports before and after they write, by a restore and a replace before it, and by save, unless equal to the latest; list, save, file, download, restore, replace, delete
     data-transfer.ts      # DataTransferService: every table to a folder of CSV files, the statement formats as statement_formats.json, the rules as rules.json, and Remove All Data, for the File menu
     fees.ts               # FeeService — the fees of a record with the hidden fee of a transfer and the percent, and linking from both ends
     fee-links.ts          # the link of a commission or a tax to its record: fields, rule, filter, the listed record, and the base a record gives a tax
@@ -111,9 +111,19 @@ electron/
         yahoo.ts          # YahooClient implements StockPricesClient
   ipc/
     index.ts              # barrel re-exports only
-    contract.ts           # methods (allowlist of service methods the renderer may call, and the channels of the scheduled backups and of the demo), Api, BackupChannels with the state of the backups, DemoChannels, DATA_CHANGED, SYNC_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, BACKUP_FAILED
+    contract.ts           # methods (allowlist of service methods the renderer may call, and the channels of the scheduled backups and of the demo), Api, BackupChannels with the state of the backups, DemoChannels, McpChannels with the switches of Claude MCP, DATA_CHANGED, SYNC_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, BACKUP_FAILED
     handlers.ts           # registerHandlers — one ipcMain handler per method and per channel of the scheduled backups and of the demo, sender check, logging of user actions
     events.ts             # forwardEvents — main-to-renderer events: data-changed after rates change, sync-changed and price-sync-changed when a download of rates or prices starts or ends, prices-changed after a download stored prices
+  mcp/                    # Claude MCP (docs/claude-mcp.md): a module of the main process, not a service
+    catalog.ts            # CATALOG: every tool with its description and input schema, TABLES and REPORTS it reads, NOT_OPEN; shared by the proxy and main
+    proxy.ts              # startProxy: the MCP server Claude Desktop talks to; lists the catalog and passes each call to the app over the socket, NOT_OPEN while no app listens
+    proxy-main.ts         # entry of dist-electron/mcp-proxy.mjs: startProxy over stdio with the socket of --socket
+    socket.ts             # McpSocket: the local socket main listens on, one JSON line per call and per answer; socketPathFor: the socket of a data folder
+    tools.ts              # McpTools: checks the arguments and the switches of a call and runs its tool through the open services
+    settings.ts           # McpSettings: the four switches in the section mcp of settings.json
+    sandbox.ts            # inCopy: work on a copy of the open database in memory, with services that reach no network, thrown away after
+    statement-file.ts     # statementFile, readStatement, importArguments: a statement file read by a format, and what importStatement takes of it, as the wizard does
+    channels.ts           # mcpChannels: the channels mcp:*, with the Claude Desktop config of this install
   demo/
     demo-database.ts      # DemoDatabase: demo.db, generated when missing or broken, opened, left, and removed in place of data.db; demoChannels, the channels demo:*
     generate.ts           # generateDemo: the demo of a day, written through the services as the seeds and the imports are
@@ -124,7 +134,7 @@ electron/
   settings-file.ts        # SettingsFile: one section of settings.json in the folder of the app, the settings of the computer
   logger.ts               # app-wide log (`@logger`): initLog, log.error / warn / info; one file per launch
   menu.ts                 # setAppMenu: native app menu with File -> Open Demo or Open My Data, export and removal of all data, backups, Help -> Open Logs Folder
-  main.ts                 # moves the data folder of the old name, takes the single-instance lock (a second start shows the window of the first and quits), then wires logging, crash handlers, DB, services, IPC handlers and events, the scheduled backups, the demo and the switch of the database, BrowserWindow
+  main.ts                 # moves the data folder of the old name, takes the single-instance lock (a second start shows the window of the first and quits), then wires logging, crash handlers, DB, services, IPC handlers and events, the scheduled backups, the demo and the switch of the database, the socket of Claude MCP, BrowserWindow
   preload.ts              # contextBridge: window.api built from `methods`, plus onDataChanged, onSyncChanged, onPriceSyncChanged, onPricesChanged, and onBackupFailed
 ```
 
@@ -137,7 +147,7 @@ electron/
 - `services/` never imports `@ipc` or `electron`. `services/core` imports no domain service and only types from `@db`; `services/clients` imports neither `@db` nor a service.
 - `npm run lint` checks the rules of this section (the boundary zones in `eslint.config.js`).
 - `index.ts` files are barrels only — `export * from './...'` and nothing else. Export only what code outside the folder uses; tests import other modules directly (e.g. `@services/clients/http`).
-- Never use relative paths deeper than 1 level (`../` or `./`). Import using path aliases (`@db`, `@services`, `@logger`). Aliases are defined only in `tsconfig.json` `paths`; Vite and Vitest read them via `resolve.tsconfigPaths`.
+- Never use relative paths deeper than 1 level (`../` or `./`). Import using path aliases (`@db`, `@services`, `@logger`, and `@csv`, the pure CSV helpers of the renderer, for `mcp/` only). Aliases are defined only in `tsconfig.json` `paths`; Vite and Vitest read them via `resolve.tsconfigPaths`.
 
 ## Migrations
 
@@ -163,6 +173,10 @@ electron/
 - The demo (`demo/`) is a module of the main process, not a service: it chooses the database file the app works on. `DemoDatabase` keeps `demo.db` next to `data.db` and whether it is open in the section `demo` of `settings.json`, so the app starts on the database it was on. It never opens `data.db`. A new demo is migrated as the own database is (`runMigrations`, with its snapshots in `demo-snapshots/`), seeded by `loadSeeds`, and filled by `generateDemo` through services of its own connection, which it closes before the switch; a demo that cannot be migrated is deleted and made again. `main.ts` passes the switch: it stops the downloads of the services of the database it leaves (`stopServices`: the syncs of rates and stock prices end without reading or writing it), closes the connection, and works on the other file as a restore does (new services, handlers, menu, and pages). A generation blocks the main process, so Open Demo first sends `demo-generating` (`DEMO_GENERATING`), waits until the windows have painted `Generating the demo...`, and disables the menu items of the demo until it ends. `demo/` never imports `electron`, and `@ipc` only for types (lint).
 - `generateDemo` writes only through the services, as the seeds do: the accounts, the statement formats, the rules, the rates and stock prices of every day (by `seed`, so stored ones stay), and the statements by `TransactionService.importStatement`, one file a year of each institution, then Approve of what the rules proposed but for the last days. Its numbers come from a seeded generator and its dates from the day it is given, so two demos of one day are equal. Every name and number of `story.ts` is invented.
 - While the demo is open `main.ts` pauses the schedule (`BackupSchedule.pause`: `tick` and `runNow` make nothing), the File menu disables Restore Backup and makes Remove All Data remove the demo, and snapshots and backups stay those of `data.db`. The channels `demo:*` (`state`, `openOwn`, `remove`) are listed in `methods` under `demo` and typed by `DemoChannels`; `main.ts` builds them with `demoChannels`. `--screenshots`, a switch of the command line only (`npm run screenshots`), makes `demo:state` answer closed, so no page shows the bar or the notices of the demo.
+- Claude MCP (`mcp/`) is a module of the main process, not a service: it owns a socket and a section of `settings.json`. Claude Desktop starts `dist-electron/mcp-proxy.mjs` with the app binary as Node (`ELECTRON_RUN_AS_NODE=1`); `vite.config.ts` builds it after the main bundle, with the MCP SDK and the catalog in it, and `electron-builder.json5` unpacks it from the asar, as Node reads it from disk. The proxy answers the MCP protocol and lists `CATALOG` itself, so the tools are listed while the app is closed; it imports only `catalog.ts` and `socket.ts` (lint). `main.ts` listens on `socketPathFor(userData)`: `mcp.sock` in the data folder, a name in the temp folder when that path is longer than a Unix socket takes, a named pipe on Windows. It passes `McpTools` the open services as a getter, so the switch of the demo and a restore need nothing else, and reloads the windows after a write. `mcp/` never imports `electron`, and `@ipc` only for types (lint).
+- `McpTools` checks the switches on every call, in main, never in the proxy. Writes are only `VersionService.replace` of the rules or the formats and `restore`, with the source `mcp`. Every preview runs in `inCopy`: `serialize()` of the open connection opened by `openDb`, services of its own from `createServices` with a rates client that fails as offline, closed in a `finally`; the open database and its services are never written by a preview.
+- `mcp/statement-file.ts` reads a file by a format with `src/csv` (the alias `@csv`), which only `mcp/` imports in main: the steps and the options of `importStatement` are those the wizard gives (`StatementWizard`, `TransactionsPage`), and change with them.
+- The channels `mcp:*` (`state`, `update`) are listed in `methods` under `mcp` and typed by `McpChannels` in `ipc/contract.ts`; `main.ts` builds them with `mcpChannels`.
 - The channels `backups:*` are listed in `methods` under `backups` and typed by `BackupChannels` in `ipc/contract.ts`, which also holds the state of the backups, as the contract imports only types of the services. `main.ts` builds them with `backupChannels` from the schedule and the system folder dialog and passes them to `registerHandlers`.
 - Adding a domain: define the table via `baseTable('<domain>', { ...extra columns })` in `db/schema/<domain>.ts`, re-export from the barrel, then run `npm run db:generate`.
 - `ReadRepository<TRow, TColumn>` (`db/repository.ts`: `find`, `list`, `export`, and the aggregates `sum`, `totals`, `min`, `max`, `years`) is implemented by `DrizzleReadRepository<T extends ReadSource>` (`db/drizzle.ts`) over a table or a view. `Repository<TRow, TInsert, TColumn>` extends it with writes and is implemented by `DrizzleRepository<T extends TableSource>`, which extends `DrizzleReadRepository` and takes tables only. A view gets a `DrizzleReadRepository`. Row/insert types are inferred from the table — no hand-written `*Db` interfaces, no per-domain subclasses. Joins live in SQL views, never in the repository.
@@ -272,7 +286,7 @@ Reasons the code of the services cannot show:
 - A transfer or a record has no unique key, so an import counts copies: of M stored and N imported with the same key,
   `max(0, N - M)` are kept.
 - `TransferStore` throws on a failed write, so the database transaction of the whole write rolls back.
-- A version is taken only in `importFile` of the rules and of the formats and in `VersionService.restore`, in the
+- A version is taken only in `importFile` of the rules and of the formats and in `VersionService.restore` and `replace`, in the
   database transaction of the write, so a failed write keeps none. Its content is the export of the set, so the
   export stays deterministic: two equal sets give one hash. `VersionService.delete` is for the renderer only.
 

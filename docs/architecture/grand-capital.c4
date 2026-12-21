@@ -111,6 +111,10 @@ model {
     description 'Stock prices'
   }
 
+  claude = external 'Claude Desktop' {
+    description 'Reads the data of the user and changes rules and formats through the MCP proxy, as the user allows in Settings'
+  }
+
   app = system 'Home Capital' {
     description 'Desktop app for personal finances'
 
@@ -208,6 +212,11 @@ model {
       base -[imports]-> format
     }
 
+    proxy = transport 'MCP proxy' {
+      technology 'Node.js run by the app binary, MCP over stdio'
+      description 'electron/mcp/proxy.ts, proxy-main.ts: started by Claude Desktop; lists the tools of catalog.ts and passes each call to the open app over a local socket'
+    }
+
     preload = transport 'Preload' {
       technology 'Electron contextBridge'
       description 'electron/preload.ts: builds window.api from the method allowlist'
@@ -226,6 +235,9 @@ model {
       }
       backups = wiring 'Scheduled backups' {
         description 'backup-schedule.ts, settings-file.ts: backups into a folder the user picks, daily or weekly, the latest few kept; their settings in settings.json'
+      }
+      mcp = wiring 'Claude MCP' {
+        description 'electron/mcp: the socket of the proxy, the switches in settings.json, and the tools, run through the services; previews run on a copy of the database in memory'
       }
       demo = wiring 'Demo' {
         description 'electron/demo: demo.db generated through the services, opened, left, and removed in place of data.db, which it never writes; the choice in settings.json'
@@ -333,6 +345,12 @@ model {
       entry -[imports]-> backups 'builds the schedule, checks it at the start and hourly'
 
       entry -[imports]-> demo 'opens the demo at the start and from the menu, switches the database'
+      entry -[imports]-> mcp 'listens on the socket, passes the open services'
+
+      mcp -[imports]-> services 'createServices of the copy, and the tools through the services'
+      mcp -[imports]-> db 'openDb of the copy in memory'
+      mcp -[types]-> ipc 'the switches and the channels of Claude MCP (type only)'
+      mcp -[imports]-> clients 'ClientError of the copy without network'
 
       demo -[imports]-> db 'openDb, runMigrations of demo.db'
       demo -[imports]-> seed 'seeds of a new demo'
@@ -349,6 +367,7 @@ model {
       ipc -[imports]-> logger 'logs user actions'
       ipc -[runtime]-> backups 'backups:state, update, chooseFolder, runNow'
       ipc -[runtime]-> demo 'demo:state, openOwn, remove'
+      ipc -[runtime]-> mcp 'mcp:state, update'
 
       services -[imports]-> core 'extends'
       services -[imports]-> db 'repositories'
@@ -379,7 +398,7 @@ model {
 
     settings = store 'settings.json' {
       technology 'JSON'
-      description 'In the userData folder: the settings of the scheduled backups and whether the demo is open, never in the database'
+      description 'In the userData folder: the settings of the scheduled backups, whether the demo is open, and the switches of Claude MCP, never in the database'
     }
 
     backupFolder = store 'Backup folder' {
@@ -408,6 +427,11 @@ model {
   app.main.backups -[runtime]-> app.backupFolder 'writes backups, deletes those beyond Keep'
   app.main.entry -[runtime]-> app.preload 'backup-failed event'
   app.preload -[runtime]-> app.renderer.root 'backup-failed'
+  app.main.mcp -[runtime]-> app.settings 'reads and writes the switches'
+  claude -[runtime]-> app.proxy 'starts it, MCP over stdio'
+  app.proxy -[runtime]-> app.main.mcp 'one call per line of JSON, over a local socket'
+  app.proxy -[imports]-> app.main.mcp 'catalog.ts: the tools and their descriptions'
+  app.main.mcp -[imports]-> app.renderer.csv 'reads a statement file by a format, as the wizard does'
   app.main.clients -[runtime]-> frankfurter 'HTTPS'
   app.main.clients -[runtime]-> yahoo 'HTTPS'
 
@@ -425,7 +449,7 @@ views {
   view index {
     title 'Containers'
     description 'The three pieces of code of the app, its data file, and the online sources it calls.'
-    include user, frankfurter, yahoo, app.*,
+    include user, frankfurter, yahoo, claude, app.*,
       app.preload -> app.renderer with {
         title 'the events'
       },
@@ -444,16 +468,16 @@ views {
       app.main.services -> app.main.clients with {
         title 'client interfaces'
       }
-    exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.data, app.demoData, app.settings,
-      app.backupFolder, frankfurter, yahoo
+    exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.proxy, app.data, app.demoData,
+      app.settings, app.backupFolder, frankfurter, yahoo, claude
     autoLayout TopBottom
   }
 
   view outside {
     title 'Main process: outside'
     description 'What crosses the edge of the main process: the data file and the demo, the settings and the backup folder, the preload, and the online sources.'
-    include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.main.demo, app.preload, app.data,
-      app.demoData, app.settings, app.backupFolder, frankfurter, yahoo,
+    include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.main.demo, app.main.mcp, app.preload,
+      app.proxy, app.data, app.demoData, app.settings, app.backupFolder, frankfurter, yahoo, claude,
       app.preload -> app.main.ipc with {
         title 'ipcRenderer.invoke service:method'
         color ash
@@ -466,7 +490,7 @@ views {
     title 'Domain services'
     description 'Which groups of services import which. Not drawn: createServices, which builds every group, and Reference data, which every group but Files imports.'
     include *
-    exclude app.main.services.build, app.main.services.reference, app.renderer, app.preload, app.main.logger, app.main.ipc, app.main.seed, app.main.entry, app.main.backups, app.main.demo
+    exclude app.main.services.build, app.main.services.reference, app.renderer, app.preload, app.main.logger, app.main.ipc, app.main.seed, app.main.entry, app.main.backups, app.main.demo, app.main.mcp
     // On this view a color is a level of imports, from the accounts and the rates at the bottom to the links at the top.
     style app.main.services.market {
       color apricot
@@ -546,7 +570,8 @@ views {
   view everything {
     title 'Everything'
     description 'Every box and every arrow of the model, for reference: open it in the interactive viewer and follow one box at a time.'
-    include user, frankfurter, yahoo, app.preload, app.data, app.demoData, app.settings, app.backupFolder, app.renderer.*, app.main.*,
+    include user, frankfurter, yahoo, claude, app.preload, app.proxy, app.data, app.demoData, app.settings, app.backupFolder,
+      app.renderer.*, app.main.*,
       app.main.services.*
     autoLayout TopBottom 160 80
   }
