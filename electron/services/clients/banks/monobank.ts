@@ -141,11 +141,11 @@ export class MonobankClient implements BankClient {
     return [...byId.values()].filter((o) => o.time >= from && o.time <= to).sort((a, b) => a.time - b.time);
   }
 
-  private get<T>(path: string, { owner, token }: BankSession, schema: z.ZodType<T>): Promise<T> {
+  private get<T>(path: string, { owner, token, cancelled }: BankSession, schema: z.ZodType<T>): Promise<T> {
     return queueRequest(
       `${MONOBANK_URL}${path}`,
       { method: 'GET', headers: { 'X-Token': token }, redirect: 'error' },
-      { schema, retries: 0, owner, minIntervalMs: ONE_REQUEST_PER_TOKEN_MS },
+      { schema, retries: 0, owner, minIntervalMs: ONE_REQUEST_PER_TOKEN_MS, cancelled },
     ) as Promise<T>;
   }
 }

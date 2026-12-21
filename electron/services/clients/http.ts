@@ -14,12 +14,14 @@ export type HttpOptions<T = unknown> = {
   retries?: number;
   owner?: string;
   minIntervalMs?: number;
+  cancelled?: () => boolean;
 };
 
 export function queueRequest(url: string, init?: RequestInit, options: HttpOptions = {}): Promise<unknown> {
   const key = options.owner === undefined ? url : `${options.owner} ${url}`;
   return queueFor(url).run(key, () => httpRequest(url, init, options), {
     retries: options.retries,
+    cancelled: options.cancelled,
     spacing:
       options.minIntervalMs === undefined ? undefined : { owner: options.owner ?? '', ms: options.minIntervalMs },
   });

@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Ellipsis, Plus, RefreshCw, Unplug } from 'lucide-react';
 import { ActionMenu, AlertDialog, Button, MessageBox, Spinner } from '../base';
 import { BankAccountsDialog } from './BankAccountsDialog';
@@ -43,13 +43,20 @@ type Opened =
 export function BankConnectionsPage(props: BankConnectionsProps) {
   const { state, refusal } = props;
   const [opened, setOpened] = useState<Opened | null>(null);
+  const [failure, setFailure] = useState<string | null>(null);
   const close = () => setOpened(null);
   if (!state) return refusal ? <MessageBox kind="error">{refusal}</MessageBox> : null;
 
   const choose = (card: BankCardView, action: string) => {
     if (action === 'token') return setOpened({ kind: 'token', card });
     if (action === 'disconnect') return setOpened({ kind: 'disconnect', card });
-    void props.onLoadAccounts(card.id).then((links) => setOpened({ kind: 'accounts', card, links }));
+    void props.onLoadAccounts(card.id).then(
+      (links) => {
+        setFailure(null);
+        setOpened({ kind: 'accounts', card, links });
+      },
+      (error: unknown) => setFailure(error instanceof Error ? error.message : String(error)),
+    );
   };
 
   return (
@@ -63,7 +70,7 @@ export function BankConnectionsPage(props: BankConnectionsProps) {
           onAction={(action) => choose(card, action)}
         />
       ))}
-      {refusal && <MessageBox kind="error">{refusal}</MessageBox>}
+      {(refusal ?? failure) && <MessageBox kind="error">{refusal ?? failure}</MessageBox>}
       <div>
         <Button
           variant="secondary"
@@ -141,6 +148,15 @@ function ConnectionCard({
   onAction: (action: string) => void;
 }) {
   const status = stateText(card);
+  const retryAt = card.problem?.retry_at ?? null;
+  const [, drawAgain] = useState(0);
+  useEffect(() => {
+    if (retryAt === null) return;
+    const left = Date.parse(retryAt) - Date.now();
+    if (left <= 0) return;
+    const timer = setTimeout(() => drawAgain((times) => times + 1), left + 1);
+    return () => clearTimeout(timer);
+  }, [retryAt]);
   const cannotSync = card.syncing !== null || card.problem?.kind === 'token-missing' || waits(card);
   return (
     <div

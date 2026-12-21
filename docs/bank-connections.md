@@ -82,7 +82,9 @@ files. A bank is connected with the personal API token of the user. Monobank is 
       [classification rules](classification-rules.md) propose and approve as for a file, and deleting the statement
       undoes it.
 - [ ] A first sync reads from Import from. A later one reads again the 7 days before the point reached, so an operation
-      that was pending, or appeared late, is picked up.
+      that was pending, or appeared late, is picked up. It never reads days before Import from.
+- [ ] An Import from or an account changed during a sync is not overwritten by that sync: the next one reads from
+      the new Import from.
 - [ ] Dates and times are those of Kyiv.
 - [ ] A sync that stops keeps what it has imported, and the next one goes on from there.
 - [ ] Operations removed by deleting a synced statement come back only when a later sync reads their days again:
@@ -150,5 +152,6 @@ files. A bank is connected with the personal API token of the user. Monobank is 
 **Rules.**
 
 - [ ] Accounts, transactions, and statements stay.
+- [ ] No request with the token is sent after the disconnect: a request that waits for its turn is dropped.
 - [ ] The institution of a connection cannot be deleted while the connection is there.
 - [ ] [Remove All Data](data-storage.md#remove-all-data) deletes the connections and their tokens.

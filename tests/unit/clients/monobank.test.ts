@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MonobankClient } from '@services/clients/banks/monobank';
 import * as http from '@services/clients/http';
 import { BankAnswerIncomplete } from '@services/clients/banks/client';
-import { resetQueues } from '@services/clients/queue';
+import { RequestCancelled, resetQueues } from '@services/clients/queue';
 
 const SESSION = { owner: 'key-1', token: 'token-1' };
 
@@ -149,6 +149,19 @@ describe('MonobankClient.operations', () => {
     ]);
     expect(result).toHaveLength(501);
     expect(result[0].id).toBe('older');
+  });
+
+  it('MonobankClient asks for no further page once its session is cancelled', async () => {
+    const full = Array.from({ length: 500 }, (_, i) => item({ id: `op-${i}`, time: 1_700_000_500 - i }));
+    const fetchMock = stubFetch(full);
+    const session = { ...SESSION, cancelled: () => fetchMock.mock.calls.length > 0 };
+
+    const failure = await afterTheWaits(new MonobankClient().operations(session, 'acc-uah', FROM, TO)).catch(
+      (e: unknown) => e,
+    );
+
+    expect(failure).toBeInstanceOf(RequestCancelled);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('MonobankClient fails as an incomplete answer on 500 operations of one second', async () => {

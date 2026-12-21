@@ -24,7 +24,7 @@ export type FetchedBankOperation = {
   counterparty_account: string | null;
 };
 
-export type BankSession = { owner: string; token: string };
+export type BankSession = { owner: string; token: string; cancelled?: () => boolean };
 
 export interface BankClient {
   readonly maxWindowSeconds: number;

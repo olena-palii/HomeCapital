@@ -400,7 +400,7 @@ export class BankConnectionService {
         return;
       }
       if (!client) return;
-      const session: BankSession = { owner: ownerOf(token), token };
+      const session: BankSession = { owner: ownerOf(token), token, cancelled: halted };
       const { accounts } = await client.client(session);
       if (halted()) return;
       this.refreshAccounts(connection, accounts);
@@ -450,7 +450,7 @@ export class BankConnectionService {
     const { title, timeZone } = PROVIDERS[connection.provider];
     return this.transact(() => {
       const [current] = this.links.find({ id: link.id });
-      if (!current || current.account_id !== link.account_id) return 0;
+      if (!current || current.account_id !== link.account_id || current.sync_from !== link.sync_from) return 0;
       let written = 0;
       if (operations.length > 0) {
         const account = { id: link.account_id as number, currency: link.currency as string };
@@ -508,10 +508,8 @@ export class BankConnectionService {
       .filter((link) => link.account_id !== null)
       .flatMap((link) => {
         const dayStart = toUtc(link.sync_from, '00:00:00', timeZone);
-        const start =
-          link.synced_to === null
-            ? Date.parse(`${dayStart.date}T${dayStart.time}Z`) / 1000
-            : link.synced_to - OVERLAP_SECONDS;
+        const importFrom = Date.parse(`${dayStart.date}T${dayStart.time}Z`) / 1000;
+        const start = link.synced_to === null ? importFrom : Math.max(importFrom, link.synced_to - OVERLAP_SECONDS);
         return syncWindows(start, end, client.maxWindowSeconds).map((window) => ({ link, window }));
       });
   }
@@ -658,7 +656,7 @@ export class BankConnectionService {
 
   private stateOf(connection: BankConnectionDto): BankConnectionState {
     const links = this.linksOf(connection.id);
-    const missing = this.banks.secrets.read(connection.secret_key) === null;
+    const missing = !this.banks.secrets.has(connection.secret_key);
     return {
       id: connection.id,
       provider: connection.provider,

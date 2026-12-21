@@ -1,6 +1,7 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi } from 'vitest';
 import {
   WINDOW,
+  type FakeBankClient,
   bankAccount,
   connect,
   connectionOf,
@@ -17,6 +18,22 @@ import {
 import { unwrap } from '../helpers';
 
 const LATEST = NOW.getTime() / 1000;
+
+function heldRead(bank: FakeBankClient) {
+  const before = bank.reads.length;
+  let answer = () => {};
+  bank.operationsOf = () => new Promise((resolve) => (answer = () => resolve([])));
+  return {
+    answer: () => {
+      bank.operationsOf = () => [];
+      answer();
+    },
+    asked: async () => {
+      while (bank.reads.length === before) await new Promise((resolve) => setImmediate(resolve));
+      await new Promise((resolve) => setImmediate(resolve));
+    },
+  };
+}
 
 describe('BankConnectionService sync', () => {
   it('a sync imports the operations of a mapped account as transactions of its account, with the status, the id, and the Kyiv date', async () => {
@@ -70,6 +87,65 @@ describe('BankConnectionService sync', () => {
     await syncAgain(services);
 
     expect(bank.reads.map((read) => [read.from, read.to])).toEqual([[LATEST - 7 * 86_400, LATEST + 3600]]);
+  });
+
+  it('a second sync reads from Import from when 7 days before the end of the first are earlier', async () => {
+    const { services, bank, clock } = setup();
+    await connect(services, [mapping({ sync_from: '2026-12-20' })]);
+    bank.reads = [];
+    clock.now = new Date(NOW.getTime() + 3_600_000);
+
+    await syncAgain(services);
+
+    expect(bank.reads.map((read) => [read.from, read.to])).toEqual([
+      [secondsOf('2026-12-19T22:00:00Z'), LATEST + 3600],
+    ]);
+  });
+
+  it('an Import from changed during a sync is read from by the next sync', async () => {
+    const { services, bank } = setup();
+    await connect(services);
+    const { id } = connectionOf(services);
+    const account = services.accounts.choices().find((a) => a.name === 'black UAH •• 1234');
+    const held = heldRead(bank);
+    unwrap(services.bankConnections.sync(id));
+    await held.asked();
+
+    unwrap(
+      services.bankConnections.updateAccounts(id, [mapping({ account_id: account?.id, sync_from: '2026-11-20' })]),
+    );
+    held.answer();
+    await idle(services);
+    bank.reads = [];
+    await syncAgain(services);
+
+    expect(bank.reads[0].from).toBe(secondsOf('2026-11-19T22:00:00Z'));
+  });
+
+  it('a disconnect during a sync cancels the session the bank client was given', async () => {
+    const { services, bank } = setup();
+    await connect(services);
+    const { id } = connectionOf(services);
+    const held = heldRead(bank);
+    unwrap(services.bankConnections.sync(id));
+    await held.asked();
+    const session = bank.clientCalls[bank.clientCalls.length - 1];
+
+    expect(session.cancelled?.()).toBe(false);
+    unwrap(services.bankConnections.disconnect(id));
+
+    expect(session.cancelled?.()).toBe(true);
+    held.answer();
+  });
+
+  it('state does not decrypt the token', async () => {
+    const { services, secrets } = setup();
+    await connect(services);
+    const read = vi.spyOn(secrets, 'read');
+
+    services.bankConnections.state();
+
+    expect(read).not.toHaveBeenCalled();
   });
 
   it('an operation read again is not stored twice, and a pending one that became booked is updated', async () => {

@@ -56,6 +56,25 @@ describe('BankConnectionsPage', () => {
     expect(onDisconnect).toHaveBeenCalledWith(1);
   });
 
+  it('Account mapping that cannot load its accounts says why', async () => {
+    const onLoadAccounts = () => Promise.reject(new Error('Accounts cannot be read'));
+    await render(<BankConnectionsPage {...bankProps({ onLoadAccounts })} />);
+
+    await card().getByRole('button', { name: 'Actions of Monobank' }).click();
+    await page.getByRole('menuitem', { name: 'Account mapping' }).click();
+
+    await expect.element(page.getByRole('alert')).toHaveTextContent('Accounts cannot be read');
+  });
+
+  it('Sync of a card the bank asked to wait is enabled once the time comes', async () => {
+    const problem = { kind: 'throttled' as const, retry_at: new Date(Date.now() + 400).toISOString() };
+    const state = { unavailable: null, connections: [connection({ problem })] };
+    await render(<BankConnectionsPage {...bankProps({ state })} />);
+
+    await expect.element(card().getByRole('button', { name: 'Sync' })).toBeDisabled();
+    await expect.element(card().getByRole('button', { name: 'Sync' })).toBeEnabled();
+  });
+
   it('an unavailable page says why and disables Connect a bank', async () => {
     const state = { unavailable: 'demo' as const, connections: [] };
     await render(<BankConnectionsPage {...bankProps({ state })} />);

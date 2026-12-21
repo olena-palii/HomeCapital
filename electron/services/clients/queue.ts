@@ -11,7 +11,15 @@ export type Spacing = {
 export type RunOptions = {
   retries?: number;
   spacing?: Spacing;
+  cancelled?: () => boolean;
 };
+
+export class RequestCancelled extends Error {
+  constructor() {
+    super('Request was cancelled');
+    this.name = 'RequestCancelled';
+  }
+}
 
 const DEFAULT_THROTTLE_WAIT_MS = 15 * 60_000;
 const COOLDOWN_STEPS_MS = [2_000, 30_000, 5 * 60_000, 15 * 60_000];
@@ -72,11 +80,17 @@ export class RequestQueue {
     if (remaining > 0) await this.sleep(remaining);
   }
 
-  private async call<T>(key: string, fn: () => Promise<T>, { retries = 0, spacing }: RunOptions = {}): Promise<T> {
-    if (spacing) await this.waitForTurnOfOwner(spacing);
-    this.checkCooldowns(key);
+  private async call<T>(
+    key: string,
+    fn: () => Promise<T>,
+    { retries = 0, spacing, cancelled }: RunOptions = {},
+  ): Promise<T> {
     for (let attempt = 0; ; attempt++) {
-      if (spacing && attempt > 0) await this.waitForTurnOfOwner(spacing);
+      if (cancelled?.()) throw new RequestCancelled();
+      if (attempt === 0) this.checkCooldowns(key);
+      if (spacing) await this.waitForTurnOfOwner(spacing);
+      if (cancelled?.()) throw new RequestCancelled();
+      if (attempt === 0) this.checkCooldowns(key);
       if (spacing) this.lastStartsByOwner.set(spacing.owner, this.now());
       try {
         const result = await fn();

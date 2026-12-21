@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { queueRequest } from '@services/clients/http';
-import { RequestQueue, queueFor, resetQueues } from '@services/clients/queue';
+import { RequestCancelled, RequestQueue, queueFor, resetQueues } from '@services/clients/queue';
 import { ClientError } from '@services/clients/errors';
 import { expectClientError } from '../helpers';
 
@@ -326,5 +326,26 @@ describe('RequestQueue spacing', () => {
     advance(1_000);
     await queue.run('b', send, spaced('one'));
     expect(started).toEqual([61_000]);
+  });
+
+  it('queue does not send a request that was cancelled while it waited for its turn', async () => {
+    const { queue, send, started, waits } = newSpacedQueue();
+    await queue.run('a', send, spaced('one'));
+
+    const cancelledAfterTheWait = { ...spaced('one'), cancelled: () => waits.length > 0 };
+    await expect(queue.run('b', send, cancelledAfterTheWait)).rejects.toBeInstanceOf(RequestCancelled);
+
+    expect(started).toEqual([0]);
+  });
+
+  it('queue refuses a request under a cooldown without waiting for the turn of its owner', async () => {
+    const { queue, send, waits } = newSpacedQueue();
+    await expect(
+      queue.run('a', () => Promise.reject(new ClientError('throttled', '429')), spaced('one')),
+    ).rejects.toThrow();
+
+    await expectClientError(queue.run('b', send, spaced('one')));
+
+    expect(waits).toEqual([]);
   });
 });
