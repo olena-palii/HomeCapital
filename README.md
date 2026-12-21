@@ -19,7 +19,8 @@ because every bank has its own format.
 
 In Home Capital I set up a bank's format once, and its statements import correctly from then on. Classification rules
 sort transactions into types automatically. Claude can be connected over MCP to help configure statement formats
-and classification rules. It's much faster, and I get more detailed reports than I could build in Excel.
+and classification rules. Preparing my data is now much faster, and I get more detailed reports than I could build
+in Excel.
 
 All data stays on my computer. The app goes online only for exchange rates, stock prices, and its own updates, and
 Claude sees only what I allow in Settings.
