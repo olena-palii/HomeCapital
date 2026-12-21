@@ -10,7 +10,9 @@ import { BackupSchedule, backupChannels, backupFolder } from '../../../electron/
 import { SettingsFile } from '../../../electron/settings-file';
 import { INIT, tempFolder } from '../db/files';
 import { DemoDatabase, demoChannels } from '../../../electron/demo/demo-database';
-import { newIpc, newServices, noBackups, noDemo } from './helpers';
+import { AppUpdates, updateChannels } from '../../../electron/app-updates';
+import { FakeUpdater } from '../app-updates/fake-updater';
+import { newIpc, newServices, noBackups, noDemo, noUpdates } from './helpers';
 
 describe('registerHandlers', () => {
   it('categories:list returns the same result as the service', async () => {
@@ -27,6 +29,7 @@ describe('registerHandlers', () => {
       () => true,
       noBackups(),
       noDemo(),
+      noUpdates(),
     );
     expect(returned).toEqual(registered);
     expect(returned.length).toBeGreaterThan(0);
@@ -219,6 +222,7 @@ describe('registerHandlers', () => {
         'files:savePng',
         ...['state', 'update', 'chooseFolder', 'runNow'].map((m) => `backups:${m}`),
         ...['state', 'open', 'openOwn', 'remove', 'dismissWelcome'].map((m) => `demo:${m}`),
+        ...['state', 'check', 'setAutomatic', 'install', 'openReleaseNotes'].map((m) => `updates:${m}`),
       ].sort(),
     );
   });
@@ -361,6 +365,55 @@ describe('the channels of the scheduled backups', () => {
       ok: false,
       issues: [{ message: 'Choose a folder first' }],
     });
+  });
+});
+
+describe('the channels of the app updates', () => {
+  const temp = tempFolder();
+
+  function updatesIpc() {
+    const updater = new FakeUpdater();
+    const opened: string[] = [];
+    const updates = new AppUpdates({
+      updater,
+      settings: new SettingsFile(path.join(temp.dir, 'settings.json'), 'updates'),
+      version: '1.1.0',
+      installable: 'yes',
+      clock: () => new Date(2026, 11, 21, 9, 0),
+    });
+    const channels = updateChannels(updates, (url) => opened.push(url));
+    return { updater, opened, ipc: newIpc(true, noBackups(), noDemo(), channels) };
+  }
+
+  it('updates:check, setAutomatic, and state reach the app updates', async () => {
+    const { updater, ipc } = updatesIpc();
+
+    expect(await ipc.call('updates:check')).toMatchObject({ status: 'checking' });
+    updater.finds('1.2.0');
+    await ipc.call('updates:setAutomatic', false);
+
+    expect(await ipc.call('updates:state')).toMatchObject({ status: 'downloading', automatic: false });
+  });
+
+  it('updates:install installs the ready update, and updates:openReleaseNotes opens its release page', async () => {
+    const { updater, opened, ipc } = updatesIpc();
+    await ipc.call('updates:check');
+    updater.finds('1.2.0');
+    updater.downloaded('1.2.0');
+
+    await ipc.call('updates:install');
+    await ipc.call('updates:openReleaseNotes');
+
+    expect(updater.installs).toBe(1);
+    expect(opened).toEqual(['https://github.com/olena-palii/HomeCapital/releases/tag/v1.2.0']);
+  });
+
+  it('rejects the channels of the app updates from an untrusted sender', async () => {
+    const { updater } = updatesIpc();
+    const ipc = newIpc(false);
+
+    await expect(ipc.call('updates:check')).rejects.toThrow('Untrusted IPC sender');
+    expect(updater.checks).toBe(0);
   });
 });
 

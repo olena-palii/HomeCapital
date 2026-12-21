@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { IconButton, Select, Switch, ToggleGroup } from '../components/base';
 import { SettingsDialog } from '../components/settings';
-import type { BackupsProps, BackupsState } from '../components/settings';
+import type { BackupsProps, BackupsState, UpdatesProps, UpdatesState, UpdatesStatus } from '../components/settings';
 import { classes, focusRingInside } from '../styles/classes';
 import { chartPaletteOptions, darkThemes, lightThemes, shownCharts, shownKind } from '../styles/theme';
 import type { DarkTheme, LightTheme, ThemeSwatch } from '../styles/theme';
@@ -46,6 +46,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   const { appearance, setAppearance } = useAppearance();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const backups = useGalleryBackups();
+  const updates = useGalleryUpdates();
   const setTheme = (theme: LightTheme | DarkTheme) => {
     const light = lightThemes.find((option) => option.value === theme)?.value;
     const dark = darkThemes.find((option) => option.value === theme)?.value;
@@ -98,6 +99,12 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             options={chartPaletteOptions(shownKind(appearance))}
           />
           <Switch label="Demo open" checked={backups.paused ?? false} onChange={backups.onPausedChange} />
+          <Select
+            aria-label="Update status"
+            value={updates.shown}
+            onChange={updates.onShownChange}
+            options={updateStatusOptions}
+          />
           <IconButton icon={Settings} label="Settings" onClick={() => setSettingsOpen(true)} />
         </div>
         {settingsOpen && (
@@ -105,6 +112,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             appearance={appearance}
             onAppearanceChange={setAppearance}
             backups={backups}
+            updates={updates}
             onClose={() => setSettingsOpen(false)}
           />
         )}
@@ -171,6 +179,47 @@ const galleryBackups: BackupsState = {
     message: 'folder not found',
   },
 };
+
+type GalleryUpdate = UpdatesStatus | 'ready-installer';
+
+const updateStatusOptions: { value: GalleryUpdate; label: string }[] = (
+  ['idle', 'checking', 'latest', 'downloading', 'ready', 'ready-installer', 'failed', 'not-packaged'] as const
+).map((shown) => ({ value: shown, label: `Update: ${shown}` }));
+
+const galleryUpdate = (shown: GalleryUpdate): Partial<UpdatesState> => {
+  if (shown === 'downloading') return { status: shown, available: '1.2.0', percent: 45 };
+  if (shown === 'ready') return { status: shown, available: '1.2.0' };
+  if (shown === 'ready-installer') return { status: 'ready', available: '1.2.0', installs: 'installer' };
+  if (shown === 'failed') return { status: shown, failure: 'offline' };
+  return { status: shown };
+};
+
+function useGalleryUpdates(): UpdatesProps & { shown: GalleryUpdate; onShownChange: (shown: GalleryUpdate) => void } {
+  const empty: UpdatesState = {
+    version: '1.1.0',
+    automatic: true,
+    status: 'idle',
+    available: null,
+    percent: null,
+    failure: null,
+    installs: 'restart',
+  };
+  const [shown, setShown] = useState<GalleryUpdate>('idle');
+  const [state, setState] = useState<UpdatesState>(empty);
+  const show = (next: GalleryUpdate) => {
+    setShown(next);
+    setState({ ...empty, automatic: state.automatic, ...galleryUpdate(next) });
+  };
+  return {
+    state,
+    shown,
+    onShownChange: show,
+    onCheck: () => show('checking'),
+    onInstall: () => show('latest'),
+    onReleaseNotes: () => {},
+    onAutomaticChange: (automatic) => setState({ ...state, automatic }),
+  };
+}
 
 function useGalleryBackups(): BackupsProps & { onPausedChange: (paused: boolean) => void } {
   const [state, setState] = useState(galleryBackups);

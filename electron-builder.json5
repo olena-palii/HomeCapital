@@ -15,7 +15,7 @@
   },
   files: ['dist', 'dist-electron', 'electron/db/migrations/**/*', 'electron/db/seed/*.csv', 'electron/db/seed/*.json'],
   mac: {
-    target: ['dmg'],
+    target: ['dmg', 'zip'],
     // The files have no space: the name of the app without it.
     artifactName: 'HomeCapital-Mac-${version}-Installer.${ext}',
   },

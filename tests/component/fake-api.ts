@@ -1,5 +1,5 @@
 import { methods } from '@ipc/contract';
-import type { Api } from '@ipc/contract';
+import type { Api, UpdateState } from '@ipc/contract';
 
 type Services = Omit<
   Api,
@@ -9,6 +9,7 @@ type Services = Omit<
   | 'onPricesChanged'
   | 'onBackupFailed'
   | 'onDemoGenerating'
+  | 'onUpdateChanged'
   | 'platform'
 >;
 
@@ -21,6 +22,7 @@ export type FakeApi = {
   emitPricesChanged(): void;
   emitBackupFailed(message: string): void;
   emitDemoGenerating(generating: boolean): void;
+  emitUpdateChanged(state: UpdateState): void;
 };
 
 function eventChannel() {
@@ -62,6 +64,7 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
   const pricesChanged = eventChannel();
   const backupFailed = new Set<(message: string) => void>();
   const demoGenerating = new Set<(generating: boolean) => void>();
+  const updateChanged = new Set<(state: UpdateState) => void>();
   window.api = {
     ...services,
     onDataChanged: dataChanged.subscribe,
@@ -78,6 +81,11 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
       demoGenerating.add(listener);
       return () => demoGenerating.delete(listener);
     },
+    onUpdateChanged: (cb) => {
+      const listener = (state: UpdateState) => cb(state);
+      updateChanged.add(listener);
+      return () => updateChanged.delete(listener);
+    },
     platform: 'test',
   };
 
@@ -91,6 +99,9 @@ export function installFakeApi(stubs: ApiStubs): FakeApi {
     },
     emitDemoGenerating: (generating) => {
       for (const listener of [...demoGenerating]) listener(generating);
+    },
+    emitUpdateChanged: (state) => {
+      for (const listener of [...updateChanged]) listener(state);
     },
   };
 }

@@ -6,7 +6,9 @@ import type { DrizzleDB } from '@db';
 import os from 'node:os';
 import path from 'node:path';
 import { registerHandlers } from '@ipc/handlers';
-import type { BackupChannels, DemoChannels } from '@ipc';
+import type { BackupChannels, DemoChannels, UpdateChannels } from '@ipc';
+import { AppUpdates, updateChannels } from '../../../electron/app-updates';
+import { FakeUpdater } from '../app-updates/fake-updater';
 import { BackupSchedule, backupChannels, backupFolder } from '../../../electron/backup-schedule';
 import { SettingsFile } from '../../../electron/settings-file';
 import { FakeRatesClient, NOW } from '../rates/helpers';
@@ -59,7 +61,20 @@ export function noDemo(): DemoChannels {
   };
 }
 
-export function newIpc(everySenderTrusted = true, backups = noBackups(), demo = noDemo()): Ipc {
+export function noUpdates(): UpdateChannels {
+  const updates = new AppUpdates({
+    updater: new FakeUpdater(),
+    settings: new SettingsFile(SETTINGS_NEVER_WRITTEN, 'updates'),
+    version: '0.0.0',
+    installable: 'not-packaged',
+    clock: () => new Date(),
+  });
+  return updateChannels(updates, () => {
+    throw new Error('No release notes in this test');
+  });
+}
+
+export function newIpc(everySenderTrusted = true, backups = noBackups(), demo = noDemo(), updates = noUpdates()): Ipc {
   const db = memoryDb();
   const services = newServices(db);
   const handlers = new Map<string, Handler>();
@@ -69,6 +84,7 @@ export function newIpc(everySenderTrusted = true, backups = noBackups(), demo = 
     () => everySenderTrusted,
     backups,
     demo,
+    updates,
   );
   return {
     services,

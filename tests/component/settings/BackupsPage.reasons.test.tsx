@@ -26,6 +26,13 @@ function dialog(state: BackupsState) {
       appearance={defaultAppearance}
       onAppearanceChange={() => {}}
       backups={backups}
+      updates={{
+        state: null,
+        onCheck: () => {},
+        onInstall: () => {},
+        onReleaseNotes: () => {},
+        onAutomaticChange: () => {},
+      }}
       initialPage="backups"
       onClose={() => {}}
     />
