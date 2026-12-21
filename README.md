@@ -18,9 +18,8 @@ For years I kept my finances in spreadsheets and got tired of copying statements
 because every bank has its own format.
 
 In Home Capital I set up a bank's format once, and its statements import correctly from then on. Classification rules
-sort transactions into types automatically. Claude Desktop connects to it over MCP: it answers questions about my data
-and helps set up new formats and rules, with a preview before each change and a version to undo it. It's much faster,
-and I get more detailed reports than I could build in Excel.
+sort transactions into types automatically. I can connect Claude over MCP to help me set up statement formats and
+classification rules. It's much faster, and I get more detailed reports than I could build in Excel.
 
 All data stays on my computer. The app goes online only for exchange rates, stock prices, and its own updates, and
 Claude sees only what I allow in Settings.
