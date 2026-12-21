@@ -12,6 +12,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Versions of all rules and statement formats, kept before and after every import.
 - Versions dialog on both pages marks the current version, and saves, restores, or deletes versions.
 
+## [1.0.13] - 2026-12-21 - Short README
+
+### Changed
+
+- A short README, with development details moved to their own doc.
+
 ## [1.0.12] - 2026-12-21 - Audit Hardening
 
 ### Fixed
