@@ -50,6 +50,21 @@ type Preview = {
   untaken: { rows: number };
 };
 
+describe('McpTools: the statement file of a preview', () => {
+  it('a preview with neither file_path nor file_text, or with both, answers which to give', async () => {
+    const { tools } = setup();
+
+    for (const tool of ['preview_statement_format', 'preview_statement_import'] as const) {
+      expect(await messageOf(tools.call(tool, {}))).toBe(
+        'Give the statement as file_path or as file_text, one of them',
+      );
+      expect(await messageOf(tools.call(tool, { file_path: FILE, file_text: 'a' }))).toBe(
+        'Give the statement as file_path or as file_text, one of them',
+      );
+    }
+  });
+});
+
 describe('McpTools: preview_statement_format', () => {
   it('answers the steps, rows per step, untaken rows, first rows, and period, and writes nothing', async () => {
     const { tools, services, english } = setup();

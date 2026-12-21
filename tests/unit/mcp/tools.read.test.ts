@@ -55,6 +55,16 @@ describe('McpTools: tables', () => {
     ).toEqual([]);
   });
 
+  it('list_tables gives the columns a search of each table looks in', async () => {
+    const listed = (await dataOf(setupTools().tools.call('list_tables', {}))) as {
+      tables: { key: string; search?: string[] }[];
+    };
+    const searchOf = (key: string) => listed.tables.find((table) => table.key === key)?.search;
+
+    expect(searchOf('expenses')).toEqual(['date', 'original_amount', 'description']);
+    expect(searchOf('categories')).toEqual(['name']);
+  });
+
   it('list_tables gives the note on amounts and a sign note on the tables with amounts', async () => {
     const listed = (await dataOf(setupTools().tools.call('list_tables', {}))) as {
       amounts: string;
