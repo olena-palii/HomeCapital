@@ -3,8 +3,14 @@ import { log } from '@logger';
 
 import { ClientError } from './errors';
 
+export type Spacing = {
+  owner: string;
+  ms: number;
+};
+
 export type RunOptions = {
   retries?: number;
+  spacing?: Spacing;
 };
 
 const DEFAULT_THROTTLE_WAIT_MS = 15 * 60_000;
@@ -33,13 +39,17 @@ export class RequestQueue {
   private cooldownThrottle?: Cooldown;
   private cooldownWholeService?: Cooldown;
   private readonly cooldownsPerUrl = new Map<string, Cooldown>();
+  private readonly lastStartsByOwner = new Map<string, number>();
 
-  constructor(private readonly now: () => number = Date.now) {}
+  constructor(
+    private readonly now: () => number = Date.now,
+    private readonly sleep: (ms: number) => Promise<void> = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  ) {}
 
   run<T>(key: string, fn: () => Promise<T>, options?: RunOptions): Promise<T> {
     const pending = this.pendingRequestsByKey.get(key);
     if (pending) return pending as Promise<T>;
-    const request = this.enqueue(() => this.call(key, fn, options?.retries));
+    const request = this.enqueue(() => this.call(key, fn, options));
     this.track(key, request);
     return request;
   }
@@ -55,9 +65,19 @@ export class RequestQueue {
     void request.finally(() => this.pendingRequestsByKey.delete(key)).catch(() => {});
   }
 
-  private async call<T>(key: string, fn: () => Promise<T>, retries: number = 0): Promise<T> {
+  private async waitForTurnOfOwner({ owner, ms }: Spacing): Promise<void> {
+    const lastStart = this.lastStartsByOwner.get(owner);
+    if (lastStart === undefined) return;
+    const remaining = lastStart + ms - this.now();
+    if (remaining > 0) await this.sleep(remaining);
+  }
+
+  private async call<T>(key: string, fn: () => Promise<T>, { retries = 0, spacing }: RunOptions = {}): Promise<T> {
+    if (spacing) await this.waitForTurnOfOwner(spacing);
     this.checkCooldowns(key);
     for (let attempt = 0; ; attempt++) {
+      if (spacing && attempt > 0) await this.waitForTurnOfOwner(spacing);
+      if (spacing) this.lastStartsByOwner.set(spacing.owner, this.now());
       try {
         const result = await fn();
         this.resetCooldowns(key);

@@ -110,6 +110,7 @@ export class DataTransferService {
     private readonly chooseFolder: ChooseFolder,
     private readonly transact: Transact,
     private readonly takeSnapshot: () => void,
+    private readonly bankConnections: { removeAll(): void },
   ) {}
 
   async exportAll(): Promise<Result<ExportAllResult>> {
@@ -150,6 +151,7 @@ export class DataTransferService {
       return { ok: false, issues: [{ message: `The snapshot failed: ${messageOf(error)}` }] };
     }
     this.transact(() => {
+      this.bankConnections.removeAll();
       this.deleteFormatsAndRulesBeforeTheTablesTheyPointAt();
       const pointingTablesFirst = [...DATA_TRANSFER_TABLES].reverse();
       for (const table of pointingTablesFirst) this.sources[table].batchDelete({});

@@ -4,3 +4,13 @@ export type { BackupAttempt, BackupFrequency, BackupsProps, BackupsState } from 
 export type { ClaudeAccess, ClaudeMcpProps, ClaudeMcpState } from './ClaudeMcpPage';
 export { installLabel } from './install-label';
 export type { UpdatesProps, UpdatesState, UpdatesStatus } from './UpdatesGroup';
+export { BankConnectionsPage } from './BankConnectionsPage';
+export type { BankCardView, BankConnectionsProps, BankConnectionsView } from './BankConnectionsPage';
+export { ConnectBankDialog } from './ConnectBankDialog';
+export type { BankCheckOutcome, BankChoice, BankDraftView, ConnectBankDialogProps } from './ConnectBankDialog';
+export { BankAccountsDialog } from './BankAccountsDialog';
+export type { BankLink } from './BankAccountsDialog';
+export { BankTokenDialog } from './BankTokenDialog';
+export type { BankAppAccount, BankMapping, BankOffer } from './bank-mapping';
+export { problemText } from './bank-texts';
+export type { BankConnectionView, BankProblemView, BankProviderId } from './bank-texts';

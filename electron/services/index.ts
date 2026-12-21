@@ -54,3 +54,4 @@ export * from './files';
 export * from './data-transfer';
 export * from './services';
 export * from './versions';
+export * from './bank-connections';

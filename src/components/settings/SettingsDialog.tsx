@@ -1,11 +1,13 @@
 import { useState } from 'react';
-import { Bot, DatabaseBackup, Monitor, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
+import { Bot, DatabaseBackup, Landmark, Monitor, Moon, Palette, SlidersHorizontal, Sun } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { Dialog, MenuItem, Select, Switch, ToggleGroup } from '../base';
 import { chartPaletteOptions, darkThemes, lightThemes, themeModes } from '../../styles/theme';
 import type { Appearance, ThemeMode } from '../../styles/theme';
 import { BackupsPage } from './BackupsPage';
 import type { BackupsProps } from './BackupsPage';
+import { BankConnectionsPage } from './BankConnectionsPage';
+import type { BankConnectionsProps } from './BankConnectionsPage';
 import { ClaudeMcpPage } from './ClaudeMcpPage';
 import type { ClaudeMcpProps } from './ClaudeMcpPage';
 import { offersRule, storeOffersRule } from './offers';
@@ -17,18 +19,20 @@ export type SettingsDialogProps = {
   appearance: Appearance;
   onAppearanceChange: (appearance: Appearance) => void;
   backups: BackupsProps;
+  banks: BankConnectionsProps;
   claude: ClaudeMcpProps;
   updates: UpdatesProps;
   initialPage?: SettingsPage;
   onClose: () => void;
 };
 
-export type SettingsPage = 'appearance' | 'general' | 'backups' | 'claude';
+export type SettingsPage = 'appearance' | 'general' | 'backups' | 'banks' | 'claude';
 
 const pages: readonly { id: SettingsPage; label: string; icon: LucideIcon }[] = [
   { id: 'appearance', label: 'Appearance', icon: Palette },
   { id: 'general', label: 'General', icon: SlidersHorizontal },
   { id: 'backups', label: 'Backups', icon: DatabaseBackup },
+  { id: 'banks', label: 'Bank API', icon: Landmark },
   { id: 'claude', label: 'Claude MCP', icon: Bot },
 ];
 
@@ -41,6 +45,7 @@ export function SettingsDialog({
   appearance,
   onAppearanceChange,
   backups,
+  banks,
   claude,
   updates,
   initialPage = 'appearance',
@@ -71,6 +76,8 @@ export function SettingsDialog({
         <div className="flex min-w-0 flex-1 flex-col gap-5 overflow-y-auto px-6 py-4">
           {page === 'backups' ? (
             <BackupsPage {...backups} />
+          ) : page === 'banks' ? (
+            <BankConnectionsPage {...banks} />
           ) : page === 'claude' ? (
             <ClaudeMcpPage {...claude} />
           ) : page === 'general' ? (

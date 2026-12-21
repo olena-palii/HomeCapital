@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { IconButton, Select, Switch, ToggleGroup } from '../components/base';
 import { SettingsDialog } from '../components/settings';
+import { useGalleryBanks } from './pages/gallery-banks';
 import type {
   BackupsProps,
   BackupsState,
@@ -55,6 +56,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const backups = useGalleryBackups();
   const claude = useGalleryClaude();
+  const banks = useGalleryBanks();
   const updates = useGalleryUpdates();
   const setTheme = (theme: LightTheme | DarkTheme) => {
     const light = lightThemes.find((option) => option.value === theme)?.value;
@@ -121,6 +123,7 @@ export function Gallery({ initialPage }: GalleryProps = {}) {
             appearance={appearance}
             onAppearanceChange={setAppearance}
             backups={backups}
+            banks={banks}
             claude={claude}
             updates={updates}
             onClose={() => setSettingsOpen(false)}

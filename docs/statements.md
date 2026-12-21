@@ -22,8 +22,9 @@ a transaction has a history.
 - [ ] A **statement** is one file imported into transactions; it holds a **period** of each account it has rows of.
 - [ ] What a statement did to a transaction is one **operation**: **created**; **updated**, when it filled values the
       transaction lacked or wrote a new status; or **changed**, when it wrote another value than the stored one.
-- [ ] A statement comes only from the import of a file on Transactions: it cannot be added or imported on its own,
-      and only the period of its accounts can be edited.
+- [ ] A statement comes only from the import of a file on Transactions or from a sync of a
+      [bank connection](bank-connections.md#sync), which counts as a file named `Monobank sync`: it cannot be added or
+      imported on its own, and only the period of its accounts can be edited.
 - [ ] Transactions stay as the institutions wrote them: only an import and the undo of an import write them.
 
 ---

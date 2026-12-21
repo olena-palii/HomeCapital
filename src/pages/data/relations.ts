@@ -42,6 +42,7 @@ const nounsOfTablesWithoutPage: Record<string, string> = {
   debt_records: 'debt record',
   rule_results: 'result',
   rule_categories: 'Vacations category',
+  bank_connections: 'bank connection',
 };
 
 export function relationNoun(table: string): string | undefined {

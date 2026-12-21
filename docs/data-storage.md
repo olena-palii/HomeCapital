@@ -25,11 +25,13 @@ upgraded.
       system's per-user application data directory, named after the app as
       `home-capital` (on macOS, `~/Library/Application Support/home-capital`),
       and no sign-in is required.
-- [ ] No user data is transmitted off the device. The only outgoing
-      requests ask the online rates source for exchange rates, sending
-      currency codes and dates (see [Rates](rates.md)), and the online stock
-      price source for daily closes, sending stock tickers and dates (see
-      [Stock prices](stock-prices.md)).
+- [ ] The only outgoing requests that carry user data ask the online rates
+      source for exchange rates, sending currency codes and dates (see
+      [Rates](rates.md)), the online stock price source for daily closes,
+      sending stock tickers and dates (see [Stock prices](stock-prices.md)),
+      and a connected bank for its accounts and operations, sending the token
+      of the user, account ids, and dates (see
+      [Bank connections](bank-connections.md)).
 - [ ] Log files are stored locally in the operating system's standard
       logs folder and are never sent anywhere; they may contain user data (see [Logging](logger.md)).
 - [ ] Nothing changes the database file in place when the change can fail: a
@@ -161,6 +163,8 @@ snapshot, back in place of the database.
 
 - [ ] A backup holds every saved change, the [versions](versions.md) of the rules and of the formats included, and
       replaces a file of the same name.
+- [ ] A backup holds the [bank connections](bank-connections.md) without their tokens: restored where a token is
+      not kept, its connection asks for it again.
 - [ ] A backup opens in the same version, and in every later version: a
       restore applies the schema changes the backup lacks.
 - [ ] A restore never changes the chosen file.
@@ -301,6 +305,7 @@ one file dialog per table.
       `statement_formats.json` and the rules in `rules.json` ([Classification rules](classification-rules.md#rules-file)),
       and no other file.
 - [ ] Links are not part of the folder ([Fees](fees.md#all-data), [Refunds](refunds.md#all-data)).
+- [ ] [Bank connections](bank-connections.md) and their tokens are not part of the folder.
 - [ ] A file has every column of its table, without converted amounts. Rows are in the order they were added.
       `statements.csv` has the columns of the page Statements ([Statements](statements.md#export-and-all-data)).
 - [ ] The headers are the column names in title case, such as `Original Amount`. Dates are written as `YYYY-MM-DD`
@@ -335,6 +340,7 @@ institution, category, and rate is deleted. The current database is kept as a sn
 - [ ] Every row of every table of the export of all data is deleted, rates included, and so are the statement
       formats, the rules of the user, the approvals, and the [versions](versions.md) of the rules and of the formats;
       the built-in rules get their first values ([Classification rules](classification-rules.md)).
+- [ ] The [bank connections](bank-connections.md) and their tokens are deleted too.
 - [ ] The built-in rows stay: the institution Cash and the Unknown category of expenses and of incomes. The
       currencies stay, and so do the default currencies.
 - [ ] No seed data is loaded after it.

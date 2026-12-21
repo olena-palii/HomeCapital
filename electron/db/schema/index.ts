@@ -40,3 +40,4 @@ export * from './proposalCandidates';
 export * from './transactionReviews';
 export * from './approvals';
 export * from './versions';
+export * from './bankConnections';

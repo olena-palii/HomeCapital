@@ -95,6 +95,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     demo: { state: () => Promise.resolve(ownDatabaseNotDemo), ...stubs.demo },
     mcp: { state: () => Promise.resolve(claudeOfNewInstall), ...stubs.mcp },
     updates: { state: () => Promise.resolve(updatesOfRunFromSources), ...stubs.updates },
+    bankConnections: { state: () => Promise.resolve({ unavailable: null, connections: [] }), ...stubs.bankConnections },
     currencies: {
       defaultCodes: () => Promise.resolve(codes),
       list: () =>

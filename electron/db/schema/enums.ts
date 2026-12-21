@@ -413,3 +413,21 @@ export type RuleListLevel = (typeof ruleListLevels)[number];
 
 export const proposalLevels = ['sure', 'suggestion', 'choice', 'conflict', 'unmatched'] as const;
 export type ProposalLevel = (typeof proposalLevels)[number];
+
+export const bankProviders = ['monobank'] as const;
+export type BankProvider = (typeof bankProviders)[number];
+
+export const bankAccountKinds = ['account', 'jar'] as const;
+export type BankAccountKind = (typeof bankAccountKinds)[number];
+
+export const bankProblemKinds = [
+  'token-missing',
+  'token-refused',
+  'throttled',
+  'offline',
+  'unreachable',
+  'bank-error',
+  'unexpected-answer',
+  'incomplete',
+] as const;
+export type BankProblemKind = (typeof bankProblemKinds)[number];

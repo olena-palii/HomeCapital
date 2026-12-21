@@ -9,6 +9,7 @@ import { tempFolder } from '../db/files';
 import { FakeRatesClient, NOW } from '../rates/helpers';
 import type { Services } from '@services';
 import { DATA, FILES, exported, filesOf, fill, newFolder, newDataTransferServices, readCsv } from './helpers';
+import { connect as connectBank, setup as setupBank } from '../bank-connections/helpers';
 
 function importBlackStatement(services: Services, transactionId: string): number {
   const mono = services.institutions.choices().find((institution) => institution.name === 'Monobank');
@@ -656,5 +657,17 @@ describe('A backup of debts', () => {
     expect(createServices(copy, new FakeRatesClient(() => undefined), () => NOW).debts.list().items).toEqual(listed);
     expect(listed.map((debt) => debt.name)).toEqual(['Anna', 'Ivan']);
     copy.close();
+  });
+});
+
+describe('DataTransferService: bank connections', () => {
+  it('Remove All Data deletes the connections and their secrets', async () => {
+    const { services, secrets } = setupBank();
+    await connectBank(services);
+
+    unwrap(services.dataTransfer.removeAll());
+
+    expect(services.bankConnections.state().connections).toEqual([]);
+    expect(secrets.entries.size).toBe(0);
   });
 });

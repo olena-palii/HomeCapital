@@ -28,6 +28,7 @@ Claude sees only what I allow in Settings.
 ## Features
 
 - [Statements](docs/statements.md): import bank and broker statements, with undo.
+- [Bank connections](docs/bank-connections.md): read the operations of a bank with a personal token.
 - [Classification Rules](docs/classification-rules.md): propose and approve what each transaction is.
 - [Expenses](docs/expenses.md), [Incomes](docs/incomes.md), [Transfers](docs/transfers.md), [Debts](docs/debts.md):
   any currency, [daily rates](docs/rates.md).

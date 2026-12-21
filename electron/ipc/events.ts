@@ -1,5 +1,5 @@
 import type { Services } from '@services';
-import { DATA_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, SYNC_CHANGED } from './contract';
+import { BANK_SYNC_CHANGED, DATA_CHANGED, PRICE_SYNC_CHANGED, PRICES_CHANGED, SYNC_CHANGED } from './contract';
 
 type Send = (channel: string) => void;
 
@@ -32,7 +32,13 @@ function forwardPriceEvents(stockPrices: Services['stockPrices'], send: Send): v
   });
 }
 
+function forwardBankEvents(bankConnections: Services['bankConnections'], send: Send): void {
+  bankConnections.onChanged(() => send(BANK_SYNC_CHANGED));
+  bankConnections.onWritten(() => send(DATA_CHANGED));
+}
+
 export function forwardEvents(services: Services, send: Send): void {
   forwardRateEvents(services.rates, send);
   forwardPriceEvents(services.stockPrices, send);
+  forwardBankEvents(services.bankConnections, send);
 }

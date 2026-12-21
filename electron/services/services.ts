@@ -79,6 +79,8 @@ import {
   debtRecords,
   debtRecordsConverted,
   debtRecordsView,
+  bankConnections,
+  bankConnectionAccounts,
   transactionReviews,
   openReviewsView,
   vacationFitsView,
@@ -87,6 +89,9 @@ import {
 } from '@db';
 import type { DrizzleDB, OptionSource, ReadRepository, TableSource } from '@db';
 import { ClientError } from './clients';
+import type { BankClient } from './clients/banks/client';
+import { BankConnectionService } from './bank-connections';
+import type { Banks } from './bank-connections';
 import type { RatesClient, StockPricesClient } from './clients';
 import type { Transact } from './core';
 import { CatalogService } from './catalogs';
@@ -147,6 +152,25 @@ const UNREACHABLE_PRICES_CLIENT: StockPricesClient = {
   fetchCloses: () => Promise.reject(new ClientError('offline', 'No source of stock prices')),
 };
 
+const UNREACHABLE_BANK_CLIENT: BankClient = {
+  maxWindowSeconds: 2_682_000,
+  client: () => Promise.reject(new ClientError('offline', 'No source of bank operations')),
+  operations: () => Promise.reject(new ClientError('offline', 'No source of bank operations')),
+};
+
+const NO_BANKS: Banks = {
+  clients: { monobank: UNREACHABLE_BANK_CLIENT },
+  secrets: {
+    unavailable: () => 'no-encryption',
+    has: () => false,
+    read: () => null,
+    write: () => {
+      throw new Error('No store of secrets');
+    },
+    remove: () => {},
+  },
+};
+
 export function createServices(
   db: DrizzleDB,
   client: RatesClient,
@@ -155,6 +179,7 @@ export function createServices(
   chooseFolder: ChooseFolder = () => Promise.resolve(null),
   pricesClient: StockPricesClient = UNREACHABLE_PRICES_CLIENT,
   takeSnapshot: () => void = () => {},
+  banks: Banks = NO_BANKS,
 ) {
   const proposalOptions = new ProposalOptions(db);
   const transact: Transact = (work) => proposalOptions.changing(work);
@@ -600,6 +625,18 @@ export function createServices(
     accountService,
     currencyService,
   );
+  const bankConnectionService = new BankConnectionService(
+    new DrizzleRepository(db, bankConnections),
+    new DrizzleRepository(db, bankConnectionAccounts),
+    new DrizzleReadRepository(db, transactions),
+    institutionService,
+    accountService,
+    cardService,
+    transactionService,
+    banks,
+    transact,
+    now,
+  );
   const dataTransferService = new DataTransferService(
     {
       rates: rateService,
@@ -631,6 +668,7 @@ export function createServices(
     chooseFolder,
     transact,
     takeSnapshot,
+    bankConnectionService,
   );
   const cashFlowReportService = new CashFlowReportService(
     incomeReportService,
@@ -721,6 +759,7 @@ export function createServices(
     ),
     files: fileService,
     dataTransfer: dataTransferService,
+    bankConnections: bankConnectionService,
   };
 }
 
@@ -729,9 +768,11 @@ export type Services = ReturnType<typeof createServices>;
 export function stopServices(services: Services): void {
   services.rates.stop();
   services.stockPrices.stop();
+  services.bankConnections.stop();
 }
 
 export async function startServices(services: Services): Promise<void> {
   await services.rates.syncAll();
   await services.stockPrices.sync();
+  await services.bankConnections.syncDue();
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { SettingsDialog } from '../../../src/components/settings';
+import { bankProps } from './bank-props';
 import type { BackupsProps, BackupsState } from '../../../src/components/settings';
 import { defaultAppearance } from '../../../src/styles/theme';
 
@@ -26,6 +27,7 @@ function dialog(state: BackupsState) {
       appearance={defaultAppearance}
       onAppearanceChange={() => {}}
       backups={backups}
+      banks={bankProps()}
       claude={{ state: null, refusal: null, onChange: vi.fn(), onCopy: () => Promise.resolve(true) }}
       updates={{
         state: null,

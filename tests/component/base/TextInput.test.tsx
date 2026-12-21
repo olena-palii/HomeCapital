@@ -26,6 +26,16 @@ function StatefulTextInput({
 const dangerLight = 'rgb(200, 50, 44)';
 
 describe('TextInput', () => {
+  it('a secret field hides what is typed and is still found by its label', async () => {
+    const onChange = vi.fn();
+    const screen = await render(<TextInput label="Token" value="" onChange={onChange} secret />);
+
+    const field = screen.getByLabelText('Token');
+    await expect.element(field).toHaveAttribute('type', 'password');
+    await field.fill('abc');
+    expect(onChange).toHaveBeenCalled();
+  });
+
   it('is found by its label, and typing calls onChange with the text', async () => {
     const onChange = vi.fn();
     const screen = await render(<StatefulTextInput label="Name" onChange={onChange} />);

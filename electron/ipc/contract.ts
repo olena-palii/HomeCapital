@@ -146,6 +146,7 @@ export const methods = {
   capitalReports: ['summary', 'accounts', 'monthlyTimeline', 'runwayScenarios', 'history', 'trends'],
   comparisonReports: ['cashFlow', 'capital'],
   debtReports: ['summary', 'monthlyTimeline', 'openDebts', 'closedDebts', 'history', 'trends'],
+  bankConnections: ['state', 'check', 'connect', 'accounts', 'updateAccounts', 'changeToken', 'disconnect', 'sync'],
   files: ['saveCsv', 'savePng'],
   dataTransfer: REACHED_ONLY_FROM_APP_MENU,
   taxesDue: SHARED_BY_REPORT_SERVICES_ONLY,
@@ -181,6 +182,7 @@ export type Api = { [N in ServiceName]: RemoteReturningPromise<Reachable[N], Met
   onBackupFailed(cb: (message: string) => void): Unsubscribe;
   onDemoGenerating(cb: (generating: boolean) => void): Unsubscribe;
   onUpdateChanged(cb: (state: UpdateState) => void): Unsubscribe;
+  onBankSyncChanged(cb: () => void): Unsubscribe;
   readonly platform: string;
 };
 
@@ -261,3 +263,5 @@ export const SYNC_CHANGED = 'sync-changed';
 export const PRICE_SYNC_CHANGED = 'price-sync-changed';
 
 export const PRICES_CHANGED = 'prices-changed';
+
+export const BANK_SYNC_CHANGED = 'bank-sync-changed';

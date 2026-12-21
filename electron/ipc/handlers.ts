@@ -26,11 +26,11 @@ export function registerHandlers(
         if (!isFromAppPage(event)) throw new Error('Untrusted IPC sender');
         try {
           const result = await service[method](...args);
-          if (isUserAction(method))
-            log.info(`${channel} args=${summarizeArgsWithoutCellsOrImageData(method, args)} -> ${summarize(result)}`);
+          if (isUserAction(method) && !readsOfOneChannelOnly.has(channel))
+            log.info(`${channel} args=${summarizeArgsOf(channel, method, args)} -> ${summarize(result)}`);
           return result;
         } catch (err) {
-          log.error(`${channel} failed args=${summarizeArgsWithoutCellsOrImageData(method, args)}`, err);
+          log.error(`${channel} failed args=${summarizeArgsOf(channel, method, args)}`, err);
           throw err;
         }
       });
@@ -51,6 +51,15 @@ const readsTheRendererMakesOnItsOwn = new Set<string>([
   'statementDates',
   'statementAmounts',
 ] satisfies MethodName[]);
+
+const readsOfOneChannelOnly = new Set(['bankConnections:state', 'bankConnections:accounts']);
+
+const channelsWhoseSecondArgumentIsASecret = new Set(['bankConnections:check', 'bankConnections:changeToken']);
+
+function summarizeArgsOf(channel: string, method: string, args: unknown[]): string {
+  if (channelsWhoseSecondArgumentIsASecret.has(channel)) return `${JSON.stringify(args[0])} token=<given>`;
+  return summarizeArgsWithoutCellsOrImageData(method, args);
+}
 
 function isUserAction(method: string): boolean {
   return !readsTheRendererMakesOnItsOwn.has(method);
