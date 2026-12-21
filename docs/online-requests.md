@@ -7,6 +7,9 @@ sends its requests the same way, so a slow, broken, or rate-limited online
 source is handled once and is not flooded with requests. Features decide
 what to do with a failed request, such as falling back to stored data or showing an error.
 
+The [app updates](app-updates.md) are the one exception: their requests to GitHub are sent by the updater itself, at
+most once an hour, and do not go through this queue.
+
 ## Workflow
 
 1. A feature asks for data from an online source.

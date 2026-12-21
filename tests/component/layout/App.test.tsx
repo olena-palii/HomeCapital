@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 
 import { render } from 'vitest-browser-react';
 import { page, userEvent } from 'vitest/browser';
 import App from '../../../src/App';
-import { installShellApi, syncedStatus, yearPeriod } from './shell-api';
+import { installShellApi, syncedStatus, updatesOfRunFromSources, yearPeriod } from './shell-api';
 import type { SyncStatus } from '@services';
 import type { Api, BackupScheduleState } from '@ipc/contract';
 import { shownTooltip } from '../tooltip';
@@ -3947,6 +3947,60 @@ describe('App, a failed scheduled backup', () => {
       .element(settings.getByRole('group', { name: 'Last attempt' }).getByText('Failed: folder not found'))
       .toBeVisible();
     await expect.element(toast).not.toBeInTheDocument();
+  });
+});
+
+describe('App, an update', () => {
+  const ready = { ...updatesOfRunFromSources, status: 'ready' as const, available: '1.2.0' };
+
+  it('ready while Settings is closed shows a toast once a launch, and its Restart to update installs', async () => {
+    const install = vi.fn<Api['updates']['install']>(() => Promise.resolve());
+    const api = installShellApi({ updates: { install } });
+    const screen = await render(<App />);
+    await expect.element(pageTitle(screen)).toBeVisible();
+
+    api.emitUpdateChanged({ ...ready, status: 'downloading', percent: 99 });
+    api.emitUpdateChanged(ready);
+    const toast = screen.getByRole('status').filter({ hasText: 'Version 1.2.0 is ready' });
+    await expect.element(toast).toBeVisible();
+    await toast.getByRole('button', { name: 'Restart to update' }).click();
+    await expect.element(toast).not.toBeInTheDocument();
+    api.emitUpdateChanged(ready);
+
+    expect(install).toHaveBeenCalledOnce();
+    expect(screen.getByText('Version 1.2.0 is ready').elements()).toHaveLength(0);
+  });
+
+  it('the toast of an update installed by its installer offers Install update', async () => {
+    const install = vi.fn<Api['updates']['install']>(() => Promise.resolve());
+    const api = installShellApi({ updates: { install } });
+    const screen = await render(<App />);
+    await expect.element(pageTitle(screen)).toBeVisible();
+
+    api.emitUpdateChanged({ ...ready, installs: 'installer' });
+    await screen
+      .getByRole('status')
+      .filter({ hasText: 'Version 1.2.0 is ready' })
+      .getByRole('button', { name: 'Install update' })
+      .click();
+
+    expect(install).toHaveBeenCalledOnce();
+  });
+
+  it('Settings, General shows the state of the updates and follows its changes', async () => {
+    const api = installShellApi();
+    const screen = await render(<App />);
+    await expect.element(pageTitle(screen)).toBeVisible();
+    await screen.getByRole('button', { name: 'Settings' }).click();
+    const settings = screen.getByRole('dialog', { name: 'Settings' });
+    await settings.getByRole('navigation', { name: 'Settings' }).getByRole('button', { name: 'General' }).click();
+    const version = settings.getByRole('group', { name: 'Version 1.1.0' });
+    await expect.element(version.getByRole('status')).toHaveTextContent('Only in the installed app.');
+
+    api.emitUpdateChanged(ready);
+
+    await expect.element(version.getByRole('button', { name: 'Restart to update' })).toBeVisible();
+    expect(screen.getByRole('status').filter({ hasText: 'Version 1.2.0 is ready' }).elements()).toHaveLength(1);
   });
 });
 

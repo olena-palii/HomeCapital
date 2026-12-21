@@ -5,13 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.2.0] - 2026-12-21 - Claude MCP
+## [1.3.0] - 2026-12-21 - Claude MCP
 
 ### Added
 
 - Claude Desktop reads app data and edits rules and formats through an MCP server.
 - Settings page Claude MCP with read and write switches and the Claude Desktop config.
 - Statement and classification previews for Claude on an in-memory copy of the data.
+
+## [1.2.1] - 2026-12-21 - Mac Ad-hoc Signing
+
+### Fixed
+
+- macOS no longer says a downloaded app is damaged; Open Anyway opens it.
+
+## [1.2.0] - 2026-12-21 - App Updates
+
+### Added
+
+- Updates download in the background, with their state in Settings.
+- Windows and Linux install an update on restart; macOS opens its installer.
 
 ## [1.1.0] - 2026-12-21 - Rule and Format Versions
 

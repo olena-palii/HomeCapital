@@ -1,4 +1,5 @@
-import { app, BrowserWindow, dialog, ipcMain, net, screen } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, net, screen, shell } from 'electron';
+import electronUpdater from 'electron-updater';
 import type { IpcMainInvokeEvent } from 'electron';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import fs from 'node:fs';
@@ -9,12 +10,15 @@ import type { DatabasePaths, DrizzleDB, LaunchChoice, LaunchProblem } from '@db'
 import { loadSeeds } from '@db/seed';
 import { createServices, startServices, stopServices } from '@services';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
-import { BACKUP_FAILED, DEMO_GENERATING, forwardEvents, registerHandlers } from '@ipc';
 import { claudeDesktopConfigFile, mcpChannels } from './mcp/channels';
 import { McpSettings } from './mcp/settings';
 import { McpSocket, socketPathFor } from './mcp/socket';
 import { McpTools } from './mcp/tools';
+import { BACKUP_FAILED, DEMO_GENERATING, UPDATE_CHANGED, forwardEvents, registerHandlers } from '@ipc';
 import type { Result, Services } from '@services';
+import { AppUpdates, releaseFileUrl, updateChannels } from './app-updates';
+import type { Installable, Installer } from './app-updates';
+import { downloadInstaller } from './installer-file';
 import { BackupSchedule, backupChannels, backupFolder } from './backup-schedule';
 import { PRODUCT_NAME } from './app-menu';
 import { OLD_NAME, moveOldFolder } from './data-folder';
@@ -245,6 +249,9 @@ void app.whenReady().then(async () => {
     { command: process.execPath, proxy: proxyPathOutsideAsar(), socket: mcpSocketPath },
     claudeDesktopConfigFile(process.platform, app.getPath('home'), app.getPath('appData')),
   );
+  const appUpdates = newAppUpdates(settingsPath);
+  appUpdates.onChanged((state) => send(UPDATE_CHANGED, state));
+  const updates = updateChannels(appUpdates, (url) => void shell.openExternal(url));
   const screenshotsShowOwnDataOpen = app.commandLine.hasSwitch('screenshots');
   const demoIpc = screenshotsShowOwnDataOpen
     ? { ...demoChannels(demo, () => generateAndOpen()), state: () => ({ open: false, welcome: false }) }
@@ -291,7 +298,15 @@ void app.whenReady().then(async () => {
     if (createdNew) loadSeeds(services, seedDir);
     else log.info('Seeds skipped: database already existed');
     schedule.pause(demo.isOpen());
-    channels = registerHandlers(ipcMain.handle.bind(ipcMain), services, isFromAppPage, backups, demoIpc, mcpIpc);
+    channels = registerHandlers(
+      ipcMain.handle.bind(ipcMain),
+      services,
+      isFromAppPage,
+      backups,
+      demoIpc,
+      updates,
+      mcpIpc,
+    );
     forwardEvents(services, send);
     showMenu = () =>
       setAppMenu(logsPath, {
@@ -369,6 +384,8 @@ void app.whenReady().then(async () => {
   const checkOncePageCanShowFailureToast = () => checkBackup(schedule);
   win?.webContents.once('did-finish-load', checkOncePageCanShowFailureToast);
   setInterval(() => checkBackup(schedule), BACKUP_CHECK_MS);
+  win?.webContents.once('did-finish-load', () => appUpdates.tick());
+  setInterval(() => appUpdates.tick(), UPDATE_CHECK_MS);
 });
 
 function proxyPathOutsideAsar(): string {
@@ -394,6 +411,35 @@ async function generatingNoticePaintedBeforeMainBlocks(): Promise<void> {
 }
 
 const BACKUP_CHECK_MS = 60 * 60 * 1000;
+const UPDATE_CHECK_MS = 60 * 60 * 1000;
+
+function installable(): Installable {
+  if (!app.isPackaged) return 'not-packaged';
+  return 'yes';
+}
+
+const macInstaller = (folder: string): Installer => ({
+  download: ({ version, url, sha512 }, onProgress) =>
+    downloadInstaller({ url: releaseFileUrl(version, url), sha512, folder, onProgress }),
+  open: async (file) => (await shell.openPath(file)) || null,
+  quit: () => app.quit(),
+});
+
+function newAppUpdates(settingsPath: string): AppUpdates {
+  const { autoUpdater } = electronUpdater;
+  const unsignedMacInstallsByItsDmg = process.platform === 'darwin';
+  autoUpdater.autoDownload = !unsignedMacInstallsByItsDmg;
+  autoUpdater.autoInstallOnAppQuit = !unsignedMacInstallsByItsDmg;
+  autoUpdater.logger = log;
+  return new AppUpdates({
+    updater: autoUpdater,
+    installer: unsignedMacInstallsByItsDmg ? macInstaller(path.join(path.dirname(settingsPath), 'updates')) : undefined,
+    settings: new SettingsFile(settingsPath, 'updates'),
+    version: app.getVersion(),
+    installable: installable(),
+    clock: () => new Date(),
+  });
+}
 
 function checkBackup(schedule: BackupSchedule): void {
   try {

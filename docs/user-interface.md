@@ -676,9 +676,25 @@ A choice in the group of the kind not shown now changes nothing on screen until 
 
 **General** (`SlidersHorizontal`):
 
-| Group  | Setting                       | Control | Behavior                                                                                                                                                         |
-| ------ | ----------------------------- | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Offers | Offer a rule after New record | Switch  | On (the default): the toast of [New record](#522-reconciliation) of the whole amount offers **Make a rule**. Off also by `Don't offer this again` of the dialog. |
+| Group   | Setting                         | Control                                                                                                                     | Behavior                                                                                                                                                         |
+| ------- | ------------------------------- | --------------------------------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Updates | Version `<version>`             | **Check for updates** (secondary), or while an update is ready **Restart to update** (primary; **Install update** on macOS) | Under the name, `text-muted`, the line of the [update](app-updates.md) below.                                                                                    |
+| Updates | Check for updates automatically | Switch                                                                                                                      | On (the default): checks at the start and once a day.                                                                                                            |
+| Offers  | Offer a rule after New record   | Switch                                                                                                                      | On (the default): the toast of [New record](#522-reconciliation) of the whole amount offers **Make a rule**. Off also by `Don't offer this again` of the dialog. |
+
+The line of an update, and its button:
+
+| State                | Line                                                                            | Button                                     |
+| -------------------- | ------------------------------------------------------------------------------- | ------------------------------------------ |
+| Not checked yet      | none                                                                            | Check for updates                          |
+| Checking             | `Checking...`                                                                   | Check for updates, disabled                |
+| Nothing newer        | `You have the latest version.`                                                  | Check for updates                          |
+| Downloading          | `Downloading <version>... <percent>%`                                           | Check for updates, disabled                |
+| Ready                | `Version <version> is ready.` and the [text link](#2-components) **What's new** | Restart to update, Install update on macOS |
+| Failed               | `Could not check for updates: <reason>` in `danger-text`                        | Check for updates                          |
+| Run from the sources | `Only in the installed app.`                                                    | Check for updates and the switch, disabled |
+
+When an update is ready while Settings is closed, a [toast](#2-components) `Version <version> is ready` (`Download`) with **Restart to update** (**Install update** on macOS) shows once a launch and stays until it is closed.
 
 **Backups** (`DatabaseBackup`): backups of the database into a folder, made on a schedule. The settings are kept on the computer (`settings.json` in the folder of the app), never in the database, so a restored backup does not bring them along. A new install has the schedule off and no folder.
 

@@ -155,10 +155,16 @@ export const methods = {
   debtRecords: ['list', 'update', 'batchDelete'],
   backups: ['state', 'update', 'chooseFolder', 'runNow'],
   demo: ['state', 'open', 'openOwn', 'remove', 'dismissWelcome'],
+  updates: ['state', 'check', 'setAutomatic', 'install', 'openReleaseNotes'],
   mcp: ['state', 'update'],
 } as const satisfies { [N in keyof Reachable]: readonly (keyof Reachable[N])[] };
 
-export type Reachable = Services & { backups: BackupChannels; demo: DemoChannels; mcp: McpChannels };
+export type Reachable = Services & {
+  backups: BackupChannels;
+  demo: DemoChannels;
+  updates: UpdateChannels;
+  mcp: McpChannels;
+};
 
 type Methods = typeof methods;
 
@@ -174,6 +180,7 @@ export type Api = { [N in ServiceName]: RemoteReturningPromise<Reachable[N], Met
   onPricesChanged(cb: () => void): Unsubscribe;
   onBackupFailed(cb: (message: string) => void): Unsubscribe;
   onDemoGenerating(cb: (generating: boolean) => void): Unsubscribe;
+  onUpdateChanged(cb: (state: UpdateState) => void): Unsubscribe;
   readonly platform: string;
 };
 
@@ -220,6 +227,28 @@ export type McpChannels = {
   state(): McpState;
   update(patch: Partial<McpAccess>): Result<McpState>;
 };
+
+export type UpdateStatus = 'not-packaged' | 'idle' | 'checking' | 'latest' | 'downloading' | 'ready' | 'failed';
+
+export type UpdateState = {
+  version: string;
+  automatic: boolean;
+  status: UpdateStatus;
+  available: string | null;
+  percent: number | null;
+  failure: string | null;
+  installs: 'restart' | 'installer';
+};
+
+export type UpdateChannels = {
+  state(): UpdateState;
+  check(): UpdateState;
+  setAutomatic(on: boolean): UpdateState;
+  install(): void;
+  openReleaseNotes(): void;
+};
+
+export const UPDATE_CHANGED = 'update-changed';
 
 export const DEMO_GENERATING = 'demo-generating';
 

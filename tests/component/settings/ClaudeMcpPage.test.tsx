@@ -9,13 +9,27 @@ const CONFIG = '{\n  "mcpServers": {\n    "home-capital": {}\n  }\n}';
 
 const backups = { state: null, refusal: null, onChange: vi.fn(), onChooseFolder: vi.fn(), onRunNow: vi.fn() };
 
+const updates = {
+  state: null,
+  onCheck: vi.fn(),
+  onInstall: vi.fn(),
+  onReleaseNotes: vi.fn(),
+  onAutomaticChange: vi.fn(),
+};
+
 function Kept({ onCopy = () => Promise.resolve(true), refusal = null }: Partial<ClaudeMcpProps>) {
-  const [access, setAccess] = useState<ClaudeAccess>({ rules: 'write', formats: 'read', tables: 'read', reports: 'off' });
+  const [access, setAccess] = useState<ClaudeAccess>({
+    rules: 'write',
+    formats: 'read',
+    tables: 'read',
+    reports: 'off',
+  });
   return (
     <SettingsDialog
       appearance={defaultAppearance}
       onAppearanceChange={() => {}}
       backups={backups}
+      updates={updates}
       claude={{
         state: { access, config: CONFIG, config_file: '/Users/me/claude_desktop_config.json' },
         refusal,

@@ -21,8 +21,8 @@ In Home Capital I set up a bank's format once, and its statements import correct
 sort transactions into types automatically. It's much faster, and I get more detailed reports than I could build in
 Excel.
 
-All data stays on my computer and is never sent anywhere. The app needs the internet only to fetch exchange rates and
-stock prices.
+All data stays on my computer and is never sent anywhere. The app needs the internet only to fetch exchange rates,
+stock prices, and its own updates.
 
 ## Features
 
@@ -35,12 +35,13 @@ stock prices.
 - [Balance Check](docs/balances.md): account balances checked against statements.
 - [Reports](docs/reports.md): cash flow, expenses, incomes, taxes and fees, investments, capital, debts, years.
 - [Claude MCP](docs/claude-mcp.md): Claude Desktop reads the data and changes rules and formats, as allowed.
+- [App Updates](docs/app-updates.md): new versions download in the background, ready to install.
 
 ## Install
 
 Download the installer from [releases](https://github.com/olena-palii/HomeCapital/releases).
 
-The app is not signed. macOS: System Settings → Privacy & Security → Open Anyway. Windows: More info → Run anyway.
+The app is not signed with a certificate of Apple or Microsoft. macOS: System Settings → Privacy & Security → Open Anyway. Windows: More info → Run anyway.
 
 ## Development
 

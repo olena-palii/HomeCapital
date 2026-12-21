@@ -68,6 +68,11 @@ const noIpcOrElectron = {
   message: 'Only main and ipc import electron, and only main imports @ipc; main passes in what a layer needs.',
 };
 
+const noUpdater = {
+  group: ['electron-updater'],
+  message: 'Only main imports electron-updater; it passes the updater to AppUpdates.',
+};
+
 const pagesOnly = (...folders) => ({
   regex: `^\\.\\./(\\.\\./pages/)?(?!\\.\\./${folders.map((folder) => `|${folder}(/|$)`).join('')})`,
   message: `This folder of pages/ imports ${folders.length ? `only ${folders.join('/, ')}/` : 'nothing'} of pages/: pages import it, never the other way.`,
@@ -77,7 +82,7 @@ const zones = [
   {
     name: 'renderer',
     files: ['src/**/*.{ts,tsx}'],
-    forbid: [noElectron, mainTypesOnly, noDbOrLogger, radix, table, charts, toImage],
+    forbid: [noElectron, mainTypesOnly, noDbOrLogger, noUpdater, radix, table, charts, toImage],
   },
   {
     name: 'app',
@@ -207,7 +212,7 @@ const zones = [
     files: ['src/csv/**/*.{ts,tsx}', 'src/format/**/*.{ts,tsx}'],
     forbid: [reactLib],
   },
-  { name: 'main', files: ['electron/**/*.ts'], forbid: [noRelativeLayers] },
+  { name: 'main', files: ['electron/**/*.ts'], forbid: [noRelativeLayers, noUpdater] },
   {
     name: 'main top',
     extends: 'main',
@@ -219,6 +224,7 @@ const zones = [
       },
     ],
   },
+  { name: 'entry', extends: 'main top', files: ['electron/main.ts'], allow: [noUpdater] },
   {
     name: 'preload',
     extends: 'main top',

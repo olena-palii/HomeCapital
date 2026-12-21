@@ -1,5 +1,5 @@
 import type { RateMatchCounts, SummaryRow, SyncStatus, YearPeriod } from '@services';
-import type { BackupScheduleState } from '@ipc';
+import type { BackupScheduleState, UpdateState } from '@ipc';
 import { installFakeApi } from '../fake-api';
 import type { ApiStubs, FakeApi } from '../fake-api';
 
@@ -68,6 +68,16 @@ export const syncedStatus = (codes: string[]): SyncStatus => ({
   currencies: codes.map((code) => ({ code, status: 'synced', syncing: false, noRates: false })),
 });
 
+export const updatesOfRunFromSources: UpdateState = {
+  version: '1.1.0',
+  automatic: true,
+  status: 'not-packaged',
+  available: null,
+  percent: null,
+  failure: null,
+  installs: 'restart',
+};
+
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
   const claudeOfNewInstall = {
@@ -84,6 +94,7 @@ export function installShellApi(stubs: ApiStubs = {}): FakeApi {
     backups: { state: () => Promise.resolve(scheduleOfNewInstall), ...stubs.backups },
     demo: { state: () => Promise.resolve(ownDatabaseNotDemo), ...stubs.demo },
     mcp: { state: () => Promise.resolve(claudeOfNewInstall), ...stubs.mcp },
+    updates: { state: () => Promise.resolve(updatesOfRunFromSources), ...stubs.updates },
     currencies: {
       defaultCodes: () => Promise.resolve(codes),
       list: () =>

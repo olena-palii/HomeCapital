@@ -27,6 +27,13 @@ function dialog(state: BackupsState) {
       onAppearanceChange={() => {}}
       backups={backups}
       claude={{ state: null, refusal: null, onChange: vi.fn(), onCopy: () => Promise.resolve(true) }}
+      updates={{
+        state: null,
+        onCheck: () => {},
+        onInstall: () => {},
+        onReleaseNotes: () => {},
+        onAutomaticChange: () => {},
+      }}
       initialPage="backups"
       onClose={() => {}}
     />

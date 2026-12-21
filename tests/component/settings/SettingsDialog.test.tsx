@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
 import { SettingsDialog } from '../../../src/components/settings';
-import type { BackupAttempt, BackupsProps, BackupsState } from '../../../src/components/settings';
+import type { BackupAttempt, BackupsProps, BackupsState, UpdatesProps } from '../../../src/components/settings';
 import { tokenColor } from '../token-color';
 import { defaultTestViewport, viewportOfOpeningAppWindow } from '../viewport';
 
@@ -29,6 +29,14 @@ function backups(
   return { state, refusal, onChange: vi.fn(), onChooseFolder: vi.fn(), onRunNow: vi.fn(() => Promise.resolve(null)) };
 }
 
+const noUpdates: UpdatesProps = {
+  state: null,
+  onCheck: () => {},
+  onInstall: () => {},
+  onReleaseNotes: () => {},
+  onAutomaticChange: () => {},
+};
+
 async function openBackups(props: BackupsProps) {
   const screen = await render(
     <SettingsDialog
@@ -36,6 +44,7 @@ async function openBackups(props: BackupsProps) {
       onAppearanceChange={() => {}}
       backups={props}
       claude={noClaude}
+      updates={noUpdates}
       initialPage="backups"
       onClose={() => {}}
     />,
@@ -46,6 +55,41 @@ async function openBackups(props: BackupsProps) {
 beforeEach(viewportOfOpeningAppWindow);
 
 afterEach(defaultTestViewport);
+
+describe('SettingsDialog, the page General', () => {
+  it('shows Updates above Offers', async () => {
+    const screen = await render(
+      <SettingsDialog
+        appearance={defaultAppearance}
+        onAppearanceChange={() => {}}
+        backups={backups()}
+        claude={noClaude}
+        updates={{
+          ...noUpdates,
+          state: {
+            version: '1.1.0',
+            automatic: true,
+            status: 'latest',
+            available: null,
+            percent: null,
+            failure: null,
+            installs: 'restart',
+          },
+        }}
+        initialPage="general"
+        onClose={() => {}}
+      />,
+    );
+    const dialog = screen.getByRole('dialog', { name: 'Settings' });
+
+    const groups = dialog
+      .getByRole('heading', { level: 3 })
+      .elements()
+      .map((heading) => heading.textContent);
+    expect(groups).toEqual(['Updates', 'Offers']);
+    await expect.element(dialog.getByRole('group', { name: 'Version 1.1.0' })).toBeVisible();
+  });
+});
 
 describe('SettingsDialog, the page Backups', () => {
   it('says the backups are paused while the demo is open, and Back up now is disabled', async () => {
