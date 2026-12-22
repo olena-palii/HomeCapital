@@ -215,6 +215,7 @@ function useGalleryClaude(): ClaudeMcpProps {
   const [access, setAccess] = useState<ClaudeAccess>({
     rules: 'write',
     formats: 'write',
+    records: 'read',
     tables: 'read',
     reports: 'read',
   });

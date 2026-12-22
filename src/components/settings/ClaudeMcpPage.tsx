@@ -6,7 +6,13 @@ type WriteAccess = 'off' | 'read' | 'write';
 
 type ReadAccess = 'off' | 'read';
 
-export type ClaudeAccess = { rules: WriteAccess; formats: WriteAccess; tables: ReadAccess; reports: ReadAccess };
+export type ClaudeAccess = {
+  rules: WriteAccess;
+  formats: WriteAccess;
+  records: WriteAccess;
+  tables: ReadAccess;
+  reports: ReadAccess;
+};
 
 export type ClaudeMcpState = { access: ClaudeAccess; config: string; config_file: string };
 
@@ -31,6 +37,7 @@ const readChoices: { value: ReadAccess; label: string }[] = [
 const writeRows = [
   { key: 'rules', label: 'Classification Rules' },
   { key: 'formats', label: 'Statement Formats' },
+  { key: 'records', label: 'Expenses & Incomes' },
 ] as const;
 
 const readRows = [

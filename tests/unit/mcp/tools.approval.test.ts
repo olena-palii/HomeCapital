@@ -128,6 +128,26 @@ describe('McpTools: get_transaction_approval', () => {
     expect(approvals.find((each) => each.action === 'category')).toMatchObject({ previous_category: 'Groceries' });
   });
 
+  it('hides the values of an expense while Expenses & Incomes is off', async () => {
+    const setup = reviewsSetup();
+    setup.approved('SILPO');
+    setup.save({ periods: [MARCH] });
+    setup.later();
+    setup.answer('SILPO', 'Expense · Vacation');
+
+    const { approvals } = await call(setup.services, setup.tx('SILPO'), { tables: 'read', records: 'off' });
+
+    expect(approvals).toHaveLength(2);
+    for (const approval of approvals ?? []) {
+      expect(approval.record).toEqual({
+        table: 'expenses',
+        id: setup.expenseOf('SILPO').id,
+        note: 'Turned off in HomeCapital: Settings > Claude MCP > Expenses & Incomes needs Read. Ask the user to allow it there.',
+      });
+      expect(approval).not.toHaveProperty('previous_category');
+    }
+  });
+
   it('a pending transaction says so and points to its proposal', async () => {
     const setup = approvalsSetup();
     setup.spend('SILPO');

@@ -386,7 +386,7 @@ describe('the channels of Claude MCP', () => {
     const ipc = newIpc(true, noBackups(), noDemo(), noUpdates(), defaultMcp(path.join(temp.dir, 'settings.json')));
 
     expect(await ipc.call('mcp:state')).toEqual({
-      access: { rules: 'write', formats: 'write', tables: 'read', reports: 'read' },
+      access: { rules: 'write', formats: 'write', records: 'read', tables: 'read', reports: 'read' },
       config: JSON.stringify(
         {
           mcpServers: {

@@ -2,20 +2,21 @@
 
 ## Purpose
 
-Lets Claude Desktop read the data of the user and change their classification rules and statement formats through the
-running app, as the user would: with the checks of the app, the switches the user set, and a version kept before every
-change. Claude never writes the database file itself.
+Lets Claude Desktop read the data of the user, change their classification rules and statement formats, and update the
+categories and flags of expenses and incomes through the running app, as the user would: with the checks of the app and
+the switches the user set. A version is kept before every change of the rules and the formats. Claude never writes the database file itself.
 
 ## Capabilities
 
 - [Add to Claude Desktop](#add-to-claude-desktop): connect Claude Desktop to the app once
 - [Instructions for Claude](#instructions-for-claude): how Claude works with the app, and what the keys of the files mean
-- [What Claude may use](#what-claude-may-use): the four switches of Settings
+- [What Claude may use](#what-claude-may-use): the five switches of Settings
 - [Read data](#read-data): tables page by page and the summaries of the reports
 - [Transaction approval](#transaction-approval): how a transaction was approved or ignored
 - [Preview a statement](#preview-a-statement): how a format reads a file, and what its import would do
 - [Preview classification](#preview-classification): what a rules file would change before it is imported
 - [Replace rules or formats](#replace-rules-or-formats): import a whole rules or formats file
+- [Update expenses or incomes](#update-expenses-or-incomes): set a category or flags on many rows at once
 - [Versions](#versions): list, read, and restore the kept versions
 
 ## Global rules
@@ -30,7 +31,8 @@ change. Claude never writes the database file itself.
       `Turned off in HomeCapital: Settings > Claude MCP > Classification Rules needs Write. Ask the user to allow it there.`
 - [ ] Claude gives only what a user gives: a statement file, the name of a format, a rules file, a formats file.
       The internal values the import wizard works out are never given or answered.
-- [ ] No tool imports a statement, writes a table other than the rules and the formats, or deletes a version.
+- [ ] No tool imports a statement, creates or deletes a record, or deletes a version. The only tables a tool writes are
+      the rules, the formats, and the categories and flags of expenses and incomes.
 - [ ] The confirmation of a change is the permission prompt of Claude Desktop; the app asks nothing.
 - [ ] A preview never changes the data of the user and never reaches the network: it runs on a copy of the open
       database in memory, which is thrown away after it.
@@ -105,12 +107,15 @@ these docs.
 
 **Rules.**
 
-- [ ] Classification Rules and Statement Formats are Off, Read, or Write. Write includes Read; Off allows neither.
-- [ ] Other Data Tables (every table but the rules and the formats) and Reports are Off or Read.
-- [ ] A new install has Classification Rules and Statement Formats on Write, Other Data Tables and Reports on Read.
+- [ ] Classification Rules, Statement Formats, and Expenses & Incomes are Off, Read, or Write. Write includes Read; Off allows neither.
+- [ ] Other Data Tables (every table but the rules, the formats, the expenses, and the incomes) and Reports are Off or Read.
+- [ ] A new install has Classification Rules and Statement Formats on Write; Expenses & Incomes, Other Data
+      Tables, and Reports on Read.
+- [ ] Expenses & Incomes starts as Off for a user who had turned Other Data Tables off before the row existed, as that
+      row held them. From the first change of Other Data Tables on, the two rows do not move each other.
 - [ ] Only a row the user changed is kept; the others follow the defaults. A row kept by 1.3.0, which kept all four
       rows at every change, stays as it was kept.
-- [ ] The switches of the four rows start at one place, so their choices are under one another.
+- [ ] The switches of the five rows start at one place, so their choices are under one another.
 - [ ] A change applies to the next call at once.
 - [ ] The switches are kept on the computer, in `settings.json` in the folder of the app, never in the database, so a
       restored backup does not bring them along.
@@ -133,8 +138,8 @@ these docs.
 - [ ] List tables names the columns a search of each table looks in. A search finds what the search field of the
       page finds; a period keeps the rows of a table with a date by
       that date.
-- [ ] Reading a table needs Other Data Tables: Read; a report summary needs Reports: Read. With Other Data Tables
-      off, the list of tables is empty.
+- [ ] Reading expenses or incomes needs Expenses & Incomes: Read, any other table Other Data Tables: Read; a report
+      summary needs Reports: Read. The list of tables has only the tables Claude may read, and names a row that is off.
 - [ ] A report summary is the one its page shows, for Expenses, Incomes, Taxes & Fees, Investments, Cash Flow,
       Capital, and Debts.
 - [ ] Export of the rules and of the formats gives the files Export JSON writes; each needs Read of its own row.
@@ -159,7 +164,8 @@ these docs.
 - [ ] By whom is manual for the user, auto for auto approval.
 - [ ] A pending transaction answers that it is not approved and that its proposal is in the transactions table.
 - [ ] It only reads what the app keeps of an approval, as the history of the transaction does; it adds nothing.
-- [ ] An unknown transaction answers that it is not found. It needs Other Data Tables: Read.
+- [ ] An unknown transaction answers that it is not found. It needs Other Data Tables: Read. Without Expenses & Incomes:
+      Read, an expense or an income it made is only its table and id, and the category of before is left out.
 
 ---
 
@@ -228,6 +234,33 @@ these docs.
 - [ ] A file equal to the current set changes nothing and keeps no version.
 - [ ] A file that cannot be read changes nothing and keeps no version.
 - [ ] Needs Write of its row.
+
+---
+
+### Update expenses or incomes
+
+**Purpose.** Let Claude correct the category and the flags of many expenses or incomes at once.
+
+**Workflow.**
+
+1. Claude reads the table and takes the ids of the rows.
+2. Claude shows the user the rows and the change.
+3. Claude gives the table, the ids, and the new values; every row gets the same values.
+4. The app answers how many rows changed, and the open pages load again.
+
+**Rules.**
+
+- [ ] An expense takes category, mandatory, regular, and subscription; an income takes category and passive. Any other
+      field, also one of the other table, is refused with its name, and nothing changes.
+- [ ] Rows are chosen only by ids, from 1 to 100 in a call. An id the table does not have is named, and nothing changes.
+- [ ] A category is given by its name, in any case. A name that does not exist is refused; it is never created.
+- [ ] A value not given stays as it is; with no value at all the call is refused.
+- [ ] A linked refund keeps the values of its original ([Refunds](refunds.md)): updating the original updates it too,
+      updating only the refund does not, and the answer says how many rows kept their values.
+- [ ] A row that already has the values is counted as unchanged. When no row changed, the pages do not load again.
+- [ ] There is no undo: no version and no backup is made, and the description of the tool says so. A backup before is
+      up to the user ([Data storage](data-storage.md)).
+- [ ] Needs Expenses & Incomes: Write.
 
 ---
 

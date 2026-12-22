@@ -13,6 +13,7 @@ describe('McpTools: status and switches', () => {
       access: {
         'Classification Rules': 'write',
         'Statement Formats': 'read',
+        'Expenses & Incomes': 'read',
         'Other Data Tables': 'read',
         Reports: 'off',
       },
@@ -22,7 +23,7 @@ describe('McpTools: status and switches', () => {
   it('a tool whose switch is off answers the error that names the switch', async () => {
     const { tools } = setupTools({ tables: 'off' });
 
-    expect(await messageOf(tools.call('read_table', { table: 'expenses' }))).toBe(
+    expect(await messageOf(tools.call('read_table', { table: 'transactions' }))).toBe(
       'Turned off in HomeCapital: Settings > Claude MCP > Other Data Tables needs Read. Ask the user to allow it there.',
     );
   });
@@ -42,7 +43,27 @@ describe('McpTools: status and switches', () => {
 });
 
 describe('McpTools: tables', () => {
-  it('list_tables lists the readable tables with their columns, and none while Other Data Tables is off', async () => {
+  it('expenses and incomes are read by their own switch, and the other tables by theirs', async () => {
+    const keysOf = async (access: Parameters<typeof setupTools>[0]) =>
+      ((await dataOf(setupTools(access).tools.call('list_tables', {}))) as { tables: { key: string }[] }).tables.map(
+        (table) => table.key,
+      );
+
+    expect(await keysOf({ records: 'read', tables: 'off' })).toEqual(['expenses', 'incomes']);
+    const others = await keysOf({ records: 'off', tables: 'read' });
+    expect(others).toContain('transactions');
+    expect(others).not.toContain('expenses');
+    expect(others).not.toContain('incomes');
+    for (const table of ['expenses', 'incomes'])
+      expect(await messageOf(setupTools({ records: 'off' }).tools.call('read_table', { table }))).toBe(
+        'Turned off in HomeCapital: Settings > Claude MCP > Expenses & Incomes needs Read. Ask the user to allow it there.',
+      );
+    expect(
+      await dataOf(setupTools({ records: 'read', tables: 'off' }).tools.call('read_table', { table: 'expenses' })),
+    ).toMatchObject({ total: 0 });
+  });
+
+  it('list_tables lists the readable tables with their columns, and none while both switches are off', async () => {
     const listed = (await dataOf(setupTools().tools.call('list_tables', {}))) as {
       tables: { key: string; columns?: string[] }[];
     };
@@ -51,7 +72,11 @@ describe('McpTools: tables', () => {
     expect(expenses?.columns).toContain('date');
     expect(listed.tables.map((table) => table.key)).toContain('transactions');
     expect(
-      ((await dataOf(setupTools({ tables: 'off' }).tools.call('list_tables', {}))) as { tables: unknown[] }).tables,
+      (
+        (await dataOf(setupTools({ records: 'off', tables: 'off' }).tools.call('list_tables', {}))) as {
+          tables: unknown[];
+        }
+      ).tables,
     ).toEqual([]);
   });
 

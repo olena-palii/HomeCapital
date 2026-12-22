@@ -1,7 +1,7 @@
 import net from 'node:net';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { Transport } from '@modelcontextprotocol/sdk/shared/transport.js';
-import { CATALOG, INSTRUCTIONS, NOT_OPEN, SERVER_NAME } from './catalog';
+import { CATALOG, INSTRUCTIONS, NOT_OPEN, SERVER_NAME, inputOf } from './catalog';
 import type { ToolAnswer, ToolName } from './catalog';
 import { readLines } from './socket';
 import type { SocketResponse } from './socket';
@@ -79,7 +79,7 @@ export async function startProxy(socketPath: string, transport: Transport, versi
   for (const [name, tool] of Object.entries(CATALOG) as [ToolName, (typeof CATALOG)[ToolName]][]) {
     server.registerTool(
       name,
-      { title: tool.title, description: tool.description, inputSchema: tool.input },
+      { title: tool.title, description: tool.description, inputSchema: inputOf(name) },
       async (args: unknown) => {
         const answer = await app.call(name, args);
         return answer.ok

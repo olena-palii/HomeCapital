@@ -22,6 +22,7 @@ function Kept({ onCopy = () => Promise.resolve(true), refusal = null }: Partial<
   const [access, setAccess] = useState<ClaudeAccess>({
     rules: 'write',
     formats: 'read',
+    records: 'read',
     tables: 'read',
     reports: 'off',
   });
@@ -50,10 +51,10 @@ async function open(props: Partial<ClaudeMcpProps> = {}) {
 }
 
 describe('SettingsDialog, the page Claude MCP', () => {
-  it('shows Off, Read, and Write for rules and formats, and Off and Read for other data tables and reports', async () => {
+  it('shows Off, Read, and Write for rules, formats, and expenses and incomes, and Off and Read for other data tables and reports', async () => {
     const settings = await open();
 
-    for (const name of ['Classification Rules', 'Statement Formats'])
+    for (const name of ['Classification Rules', 'Statement Formats', 'Expenses & Incomes'])
       await expect.element(settings.getByRole('group', { name }).getByRole('radio', { name: 'Write' })).toBeVisible();
     for (const name of ['Other Data Tables', 'Reports']) {
       await expect.element(settings.getByRole('group', { name }).getByRole('radio', { name: 'Read' })).toBeVisible();
@@ -109,15 +110,15 @@ describe('SettingsDialog, the page Claude MCP', () => {
       .toHaveTextContent('HomeCapital could not read the settings');
   });
 
-  it('the switches of all four rows start at one place, with no label above them', async () => {
+  it('the switches of all five rows start at one place, with no label above them', async () => {
     const settings = await open();
-    const rows = ['Classification Rules', 'Statement Formats', 'Other Data Tables', 'Reports'];
+    const rows = ['Classification Rules', 'Statement Formats', 'Expenses & Incomes', 'Other Data Tables', 'Reports'];
     const offOf = (row: string) =>
       settings.getByRole('group', { name: row }).getByRole('radio', { name: 'Off' }).element().getBoundingClientRect();
 
     await expect.element(settings.getByRole('group', { name: 'Reports' }).first()).toBeVisible();
     expect(new Set(rows.map((row) => Math.round(offOf(row).left))).size).toBe(1);
-    expect(new Set(rows.map((row) => Math.round(offOf(row).top - offOf(row).height))).size).toBe(4);
+    expect(new Set(rows.map((row) => Math.round(offOf(row).top - offOf(row).height))).size).toBe(5);
     for (const row of rows)
       expect(settings.getByRole('group', { name: row }).first().element().textContent?.split(row).length).toBe(2);
   });

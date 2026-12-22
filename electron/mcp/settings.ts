@@ -9,15 +9,17 @@ export type McpArea = keyof McpAccess;
 export const AREA_TITLES: Record<McpArea, string> = {
   rules: 'Classification Rules',
   formats: 'Statement Formats',
+  records: 'Expenses & Incomes',
   tables: 'Other Data Tables',
   reports: 'Reports',
 };
 
-const DEFAULTS: McpAccess = { rules: 'write', formats: 'write', tables: 'read', reports: 'read' };
+const DEFAULTS: McpAccess = { rules: 'write', formats: 'write', records: 'read', tables: 'read', reports: 'read' };
 
 const CHOICES: Record<McpArea, readonly string[]> = {
   rules: ['off', 'read', 'write'],
   formats: ['off', 'read', 'write'],
+  records: ['off', 'read', 'write'],
   tables: ['off', 'read'],
   reports: ['off', 'read'],
 };
@@ -25,6 +27,7 @@ const CHOICES: Record<McpArea, readonly string[]> = {
 const CHOICE_TEXT: Record<McpArea, string> = {
   rules: 'off, read, or write',
   formats: 'off, read, or write',
+  records: 'off, read, or write',
   tables: 'off or read',
   reports: 'off or read',
 };
@@ -37,7 +40,7 @@ export class McpSettings {
   constructor(private readonly file: SettingsFile) {}
 
   state(): McpAccess {
-    return { ...DEFAULTS, ...this.chosen() };
+    return this.withDefaults(this.chosen());
   }
 
   update(patch: Partial<McpAccess>): Result<McpAccess> {
@@ -46,9 +49,15 @@ export class McpSettings {
       if (value !== undefined && !CHOICES[area].includes(value))
         return { ok: false, issues: [{ field: area, message: `${AREA_TITLES[area]} can be ${CHOICE_TEXT[area]}` }] };
     }
-    const chosen = { ...this.chosen(), ...patch };
+    const tablesNoLongerTellOfRecords = patch.tables === undefined ? {} : { records: this.state().records };
+    const chosen = { ...tablesNoLongerTellOfRecords, ...this.chosen(), ...patch };
     this.file.write(chosen);
-    return { ok: true, data: { ...DEFAULTS, ...chosen } };
+    return { ok: true, data: this.withDefaults(chosen) };
+  }
+
+  private withDefaults(chosen: Partial<McpAccess>): McpAccess {
+    const closedWithTheTablesBeforeItsOwnRow = chosen.tables === 'off' ? { records: 'off' as const } : {};
+    return { ...DEFAULTS, ...closedWithTheTablesBeforeItsOwnRow, ...chosen };
   }
 
   private chosen(): Partial<McpAccess> {
