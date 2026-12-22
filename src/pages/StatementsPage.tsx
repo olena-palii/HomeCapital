@@ -185,11 +185,13 @@ function StatementAccounts({ row, answer, onSaved }: { row: StatementRow; answer
             <span data-part className="font-caption text-text-muted">
               {`${statement.created} created, ${statement.updated} updated, ${statement.changed} changed`}
             </span>
-            <span>
-              <Button variant="secondary" icon={CalendarRange} onClick={() => loaded && setEditing(statement)}>
-                Edit period
-              </Button>
-            </span>
+            {row.origin !== 'fetched' && (
+              <span>
+                <Button variant="secondary" icon={CalendarRange} onClick={() => loaded && setEditing(statement)}>
+                  Edit period
+                </Button>
+              </span>
+            )}
           </li>
         ))}
       </ul>

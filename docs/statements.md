@@ -113,6 +113,9 @@ the account.
 - [ ] The period is in the dates of the file: a period that leaves out the date of a transaction the statement
       created is rejected with `Period must include every transaction the statement created`; a transaction it only
       updated or changed does not hold the period.
+- [ ] The period of a statement of a [sync of a bank](bank-connections.md) cannot be changed: its days tell where
+      the next sync starts. Its details have no Edit period, and a change is rejected with
+      `The period of a bank sync cannot be changed`.
 
 ---
 

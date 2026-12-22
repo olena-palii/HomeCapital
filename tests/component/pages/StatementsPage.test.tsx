@@ -285,6 +285,17 @@ describe('Statements page', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it('a statement of a bank sync has no Edit period', async () => {
+    const synced = statement(1, { origin: 'fetched' });
+    installApi({
+      statementImports: { list: listOf([synced]), get: () => Promise.resolve(detailsOfTwoAccounts(synced)) },
+    });
+    const screen = await render(page());
+    const panel = await openDetailsOfMarchCsv(screen);
+    await expect.element(panel.getByText('2 created, 0 updated, 1 changed')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Edit period' }).elements()).toHaveLength(0);
+  });
+
   it('Edit period of an account saves the new period, and shows the issue of a rejected one', async () => {
     const updatePeriod = vi
       .fn<Api['statementImports']['updatePeriod']>()

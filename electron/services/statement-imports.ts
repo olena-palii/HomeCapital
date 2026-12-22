@@ -97,6 +97,7 @@ function stillHoldsWritten(value: unknown, written: unknown): boolean {
   return (value ?? null) === (written ?? null);
 }
 
+export const errorPeriodOfSync = 'The period of a bank sync cannot be changed';
 export const errorPeriodCreated = 'Period must include every transaction the statement created';
 
 export const errorUndo = (reason: string) => `The statements cannot be deleted: ${reason}`;
@@ -246,6 +247,7 @@ export class StatementImportService extends ImportService<StatementImportViewRow
   updatePeriod(statementId: number, period: StatementPeriod): Result<StatementImportDetails> {
     const statement = this.statements.get(statementId);
     if (!statement) return { ok: false, issues: [{ message: errorNotFound(statementId) }] };
+    if (statement.origin === 'fetched') return { ok: false, issues: [{ field: 'period', message: errorPeriodOfSync }] };
     const dates = [period.from, period.to];
     if (dates.some((date) => readDate(date, DEFAULT_DATE_FORMAT) !== date))
       return {

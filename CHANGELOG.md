@@ -15,6 +15,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - A bank sync records a statement for every stretch it read, also one without operations, and the next sync starts where those statements end.
 - Deleting a statement of a bank sync makes the next sync read its days again.
+- The period of a statement of a bank sync cannot be edited.
 
 ## [1.5.1] - 2026-12-22 - Import From After Statements
 
