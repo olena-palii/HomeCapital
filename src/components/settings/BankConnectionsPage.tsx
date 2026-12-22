@@ -26,7 +26,7 @@ export type BankConnectionsProps = {
   onUpdateAccounts: (id: number, mappings: BankMapping[]) => Promise<string | null>;
   onChangeToken: (id: number, token: string) => Promise<string | null>;
   onDisconnect: (id: number) => void;
-  importFromOf: (accountId: number | null) => Promise<string>;
+  importFromOf: (provider: BankProviderId, accountId: number | null) => Promise<string>;
 };
 
 const unavailableTexts = {
@@ -97,7 +97,7 @@ export function BankConnectionsPage(props: BankConnectionsProps) {
           accounts={props.accounts}
           institutionId={opened.card.institution_id}
           onSave={(mappings) => props.onUpdateAccounts(opened.card.id, mappings)}
-          importFromOf={props.importFromOf}
+          importFromOf={(accountId) => props.importFromOf(opened.card.provider, accountId)}
           onClose={close}
         />
       )}

@@ -153,6 +153,7 @@ describe('registerHandlers', () => {
         'bankConnections:changeToken',
         'bankConnections:disconnect',
         'bankConnections:sync',
+        'bankConnections:importFrom',
         'files:saveCsv',
         'countries:list',
         'timeZones:choices',

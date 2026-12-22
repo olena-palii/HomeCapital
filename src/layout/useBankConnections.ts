@@ -1,10 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import dayjs from 'dayjs';
 import type { BankIssue, BankProvider, Result } from '@services';
 import { problemText } from '../components/settings';
 import type { BankConnectionsProps } from '../components/settings';
-
-const DAYS_OF_A_FIRST_SYNC = 31;
 
 type Loaded = Pick<BankConnectionsProps, 'state' | 'institutions' | 'accounts'>;
 
@@ -71,16 +68,6 @@ export function useBankConnections(): BankConnectionsProps {
     onUpdateAccounts: (id, mappings) => answer(window.api.bankConnections.updateAccounts(id, mappings), providerOf(id)),
     onChangeToken: (id, token) => answer(window.api.bankConnections.changeToken(id, token), providerOf(id)),
     onDisconnect: (id) => show(window.api.bankConnections.disconnect(id), providerOf(id)),
-    importFromOf: async (accountId) => {
-      const beforeAFirstSync = dayjs().subtract(DAYS_OF_A_FIRST_SYNC, 'day').format('YYYY-MM-DD');
-      if (accountId === null) return beforeAFirstSync;
-      const { items } = await window.api.transactions.list({
-        account_id: [accountId],
-        sortBy: 'date',
-        sortOrder: 'desc',
-        size: 1,
-      });
-      return items.length > 0 ? dayjs(items[0].date).add(1, 'day').format('YYYY-MM-DD') : beforeAFirstSync;
-    },
+    importFromOf: (provider, accountId) => window.api.bankConnections.importFrom(provider, accountId),
   };
 }

@@ -58,8 +58,8 @@ files. A bank is connected with the personal API token of the user. Monobank is 
 - [ ] An account takes one account of the bank, and only one in its currency.
 - [ ] An account of the bank in a currency other than UAH, USD, EUR, PLN, GBP, CHF, CZK, and JPY cannot be synced:
       `Currency is not supported`.
-- [ ] Import from is suggested as the day after the last transaction of the chosen account, and without one as 31 days
-      before today.
+- [ ] Import from is suggested as the day after the last day the chosen account has: the later of its last
+      transaction and the end of the last period its statements cover. Without either it is 31 days before today.
 
 ---
 

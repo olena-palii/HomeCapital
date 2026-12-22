@@ -56,7 +56,7 @@ export function BankConnectionsGalleryPage() {
           accounts={accounts}
           institutionId={1}
           onSave={() => Promise.resolve(null)}
-          importFromOf={given.importFromOf}
+          importFromOf={(accountId) => given.importFromOf('monobank', accountId)}
           onClose={close}
         />
       )}

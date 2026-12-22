@@ -629,6 +629,7 @@ export function createServices(
     new DrizzleRepository(db, bankConnections),
     new DrizzleRepository(db, bankConnectionAccounts),
     new DrizzleReadRepository(db, transactions),
+    new DrizzleReadRepository(db, statements),
     institutionService,
     accountService,
     cardService,

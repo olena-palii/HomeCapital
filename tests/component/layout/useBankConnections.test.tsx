@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import { render } from 'vitest-browser-react';
 import { page } from 'vitest/browser';
@@ -8,6 +9,12 @@ import { connection } from '../settings/bank-props';
 function ShowClients() {
   const { state } = useBankConnections();
   return <p>{`Clients: ${state?.connections.map((card) => card.client_name).join(', ')}`}</p>;
+}
+
+function ShowImportFrom() {
+  const { importFromOf } = useBankConnections();
+  const [day, setDay] = useState('');
+  return <button onClick={() => void importFromOf('monobank', 9).then(setDay)}>{`From: ${day}`}</button>;
 }
 
 const stateOf = (client_name: string) => ({ unavailable: null, connections: [connection({ client_name })] });
@@ -27,5 +34,20 @@ describe('useBankConnections', () => {
     api.emitBankSyncChanged();
 
     await expect.element(page.getByText('Clients: Ivan P.')).toBeVisible();
+  });
+
+  it('Import from of an account is asked from the service', async () => {
+    const importFrom = vi.fn(() => Promise.resolve('2026-12-01'));
+    installFakeApi({
+      bankConnections: { state: vi.fn(() => Promise.resolve(stateOf('Olena P.') as never)), importFrom },
+      institutions: { choices: vi.fn(() => Promise.resolve([])) },
+      accounts: { choices: vi.fn(() => Promise.resolve([])) },
+    });
+    await render(<ShowImportFrom />);
+
+    await page.getByRole('button').click();
+
+    await expect.element(page.getByText('From: 2026-12-01')).toBeVisible();
+    expect(importFrom).toHaveBeenCalledWith('monobank', 9);
   });
 });

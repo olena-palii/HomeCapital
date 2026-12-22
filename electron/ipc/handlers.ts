@@ -52,7 +52,11 @@ const readsTheRendererMakesOnItsOwn = new Set<string>([
   'statementAmounts',
 ] satisfies MethodName[]);
 
-const readsOfOneChannelOnly = new Set(['bankConnections:state', 'bankConnections:accounts']);
+const readsOfOneChannelOnly = new Set([
+  'bankConnections:state',
+  'bankConnections:accounts',
+  'bankConnections:importFrom',
+]);
 
 const channelsWhoseSecondArgumentIsASecret = new Set(['bankConnections:check', 'bankConnections:changeToken']);
 
