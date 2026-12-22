@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { queueRequest } from '../http';
 import { BankAnswerIncomplete } from './client';
-import type { BankClient, BankSession, FetchedBankAccount, FetchedBankOperation } from './client';
+import type { BankClient, BankSession, FetchedBankAccount, FetchedBankOperation, FetchedOperations } from './client';
 
 const MONOBANK_URL = 'https://api.monobank.ua';
 const ONE_REQUEST_PER_TOKEN_MS = 61_000;
@@ -99,8 +99,12 @@ function operationOf(item: StatementItem, accountCurrency: number | undefined): 
     id: item.id,
     time: item.time,
     amount: inUnits(item.amount, currency),
+    currency: null,
     description: item.description ?? '',
     pending: item.hold,
+    status: null,
+    direction: null,
+    type: null,
     comment: item.comment || null,
     mcc: item.mcc ?? null,
     purchase: purchaseOf(item, accountCurrency),
@@ -122,7 +126,7 @@ export class MonobankClient implements BankClient {
     return { name: body.name, accounts: [...body.accounts.map(accountOf), ...jars.map(jarOf)] };
   }
 
-  async operations(session: BankSession, accountId: string, from: number, to: number): Promise<FetchedBankOperation[]> {
+  async operations(session: BankSession, accountId: string, from: number, to: number): Promise<FetchedOperations> {
     const byId = new Map<string, FetchedBankOperation>();
     let until = to;
     for (let request = 1; ; request++) {
@@ -138,7 +142,8 @@ export class MonobankClient implements BankClient {
       if (oldest >= until) throw new BankAnswerIncomplete();
       until = oldest;
     }
-    return [...byId.values()].filter((o) => o.time >= from && o.time <= to).sort((a, b) => a.time - b.time);
+    const operations = [...byId.values()].filter((o) => o.time >= from && o.time <= to).sort((a, b) => a.time - b.time);
+    return { operations, unread: 0 };
   }
 
   private get<T>(path: string, { owner, token, cancelled }: BankSession, schema: z.ZodType<T>): Promise<T> {

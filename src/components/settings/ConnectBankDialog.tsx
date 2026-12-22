@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Button, Dialog, DialogBody, DialogFooter, FormStack, MessageBox, Select, TextInput } from '../base';
 import { BankAccountMappingForm } from './BankAccountMappingForm';
-import { DO_NOT_SYNC, NEW_ACCOUNT, accountsFor, mappingsOf } from './bank-mapping';
+import { DO_NOT_SYNC, NEW_ACCOUNT, accountsFor, isUnsupported, mappingsOf } from './bank-mapping';
 import type { BankAppAccount, BankMapping, BankOffer, BankRowValue } from './bank-mapping';
 import { bankProviderTexts } from './bank-texts';
 import type { BankProviderId } from './bank-texts';
@@ -34,7 +34,7 @@ function rowsOf(offers: BankOffer[], accounts: BankAppAccount[], institutionId: 
       );
       if (suggested) taken.add(suggested.id);
       const account =
-        offer.kind === 'jar' || offer.currency === null ? DO_NOT_SYNC : suggested ? String(suggested.id) : NEW_ACCOUNT;
+        offer.kind === 'jar' || isUnsupported(offer) ? DO_NOT_SYNC : suggested ? String(suggested.id) : NEW_ACCOUNT;
       return [offer.provider_account_id, { account, sync_from: offer.suggested_from }];
     }),
   );

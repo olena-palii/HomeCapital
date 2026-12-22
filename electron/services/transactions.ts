@@ -478,6 +478,17 @@ export type StatementDates = { dateFormat: string; from: string; to: string };
 
 export type TransactionChange = { before: TransactionDto; after: TransactionDto };
 
+const secondsOfTime = (time: string): number => {
+  const [hours = 0, minutes = 0, seconds = 0] = time.split(':').map(Number);
+  return hours * 3600 + minutes * 60 + seconds;
+};
+
+const sameSecond = (row: TransactionInsert, stored: TransactionDto): boolean =>
+  typeof row.time === 'string' &&
+  typeof stored.time === 'string' &&
+  row.date === stored.date &&
+  Math.abs(secondsOfTime(row.time) - secondsOfTime(stored.time)) <= 1;
+
 const PERIOD_ISSUE: Issue = { field: 'period', message: errorPeriod };
 
 export class TransactionService extends ConvertedService<
@@ -699,6 +710,7 @@ export class TransactionService extends ConvertedService<
       );
     const rowPositions = this.statementPositions(read, dateFormat, options.row_order ?? 'auto');
     this.importZone = options.time_zone ?? UTC;
+    this.syncing = options.fetched === true;
     this.writtenUntilImportEnds = [];
     this.reviewedBy();
     try {
@@ -846,6 +858,7 @@ export class TransactionService extends ConvertedService<
       });
     } finally {
       this.importZone = null;
+      this.syncing = false;
       this.writtenUntilImportEnds = null;
     }
   }
@@ -911,6 +924,8 @@ export class TransactionService extends ConvertedService<
   }
 
   private importZone: string | null = null;
+
+  private syncing = false;
 
   private commissionPayer: CommissionPayer | null = null;
 
@@ -1132,13 +1147,18 @@ export class TransactionService extends ConvertedService<
     const operations = new Map<TransactionInsert, StatementWrite>();
     let updated = 0;
     const changes: TransactionChange[] = [];
+    const leaveFile = this.syncing
+      ? this.statements.writtenByFiles([...storedByKey.values()].map((transaction) => transaction.id))
+      : new Set<number>();
     for (const row of withId) {
       const stored = storedByKey.get(keyOf(row));
       if (!stored) {
         fresh.push(row);
         continue;
       }
-      const differs = this.differing(row, stored);
+      const differs = this.differing(row, stored).filter(
+        (key) => (key !== 'time' || !sameSecond(row, stored)) && (!leaveFile.has(stored.id) || key === 'bank_status'),
+      );
       if (differs.length === 0) {
         duplicates.push(row);
         continue;

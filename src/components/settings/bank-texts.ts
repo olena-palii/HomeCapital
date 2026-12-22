@@ -1,6 +1,6 @@
 import { countOf, formatDate, formatDateTime, formatTime } from '../../format/formatters';
 
-export type BankProviderId = 'monobank';
+export type BankProviderId = 'monobank' | 'wise';
 
 export type BankProblemKind =
   | 'token-missing'
@@ -23,11 +23,17 @@ export type BankConnectionView = {
   accounts_total: number;
   syncing: { account: string; from: string; to: string } | null;
   last_sync_at: string | null;
+  unread: number;
   problem: BankProblemView | null;
 };
 
 export const bankProviderTexts: Record<BankProviderId, { title: string; tokenName: string; tokenUrl: string }> = {
   monobank: { title: 'Monobank', tokenName: 'Token', tokenUrl: 'https://api.monobank.ua/' },
+  wise: {
+    title: 'Wise',
+    tokenName: 'Token',
+    tokenUrl: 'https://wise.com/your-account/integrations-and-tools/api-tokens',
+  },
 };
 
 const seconds = (iso: string) => Date.parse(iso) / 1000;
@@ -70,4 +76,8 @@ export function summaryText(connection: BankConnectionView): string {
   const accounts = `${connection.accounts_synced} of ${countOf(connection.accounts_total, 'account')}`;
   const synced = connection.last_sync_at && `synced ${formatDateTime(seconds(connection.last_sync_at))}`;
   return [accounts, synced].filter(Boolean).join(' · ');
+}
+
+export function unreadText(unread: number): string {
+  return `${countOf(unread, 'operation')} could not be read. Import a statement file to add ${unread === 1 ? 'it' : 'them'}`;
 }

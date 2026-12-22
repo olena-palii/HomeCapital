@@ -52,6 +52,7 @@ export type BankConnectionState = {
   syncing: { account: string; from: IsoDate; to: IsoDate } | null;
   last_sync_at: IsoTimestamp | null;
   last_sync_written: number | null;
+  unread: number;
   problem: BankProblem | null;
 };
 
@@ -62,7 +63,7 @@ export type BankConnectionsState = {
 
 export type BankAccountOffer = {
   provider_account_id: string;
-  kind: 'account' | 'jar';
+  kind: 'account' | 'jar' | 'multi';
   label: string;
   currency: string | null;
   iban: string | null;
@@ -92,6 +93,7 @@ export type BankAccountInsert = InferInsertModel<typeof bankConnectionAccounts>;
 
 const PROVIDERS: Record<BankProvider, { title: string; timeZone: string }> = {
   monobank: { title: 'Monobank', timeZone: 'Europe/Kyiv' },
+  wise: { title: 'Wise', timeZone: 'UTC' },
 };
 
 const DRAFT_LIFETIME_SECONDS = 10 * 60;
@@ -101,7 +103,7 @@ const FIRST_SYNC_SECONDS = 31 * DAY_SECONDS;
 const MOST_ACCOUNT_NAME_LENGTH = 20;
 
 export const errorDraftGone = 'Check the token again';
-export const errorTokenOfAnotherClient = 'This token is of another Monobank client';
+export const errorTokenOfAnotherClient = (bank: string) => `This token is of another ${bank} client`;
 export const errorTokenRequired = 'Token is required';
 export const errorNoBankClient = 'This bank is not supported';
 export const errorBankInstitution = 'Institution must be a bank';
@@ -109,6 +111,7 @@ export const errorBankAccountUnknown = 'The bank did not give this account';
 export const errorBankAccountMappedTwice = 'An account can be mapped only once';
 export const errorBankAccountInstitution = 'Account must be of the institution of the connection';
 export const errorBankAccountCurrency = 'Account must be in the currency of the bank account';
+export const errorBankAccountMulti = 'Account must hold several currencies';
 export const errorBankCurrencyUnsupported = 'Currency is not supported';
 export const errorBankImportFrom = 'Import from must be a date';
 
@@ -294,11 +297,12 @@ export class BankConnectionService {
       const kept = links
         .filter((link) => !asked.has(link.provider_account_id) && link.account_id !== null)
         .map((link) => link.account_id as number);
-      const offered = links.map(({ provider_account_id, currency, iban, label }) => ({
+      const offered = links.map(({ provider_account_id, currency, iban, label, kind }) => ({
         id: provider_account_id,
         currency,
         iban,
         label,
+        kind,
       }));
       const resolved = this.resolvedMappings(connection.institution_id, offered, mappings, kept);
       if (!resolved.ok) return resolved;
@@ -333,7 +337,8 @@ export class BankConnectionService {
     }
     if (!this.find(id)) return refused(errorNotFound(id));
     const known = new Set(this.linksOf(id).map((link) => link.provider_account_id));
-    if (!answer.accounts.some((account) => known.has(account.id))) return refused(errorTokenOfAnotherClient, 'token');
+    if (!answer.accounts.some((account) => known.has(account.id)))
+      return refused(errorTokenOfAnotherClient(PROVIDERS[connection.provider].title), 'token');
     this.banks.secrets.write(connection.secret_key, trimmed);
     this.connections.update([id], { problem_kind: null, retry_at: null });
     this.changed();
@@ -422,13 +427,20 @@ export class BankConnectionService {
       const given = new Set(accounts.map((account) => account.id));
       const readable = tasks.filter(({ link }) => given.has(link.provider_account_id));
       let written = 0;
+      let unread = 0;
       for (const [index, task] of readable.entries()) {
         run.syncing = this.syncingOf(connection, task);
         const { window, link } = task;
-        const operations = await client.operations(session, link.provider_account_id, window.from, window.to);
+        const { operations, unread: notRead } = await client.operations(
+          session,
+          link.provider_account_id,
+          window.from,
+          window.to,
+        );
         if (halted()) return;
         const count = this.importWindow(connection, task, operations);
         written += count;
+        unread += notRead;
         run.syncing = this.syncingOf(connection, readable[index + 1] ?? task);
         this.changed();
         if (count > 0) for (const listener of this.writtenListeners) listener();
@@ -437,6 +449,7 @@ export class BankConnectionService {
       this.connections.update([connection.id], {
         last_sync_at: this.seconds(),
         last_sync_written: written,
+        last_sync_unread: unread,
         problem_kind: null,
         retry_at: null,
       });
@@ -469,7 +482,7 @@ export class BankConnectionService {
       const period = { from: fromUtc(window.from, timeZone).date, to: fromUtc(window.to, timeZone).date };
       let written = 0;
       if (operations.length > 0) {
-        const account = { id: link.account_id as number, currency: link.currency as string };
+        const account = { id: link.account_id as number, currency: link.currency };
         const imported = this.transactionService.importStatement(
           [statementStepOf(operations, account, { title, timeZone })],
           {
@@ -578,7 +591,7 @@ export class BankConnectionService {
 
   private resolvedMappings(
     institutionId: number,
-    offered: Pick<FetchedBankAccount, 'id' | 'currency' | 'iban' | 'label'>[],
+    offered: Pick<FetchedBankAccount, 'id' | 'currency' | 'iban' | 'label' | 'kind'>[],
     mappings: BankAccountMapping[],
     alreadyMapped: number[] = [],
   ): Result<Map<string, { account_id: number | null; sync_from: IsoDate }>> {
@@ -596,7 +609,8 @@ export class BankConnectionService {
         resolved.set(provider_account_id, { account_id: null, sync_from });
         continue;
       }
-      if (bankAccount.currency === null) return fail(errorBankCurrencyUnsupported);
+      const multi = bankAccount.kind === 'multi';
+      if (bankAccount.currency === null && !multi) return fail(errorBankCurrencyUnsupported);
       let id: number;
       if (account_id === 'new') {
         const created = this.accountService.create({
@@ -610,7 +624,8 @@ export class BankConnectionService {
       } else {
         const account = choices.get(account_id);
         if (!account || account.institution_id !== institutionId) return fail(errorBankAccountInstitution);
-        if (account.currency !== null && account.currency !== bankAccount.currency)
+        if (multi && account.currency !== null) return fail(errorBankAccountMulti);
+        if (!multi && account.currency !== null && account.currency !== bankAccount.currency)
           return fail(errorBankAccountCurrency);
         if (bankAccount.iban && !account.iban) {
           const filled = this.accountService.update(account.id, { iban: bankAccount.iban });
@@ -645,7 +660,13 @@ export class BankConnectionService {
           choice.currency === account.currency &&
           lastFoursOfAccount(choice).some((four) => last_fours.includes(four)),
       );
-      const suggested = sameIban ?? (sameCard.length === 1 ? sameCard[0] : undefined);
+      const withoutCurrency = choices.filter((choice) => choice.institution_id === named && choice.currency === null);
+      const suggested =
+        account.kind === 'multi'
+          ? withoutCurrency.length === 1
+            ? withoutCurrency[0]
+            : undefined
+          : (sameIban ?? (sameCard.length === 1 ? sameCard[0] : undefined));
       return {
         provider_account_id: account.id,
         kind: account.kind,
@@ -722,6 +743,7 @@ export class BankConnectionService {
       syncing: this.runs.get(connection.id)?.syncing ?? null,
       last_sync_at: connection.last_sync_at === null ? null : new Date(connection.last_sync_at * 1000).toISOString(),
       last_sync_written: connection.last_sync_written,
+      unread: connection.last_sync_unread,
       problem: missing ? { kind: 'token-missing', retry_at: null } : this.storedProblem(connection),
     };
   }

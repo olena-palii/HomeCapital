@@ -108,14 +108,20 @@ describe('MonobankClient.operations', () => {
       item({ id: 'late', time: 1_700_000_200, amount: -12345, balance: 500000, commissionRate: 150 }),
       item({ id: 'early', time: 1_700_000_100, amount: 100000, hold: true, comment: '', counterName: 'Ivan' }),
     ]);
-    const result = await operations();
+    const answer = await operations();
+    const result = answer.operations;
+    expect(answer.unread).toBe(0);
     expect(result.map((o) => o.id)).toEqual(['early', 'late']);
     expect(result[0]).toEqual({
       id: 'early',
       time: 1_700_000_100,
       amount: 1000,
+      currency: null,
       description: 'Silpo',
       pending: true,
+      status: null,
+      direction: null,
+      type: null,
       comment: null,
       mcc: 5411,
       purchase: null,
@@ -135,14 +141,14 @@ describe('MonobankClient.operations', () => {
     ]);
     const client = new MonobankClient();
     await client.client(SESSION);
-    const result = await afterTheWaits(client.operations(SESSION, 'acc-uah', FROM, TO));
+    const { operations: result } = await afterTheWaits(client.operations(SESSION, 'acc-uah', FROM, TO));
     expect(result.map((o) => o.purchase)).toEqual([{ amount: -1000, currency: 'JPY' }, null, null]);
   });
 
   it('MonobankClient follows a page of 500 operations with a request that ends at the oldest one, and answers each once', async () => {
     const full = Array.from({ length: 500 }, (_, i) => item({ id: `op-${i}`, time: 1_700_000_500 - i }));
     const fetchMock = stubFetch(full, [full[499], item({ id: 'older', time: 1_700_000_000 })]);
-    const result = await operations();
+    const { operations: result } = await operations();
     expect(fetchMock.mock.calls.map(([url]) => url)).toEqual([
       `https://api.monobank.ua/personal/statement/acc-uah/${FROM}/${TO}`,
       `https://api.monobank.ua/personal/statement/acc-uah/${FROM}/1700000001`,

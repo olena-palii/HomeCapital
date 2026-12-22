@@ -34,7 +34,7 @@ Two pictures color by level instead, because all their boxes are of one layer: o
 
 An arrow is a dependency:
 
-- **Solid gray**: a call or an event while the app runs (`window.api`, IPC, SQLite, HTTPS to the rate, stock price, and Monobank APIs).
+- **Solid gray**: a call or an event while the app runs (`window.api`, IPC, SQLite, HTTPS to the rate, stock price, Monobank, and Wise APIs).
 - **Dotted light gray**: an import of types only; no code crosses.
 - **Dashed dark gray**: an ordinary import. It says that at least one file of a folder imports the other folder, not how many.
 - **`[...]`**: several relationships drawn as one; the interactive view lists them.
@@ -59,7 +59,7 @@ Dependencies point down: transport, then logic, then persistence. The wiring (`m
 
 ![Main process: layers](architecture/png/main.png)
 
-Seven parts reach out of the main process: persistence reads and writes `data.db`, or `demo.db` while the demo is open, the demo generates and deletes `demo.db` and keeps whether it is open in `settings.json`, the scheduled backups read and write `settings.json` and write into the backup folder, Claude MCP answers the MCP proxy that Claude Desktop starts and keeps its switches in `settings.json`, the API clients call the two online sources and the Monobank API, `secrets-file.ts` reads and writes the tokens of the banks in `secrets.json`, and IPC answers the preload and sends it the events.
+Seven parts reach out of the main process: persistence reads and writes `data.db`, or `demo.db` while the demo is open, the demo generates and deletes `demo.db` and keeps whether it is open in `settings.json`, the scheduled backups read and write `settings.json` and write into the backup folder, Claude MCP answers the MCP proxy that Claude Desktop starts and keeps its switches in `settings.json`, the API clients call the two online sources and the Monobank and Wise APIs, `secrets-file.ts` reads and writes the tokens of the banks in `secrets.json`, and IPC answers the preload and sends it the events.
 
 ![Main process: outside](architecture/png/outside.png)
 

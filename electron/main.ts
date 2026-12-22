@@ -11,6 +11,7 @@ import { loadSeeds } from '@db/seed';
 import { createServices, startServices, stopServices } from '@services';
 import type { SecretStore } from '@services';
 import { MonobankClient } from '@services/clients/banks/monobank';
+import { WiseClient } from '@services/clients/banks/wise';
 import { FrankfurterClient, YahooClient, setOnlineCheck } from '@services/clients';
 import { claudeDesktopConfigFile, mcpChannels } from './mcp/channels';
 import { McpSettings } from './mcp/settings';
@@ -200,7 +201,7 @@ void app.whenReady().then(async () => {
         const snapshot = takeSnapshot(ownPaths);
         log.info(`Snapshot taken: ${snapshot.path}`);
       },
-      { clients: { monobank: new MonobankClient() }, secrets: secretStore },
+      { clients: { monobank: new MonobankClient(), wise: new WiseClient() }, secrets: secretStore },
     );
   let activeDbPath = path.join(userData, 'data.db');
   let running = false;

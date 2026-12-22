@@ -29,6 +29,8 @@ const STEP_COLUMNS = {
   balance: 'bank_balance_after',
   counterparty: 'bank_counterparty',
   counterparty_account: 'bank_counterparty_account',
+  direction: 'bank_direction',
+  type: 'bank_transaction_type',
 };
 
 export function syncWindows(start: number, end: number, size: number): SyncWindow[] {
@@ -41,7 +43,7 @@ const cellOf = (value: string | number | null | undefined): string => (value == 
 
 export function statementStepOf(
   operations: FetchedBankOperation[],
-  account: { id: number; currency: string },
+  account: { id: number; currency: string | null },
   provider: { title: string; timeZone: string },
 ): StatementStep {
   const rows = operations.map((operation) => {
@@ -51,10 +53,10 @@ export function statementStepOf(
       date,
       time,
       operation.amount,
-      account.currency,
+      operation.currency ?? account.currency,
       operation.description,
       operation.id,
-      operation.pending ? 'pending' : 'booked',
+      operation.status ?? (operation.pending ? 'pending' : 'booked'),
       operation.comment,
       operation.mcc,
       operation.purchase?.amount,
@@ -63,6 +65,8 @@ export function statementStepOf(
       operation.balance_after,
       operation.counterparty,
       operation.counterparty_account,
+      operation.direction,
+      operation.type,
     ].map(cellOf);
   });
   return { name: provider.title, rows: [Object.keys(STEP_COLUMNS), ...rows], columns: STEP_COLUMNS };

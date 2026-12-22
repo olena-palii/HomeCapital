@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { bankAccount, connect, connectionOf, draftOf, setup, syncAgain } from './helpers';
+import { bankAccount, connect, connectionOf, draftOf, mapping, setup, syncAgain, wiseAccount } from './helpers';
 
 describe('BankConnectionService changeToken', () => {
   it('changeToken with a token of another client is refused, and the stored secret stays', async () => {
@@ -15,6 +15,19 @@ describe('BankConnectionService changeToken', () => {
       issues: [{ field: 'token', message: 'This token is of another Monobank client' }],
     });
     expect([...secrets.entries.values()]).toEqual(['token-1']);
+  });
+
+  it('changeToken of a Wise connection names Wise in the refusal', async () => {
+    const { services, wise } = setup();
+    await connect(services, [mapping({ provider_account_id: '1001', account_id: 'new' })], 'wise');
+    wise.accounts = [wiseAccount({ id: 'stranger' })];
+
+    const result = await services.bankConnections.changeToken(connectionOf(services).id, 'token-2');
+
+    expect(result).toEqual({
+      ok: false,
+      issues: [{ field: 'token', message: 'This token is of another Wise client' }],
+    });
   });
 
   it('changeToken replaces the secret under the same key', async () => {

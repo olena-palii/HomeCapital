@@ -82,4 +82,21 @@ describe('BankConnectionsPage', () => {
     await expect.element(page.getByText('Bank connections are off while the demo is open')).toBeVisible();
     await expect.element(page.getByRole('button', { name: 'Connect a bank' })).toBeDisabled();
   });
+
+  it('a card with unread operations says how many could not be read, and Sync stays enabled', async () => {
+    const state = { unavailable: null, connections: [connection({ unread: 3 })] };
+    await render(<BankConnectionsPage {...bankProps({ state })} />);
+
+    await expect
+      .element(card().getByRole('status'))
+      .toHaveTextContent('3 operations could not be read. Import a statement file to add them');
+    await expect.element(card().getByRole('button', { name: 'Sync' })).toBeEnabled();
+  });
+
+  it('a card without unread operations shows no such line', async () => {
+    await render(<BankConnectionsPage {...bankProps()} />);
+
+    await expect.element(card().getByText('Connected')).toBeVisible();
+    expect(card().getByText('could not be read', { exact: false }).elements()).toHaveLength(0);
+  });
 });

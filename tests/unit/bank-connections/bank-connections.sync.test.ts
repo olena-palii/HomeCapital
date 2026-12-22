@@ -13,6 +13,8 @@ import {
   setup,
   syncAgain,
   transactionsOf,
+  addAccount,
+  addBank,
   NOW,
 } from './helpers';
 import { unwrap } from '../helpers';
@@ -288,6 +290,102 @@ describe('BankConnectionService sync', () => {
 
     expect(services.bankConnections.connect(first.draft, { institution_id: null, accounts: [] })).toMatchObject({
       ok: false,
+    });
+  });
+
+  describe('Wise', () => {
+    const multi = (services: ReturnType<typeof setup>['services']) => {
+      const wiseBank = addBank(services, 'Wise');
+      return addAccount(services, { institution_id: wiseBank.id, name: 'Personal', currency: null });
+    };
+    const USD = (id: string, amount: number, over = {}) =>
+      operation({ id, amount, currency: 'USD', time: secondsOf('2026-12-10T10:00:00Z'), ...over });
+
+    it('a multi bank account is connected to an account without a currency, and a sync writes its operations in their own currencies to it', async () => {
+      const { services, wise } = setup();
+      const personal = multi(services);
+      wise.operationsOf = () => [
+        USD('A', -5),
+        operation({ id: 'B', amount: -300, currency: 'CZK', time: secondsOf('2026-12-11T10:00:00Z') }),
+      ];
+
+      await connect(services, [mapping({ provider_account_id: '1001', account_id: personal.id })], 'wise');
+
+      expect(
+        transactionsOf(services).map((t) => [
+          t.account_id,
+          t.bank_transaction_id,
+          t.original_currency,
+          t.original_amount,
+        ]),
+      ).toEqual([
+        [personal.id, 'B', 'CZK', -300],
+        [personal.id, 'A', 'USD', -5],
+      ]);
+    });
+
+    it('a conversion is stored as two transactions of one id in two currencies, and a second sync stores neither again', async () => {
+      const { services, wise, clock } = setup();
+      const personal = multi(services);
+      const time = secondsOf('2026-12-18T10:00:00Z');
+      wise.operationsOf = () => [
+        operation({ id: 'BAL-1', amount: -670.26, currency: 'USD', direction: 'NEUTRAL', time }),
+        operation({ id: 'BAL-1', amount: 14590.01, currency: 'CZK', direction: 'NEUTRAL', time }),
+      ];
+      await connect(services, [mapping({ provider_account_id: '1001', account_id: personal.id })], 'wise');
+      expect(
+        transactionsOf(services).map((t) => [t.original_currency, t.original_amount, t.bank_direction]),
+      ).toHaveLength(2);
+      clock.now = new Date(NOW.getTime() + DAY_MS);
+
+      await syncAgain(services);
+
+      expect(
+        transactionsOf(services)
+          .map((t) => [t.bank_transaction_id, t.original_currency])
+          .sort(),
+      ).toEqual([
+        ['BAL-1', 'CZK'],
+        ['BAL-1', 'USD'],
+      ]);
+      expect(connectionOf(services).last_sync_written).toBe(0);
+    });
+
+    it('the state of a connection has the operations its last sync could not read, summed over its windows, and 0 after a sync that read all', async () => {
+      const { services, wise, clock } = setup();
+      const personal = multi(services);
+      wise.unreadOf = () => 2;
+
+      await connect(
+        services,
+        [mapping({ provider_account_id: '1001', account_id: personal.id, sync_from: '2026-10-01' })],
+        'wise',
+      );
+      expect(connectionOf(services).unread).toBe(6);
+
+      wise.unreadOf = () => 0;
+      clock.now = new Date(NOW.getTime() + DAY_MS);
+      await syncAgain(services);
+      expect(connectionOf(services).unread).toBe(0);
+    });
+
+    it('a Wise connection reads to the end of yesterday in UTC and records its statements as Wise sync', async () => {
+      const { services, wise } = setup();
+      const personal = multi(services);
+      wise.operationsOf = () => [USD('A', -5)];
+
+      await connect(
+        services,
+        [mapping({ provider_account_id: '1001', account_id: personal.id, sync_from: '2026-12-01' })],
+        'wise',
+      );
+
+      expect(wise.reads.map((read) => [read.from, read.to])).toEqual([
+        [secondsOf('2026-12-01T00:00:00Z'), secondsOf('2026-12-21T00:00:00Z') - 1],
+      ]);
+      expect(services.statementImports.list({}).items).toMatchObject([
+        { file_name: 'Wise sync', period_from: '2026-12-01', period_to: '2026-12-20', origin: 'fetched' },
+      ]);
     });
   });
 });

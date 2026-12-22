@@ -1,6 +1,6 @@
 export type BankOffer = {
   provider_account_id: string;
-  kind: 'account' | 'jar';
+  kind: 'account' | 'jar' | 'multi';
   label: string;
   currency: string | null;
   iban?: string | null;
@@ -15,6 +15,9 @@ export type BankAppAccount = {
   currency: string | null;
   iban?: string | null;
 };
+
+export const isUnsupported = (offer: Pick<BankOffer, 'kind' | 'currency'>): boolean =>
+  offer.currency === null && offer.kind !== 'multi';
 
 export type BankMapping = { provider_account_id: string; account_id: number | 'new' | null; sync_from: string };
 
@@ -39,7 +42,7 @@ export function ibanNoteOf(offer: BankOffer, account: BankAppAccount | undefined
 
 export function mappingsOf(offers: BankOffer[], values: Record<string, BankRowValue>): BankMapping[] {
   return offers
-    .filter((offer) => offer.currency !== null)
+    .filter((offer) => !isUnsupported(offer))
     .map(({ provider_account_id }) => {
       const { account, sync_from } = values[provider_account_id];
       const account_id = account === DO_NOT_SYNC ? null : account === NEW_ACCOUNT ? NEW_ACCOUNT : Number(account);

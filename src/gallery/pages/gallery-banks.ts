@@ -10,8 +10,22 @@ export const card: BankCardView = {
   accounts_total: 4,
   syncing: null,
   last_sync_at: '2026-12-21T12:05:00.000Z',
+  unread: 0,
   problem: null,
 };
+
+export const wiseCard: BankCardView = {
+  ...card,
+  id: 2,
+  provider: 'wise',
+  institution_id: 2,
+  institution_name: 'Wise',
+  client_name: 'Olena Test',
+  accounts_synced: 1,
+  accounts_total: 1,
+};
+
+export const unreadCard: BankCardView = { ...wiseCard, id: 3, unread: 3 };
 
 export const links: BankLink[] = [
   {

@@ -243,4 +243,154 @@ describe('TransactionService.importStatement: duplicates and changed operations'
     expect([sameRowWithAnotherTime.imported, sameRowWithAnotherTime.duplicates]).toEqual([1, 0]);
     expect(picked(services, ['time'])).toEqual([{ time: '00:30:00' }, { time: '01:30:00' }]);
   });
+
+  describe('a time a second apart', () => {
+    const stored = (services: ReturnType<typeof setup>['services']) => picked(services, ['time', 'bank_category']);
+
+    it('a row with an id whose time is 1 second from the stored one and gives nothing new is a duplicate and keeps the time', () => {
+      const { services, mono, main } = setup();
+      importInto(services, mono.id, main.id, [FULL, full({ bank_transaction_id: 'T1', time: '10:00:00' })]);
+      const again = importInto(services, mono.id, main.id, [
+        FULL,
+        full({ bank_transaction_id: 'T1', time: '10:00:01' }),
+      ]);
+      expect([again.imported, again.duplicates, again.updated, again.changed]).toEqual([0, 1, 0, 0]);
+      expect(stored(services)).toEqual([{ time: '10:00:00', bank_category: null }]);
+    });
+
+    it('such a row that fills a value the stored one lacks is updated, not changed, and the time stays', () => {
+      const { services, mono, main } = setup();
+      importInto(services, mono.id, main.id, [FULL, full({ bank_transaction_id: 'T1', time: '10:00:00' })]);
+      const again = importInto(services, mono.id, main.id, [
+        [...FULL, 'bank_category'],
+        [...full({ bank_transaction_id: 'T1', time: '09:59:59' }), 'Food'],
+      ]);
+      expect([again.imported, again.duplicates, again.updated, again.changed]).toEqual([0, 0, 1, 0]);
+      expect(stored(services)).toEqual([{ time: '10:00:00', bank_category: 'Food' }]);
+    });
+
+    it('a row whose time is 2 seconds from the stored one is changed and its time is written', () => {
+      const { services, mono, main } = setup();
+      importInto(services, mono.id, main.id, [FULL, full({ bank_transaction_id: 'T1', time: '10:00:00' })]);
+      const again = importInto(services, mono.id, main.id, [
+        FULL,
+        full({ bank_transaction_id: 'T1', time: '10:00:02' }),
+      ]);
+      expect([again.imported, again.duplicates, again.updated, again.changed]).toEqual([0, 0, 0, 1]);
+      expect(stored(services)).toEqual([{ time: '10:00:02', bank_category: null }]);
+    });
+  });
+
+  describe('a sync over a file and a file over a sync', () => {
+    const WIDE = [...HEADER, 'bank_status', 'bank_category', 'bank_exchange_rate'];
+    const wide = (values: Partial<Record<string, string>> = {}) => [
+      ...row({ original_currency: 'USD', bank_description: 'To CZK', ...values }),
+      values.bank_status ?? 'COMPLETED',
+      values.bank_category ?? '',
+      values.bank_exchange_rate ?? '',
+    ];
+    const kept = (services: ReturnType<typeof setup>['services']) =>
+      picked(services, ['bank_description', 'original_amount', 'bank_status', 'bank_category']);
+
+    it('a row of a sync over a stored transaction a file wrote keeps the values of the file and is a duplicate', () => {
+      const { services, mono, main } = setup();
+      importInto(services, mono.id, main.id, [
+        WIDE,
+        wide({ bank_transaction_id: 'T1', original_amount: '-668.05', bank_category: 'Exchange' }),
+      ]);
+      const sync = importInto(
+        services,
+        mono.id,
+        main.id,
+        [WIDE, wide({ bank_transaction_id: 'T1', original_amount: '-670.26', bank_description: 'Other' })],
+        { fetched: true },
+      );
+      expect([sync.imported, sync.duplicates, sync.updated, sync.changed]).toEqual([0, 1, 0, 0]);
+      expect(kept(services)).toEqual([
+        { bank_description: 'To CZK', original_amount: -668.05, bank_status: 'COMPLETED', bank_category: 'Exchange' },
+      ]);
+    });
+
+    it('such a row with another status writes the status only and is updated', () => {
+      const { services, mono, main } = setup();
+      importInto(services, mono.id, main.id, [
+        WIDE,
+        wide({ bank_transaction_id: 'T1', original_amount: '-668.05', bank_status: 'PENDING' }),
+      ]);
+      const sync = importInto(
+        services,
+        mono.id,
+        main.id,
+        [WIDE, wide({ bank_transaction_id: 'T1', original_amount: '-670.26' })],
+        { fetched: true },
+      );
+      expect([sync.imported, sync.duplicates, sync.updated, sync.changed]).toEqual([0, 0, 1, 0]);
+      expect(kept(services)).toEqual([
+        { bank_description: 'To CZK', original_amount: -668.05, bank_status: 'COMPLETED', bank_category: null },
+      ]);
+    });
+
+    it('a row of a sync over a transaction only a sync wrote is updated and changed as before', () => {
+      const { services, mono, main } = setup();
+      importInto(services, mono.id, main.id, [WIDE, wide({ bank_transaction_id: 'T1', original_amount: '-670.26' })], {
+        fetched: true,
+      });
+      const again = importInto(
+        services,
+        mono.id,
+        main.id,
+        [WIDE, wide({ bank_transaction_id: 'T1', original_amount: '-668.05' })],
+        { fetched: true },
+      );
+      expect([again.imported, again.duplicates, again.updated, again.changed]).toEqual([0, 0, 0, 1]);
+      expect(kept(services)).toEqual([
+        { bank_description: 'To CZK', original_amount: -668.05, bank_status: 'COMPLETED', bank_category: null },
+      ]);
+    });
+
+    const syncedConversion = () => {
+      const context = setup();
+      const { services, mono, main } = context;
+      importInto(services, mono.id, main.id, [WIDE, wide({ bank_transaction_id: 'T1', original_amount: '-670.26' })], {
+        fetched: true,
+      });
+      return { context, services, mono, main };
+    };
+    const fileOfConversion = [
+      WIDE,
+      wide({
+        bank_transaction_id: 'T1',
+        original_amount: '-668.05',
+        bank_category: 'Exchange',
+        bank_exchange_rate: '21.7',
+      }),
+      wide({ original_amount: '-2.21', bank_description: 'Fee' }),
+    ];
+
+    it('a file over a sync changes the amount, adds the row of the fee, fills the category and the rate, and stores nothing twice', () => {
+      const { services, mono, main } = syncedConversion();
+      const file = importInto(services, mono.id, main.id, fileOfConversion);
+      expect([file.imported, file.duplicates, file.updated, file.changed]).toEqual([1, 0, 0, 1]);
+      expect(picked(services, ['bank_description', 'original_amount', 'bank_category', 'bank_exchange_rate'])).toEqual([
+        { bank_description: 'To CZK', original_amount: -668.05, bank_category: 'Exchange', bank_exchange_rate: 21.7 },
+        { bank_description: 'Fee', original_amount: -2.21, bank_category: null, bank_exchange_rate: null },
+      ]);
+    });
+
+    it('a sync over those rows of the file leaves the amount of the file and its fee, so the sum of the account stays', () => {
+      const { services, mono, main } = syncedConversion();
+      importInto(services, mono.id, main.id, fileOfConversion);
+      const sync = importInto(
+        services,
+        mono.id,
+        main.id,
+        [WIDE, wide({ bank_transaction_id: 'T1', original_amount: '-670.26' })],
+        { fetched: true },
+      );
+      expect([sync.imported, sync.duplicates, sync.updated, sync.changed]).toEqual([0, 1, 0, 0]);
+      const amounts = picked(services, ['original_amount']).map((each) => each.original_amount as number);
+      expect(amounts).toEqual([-668.05, -2.21]);
+      expect(Math.round(amounts.reduce((a, b) => a + b, 0) * 100) / 100).toBe(-670.26);
+    });
+  });
 });

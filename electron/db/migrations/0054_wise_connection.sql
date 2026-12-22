@@ -1,0 +1,1 @@
+ALTER TABLE `bank_connections` ADD `last_sync_unread` integer DEFAULT 0 NOT NULL;

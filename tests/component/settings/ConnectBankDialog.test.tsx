@@ -113,4 +113,47 @@ describe('ConnectBankDialog', () => {
     expect(JSON.stringify((onConnect as ReturnType<typeof vi.fn>).mock.calls)).not.toContain('secret-token');
     await expect.poll(() => (onClose as ReturnType<typeof vi.fn>).mock.calls.length).toBe(1);
   });
+
+  it('offers Wise, and with it the token field and the link of Wise', async () => {
+    await open();
+
+    await dialog().getByRole('combobox', { name: 'Bank' }).click();
+    await page.getByRole('option', { name: 'Wise' }).click();
+
+    await expect.element(dialog().getByRole('combobox', { name: 'Bank' })).toHaveTextContent('Wise');
+    await expect
+      .element(dialog().getByText('https://wise.com/your-account/integrations-and-tools/api-tokens'))
+      .toBeVisible();
+    await expect.element(dialog().getByLabelText('Token')).toBeVisible();
+  });
+
+  it('the Account choices of a multi bank account are the accounts without a currency', async () => {
+    const personal = offer({
+      provider_account_id: '1001',
+      kind: 'multi',
+      label: 'Personal',
+      currency: null,
+      suggested_account_id: 10,
+    });
+    const draft = { draft: 'd-2', client_name: 'Olena Test', accounts: [personal] };
+    await open({
+      institutions: [{ id: 6, name: 'Wise' }],
+      accounts: [
+        { id: 9, name: 'Euro', institution_id: 6, currency: 'EUR' },
+        { id: 10, name: 'Multi', institution_id: 6, currency: null },
+      ],
+      onCheck: () => Promise.resolve({ ok: true, draft }),
+    });
+    await dialog().getByRole('combobox', { name: 'Bank' }).click();
+    await page.getByRole('option', { name: 'Wise' }).click();
+    await check();
+
+    const account = row('Personal').getByRole('combobox', { name: 'Account' });
+    await expect.element(account).toBeEnabled();
+    await expect.element(account).toHaveTextContent('Multi');
+    await account.click();
+    await expect.element(page.getByRole('option', { name: 'Multi' })).toBeVisible();
+    expect(page.getByRole('option', { name: 'Euro' }).elements()).toHaveLength(0);
+    await expect.element(page.getByRole('option', { name: 'New account' })).toBeVisible();
+  });
 });

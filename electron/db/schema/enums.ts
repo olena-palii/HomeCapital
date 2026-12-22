@@ -414,10 +414,10 @@ export type RuleListLevel = (typeof ruleListLevels)[number];
 export const proposalLevels = ['sure', 'suggestion', 'choice', 'conflict', 'unmatched'] as const;
 export type ProposalLevel = (typeof proposalLevels)[number];
 
-export const bankProviders = ['monobank'] as const;
+export const bankProviders = ['monobank', 'wise'] as const;
 export type BankProvider = (typeof bankProviders)[number];
 
-export const bankAccountKinds = ['account', 'jar'] as const;
+export const bankAccountKinds = ['account', 'jar', 'multi'] as const;
 export type BankAccountKind = (typeof bankAccountKinds)[number];
 
 export const bankProblemKinds = [

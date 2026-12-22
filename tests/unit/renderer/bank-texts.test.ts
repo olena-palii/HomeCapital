@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { problemText, stateText, summaryText } from '../../../src/components/settings/bank-texts';
+import { problemText, stateText, summaryText, unreadText } from '../../../src/components/settings/bank-texts';
 import type { BankConnectionView, BankProblemKind } from '../../../src/components/settings/bank-texts';
 import { formatDate, formatDateTime, formatTime } from '../../../src/format/formatters';
 
@@ -16,6 +16,7 @@ const connection = (over: Partial<BankConnectionView> = {}): BankConnectionView 
   accounts_total: 4,
   syncing: null,
   last_sync_at: SYNCED,
+  unread: 0,
   problem: null,
   ...over,
 });
@@ -56,5 +57,10 @@ describe('bank texts', () => {
     expect(summaryText(connection({ last_sync_at: null, accounts_synced: 1, accounts_total: 1 }))).toBe(
       '1 of 1 account',
     );
+  });
+
+  it('unreadText counts the operations and says them or it', () => {
+    expect(unreadText(3)).toBe('3 operations could not be read. Import a statement file to add them');
+    expect(unreadText(1)).toBe('1 operation could not be read. Import a statement file to add it');
   });
 });

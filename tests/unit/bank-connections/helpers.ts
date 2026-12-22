@@ -1,7 +1,13 @@
 import { createServices } from '@services';
-import type { BankAccountMapping, SecretStore, Services } from '@services';
+import type { BankAccountMapping, BankProvider, SecretStore, Services } from '@services';
 import { memoryDb } from '@db';
-import type { BankClient, BankSession, FetchedBankAccount, FetchedBankOperation } from '@services/clients/banks/client';
+import type {
+  BankClient,
+  BankSession,
+  FetchedBankAccount,
+  FetchedBankOperation,
+  FetchedOperations,
+} from '@services/clients/banks/client';
 import { FakeRatesClient } from '../rates/helpers';
 import { unwrap } from '../helpers';
 
@@ -21,12 +27,26 @@ export const bankAccount = (over: Partial<FetchedBankAccount> = {}): FetchedBank
   ...over,
 });
 
+export const wiseAccount = (over: Partial<FetchedBankAccount> = {}): FetchedBankAccount => ({
+  id: '1001',
+  kind: 'multi',
+  label: 'Personal',
+  currency: null,
+  iban: null,
+  masked_pans: [],
+  ...over,
+});
+
 export const operation = (over: Partial<FetchedBankOperation> = {}): FetchedBankOperation => ({
   id: 'op-1',
   time: secondsOf('2026-12-10T22:30:00Z'),
   amount: -100,
+  currency: null,
   description: 'Silpo',
   pending: false,
+  status: null,
+  direction: null,
+  type: null,
   comment: null,
   mcc: 5411,
   purchase: null,
@@ -47,6 +67,7 @@ export class FakeBankClient implements BankClient {
   reads: Read[] = [];
   clientError: (session: BankSession) => Error | undefined = () => undefined;
   operationsOf: (read: Read) => FetchedBankOperation[] | Promise<FetchedBankOperation[]> = () => [];
+  unreadOf: (read: Read) => number = () => 0;
 
   client(session: BankSession) {
     this.clientCalls.push(session);
@@ -59,7 +80,11 @@ export class FakeBankClient implements BankClient {
     const read = { owner, token, accountId, from, to };
     this.reads.push(read);
     const operations = await this.operationsOf(read);
-    return operations.filter((given) => given.time >= from && given.time <= to);
+    const answer: FetchedOperations = {
+      operations: operations.filter((given) => given.time >= from && given.time <= to),
+      unread: this.unreadOf(read),
+    };
+    return answer;
   }
 }
 
@@ -90,6 +115,8 @@ export class MemorySecrets implements SecretStore {
 
 export function setup() {
   const bank = new FakeBankClient();
+  const wise = new FakeBankClient();
+  wise.accounts = [wiseAccount()];
   const secrets = new MemorySecrets();
   const clock = { now: NOW };
   const db = memoryDb();
@@ -101,9 +128,9 @@ export function setup() {
     undefined,
     undefined,
     undefined,
-    { clients: { monobank: bank }, secrets },
+    { clients: { monobank: bank, wise }, secrets },
   );
-  return { db, services, bank, secrets, clock };
+  return { db, services, bank, wise, secrets, clock };
 }
 
 export async function idle(services: Services): Promise<void> {
@@ -119,8 +146,8 @@ export function addAccount(services: Services, input: Record<string, unknown>) {
   return unwrap(services.accounts.create({ name: 'Black', currency: 'UAH', ...input }));
 }
 
-export async function draftOf(services: Services, token = 'token-1') {
-  return unwrap(await services.bankConnections.check('monobank', token));
+export async function draftOf(services: Services, token = 'token-1', provider: BankProvider = 'monobank') {
+  return unwrap(await services.bankConnections.check(provider, token));
 }
 
 export const mapping = (over: Partial<BankAccountMapping> = {}): BankAccountMapping => ({
@@ -130,8 +157,12 @@ export const mapping = (over: Partial<BankAccountMapping> = {}): BankAccountMapp
   ...over,
 });
 
-export async function connect(services: Services, mappings: BankAccountMapping[] = [mapping()]) {
-  const { draft } = await draftOf(services);
+export async function connect(
+  services: Services,
+  mappings: BankAccountMapping[] = [mapping()],
+  provider: BankProvider = 'monobank',
+) {
+  const { draft } = await draftOf(services, 'token-1', provider);
   const connection = unwrap(services.bankConnections.connect(draft, { institution_id: null, accounts: mappings }));
   await idle(services);
   return connection;

@@ -11,6 +11,7 @@ export const connection = (over: Partial<BankCardView> = {}): BankCardView => ({
   accounts_total: 4,
   syncing: null,
   last_sync_at: '2026-12-21T12:05:00.000Z',
+  unread: 0,
   problem: null,
   ...over,
 });

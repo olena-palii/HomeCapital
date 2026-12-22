@@ -1,6 +1,17 @@
 import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
-import { addAccount, bankAccount, connect, connectionOf, idle, mapping, secondsOf, setup, syncAgain } from './helpers';
+import {
+  addAccount,
+  addBank,
+  bankAccount,
+  connect,
+  connectionOf,
+  idle,
+  mapping,
+  secondsOf,
+  setup,
+  syncAgain,
+} from './helpers';
 
 describe('BankConnectionService accounts', () => {
   it('updateAccounts maps a new account, which the next sync reads from its Import from', async () => {
@@ -39,5 +50,22 @@ describe('BankConnectionService accounts', () => {
     await connect(services, [mapping({ account_id: null })]);
 
     expect(services.institutions.delete(connectionOf(services).institution_id)).toMatchObject({ ok: false });
+  });
+
+  it('a multi bank account mapped to an account with a currency is refused', async () => {
+    const { services } = setup();
+    const wiseBank = addBank(services, 'Wise');
+    const withCurrency = addAccount(services, { institution_id: wiseBank.id, name: 'Euro', currency: 'EUR' });
+    await connect(services, [mapping({ provider_account_id: '1001', account_id: null })], 'wise');
+    const { id } = connectionOf(services);
+
+    const refused = services.bankConnections.updateAccounts(id, [
+      mapping({ provider_account_id: '1001', account_id: withCurrency.id }),
+    ]);
+
+    expect(refused).toEqual({
+      ok: false,
+      issues: [{ field: 'accounts', message: 'Account must hold several currencies' }],
+    });
   });
 });

@@ -50,4 +50,33 @@ describe('useBankConnections', () => {
     await expect.element(page.getByText('From: 2026-12-01')).toBeVisible();
     expect(importFrom).toHaveBeenCalledWith('monobank', 9);
   });
+
+  it('a problem of a connect is named with the bank of the draft, not with Monobank', async () => {
+    const problem = { kind: 'unreachable' as const, retry_at: null };
+    installFakeApi({
+      bankConnections: {
+        state: vi.fn(() => Promise.resolve(stateOf('Olena P.') as never)),
+        check: vi.fn(
+          () => Promise.resolve({ ok: true, data: { draft: 'd-1', client_name: 'Olena', accounts: [] } }) as never,
+        ),
+        connect: vi.fn(() => Promise.resolve({ ok: false, issues: [{ message: 'unreachable', problem }] }) as never),
+      },
+      institutions: { choices: vi.fn(() => Promise.resolve([])) },
+      accounts: { choices: vi.fn(() => Promise.resolve([])) },
+    });
+    function Connect() {
+      const { onCheck, onConnect } = useBankConnections();
+      const [text, setText] = useState('');
+      const run = async () => {
+        await onCheck('wise', 'token');
+        setText((await onConnect('d-1', { institution_id: null, accounts: [] })) ?? '');
+      };
+      return <button onClick={() => void run()}>{`Result: ${text}`}</button>;
+    }
+    await render(<Connect />);
+
+    await page.getByRole('button').click();
+
+    await expect.element(page.getByText('Result: Wise does not answer. Try later')).toBeVisible();
+  });
 });

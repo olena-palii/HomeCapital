@@ -6,8 +6,12 @@ const operation = (over: Partial<FetchedBankOperation> = {}): FetchedBankOperati
   id: 'op-1',
   time: Date.parse('2026-12-31T22:30:05Z') / 1000,
   amount: -1234.5,
+  currency: null,
   description: 'Silpo',
   pending: false,
+  status: null,
+  direction: null,
+  type: null,
   comment: 'For dinner',
   mcc: 5411,
   purchase: { amount: -30, currency: 'USD' },
@@ -45,6 +49,8 @@ describe('statementStepOf', () => {
       'balance',
       'counterparty',
       'counterparty_account',
+      'direction',
+      'type',
     ]);
     expect(rowOf(step)).toEqual({
       account_id: '7',
@@ -63,6 +69,8 @@ describe('statementStepOf', () => {
       bank_balance_after: '5000',
       bank_counterparty: 'Ivan',
       bank_counterparty_account: 'UA213223130000026007233566001',
+      bank_direction: '',
+      bank_transaction_type: '',
     });
   });
 
@@ -88,5 +96,28 @@ describe('statementStepOf', () => {
       bank_counterparty: '',
       bank_counterparty_account: '',
     });
+  });
+
+  it('statementStepOf writes the currency of the operation when it has one, and the currency of the account when it has none', () => {
+    const own = statementStepOf([operation({ currency: 'USD' })], ACCOUNT, MONOBANK);
+    expect(rowOf(own).original_currency).toBe('USD');
+    const none = statementStepOf([operation({ currency: null })], ACCOUNT, MONOBANK);
+    expect(rowOf(none).original_currency).toBe('UAH');
+  });
+
+  it('statementStepOf writes the status, the direction, and the type of an operation, and pending or booked when the status is none', () => {
+    const given = statementStepOf(
+      [operation({ status: 'COMPLETED', direction: 'OUT', type: 'CARD_PAYMENT', pending: true })],
+      ACCOUNT,
+      MONOBANK,
+    );
+    expect(rowOf(given)).toMatchObject({
+      bank_status: 'COMPLETED',
+      bank_direction: 'OUT',
+      bank_transaction_type: 'CARD_PAYMENT',
+    });
+    const none = statementStepOf([operation({ pending: true })], ACCOUNT, MONOBANK);
+    expect(rowOf(none)).toMatchObject({ bank_status: 'pending', bank_direction: '', bank_transaction_type: '' });
+    expect(rowOf(statementStepOf([operation()], ACCOUNT, MONOBANK)).bank_status).toBe('booked');
   });
 });

@@ -212,4 +212,31 @@ describe('TransactionService status', () => {
       conflicts: 0,
     });
   });
+
+  it('an approved synced transaction a file only fills stays approved when the rules give it the same result', () => {
+    const { services, mono, bank, txOf } = bankSetup();
+    const header = [
+      'bank_transaction_id',
+      'bank_description',
+      'original_amount',
+      'original_currency',
+      'date',
+      'account_number',
+    ];
+    const columns = Object.fromEntries(header.map((key) => [key, key]));
+    const synced = services.transactions.importStatement(
+      [{ name: 'Sync', rows: [header, ['T1', 'SILPO', '-10', 'EUR', '2026-03-03', '26201234']], columns }],
+      { institution_id: mono.id, file_name: 'Monobank sync', fetched: true },
+    );
+    expect(synced.ok).toBe(true);
+    unwrap(services.proposals.approve(txOf('T1')));
+
+    const filled = bank({ id: 'T1', description: 'SILPO', bank_category: 'Food' });
+
+    expect([filled.updated, filled.changed]).toEqual([1, 0]);
+    expect(services.transactions.list({ id: [txOf('T1')], currency: 'EUR' }).items[0]).toMatchObject({
+      status: 'approved',
+      review: null,
+    });
+  });
 });
