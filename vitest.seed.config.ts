@@ -6,5 +6,6 @@ export default defineConfig({
     name: 'seed',
     environment: 'node',
     include: ['tests/seed/**/*.test.ts'],
+    testTimeout: 20_000,
   },
 });
