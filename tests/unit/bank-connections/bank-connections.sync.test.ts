@@ -78,7 +78,7 @@ describe('BankConnectionService sync', () => {
     ]);
   });
 
-  it('a second sync reads from 7 days before the end of the first', async () => {
+  it('a later sync reads again the last day a sync statement covers and the 7 days before it', async () => {
     const { services, bank, clock } = setup();
     await connect(services);
     bank.reads = [];
@@ -86,7 +86,9 @@ describe('BankConnectionService sync', () => {
 
     await syncAgain(services);
 
-    expect(bank.reads.map((read) => [read.from, read.to])).toEqual([[LATEST - 7 * 86_400, LATEST + 3600]]);
+    expect(bank.reads.map((read) => [read.from, read.to])).toEqual([
+      [secondsOf('2026-12-13T22:00:00Z'), LATEST + 3600],
+    ]);
   });
 
   it('a second sync reads from Import from when 7 days before the end of the first are earlier', async () => {
@@ -174,16 +176,30 @@ describe('BankConnectionService sync', () => {
     expect(JSON.stringify(listed[0])).toContain('2026-12-21');
   });
 
-  it('a window without operations moves synced_to and records no statement', async () => {
+  it('a window without operations records a statement without transactions, and the next sync goes on after it', async () => {
     const { services, bank, clock } = setup();
     await connect(services);
-    expect(services.statementImports.list({}).items).toEqual([]);
+    expect(services.statementImports.list({}).items).toMatchObject([
+      { file_name: 'Monobank sync', period_from: '2026-12-01', period_to: '2026-12-21', created: 0, origin: 'fetched' },
+    ]);
     bank.reads = [];
     clock.now = new Date(NOW.getTime() + 3_600_000);
 
     await syncAgain(services);
 
-    expect(bank.reads[0].from).toBe(LATEST - 7 * 86_400);
+    expect(bank.reads[0].from).toBe(secondsOf('2026-12-13T22:00:00Z'));
+  });
+
+  it('a deleted sync statement has its days read again by the next sync', async () => {
+    const { services, bank } = setup();
+    await connect(services, [mapping({ sync_from: '2026-10-01' })]);
+    const [oldest] = services.statementImports.list({ sortBy: 'period_from', sortOrder: 'asc' }).items;
+    unwrap(services.statementImports.batchDelete([oldest.id]));
+    bank.reads = [];
+
+    await syncAgain(services);
+
+    expect(bank.reads[0].from).toBe(secondsOf('2026-09-30T21:00:00Z'));
   });
 
   it('a sync that ends well sets the time of the last sync and how many transactions it wrote, and clears the problem', async () => {

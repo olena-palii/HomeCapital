@@ -31,7 +31,6 @@ export const bankConnectionAccounts = baseTable(
     last_fours: text('last_fours').notNull(),
     account_id: integer('account_id').references(() => accounts.id, { onDelete: 'set null' }),
     sync_from: text('sync_from').notNull(),
-    synced_to: integer('synced_to'),
   },
   (t) => [
     unique('bank_connection_accounts_connection_provider_account').on(t.connection_id, t.provider_account_id),

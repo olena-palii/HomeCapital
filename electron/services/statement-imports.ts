@@ -54,6 +54,7 @@ export type StatementImportFilters = {
   period?: { from: string; to: string };
   account_id?: number[];
   transaction_id?: number[];
+  empty?: boolean;
 };
 
 type StatementImportList = ImportService<StatementImportViewRow, never, Fields>['list'];
@@ -101,6 +102,8 @@ export const errorPeriodCreated = 'Period must include every transaction the sta
 export const errorUndo = (reason: string) => `The statements cannot be deleted: ${reason}`;
 
 const NO_MATCH_IDS = [0];
+
+const WRITE_COUNTS = ['created', 'updated', 'changed'] as const;
 
 const fields = (now: () => Date) =>
   ({
@@ -375,6 +378,7 @@ export class StatementImportService extends ImportService<StatementImportViewRow
       import_id: importIds,
       account_id: accountIds,
       transaction_id: transactionIds,
+      empty,
       ...own
     } = filter ?? {};
     const options = super.toRepoFilter(own);
@@ -387,7 +391,16 @@ export class StatementImportService extends ImportService<StatementImportViewRow
       const ids = this.statements.importIdsOf({ accountIds, transactionIds });
       oneOf.push({ column: 'id', values: ids.length > 0 ? ids : NO_MATCH_IDS });
     }
-    return { ...options, ranges: ranges.length > 0 ? ranges : undefined, oneOf: oneOf.length > 0 ? oneOf : undefined };
+    const filled = WRITE_COUNTS.map((column) => ({ ranges: [{ column, gte: 1 }] }));
+    const anyOf = empty === false ? [...(options.anyOf ?? []), filled] : options.anyOf;
+    const emptyOnly = empty === true ? Object.fromEntries(WRITE_COUNTS.map((column) => [column, 0])) : {};
+    return {
+      ...options,
+      filter: { ...options.filter, ...emptyOnly },
+      anyOf,
+      ranges: ranges.length > 0 ? ranges : undefined,
+      oneOf: oneOf.length > 0 ? oneOf : undefined,
+    };
   }
 
   private withAccount<R extends StatementImportViewRow>(rows: R[]): (R & { account: string | null })[] {

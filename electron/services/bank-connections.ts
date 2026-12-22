@@ -7,11 +7,20 @@ import { log } from '@logger';
 import { problemOf, statementStepOf, syncWindows } from './bank-sync';
 import type { BankProblem, SyncWindow } from './bank-sync';
 import type { BankClient, BankSession, FetchedBankAccount, FetchedBankOperation } from './clients/banks/client';
-import { DEFAULT_DATE_FORMAT, DEFAULT_NUMBER_FORMAT, errorNotFound, fromUtc, inTransaction, toUtc } from './core';
+import {
+  DEFAULT_DATE_FORMAT,
+  DEFAULT_NUMBER_FORMAT,
+  addDays,
+  errorNotFound,
+  fromUtc,
+  inTransaction,
+  toUtc,
+} from './core';
 import type { Issue, Result, Transact } from './core';
 import type { AccountChoice, AccountService } from './accounts';
 import type { CardService } from './cards';
 import type { InstitutionService } from './institutions';
+import type { StatementService } from './statements';
 import type { TransactionService } from './transactions';
 
 export { bankProviders };
@@ -140,6 +149,11 @@ const refused = (message: string, field?: string): Result<never> => ({ ok: false
 
 const lastFoursOf = (account: FetchedBankAccount) => account.masked_pans.map((pan) => pan.slice(-4));
 
+const secondsOfDayStart = (day: IsoDate, timeZone: string): number => {
+  const start = toUtc(day, '00:00:00', timeZone);
+  return Date.parse(`${start.date}T${start.time}Z`) / 1000;
+};
+
 const storedDetailsOf = (account: FetchedBankAccount) => ({
   kind: account.kind,
   label: account.label,
@@ -160,6 +174,7 @@ export class BankConnectionService {
     private readonly links: Repository<BankAccountDto, BankAccountInsert>,
     private readonly storedTransactions: ReadRepository<typeof transactions.$inferSelect>,
     private readonly storedStatements: ReadRepository<typeof statements.$inferSelect>,
+    private readonly statementRecords: Pick<StatementService, 'record'>,
     private readonly institutions: InstitutionService,
     private readonly accountService: AccountService,
     private readonly cards: CardService,
@@ -290,9 +305,8 @@ export class BankConnectionService {
       for (const link of links) {
         const mapping = resolved.data.get(link.provider_account_id);
         if (!mapping) continue;
-        const readAgain = mapping.account_id !== link.account_id || mapping.sync_from !== link.sync_from;
-        if (!readAgain) continue;
-        this.links.update([link.id], { ...mapping, synced_to: null });
+        const changed = mapping.account_id !== link.account_id || mapping.sync_from !== link.sync_from;
+        if (changed) this.links.update([link.id], mapping);
       }
       return { ok: true, data: null };
     });
@@ -452,6 +466,7 @@ export class BankConnectionService {
     return this.transact(() => {
       const [current] = this.links.find({ id: link.id });
       if (!current || current.account_id !== link.account_id || current.sync_from !== link.sync_from) return 0;
+      const period = { from: fromUtc(window.from, timeZone).date, to: fromUtc(window.to, timeZone).date };
       let written = 0;
       if (operations.length > 0) {
         const account = { id: link.account_id as number, currency: link.currency as string };
@@ -461,7 +476,7 @@ export class BankConnectionService {
             institution_id: connection.institution_id,
             file_name: `${title} sync`,
             fetched: true,
-            period: { from: fromUtc(window.from, timeZone).date, to: fromUtc(window.to, timeZone).date },
+            period,
             time_zone: timeZone,
             row_order: 'oldest-first',
             dateFormat: DEFAULT_DATE_FORMAT,
@@ -476,7 +491,13 @@ export class BankConnectionService {
         if (failed > 0) log.warn(`Bank sync of connection ${connection.id}: ${failed} operations were not imported`);
         written = created + updated + changed;
       }
-      this.links.update([link.id], { synced_to: window.to });
+      if (operations.length === 0)
+        this.statementRecords.record({
+          file_name: `${title} sync`,
+          institution_id: connection.institution_id,
+          fetched: true,
+          statements: [{ account_id: link.account_id as number, period, writes: [] }],
+        });
       return written;
     });
   }
@@ -509,11 +530,28 @@ export class BankConnectionService {
     return this.linksOf(connection.id)
       .filter((link) => link.account_id !== null)
       .flatMap((link) => {
-        const dayStart = toUtc(link.sync_from, '00:00:00', timeZone);
-        const importFrom = Date.parse(`${dayStart.date}T${dayStart.time}Z`) / 1000;
-        const start = link.synced_to === null ? importFrom : Math.max(importFrom, link.synced_to - OVERLAP_SECONDS);
+        const importFrom = secondsOfDayStart(link.sync_from, timeZone);
+        const lastRead = this.lastDayReadFrom(link.sync_from, link.account_id as number);
+        const start =
+          lastRead === null
+            ? importFrom
+            : Math.max(importFrom, secondsOfDayStart(lastRead, timeZone) - OVERLAP_SECONDS);
         return syncWindows(start, end, client.maxWindowSeconds).map((window) => ({ link, window }));
       });
+  }
+
+  private lastDayReadFrom(importFrom: IsoDate, accountId: number): IsoDate | null {
+    const read = this.storedStatements
+      .find({ account_id: accountId, origin: 'fetched' })
+      .filter((statement) => statement.period_to >= importFrom)
+      .sort((a, b) => (a.period_from < b.period_from ? -1 : a.period_from > b.period_from ? 1 : 0));
+    let firstDayNotRead = importFrom;
+    for (const statement of read) {
+      if (statement.period_from > firstDayNotRead) break;
+      const after = addDays(statement.period_to, 1);
+      if (after > firstDayNotRead) firstDayNotRead = after;
+    }
+    return firstDayNotRead === importFrom ? null : addDays(firstDayNotRead, -1);
   }
 
   private syncingOf(connection: BankConnectionDto, task: Task | undefined): BankConnectionState['syncing'] {

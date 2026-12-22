@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-22 - Sync From Statements
+
+### Added
+
+- Show Empty Statements filter on Statements; statements that wrote nothing are hidden until it is Yes.
+
+### Changed
+
+- A bank sync records a statement for every stretch it read, also one without operations, and the next sync starts where those statements end.
+- Deleting a statement of a bank sync makes the next sync read its days again.
+
 ## [1.5.1] - 2026-12-22 - Import From After Statements
 
 ### Fixed

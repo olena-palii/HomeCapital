@@ -2142,7 +2142,7 @@ The statement files imported on Transactions, one row per file ([Statements](sta
 
 **Columns**: Imported (the [time](#14-value-formats) of the import), File Name, Institution, Accounts (the account of a file with one account, as `Fio - Main CZK 47••••3344`, or "3 accounts"), Period From and Period To (the earliest start and the latest end of its accounts), Created, Updated, and Changed (the counts of transactions, plain numbers in Numeric style).
 
-**Filters**: Institutions (multi-select with search). The account and the transaction set by the related records of Accounts and Transactions, and the imports set by Statements of Balance Check, have no control ([Details Panel](#details-panel)).
+**Filters**: Institutions (multi-select with search), Show Empty Statements (toggle group `No / Yes`, single choice; No leaves out the statements that created, updated, and changed nothing). The account and the transaction set by the related records of Accounts and Transactions, and the imports set by Statements of Balance Check, have no control ([Details Panel](#details-panel)).
 
 **Search** looks at the file name.
 

@@ -434,6 +434,19 @@ describe('Statements page', () => {
       .toBeVisible();
   });
 
+  it('statements that wrote nothing are left out until Show Empty Statements is Yes', async () => {
+    const list = listOf([statement(1)]);
+    installApi({ statementImports: { list } });
+    const screen = await render(page());
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ empty: false });
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('empty');
+    await expect.element(screen.getByRole('button', { name: 'Filters, changed' })).toBeVisible();
+  });
+
   it('a filter set by a link is shown and is cleared by Clear filters', async () => {
     const list = listOf([]);
     installApi({ statementImports: { list } });
@@ -455,6 +468,7 @@ describe('Statements page', () => {
       <PageLinksContext value={{ open: vi.fn(), filters: { import_id: ['2', '5'] } }}>{page()}</PageLinksContext>,
     );
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ import_id: [2, 5] });
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('empty');
 
     await (await shown(screen.getByRole('button', { name: 'Clear search and filters' }))).click();
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('import_id');

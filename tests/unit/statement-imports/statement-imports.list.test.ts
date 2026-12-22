@@ -50,6 +50,17 @@ describe('StatementImportService.list', () => {
     ]);
   });
 
+  it('lists only the statements that wrote something, or only those that wrote nothing, when asked by empty', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'wrote.csv' });
+    importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'again.csv' });
+
+    expect(fileNamesListed(services, { empty: false })).toEqual(['wrote.csv']);
+    expect(fileNamesListed(services, { empty: true })).toEqual(['again.csv']);
+    expect(fileNamesListed(services)).toHaveLength(2);
+  });
+
   it('names the account of a file with one account and counts the accounts of a file with several', () => {
     const { services, mono, black } = setup();
     importOneRowIntoBlack(services, { mono: mono.id, black: black.id });

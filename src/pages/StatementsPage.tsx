@@ -11,6 +11,7 @@ import {
   FormStack,
   MessageBox,
   SearchMultiSelect,
+  ToggleGroup,
 } from '../components/base';
 import { FilterGroup, usePanelLoad, useSave } from '../components/data';
 import type { Column } from '../components/data';
@@ -27,7 +28,13 @@ type StatementFilter = {
   account_id: string[];
   transaction_id: string[];
   import_id: string[];
+  empty: 'no' | 'yes';
 };
+
+const emptyOptions = [
+  { value: 'no', label: 'No' },
+  { value: 'yes', label: 'Yes' },
+];
 
 type StatementChoices = { institutions: InstitutionDto[] };
 
@@ -92,32 +99,43 @@ const statementsConfig = (): DataPageConfig<
   recordName: 'statement',
   fileName: 'statements',
   list: (request) => window.api.statementImports.list(request as never),
-  query: ({ institution_id, account_id, transaction_id, import_id }, scope) => ({
+  query: ({ institution_id, account_id, transaction_id, import_id, empty }, scope) => ({
     ...(scope && scope.year !== 'all' ? { period: { from: `${scope.year}-01-01`, to: `${scope.year}-12-31` } } : {}),
     institution_id: institution_id.map(Number),
     ...(account_id.length > 0 ? { account_id: account_id.map(Number) } : {}),
     ...(transaction_id.length > 0 ? { transaction_id: transaction_id.map(Number) } : {}),
     ...(import_id.length > 0 ? { import_id: import_id.map(Number) } : {}),
+    ...(empty === 'no' && import_id.length === 0 && transaction_id.length === 0 ? { empty: false } : {}),
   }),
   defaultSort: { column: 'imported_at', order: 'desc' },
   columns,
   choices: { institutions: () => window.api.institutions.choices() },
   filters: {
-    defaults: { institution_id: [], account_id: [], transaction_id: [], import_id: [] },
+    defaults: { institution_id: [], account_id: [], transaction_id: [], import_id: [], empty: 'no' },
     render: (value, onChange, { choices }) => (
-      <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
-        <SearchMultiSelect
-          aria-label="Institutions"
-          value={value.institution_id}
-          onChange={(institution_id) => onChange({ ...value, institution_id })}
-          options={institutionsByName(
-            (choices.institutions ?? []).map((institution) => institutionOption(institution)),
-          )}
-          placeholder="All institutions"
-          allLabel="All institutions"
-          searchPlaceholder="Search institution..."
-        />
-      </FilterGroup>
+      <>
+        <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
+          <SearchMultiSelect
+            aria-label="Institutions"
+            value={value.institution_id}
+            onChange={(institution_id) => onChange({ ...value, institution_id })}
+            options={institutionsByName(
+              (choices.institutions ?? []).map((institution) => institutionOption(institution)),
+            )}
+            placeholder="All institutions"
+            allLabel="All institutions"
+            searchPlaceholder="Search institution..."
+          />
+        </FilterGroup>
+        <FilterGroup title="Show Empty Statements" changed={value.empty === 'yes'}>
+          <ToggleGroup
+            type="single"
+            value={value.empty}
+            onChange={(empty) => onChange({ ...value, empty: empty as StatementFilter['empty'] })}
+            options={emptyOptions}
+          />
+        </FilterGroup>
+      </>
     ),
   },
   details: {

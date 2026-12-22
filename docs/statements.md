@@ -69,7 +69,8 @@ the account.
 **Workflow.**
 
 1. User opens Statements → Statements: one row per file, newest first.
-2. User filters by the year of the header and by institution, and searches by file name.
+2. User filters by the year of the header and by institution, searches by file name, and chooses whether statements
+   that wrote nothing are shown.
 3. User opens a row: the details show each account of the file with its period and its counts.
 4. User opens the transactions a statement created, updated, or changed from Related Records.
 
@@ -79,6 +80,10 @@ the account.
       many accounts a file with several has, the period from the earliest start to the latest end of its accounts, and
       how many transactions it created, updated, and changed.
 - [ ] A year keeps the statements whose period has a day in it.
+- [ ] A statement that created, updated, and changed nothing is left out of the list until Show Empty Statements is
+      Yes. Such a statement still covers its period: a [sync of a bank](bank-connections.md) records one for every
+      stretch it read without operations, and a file imported again records one. A list opened from Related Records
+      or from Balance Check with its imports shows them all.
 - [ ] Related Records list the transactions of a statement once per operation that has any, with their count, and
       open Transactions filtered by the statement and the operation.
 - [ ] The Related Records of an account and of a transaction open Statements with the statements of that account or
