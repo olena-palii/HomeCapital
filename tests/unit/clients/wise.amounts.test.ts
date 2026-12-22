@@ -23,4 +23,14 @@ describe('activityAmount', () => {
     expect(activityAmount('12')).toBeNull();
     expect(activityAmount('<positive>+ 12 EUR')).toBeNull();
   });
+
+  it('activityAmount reads a comma only as the mark of whole groups of three digits', () => {
+    expect(activityAmount('1,234 CZK')).toEqual({ amount: 1234, currency: 'CZK', sign: null });
+    expect(activityAmount('1,234,567.5 CZK')).toEqual({ amount: 1234567.5, currency: 'CZK', sign: null });
+    expect(activityAmount('12,34 EUR')).toBeNull();
+    expect(activityAmount('1,,2 EUR')).toBeNull();
+    expect(activityAmount('1,23,456 EUR')).toBeNull();
+    expect(activityAmount('1234,567 EUR')).toBeNull();
+    expect(activityAmount(',5 EUR')).toBeNull();
+  });
 });

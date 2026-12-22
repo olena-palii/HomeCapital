@@ -7,6 +7,7 @@ const WISE_URL = 'https://api.wise.com';
 const ACTIVITIES_PAGE = 100;
 const MOST_PAGES_PER_WINDOW = 200;
 const POLITE_INTERVAL_MS = 1000;
+const LAST_MILLISECOND = 999;
 const LONGEST_WINDOW_SECONDS = 31 * 24 * 60 * 60;
 
 const profilesSchema = z.array(
@@ -38,6 +39,8 @@ const activitiesSchema = z.object({
 
 const AMOUNT = /^(?:<(positive|negative)>)?\s*([+-])?\s*([\d,]+(?:\.\d+)?)\s+([A-Z]{3})\s*(?:<\/\1>)?$/;
 
+const GROUPS_OF_THREE_OR_UNGROUPED = /^(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?$/;
+
 type ActivityAmount = { amount: number; currency: string; sign: 'in' | 'out' | null };
 
 export function activityAmount(text: string): ActivityAmount | null {
@@ -46,6 +49,7 @@ export function activityAmount(text: string): ActivityAmount | null {
   if (!match) return null;
   const [, tag, sign, digits, currency] = match;
   if (tag && !trimmed.endsWith(`</${tag}>`)) return null;
+  if (!GROUPS_OF_THREE_OR_UNGROUPED.test(digits)) return null;
   const amount = Number(digits.replace(/,/g, ''));
   if (!Number.isFinite(amount)) return null;
   const direction = tag === 'positive' || sign === '+' ? 'in' : tag === 'negative' || sign === '-' ? 'out' : null;
@@ -103,7 +107,7 @@ export function operationsOf(activity: WiseActivity): Counted {
     ...over,
   });
   if (balances) {
-    if (activity.type === 'INTERBALANCE' || first.sign === 'in') return UNREAD;
+    if (activity.type === 'INTERBALANCE' || first.sign === 'in' || !balances.includes(first.currency)) return UNREAD;
     if (first.amount === 0) return NOTHING;
     const note = `Paid from ${balances.join(', ')}: a statement file gives the amount of each`;
     const said = activity.description.trim();
@@ -182,7 +186,7 @@ export class WiseClient implements BankClient {
       const query = new URLSearchParams({
         size: String(ACTIVITIES_PAGE),
         since: new Date(from * 1000).toISOString(),
-        until: new Date(to * 1000).toISOString(),
+        until: new Date(to * 1000 + LAST_MILLISECOND).toISOString(),
       });
       if (cursor !== null) query.set('nextCursor', cursor);
       const answer = await this.get(

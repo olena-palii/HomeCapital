@@ -112,7 +112,7 @@ describe('WiseClient.operations', () => {
     expect(url.origin + url.pathname).toBe('https://api.wise.com/2026Q4/profiles/2/activities');
     expect(url.searchParams.get('size')).toBe('100');
     expect(url.searchParams.get('since')).toBe('2026-03-01T00:00:00.000Z');
-    expect(url.searchParams.get('until')).toBe('2026-03-31T23:59:59.000Z');
+    expect(url.searchParams.get('until')).toBe('2026-03-31T23:59:59.999Z');
     expect(url.searchParams.has('nextCursor')).toBe(false);
   });
 
@@ -141,7 +141,7 @@ describe('WiseClient.operations', () => {
   });
 
   it('WiseClient answers an activity created within the last second of the window', async () => {
-    stubFetch(page([activity({ id: 'last', createdOn: '2026-03-31T23:59:59.731Z' })]));
+    const fetchMock = stubFetch(page([activity({ id: 'last', createdOn: '2026-03-31T23:59:59.731Z' })]));
     const answer = await afterTheWaits(
       new WiseClient().operations(
         SESSION,
@@ -151,6 +151,7 @@ describe('WiseClient.operations', () => {
       ),
     );
     expect(answer.operations).toHaveLength(1);
+    expect(new URL(fetchMock.mock.calls[0][0]).searchParams.get('until')).toBe('2026-03-31T23:59:59.999Z');
   });
 
   it('WiseClient sends the token in Authorization, the owner, the interval of a second, no retry, and refuses a redirect', async () => {

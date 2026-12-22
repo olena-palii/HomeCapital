@@ -205,6 +205,7 @@ describe('operationsOf', () => {
     const unread = { operations: [], unread: 1 };
     expect(operationsOf(activity({ type: 'DIRECT_DEBIT' }))).toEqual(unread);
     expect(operationsOf(activity({ primaryAmount: '802 CZK', secondaryAmount: 'CZK; USD' }))).toEqual(unread);
+    expect(operationsOf(activity({ primaryAmount: '100 CHF', secondaryAmount: 'EUR, USD' }))).toEqual(unread);
     expect(
       operationsOf(activity({ type: 'INTERBALANCE', primaryAmount: '100 CZK', secondaryAmount: 'CZK, USD' })),
     ).toEqual(unread);

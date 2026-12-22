@@ -114,10 +114,14 @@ files. A bank is connected with the personal API token of the user. Monobank and
       A statement file imported later brings the amount after the fee, the row of the fee, the exchange rate, and the
       category, so the sum of the account is the same before and after.
 - [ ] A Wise payment taken from several balances at once comes with its whole amount and the list of the balances,
-      not with the amount of each. It is stored as the whole amount in the currency of the purchase, with
-      `Paid from CZK, USD: a statement file gives the amount of each` in its comment. The statement file has a row
-      of the same id for each balance: the row in the currency of the purchase changes the stored amount to its
-      part, and the row of each other balance is stored as new.
+      not with the amount of each. When the currency of the purchase is one of those balances, it is stored as the
+      whole amount in that currency, with `Paid from CZK, USD: a statement file gives the amount of each` in its
+      comment. The statement file has a row of the same id for each balance: the row in the currency of the
+      purchase changes the stored amount to its part, and the row of each other balance is stored as new. When the
+      currency of the purchase is none of the balances, no row of the file would correct it, so the payment is not
+      stored and is counted as one the sync could not read.
+- [ ] An amount of Wise is read with a point for decimals and a comma only between whole groups of three digits
+      (`1,234.56`). Any other use of a comma (`12,34`) is not read.
 - [ ] A sync never changes a transaction a statement of a file has written, except its status. A file imported
       over it changes the amounts as described in
       [Duplicates and changed operations](transactions.md#duplicates-and-changed-operations).
