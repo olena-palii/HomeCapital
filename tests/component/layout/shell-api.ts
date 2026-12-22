@@ -81,7 +81,7 @@ export const updatesOfRunFromSources: UpdateState = {
 export function installShellApi(stubs: ApiStubs = {}): FakeApi {
   const codes = ['EUR', 'USD', 'UAH'];
   const claudeOfNewInstall = {
-    access: { rules: 'read', formats: 'read', tables: 'read', reports: 'read' } as const,
+    access: { rules: 'read', formats: 'read', records: 'read', tables: 'read', reports: 'read' } as const,
     config: '{}',
     config_file: '/Users/me/Library/Application Support/Claude/claude_desktop_config.json',
   };

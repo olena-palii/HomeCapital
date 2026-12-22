@@ -63,6 +63,17 @@ const reportKeys = Object.keys(REPORTS) as [ReportKey, ...ReportKey[]];
 
 export const MAX_PAGE_SIZE = 100;
 
+export const MAX_UPDATED_IDS = 100;
+
+export const UPDATE_FIELDS = {
+  expenses: ['category', 'mandatory', 'regular', 'subscription'],
+  incomes: ['category', 'passive'],
+} as const;
+
+export type UpdatedTable = keyof typeof UPDATE_FIELDS;
+
+const updatedTables = Object.keys(UPDATE_FIELDS) as [UpdatedTable, ...UpdatedTable[]];
+
 const date = z
   .string()
   .regex(/^\d{4}-\d{2}-\d{2}$/)
@@ -127,6 +138,28 @@ export const CATALOG = {
       to: date.describe('Period end, YYYY-MM-DD'),
       currency: z.string().describe(`${currency}, e.g. EUR`),
     },
+  },
+  update_records: {
+    title: 'Update expenses or incomes',
+    description:
+      'Sets the same values on up to 100 expenses or incomes, chosen by ids. NO UNDO: before calling, show the user the rows and the change, and wait for their OK. Give at least one value; values not given stay as they are. expenses: category, mandatory, regular, subscription. incomes: category, passive. Nothing else can be changed: not account, date, amount, currency, or description. An unknown id or category changes nothing. A linked refund follows its original: updating the original updates its refunds too, updating only the refund does not change it. Answer: updated = rows changed; unchanged = rows that already had the values; kept = refunds that kept the values of their original.',
+    input: {
+      table: z.enum(updatedTables).describe('expenses | incomes'),
+      ids: z
+        .array(z.number().int())
+        .min(1)
+        .max(MAX_UPDATED_IDS)
+        .describe(`Row ids from read_table of the same table, max ${MAX_UPDATED_IDS}`),
+      category: z
+        .string()
+        .optional()
+        .describe('Name of an existing category: from categories for expenses, from income_categories for incomes'),
+      mandatory: z.boolean().optional().describe('expenses only'),
+      regular: z.boolean().optional().describe('expenses only'),
+      subscription: z.boolean().optional().describe('expenses only'),
+      passive: z.boolean().optional().describe('incomes only'),
+    },
+    refusesOtherArguments: true,
   },
   get_transaction_approval: {
     title: 'Transaction approval',
@@ -207,11 +240,25 @@ export const CATALOG = {
       'Brings back a version of rules or formats (= Restore on Versions); its kind comes from the id. Set before kept as edits, after as mcp.',
     input: { id },
   },
-} as const satisfies Record<string, { title: string; description: string; input: z.ZodRawShape }>;
+} as const satisfies Record<
+  string,
+  { title: string; description: string; input: z.ZodRawShape; refusesOtherArguments?: true }
+>;
 
 export type ToolName = keyof typeof CATALOG;
 
 export type ToolArgs<N extends ToolName> = z.infer<z.ZodObject<(typeof CATALOG)[N]['input']>>;
+
+export function inputOf(name: ToolName): z.ZodObject {
+  const tool: { input: z.ZodRawShape; refusesOtherArguments?: true } = CATALOG[name];
+  if (!tool.refusesOtherArguments) return z.object(tool.input);
+  return z.strictObject(tool.input, {
+    error: (issue) =>
+      issue.code === 'unrecognized_keys'
+        ? `Not accepted: ${issue.keys.join(', ')}. This tool takes only ${Object.keys(tool.input).join(', ')}`
+        : undefined,
+  });
+}
 
 export type ToolAnswer = { ok: true; data: unknown } | { ok: false; message: string };
 

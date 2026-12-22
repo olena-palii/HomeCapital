@@ -19,7 +19,7 @@ because every bank has its own format.
 
 In Home Capital I set up a bank's format once, and its statements import correctly from then on. Classification rules
 sort transactions into types automatically. Claude can be connected over MCP to help configure statement formats
-and classification rules. Preparing my data is now much faster, and I get more detailed reports than I could build
+and classification rules, and to sort expenses and incomes. Preparing my data is now much faster, and I get more detailed reports than I could build
 in Excel.
 
 All data stays on my computer. The app goes online only for exchange rates, stock prices, and its own updates, and
@@ -36,7 +36,8 @@ Claude sees only what I allow in Settings.
   [stock prices](docs/stock-prices.md).
 - [Balance Check](docs/balances.md): account balances checked against statements.
 - [Reports](docs/reports.md): cash flow, expenses, incomes, taxes and fees, investments, capital, debts, years.
-- [Claude MCP](docs/claude-mcp.md): Claude Desktop reads the data and changes rules and formats, as allowed.
+- [Claude MCP](docs/claude-mcp.md): Claude Desktop reads the data, changes rules and formats, and updates
+  expenses and incomes, as allowed.
 - [App Updates](docs/app-updates.md): new versions download in the background, ready to install.
 
 ## Install

@@ -229,6 +229,7 @@ export type DemoChannels = {
 export type McpAccess = {
   rules: 'off' | 'read' | 'write';
   formats: 'off' | 'read' | 'write';
+  records: 'off' | 'read' | 'write';
   tables: 'off' | 'read';
   reports: 'off' | 'read';
 };

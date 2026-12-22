@@ -1,8 +1,8 @@
-import { z } from 'zod';
 import type { DrizzleDB } from '@db';
-import type { Result, Services } from '@services';
-import { AMOUNTS_NOTE, CATALOG, MAX_PAGE_SIZE, REPORTS, TABLES } from './catalog';
-import type { TableKey, ToolAnswer, ToolArgs, ToolName } from './catalog';
+import { errorNameNotFound } from '@services';
+import type { LinkedRecord, Result, Services } from '@services';
+import { AMOUNTS_NOTE, CATALOG, MAX_PAGE_SIZE, REPORTS, TABLES, UPDATE_FIELDS, inputOf } from './catalog';
+import type { TableKey, ToolAnswer, ToolArgs, ToolName, UpdatedTable } from './catalog';
 import { FORMATS_GUIDE, RULES_GUIDE } from './file-guide';
 import { inCopy } from './sandbox';
 import { AREA_TITLES } from './settings';
@@ -26,6 +26,10 @@ type VersionKind = 'rules' | 'statement_formats';
 
 const AREA_OF_KIND: Record<VersionKind, McpArea> = { rules: 'rules', statement_formats: 'formats' };
 
+const KEPT_NOTE = 'kept: linked refunds follow the values of their original. Update the original to change them.';
+
+const areaOfTable = (table: string): McpArea => (table in UPDATE_FIELDS ? 'records' : 'tables');
+
 const FIRST_ROWS = 5;
 
 const PENDING_NOTE = 'Not approved. Proposal: proposal_* columns of read_table transactions.';
@@ -35,7 +39,7 @@ const LISTED_TRANSACTIONS = 200;
 const NEEDS: Record<ToolName, Need[]> = {
   get_status: [],
   list_tables: [],
-  read_table: [['tables', 'read']],
+  read_table: [],
   get_report: [['reports', 'read']],
   export_rules: [['rules', 'read']],
   preview_classification: [
@@ -56,6 +60,7 @@ const NEEDS: Record<ToolName, Need[]> = {
   get_version: [],
   restore_version: [],
   get_transaction_approval: [['tables', 'read']],
+  update_records: [['records', 'write']],
 };
 
 const LEVEL_TITLE = { read: 'Read', write: 'Write' };
@@ -81,6 +86,11 @@ type Listing = {
   describe?: () => { exportColumns: string[]; searchColumns: string[] };
 };
 
+type BatchUpdated = {
+  get(id: number): Record<string, unknown> | null;
+  batchUpdate(ids: number[], patch: Record<string, unknown>): Result<unknown>;
+};
+
 type Summary = { summary(options: { from: string; to: string; currency: string }): Result<unknown> };
 
 type RuleCounts = { name: string; enabled: boolean; pending: number; conflicts: number };
@@ -95,7 +105,7 @@ export class McpTools {
   private answer(name: string, args: unknown): ToolAnswer {
     if (!(name in CATALOG)) return failed(`HomeCapital has no tool ${name}`);
     const tool = name as ToolName;
-    const parsed = z.object(CATALOG[tool].input).safeParse(args ?? {});
+    const parsed = inputOf(tool).safeParse(args ?? {});
     if (!parsed.success)
       return failed(
         parsed.error.issues.map((issue) => `${issue.path.join('.') || 'arguments'}: ${issue.message}`).join('\n'),
@@ -145,6 +155,8 @@ export class McpTools {
         return this.restore((args as ToolArgs<'restore_version'>).id);
       case 'get_transaction_approval':
         return this.approval((args as ToolArgs<'get_transaction_approval'>).transaction_id);
+      case 'update_records':
+        return this.updateRecords(args as ToolArgs<'update_records'>);
     }
   }
 
@@ -170,28 +182,78 @@ export class McpTools {
                 (each.direction ?? null) === approval.record.direction,
             )
           : undefined;
+        const seesExpenses = this.deps.settings.allows('records', 'read');
         return {
           action: approval.action,
           by: approval.source,
           at: new Date(approval.approved_at * 1000).toISOString(),
           rules: approval.rule_refs,
-          previous_category:
-            approval.previous_category_id === null
-              ? null
-              : (this.services.categories.get(approval.previous_category_id)?.name ?? null),
-          record: linked
+          ...(seesExpenses
             ? {
-                table: linked.table,
-                id: linked.id,
-                label: linked.label,
-                original_amount: linked.original_amount,
-                description: linked.description,
+                previous_category:
+                  approval.previous_category_id === null
+                    ? null
+                    : (this.services.categories.get(approval.previous_category_id)?.name ?? null),
               }
-            : null,
+            : {}),
+          record: linked ? this.recordShown(linked) : null,
           edited_after: approval.edited,
         };
       }),
     });
+  }
+
+  private recordShown({ table, id, label, original_amount: amount, description }: LinkedRecord) {
+    const need: Need = [areaOfTable(table), 'read'];
+    if (!this.deps.settings.allows(...need)) return { table, id, note: turnedOff(need) };
+    return { table, id, label, original_amount: amount, description };
+  }
+
+  private updateRecords(args: ToolArgs<'update_records'>): ToolAnswer {
+    const { table, ids, ...given } = args;
+    const fields: readonly string[] = UPDATE_FIELDS[table];
+    const values = Object.fromEntries(Object.entries(given).filter(([, value]) => value !== undefined));
+    const shown = `Fields: ${fields.join(', ')}`;
+    const foreign = Object.keys(values).filter((field) => !fields.includes(field));
+    if (foreign.length > 0) return failed(`${table} has no ${foreign.join(', ')}. ${shown}`);
+    if (Object.keys(values).length === 0) return failed(`Give at least one value. ${shown}`);
+
+    const { category, ...flags } = values;
+    const patch: Record<string, unknown> = flags;
+    if (typeof category === 'string') {
+      const id = this.categoryId(table, category);
+      if (id === undefined)
+        return failed(errorNameNotFound(table === 'expenses' ? 'Category' : 'Income category', category));
+      patch.category_id = id;
+    }
+
+    const service = this.services[table] as unknown as BatchUpdated;
+    const chosen = [...new Set(ids)];
+    const unknown = chosen.filter((id) => service.get(id) === null);
+    if (unknown.length > 0) return failed(`${table} has no rows with ids ${unknown.join(', ')}. Nothing was changed`);
+    const differs = (id: number) => {
+      const row = service.get(id);
+      return Object.entries(patch).some(([field, value]) => row?.[field] !== value);
+    };
+    const differing = chosen.filter(differs);
+    const result = service.batchUpdate(differing, patch);
+    if (!result.ok) return answerOf(result);
+    const kept = differing.filter(differs).length;
+    const updated = differing.length - kept;
+    const unchanged = chosen.length - differing.length;
+    if (updated > 0) this.deps.onWritten();
+    return ok({
+      table,
+      updated,
+      ...(unchanged > 0 ? { unchanged } : {}),
+      ...(kept > 0 ? { kept, note: KEPT_NOTE } : {}),
+    });
+  }
+
+  private categoryId(table: UpdatedTable, name: string): number | undefined {
+    const service = table === 'expenses' ? this.services.categories : this.services.incomeCategories;
+    const key = name.trim().toLowerCase();
+    return service.choices().find((category) => category.name.trim().toLowerCase() === key)?.id;
   }
 
   private status(): ToolAnswer {
@@ -209,10 +271,14 @@ export class McpTools {
   }
 
   private tables(): ToolAnswer {
-    if (!this.deps.settings.allows('tables', 'read')) return ok({ tables: [], note: turnedOff(['tables', 'read']) });
+    const closed = (['records', 'tables'] as const).filter((area) => !this.deps.settings.allows(area, 'read'));
+    const readable = (Object.keys(TABLES) as TableKey[]).filter((key) =>
+      this.deps.settings.allows(areaOfTable(key), 'read'),
+    );
     return ok({
+      ...(closed.length > 0 ? { note: closed.map((area) => turnedOff([area, 'read'])).join('\n') } : {}),
       amounts: AMOUNTS_NOTE,
-      tables: (Object.keys(TABLES) as TableKey[]).map((key) => {
+      tables: readable.map((key) => {
         const listing = this.listing(key);
         const table: { title: string; sign?: string; note?: string } = TABLES[key];
         return {
@@ -229,6 +295,8 @@ export class McpTools {
   }
 
   private readTable(args: ToolArgs<'read_table'>): ToolAnswer {
+    const need: Need = [areaOfTable(args.table), 'read'];
+    if (!this.deps.settings.allows(...need)) return failed(turnedOff(need));
     const listed = this.listing(args.table).list({
       ...(args.search === undefined ? {} : { search: args.search }),
       ...(args.sort === undefined ? {} : { sortBy: args.sort }),

@@ -136,6 +136,30 @@ describe('MCP proxy', () => {
     expect(readTable?.inputSchema.required).toEqual(['table']);
   });
 
+  it('a field update_records does not take is refused, not dropped, and its schema says so', async () => {
+    const at = socketPath();
+    const calls: unknown[] = [];
+    await app(at, (_, args) => {
+      calls.push(args);
+      return { ok: true, data: {} };
+    });
+    const client = await connectedClient(at);
+    const given = { table: 'expenses', ids: [1], mandatory: true };
+
+    const refused = await client.callTool({ name: 'update_records', arguments: { ...given, amount: 5 } });
+    await client.callTool({ name: 'update_records', arguments: given });
+
+    expect(refused.isError).toBe(true);
+    expect(textOf(refused)).toMatch(/Not accepted: amount/);
+    expect(calls).toEqual([given]);
+    const { tools } = await client.listTools();
+    expect(tools.find((tool) => tool.name === 'update_records')?.inputSchema).toMatchObject({
+      type: 'object',
+      additionalProperties: false,
+      required: ['table', 'ids'],
+    });
+  });
+
   it('names the server Home Capital', async () => {
     const client = await connectedClient(socketPath());
 
