@@ -526,12 +526,14 @@ export class BankConnectionService {
     const client = this.banks.clients[connection.provider];
     if (!client) return [];
     const { timeZone } = PROVIDERS[connection.provider];
-    const end = this.seconds();
+    const end = secondsOfDayStart(fromUtc(this.seconds(), timeZone).date, timeZone) - 1;
+    const lastFullDay = fromUtc(end, timeZone).date;
     return this.linksOf(connection.id)
       .filter((link) => link.account_id !== null)
       .flatMap((link) => {
         const importFrom = secondsOfDayStart(link.sync_from, timeZone);
         const lastRead = this.lastDayReadFrom(link.sync_from, link.account_id as number);
+        if (lastRead !== null && lastRead >= lastFullDay) return [];
         const start =
           lastRead === null
             ? importFrom

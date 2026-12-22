@@ -84,6 +84,8 @@ the account.
       Yes. Such a statement still covers its period: a [sync of a bank](bank-connections.md) records one for every
       stretch it read without operations, and a file imported again records one. A list opened from Related Records
       or from Balance Check with its imports shows them all.
+- [ ] A statement of a [sync of a bank](bank-connections.md) is left out of the list until Show Bank Syncs is Yes,
+      whatever it wrote. A list opened from Related Records or from Balance Check with its imports shows them all.
 - [ ] Related Records list the transactions of a statement once per operation that has any, with their count, and
       open Transactions filtered by the statement and the operation.
 - [ ] The Related Records of an account and of a transaction open Statements with the statements of that account or

@@ -17,7 +17,9 @@ import {
 } from './helpers';
 import { unwrap } from '../helpers';
 
-const LATEST = NOW.getTime() / 1000;
+const DAY_MS = 86_400_000;
+const END_OF_DEC_20_KYIV = secondsOf('2026-12-20T22:00:00Z') - 1;
+const END_OF_DEC_21_KYIV = secondsOf('2026-12-21T22:00:00Z') - 1;
 
 function heldRead(bank: FakeBankClient) {
   const before = bank.reads.length;
@@ -65,7 +67,7 @@ describe('BankConnectionService sync', () => {
     expect([...new Set(bank.reads.map((read) => read.accountId))]).toEqual(['uah']);
   });
 
-  it('a first sync reads from Import from in windows of 31 days and 1 hour, oldest first', async () => {
+  it('a first sync reads from Import from to the end of yesterday in windows of 31 days and 1 hour, oldest first', async () => {
     const { services, bank } = setup();
 
     await connect(services, [mapping({ sync_from: '2026-10-01' })]);
@@ -74,11 +76,11 @@ describe('BankConnectionService sync', () => {
     expect(bank.reads.map((read) => [read.from, read.to])).toEqual([
       [start, start + WINDOW],
       [start + WINDOW, start + 2 * WINDOW],
-      [start + 2 * WINDOW, LATEST],
+      [start + 2 * WINDOW, END_OF_DEC_20_KYIV],
     ]);
   });
 
-  it('a later sync reads again the last day a sync statement covers and the 7 days before it', async () => {
+  it('a sync on a day whose yesterday a sync statement covers reads no operations', async () => {
     const { services, bank, clock } = setup();
     await connect(services);
     bank.reads = [];
@@ -86,8 +88,20 @@ describe('BankConnectionService sync', () => {
 
     await syncAgain(services);
 
+    expect(bank.reads).toEqual([]);
+    expect(services.statementImports.list({}).items).toHaveLength(1);
+  });
+
+  it('a sync on a later day reads to the end of yesterday, from 7 days before the last day a sync statement covers', async () => {
+    const { services, bank, clock } = setup();
+    await connect(services);
+    bank.reads = [];
+    clock.now = new Date(NOW.getTime() + DAY_MS);
+
+    await syncAgain(services);
+
     expect(bank.reads.map((read) => [read.from, read.to])).toEqual([
-      [secondsOf('2026-12-13T22:00:00Z'), LATEST + 3600],
+      [secondsOf('2026-12-12T22:00:00Z'), END_OF_DEC_21_KYIV],
     ]);
   });
 
@@ -95,18 +109,19 @@ describe('BankConnectionService sync', () => {
     const { services, bank, clock } = setup();
     await connect(services, [mapping({ sync_from: '2026-12-20' })]);
     bank.reads = [];
-    clock.now = new Date(NOW.getTime() + 3_600_000);
+    clock.now = new Date(NOW.getTime() + DAY_MS);
 
     await syncAgain(services);
 
     expect(bank.reads.map((read) => [read.from, read.to])).toEqual([
-      [secondsOf('2026-12-19T22:00:00Z'), LATEST + 3600],
+      [secondsOf('2026-12-19T22:00:00Z'), END_OF_DEC_21_KYIV],
     ]);
   });
 
   it('an Import from changed during a sync is read from by the next sync', async () => {
-    const { services, bank } = setup();
+    const { services, bank, clock } = setup();
     await connect(services);
+    clock.now = new Date(NOW.getTime() + DAY_MS);
     const { id } = connectionOf(services);
     const account = services.accounts.choices().find((a) => a.name === 'black UAH •• 1234');
     const held = heldRead(bank);
@@ -125,8 +140,9 @@ describe('BankConnectionService sync', () => {
   });
 
   it('a disconnect during a sync cancels the session the bank client was given', async () => {
-    const { services, bank } = setup();
+    const { services, bank, clock } = setup();
     await connect(services);
+    clock.now = new Date(NOW.getTime() + DAY_MS);
     const { id } = connectionOf(services);
     const held = heldRead(bank);
     unwrap(services.bankConnections.sync(id));
@@ -151,10 +167,11 @@ describe('BankConnectionService sync', () => {
   });
 
   it('an operation read again is not stored twice, and a pending one that became booked is updated', async () => {
-    const { services, bank } = setup();
+    const { services, bank, clock } = setup();
     const time = secondsOf('2026-12-18T10:00:00Z');
     bank.operationsOf = () => [operation({ pending: true, time })];
     await connect(services);
+    clock.now = new Date(NOW.getTime() + DAY_MS);
     bank.operationsOf = () => [operation({ pending: false, time })];
 
     await syncAgain(services);
@@ -173,24 +190,24 @@ describe('BankConnectionService sync', () => {
     expect(listed).toHaveLength(1);
     expect(listed[0]).toMatchObject({ file_name: 'Monobank sync' });
     expect(JSON.stringify(listed[0])).toContain('2026-12-01');
-    expect(JSON.stringify(listed[0])).toContain('2026-12-21');
+    expect(JSON.stringify(listed[0])).toContain('2026-12-20');
   });
 
   it('a window without operations records a statement without transactions, and the next sync goes on after it', async () => {
     const { services, bank, clock } = setup();
     await connect(services);
     expect(services.statementImports.list({}).items).toMatchObject([
-      { file_name: 'Monobank sync', period_from: '2026-12-01', period_to: '2026-12-21', created: 0, origin: 'fetched' },
+      { file_name: 'Monobank sync', period_from: '2026-12-01', period_to: '2026-12-20', created: 0, origin: 'fetched' },
     ]);
     bank.reads = [];
-    clock.now = new Date(NOW.getTime() + 3_600_000);
+    clock.now = new Date(NOW.getTime() + DAY_MS);
 
     await syncAgain(services);
 
-    expect(bank.reads[0].from).toBe(secondsOf('2026-12-13T22:00:00Z'));
+    expect(bank.reads[0].from).toBe(secondsOf('2026-12-12T22:00:00Z'));
   });
 
-  it('a deleted sync statement has its days read again by the next sync', async () => {
+  it('a deleted sync statement whose days no other sync statement covers has them read again by the next sync', async () => {
     const { services, bank } = setup();
     await connect(services, [mapping({ sync_from: '2026-10-01' })]);
     const [oldest] = services.statementImports.list({ sortBy: 'period_from', sortOrder: 'asc' }).items;
@@ -231,8 +248,9 @@ describe('BankConnectionService sync', () => {
   });
 
   it('sync answers at once with the state syncing, and a second sync meanwhile starts no second read', async () => {
-    const { services, bank } = setup();
+    const { services, bank, clock } = setup();
     await connect(services);
+    clock.now = new Date(NOW.getTime() + DAY_MS);
     bank.clientCalls = [];
     const { id } = connectionOf(services);
 
@@ -246,16 +264,18 @@ describe('BankConnectionService sync', () => {
   });
 
   it('onChanged is told when a sync starts, after each window, and when it ends; onWritten only when a transaction was written', async () => {
-    const { services, bank } = setup();
+    const { services, bank, clock } = setup();
     await connect(services, [mapping({ sync_from: '2026-11-01' })]);
     let changed = 0;
     let written = 0;
     services.bankConnections.onChanged(() => changed++);
     services.bankConnections.onWritten(() => written++);
 
+    clock.now = new Date(NOW.getTime() + DAY_MS);
     await syncAgain(services);
     expect([changed, written]).toEqual([3, 0]);
 
+    clock.now = new Date(NOW.getTime() + 2 * DAY_MS);
     bank.operationsOf = () => [operation({ time: secondsOf('2026-12-18T10:00:00Z') })];
     await syncAgain(services);
     expect([changed, written]).toEqual([6, 1]);

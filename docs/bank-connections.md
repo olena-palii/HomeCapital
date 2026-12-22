@@ -86,15 +86,20 @@ files. A bank is connected with the personal API token of the user. Monobank is 
       [classification rules](classification-rules.md) propose and approve as for a file, and deleting the statement
       undoes it.
 - [ ] The statements of the syncs of an account are the only record of what was read. A sync starts at the first day
-      from Import from on that no such statement covers, and reads to now. Nothing else remembers the point reached.
-- [ ] It reads again the last day covered before that, which a sync may have read only in part, and the 7 days before
-      it, so an operation that was pending, or appeared late, is picked up. It never reads days before Import from.
+      from Import from on that no such statement covers, and reads to the end of yesterday. Nothing else remembers
+      the point reached.
+- [ ] Today is not read: its operations come with the sync of the next day, so a statement of a sync holds whole
+      days only. A sync on a day whose yesterday is covered reads no operations and records no statement.
+- [ ] It reads again the last day covered before that and the 7 days before it, so an operation that was pending,
+      or appeared late, is picked up. It never reads days before Import from.
 - [ ] An Import from or an account changed during a sync is not followed by that sync: the next one reads from the
       new Import from.
 - [ ] Dates and times are those of Kyiv.
 - [ ] A sync that stops keeps what it has imported, and the next one goes on from there.
-- [ ] Deleting a statement of a sync makes its days not read: the next sync reads them again, and every day after
-      them, and stores nothing twice.
+- [ ] Deleting a statement of a sync takes back a sync that went wrong. Its days are read again by the next sync,
+      with every day after them, only when no other statement of a sync covers them: syncs read 7 days again, so the
+      days of an older statement are mostly covered by the next ones, and a transaction deleted with it does not
+      come back.
 - [ ] An account the bank added after the connection appears in Account mapping, not synced.
 
 | The card says                                            | When                                              |

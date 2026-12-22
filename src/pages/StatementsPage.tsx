@@ -29,9 +29,10 @@ type StatementFilter = {
   transaction_id: string[];
   import_id: string[];
   empty: 'no' | 'yes';
+  synced: 'no' | 'yes';
 };
 
-const emptyOptions = [
+const noYesOptions = [
   { value: 'no', label: 'No' },
   { value: 'yes', label: 'Yes' },
 ];
@@ -99,19 +100,20 @@ const statementsConfig = (): DataPageConfig<
   recordName: 'statement',
   fileName: 'statements',
   list: (request) => window.api.statementImports.list(request as never),
-  query: ({ institution_id, account_id, transaction_id, import_id, empty }, scope) => ({
+  query: ({ institution_id, account_id, transaction_id, import_id, empty, synced }, scope) => ({
     ...(scope && scope.year !== 'all' ? { period: { from: `${scope.year}-01-01`, to: `${scope.year}-12-31` } } : {}),
     institution_id: institution_id.map(Number),
     ...(account_id.length > 0 ? { account_id: account_id.map(Number) } : {}),
     ...(transaction_id.length > 0 ? { transaction_id: transaction_id.map(Number) } : {}),
     ...(import_id.length > 0 ? { import_id: import_id.map(Number) } : {}),
     ...(empty === 'no' && import_id.length === 0 && transaction_id.length === 0 ? { empty: false } : {}),
+    ...(synced === 'no' && import_id.length === 0 && transaction_id.length === 0 ? { synced: false } : {}),
   }),
   defaultSort: { column: 'imported_at', order: 'desc' },
   columns,
   choices: { institutions: () => window.api.institutions.choices() },
   filters: {
-    defaults: { institution_id: [], account_id: [], transaction_id: [], import_id: [], empty: 'no' },
+    defaults: { institution_id: [], account_id: [], transaction_id: [], import_id: [], empty: 'no', synced: 'no' },
     render: (value, onChange, { choices }) => (
       <>
         <FilterGroup title="Institutions" changed={value.institution_id.length > 0}>
@@ -132,7 +134,15 @@ const statementsConfig = (): DataPageConfig<
             type="single"
             value={value.empty}
             onChange={(empty) => onChange({ ...value, empty: empty as StatementFilter['empty'] })}
-            options={emptyOptions}
+            options={noYesOptions}
+          />
+        </FilterGroup>
+        <FilterGroup title="Show Bank Syncs" changed={value.synced === 'yes'}>
+          <ToggleGroup
+            type="single"
+            value={value.synced}
+            onChange={(synced) => onChange({ ...value, synced: synced as StatementFilter['synced'] })}
+            options={noYesOptions}
           />
         </FilterGroup>
       </>

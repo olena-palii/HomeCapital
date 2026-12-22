@@ -61,6 +61,17 @@ describe('StatementImportService.list', () => {
     expect(fileNamesListed(services)).toHaveLength(2);
   });
 
+  it('lists only the statements of files, or only those of bank syncs, when asked by synced', () => {
+    const { services, mono, black } = setup();
+    const ids = { mono: mono.id, black: black.id };
+    importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T1' }, { file_name: 'file.csv' });
+    importOneRowIntoBlack(services, ids, { bank_transaction_id: 'T2' }, { file_name: 'Monobank sync', fetched: true });
+
+    expect(fileNamesListed(services, { synced: false })).toEqual(['file.csv']);
+    expect(fileNamesListed(services, { synced: true })).toEqual(['Monobank sync']);
+    expect(fileNamesListed(services)).toHaveLength(2);
+  });
+
   it('names the account of a file with one account and counts the accounts of a file with several', () => {
     const { services, mono, black } = setup();
     importOneRowIntoBlack(services, { mono: mono.id, black: black.id });

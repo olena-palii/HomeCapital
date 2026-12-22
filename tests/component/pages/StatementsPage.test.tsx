@@ -452,9 +452,23 @@ describe('Statements page', () => {
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ empty: false });
 
     await screen.getByRole('button', { name: 'Filters' }).click();
-    await screen.getByRole('radio', { name: 'Yes' }).click();
+    await screen.getByRole('group', { name: 'Show Empty Statements' }).getByRole('radio', { name: 'Yes' }).click();
 
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('empty');
+    await expect.element(screen.getByRole('button', { name: 'Filters, changed' })).toBeVisible();
+  });
+
+  it('statements of bank syncs are left out until Show Bank Syncs is Yes', async () => {
+    const list = listOf([statement(1)]);
+    installApi({ statementImports: { list } });
+    const screen = await render(page());
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ synced: false });
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Show Bank Syncs' }).getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('synced');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ empty: false });
     await expect.element(screen.getByRole('button', { name: 'Filters, changed' })).toBeVisible();
   });
 
