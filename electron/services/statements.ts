@@ -32,6 +32,7 @@ export type StatementWrite = {
 export type StatementImportRecord = {
   file_name: string;
   institution_id: number;
+  fetched?: boolean;
   statements: { account_id: number; period: StatementPeriod; writes: StatementWrite[] }[];
 };
 
@@ -82,12 +83,13 @@ export class StatementService extends ReadService<StatementDto, StatementInsert,
   }
 
   record(record: StatementImportRecord): number {
+    const origin = record.fetched ? ('fetched' as const) : ('imported' as const);
     const [stored] = this.imports.insert([
       {
         file_name: record.file_name,
         institution_id: record.institution_id,
         created_at: Math.floor(this.now().getTime() / 1000),
-        origin: 'imported',
+        origin,
       },
     ]).inserted;
     for (const statement of record.statements) {
@@ -97,7 +99,7 @@ export class StatementService extends ReadService<StatementDto, StatementInsert,
           account_id: statement.account_id,
           period_from: statement.period.from,
           period_to: statement.period.to,
-          origin: 'imported',
+          origin,
         },
       ]).inserted;
       if (statement.writes.length > 0)

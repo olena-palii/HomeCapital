@@ -460,6 +460,7 @@ export class BankConnectionService {
           {
             institution_id: connection.institution_id,
             file_name: `${title} sync`,
+            fetched: true,
             period: { from: fromUtc(window.from, timeZone).date, to: fromUtc(window.to, timeZone).date },
             time_zone: timeZone,
             row_order: 'oldest-first',
@@ -620,14 +621,27 @@ export class BankConnectionService {
 
   importFrom(provider: BankProvider, accountId: number | null): IsoDate {
     if (accountId === null) return this.firstSyncFrom(provider);
-    const latest = { filter: { account_id: accountId }, page: 1, size: 1 };
-    const [transaction] = this.storedTransactions.list({ ...latest, sort: [{ column: 'date', order: 'desc' }] }).items;
-    const [statement] = this.storedStatements.list({ ...latest, sort: [{ column: 'period_to', order: 'desc' }] }).items;
-    const [lastDay] = [transaction?.date, statement?.period_to]
-      .filter((day) => day !== undefined)
-      .sort((a, b) => b.localeCompare(a));
-    if (lastDay === undefined) return this.firstSyncFrom(provider);
-    return new Date(Date.parse(`${lastDay}T00:00:00Z`) + DAY_SECONDS * 1000).toISOString().slice(0, 10);
+    const latest = { page: 1, size: 1 };
+    const account = { account_id: accountId };
+    const endOf = (origin: 'imported' | 'fetched') =>
+      this.storedStatements.list({
+        ...latest,
+        filter: { ...account, origin },
+        sort: [{ column: 'period_to', order: 'desc' }],
+      }).items[0]?.period_to;
+    const [transaction] = this.storedTransactions.list({
+      ...latest,
+      filter: account,
+      sort: [{ column: 'date', order: 'desc' }],
+    }).items;
+    const [ofFiles, ofSyncs, written] = [endOf('imported'), endOf('fetched'), transaction?.date];
+    const notBefore = (day: string, ...others: (string | undefined)[]) =>
+      others.every((other) => other === undefined || day >= other);
+    const dayAfter = (day: string) =>
+      new Date(Date.parse(`${day}T00:00:00Z`) + DAY_SECONDS * 1000).toISOString().slice(0, 10);
+    if (ofFiles !== undefined && notBefore(ofFiles, ofSyncs, written)) return dayAfter(ofFiles);
+    if (ofSyncs !== undefined && notBefore(ofSyncs, written)) return ofSyncs;
+    return written === undefined ? this.firstSyncFrom(provider) : dayAfter(written);
   }
 
   private firstSyncFrom(provider: BankProvider): IsoDate {

@@ -10,6 +10,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Import from of a bank connection starts after the last day the statements of the account cover, not after its last transaction.
+- A bank connected again reads the last day of its earlier sync again, so operations of the rest of that day are not skipped.
 
 ## [1.5.0] - 2026-12-21 - Bank Connections
 

@@ -60,6 +60,9 @@ files. A bank is connected with the personal API token of the user. Monobank is 
       `Currency is not supported`.
 - [ ] Import from is suggested as the day after the last day the chosen account has: the later of its last
       transaction and the end of the last period its statements cover. Without either it is 31 days before today.
+- [ ] When that last day is the end of a statement a sync recorded, Import from is that day itself: a sync may have
+      read only a part of it, and reading it again stores nothing twice. So operations made after the last sync
+      of a disconnected bank are read when it is connected again.
 
 ---
 
