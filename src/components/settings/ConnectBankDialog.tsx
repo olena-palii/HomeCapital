@@ -17,7 +17,7 @@ export type ConnectBankDialogProps = {
   accounts: BankAppAccount[];
   onCheck: (provider: BankProviderId, token: string) => Promise<BankCheckOutcome>;
   onConnect: (draft: string, choice: BankChoice) => Promise<string | null>;
-  importFromOf: (accountId: number | null) => Promise<string>;
+  importFromOf: (provider: BankProviderId, accountId: number | null) => Promise<string>;
   onClose: () => void;
 };
 
@@ -63,7 +63,7 @@ export function ConnectBankDialog({
   const changeAccount = (id: string, account: string) => {
     change(id, { account });
     const chosen = account === NEW_ACCOUNT || account === DO_NOT_SYNC ? null : Number(account);
-    void importFromOf(chosen).then(
+    void importFromOf(provider, chosen).then(
       (sync_from) => change(id, { sync_from }),
       () => undefined,
     );

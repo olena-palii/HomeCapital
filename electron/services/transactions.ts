@@ -437,6 +437,7 @@ export type StatementImportOptions = Omit<ImportOptions, 'columns'> & {
   account_id?: number;
   card_id?: number;
   file_name: string;
+  fetched?: boolean;
   period?: { from?: string; to?: string };
   format_id?: number;
   time_zone?: string;
@@ -783,6 +784,7 @@ export class TransactionService extends ConvertedService<
             ? this.statements.record({
                 file_name: options.file_name,
                 institution_id: institution.id,
+                fetched: options.fetched,
                 statements: [...new Set(readRows.map((row) => row.account_id))].map((accountId) => ({
                   account_id: accountId,
                   period,

@@ -76,6 +76,82 @@ describe('BankConnectionService connect', () => {
     ]);
   });
 
+  it('Import from is the day after the last day a statement of the account covers, when that is later than its last transaction', async () => {
+    const { services, bank } = setup();
+    const mono = addBank(services);
+    const black = addAccount(services, { institution_id: mono.id, account_number: '26001234' });
+    unwrap(
+      services.transactions.importStatement(
+        [
+          {
+            name: 'file',
+            rows: [
+              ['date', 'original_amount', 'original_currency', 'bank_description'],
+              ['2025-12-05', '-1', 'UAH', 'Coffee'],
+            ],
+            columns: {
+              date: 'date',
+              original_amount: 'original_amount',
+              original_currency: 'original_currency',
+              bank_description: 'bank_description',
+            },
+          },
+        ],
+        {
+          institution_id: mono.id,
+          account_id: black.id,
+          file_name: 'statement.csv',
+          period: { from: '2025-12-01', to: '2026-11-30' },
+        },
+      ),
+    );
+    bank.accounts = [bankAccount({ iban: null })];
+
+    const { accounts } = await draftOf(services);
+
+    expect(accounts[0]).toMatchObject({ suggested_account_id: black.id, suggested_from: '2026-12-01' });
+    expect(services.bankConnections.importFrom('monobank', black.id)).toBe('2026-12-01');
+    expect(services.bankConnections.importFrom('monobank', null)).toBe('2026-11-20');
+  });
+
+  it('Import from of an account without transactions and statements is 31 days ago', () => {
+    const { services } = setup();
+    const black = addAccount(services, { institution_id: addBank(services).id });
+
+    expect(services.bankConnections.importFrom('monobank', black.id)).toBe('2026-11-20');
+  });
+
+  it('Import from is the day after the last transaction of the account when it is later than its statements', () => {
+    const { services } = setup();
+    const mono = addBank(services);
+    const black = addAccount(services, { institution_id: mono.id });
+    const columns = {
+      date: 'date',
+      original_amount: 'original_amount',
+      original_currency: 'original_currency',
+      bank_description: 'bank_description',
+    };
+    const rows = [Object.keys(columns), ['2026-11-05', '-1', 'UAH', 'Coffee']];
+    unwrap(
+      services.transactions.importStatement([{ name: 'file', rows, columns }], {
+        institution_id: mono.id,
+        account_id: black.id,
+        file_name: 'statement.csv',
+      }),
+    );
+    unwrap(
+      services.transactions.create({
+        account_id: black.id,
+        date: '2026-12-10',
+        original_amount: -2,
+        original_currency: 'UAH',
+        bank_description: 'Tea',
+      }),
+    );
+
+    expect(services.bankConnections.importFrom('monobank', black.id)).toBe('2026-12-11');
+  });
+
   it('connect without an institution creates Monobank, and takes the stored one of that name', async () => {
     const created = setup();
     await connect(created.services);

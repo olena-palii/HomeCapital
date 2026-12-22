@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { bankProviders } from '@db';
 import type { BankProvider, ReadRepository, Repository, bankConnectionAccounts, bankConnections } from '@db';
-import type { transactions } from '@db';
+import type { statements, transactions } from '@db';
 import { log } from '@logger';
 import { problemOf, statementStepOf, syncWindows } from './bank-sync';
 import type { BankProblem, SyncWindow } from './bank-sync';
@@ -159,6 +159,7 @@ export class BankConnectionService {
     private readonly connections: Repository<BankConnectionDto, BankConnectionInsert>,
     private readonly links: Repository<BankAccountDto, BankAccountInsert>,
     private readonly storedTransactions: ReadRepository<typeof transactions.$inferSelect>,
+    private readonly storedStatements: ReadRepository<typeof statements.$inferSelect>,
     private readonly institutions: InstitutionService,
     private readonly accountService: AccountService,
     private readonly cards: CardService,
@@ -459,6 +460,7 @@ export class BankConnectionService {
           {
             institution_id: connection.institution_id,
             file_name: `${title} sync`,
+            fetched: true,
             period: { from: fromUtc(window.from, timeZone).date, to: fromUtc(window.to, timeZone).date },
             time_zone: timeZone,
             row_order: 'oldest-first',
@@ -612,22 +614,34 @@ export class BankConnectionService {
         iban: account.iban,
         last_fours,
         suggested_account_id: suggested?.id ?? null,
-        suggested_from: this.suggestedFrom(provider, suggested?.id),
+        suggested_from: this.importFrom(provider, suggested?.id ?? null),
       };
     });
   }
 
-  private suggestedFrom(provider: BankProvider, accountId: number | undefined): IsoDate {
-    if (accountId !== undefined) {
-      const [last] = this.storedTransactions.list({
-        filter: { account_id: accountId },
-        sort: [{ column: 'date', order: 'desc' }],
-        page: 1,
-        size: 1,
-      }).items;
-      if (last) return new Date(Date.parse(`${last.date}T00:00:00Z`) + DAY_SECONDS * 1000).toISOString().slice(0, 10);
-    }
-    return this.firstSyncFrom(provider);
+  importFrom(provider: BankProvider, accountId: number | null): IsoDate {
+    if (accountId === null) return this.firstSyncFrom(provider);
+    const latest = { page: 1, size: 1 };
+    const account = { account_id: accountId };
+    const endOf = (origin: 'imported' | 'fetched') =>
+      this.storedStatements.list({
+        ...latest,
+        filter: { ...account, origin },
+        sort: [{ column: 'period_to', order: 'desc' }],
+      }).items[0]?.period_to;
+    const [transaction] = this.storedTransactions.list({
+      ...latest,
+      filter: account,
+      sort: [{ column: 'date', order: 'desc' }],
+    }).items;
+    const [ofFiles, ofSyncs, written] = [endOf('imported'), endOf('fetched'), transaction?.date];
+    const notBefore = (day: string, ...others: (string | undefined)[]) =>
+      others.every((other) => other === undefined || day >= other);
+    const dayAfter = (day: string) =>
+      new Date(Date.parse(`${day}T00:00:00Z`) + DAY_SECONDS * 1000).toISOString().slice(0, 10);
+    if (ofFiles !== undefined && notBefore(ofFiles, ofSyncs, written)) return dayAfter(ofFiles);
+    if (ofSyncs !== undefined && notBefore(ofSyncs, written)) return ofSyncs;
+    return written === undefined ? this.firstSyncFrom(provider) : dayAfter(written);
   }
 
   private firstSyncFrom(provider: BankProvider): IsoDate {
