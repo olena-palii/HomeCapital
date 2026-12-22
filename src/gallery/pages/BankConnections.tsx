@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Button } from '../../components/base';
 import { BankAccountsDialog, BankConnectionsPage, BankTokenDialog, ConnectBankDialog } from '../../components/settings';
 import type { BankConnectionsProps } from '../../components/settings';
-import { accounts, banksWith, card, institutions, links } from './gallery-banks';
+import { accounts, banksWith, card, institutions, links, unreadCard, wiseCard } from './gallery-banks';
 
 const states: { name: string; props: BankConnectionsProps }[] = [
   { name: 'Connected', props: banksWith([card]) },
@@ -11,6 +11,8 @@ const states: { name: string; props: BankConnectionsProps }[] = [
     props: banksWith([{ ...card, syncing: { account: 'black UAH •• 1234', from: '2026-11-01', to: '2026-12-02' } }]),
   },
   { name: 'Problem', props: banksWith([{ ...card, problem: { kind: 'token-refused', retry_at: null } }]) },
+  { name: 'Wise', props: banksWith([wiseCard]) },
+  { name: 'Unread operations', props: banksWith([unreadCard]) },
   { name: 'Demo open', props: banksWith([], 'demo') },
   { name: 'No encryption', props: banksWith([], 'no-encryption') },
 ];

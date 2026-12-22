@@ -13,6 +13,7 @@ export const bankConnections = baseTable('bank_connections', {
   client_name: text('client_name').notNull(),
   last_sync_at: integer('last_sync_at'),
   last_sync_written: integer('last_sync_written'),
+  last_sync_unread: integer('last_sync_unread').notNull().default(0),
   problem_kind: text('problem_kind', { enum: bankProblemKinds }),
   retry_at: integer('retry_at'),
 });

@@ -209,4 +209,32 @@ describe('BankConnectionService connect', () => {
     expect(bank.reads).toHaveLength(0);
     await idle(services);
   });
+
+  it('a new account of a multi bank account is created without a currency, named after the label', async () => {
+    const { services } = setup();
+
+    await connect(services, [mapping({ provider_account_id: '1001', account_id: 'new' })], 'wise');
+
+    expect(services.accounts.choices().find((account) => account.name === 'Personal')).toMatchObject({
+      institution_id: connectionOf(services).institution_id,
+      currency: null,
+    });
+    expect(connectionOf(services)).toMatchObject({ provider: 'wise', institution_name: 'Wise', accounts_synced: 1 });
+  });
+
+  it('the suggested account of a multi bank account is the only account without a currency of the institution named Wise, and none when there are several', async () => {
+    const { services } = setup();
+    const wiseBank = addBank(services, 'Wise');
+    const mono = addBank(services, 'Monobank');
+    addAccount(services, { institution_id: wiseBank.id, name: 'Euro', currency: 'EUR' });
+    addAccount(services, { institution_id: mono.id, name: 'Elsewhere', currency: null });
+    const personal = addAccount(services, { institution_id: wiseBank.id, name: 'Personal', currency: null });
+
+    const one = await draftOf(services, 'token-1', 'wise');
+    expect(one.accounts[0].suggested_account_id).toBe(personal.id);
+
+    addAccount(services, { institution_id: wiseBank.id, name: 'Second', currency: null });
+    const several = await draftOf(services, 'token-1', 'wise');
+    expect(several.accounts[0].suggested_account_id).toBeNull();
+  });
 });

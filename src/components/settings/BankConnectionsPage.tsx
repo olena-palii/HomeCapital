@@ -7,7 +7,7 @@ import type { BankAppAccount, BankMapping } from './bank-mapping';
 import { BankTokenDialog } from './BankTokenDialog';
 import { ConnectBankDialog } from './ConnectBankDialog';
 import type { BankCheckOutcome, BankChoice } from './ConnectBankDialog';
-import { stateText, summaryText } from './bank-texts';
+import { stateText, summaryText, unreadText } from './bank-texts';
 import type { BankConnectionView, BankProviderId } from './bank-texts';
 
 export type BankCardView = BankConnectionView & { institution_id: number };
@@ -182,6 +182,7 @@ function ConnectionCard({
         </div>
       )}
       {status.kind === 'problem' && <MessageBox kind="warning">{status.text}</MessageBox>}
+      {card.unread > 0 && <MessageBox kind="warning">{unreadText(card.unread)}</MessageBox>}
       <div className="flex justify-end gap-2">
         <Button variant="secondary" icon={RefreshCw} disabled={cannotSync} onClick={onSync}>
           Sync

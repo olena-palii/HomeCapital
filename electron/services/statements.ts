@@ -208,6 +208,18 @@ export class StatementService extends ReadService<StatementDto, StatementInsert,
     return [...new Set(writes.map((write) => write.transaction_id))];
   }
 
+  writtenByFiles(transactionIds: number[]): Set<number> {
+    if (transactionIds.length === 0) return new Set();
+    const fileStatements = new Set(this.repository.find({ origin: 'imported' }).map((statement) => statement.id));
+    const writes = this.writes.export({
+      selection: { oneOf: [{ column: 'transaction_id', values: transactionIds }] },
+      sort: [],
+    });
+    return new Set(
+      writes.filter((write) => fileStatements.has(write.statement_id)).map((write) => write.transaction_id),
+    );
+  }
+
   createdBy(statementId: number): number[] {
     return this.writes.find({ statement_id: statementId, operation: 'created' }).map((write) => write.transaction_id);
   }

@@ -1,5 +1,5 @@
 import { DateField, MessageBox, Select } from '../base';
-import { DO_NOT_SYNC, NEW_ACCOUNT, accountsFor, ibanNoteOf } from './bank-mapping';
+import { DO_NOT_SYNC, NEW_ACCOUNT, accountsFor, ibanNoteOf, isUnsupported } from './bank-mapping';
 import type { BankAppAccount, BankOffer, BankRowValue } from './bank-mapping';
 
 export type BankAccountMappingFormProps = {
@@ -23,7 +23,7 @@ export function BankAccountMappingForm({
     <ul className="divide-y divide-border rounded-lg border border-border">
       {offers.map((offer) => {
         const id = offer.provider_account_id;
-        const unsupported = offer.currency === null;
+        const unsupported = isUnsupported(offer);
         const value = values[id];
         const options = [
           ...accountsFor(accounts, institutionId, offer.currency).map((account) => ({

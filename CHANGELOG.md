@@ -5,6 +5,19 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.8.0] - 2026-12-22 - Wise Connection
+
+### Added
+
+- Wise as the second bank of Bank API, read from the activities of a profile with a personal token.
+- Card line that says how many operations the last sync could not read.
+- A Wise payment taken from several balances is stored with its whole amount until a statement file gives the amount of each.
+
+### Changed
+
+- A bank sync leaves a transaction a statement file has written as it is, except its status.
+- A row whose operation id is stored and whose time is a second apart is no longer a change.
+
 ## [1.7.0] - 2026-12-22 - Claude MCP Batch Update
 
 ### Added

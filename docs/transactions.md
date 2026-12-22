@@ -219,6 +219,16 @@ to date when the institution changed it.
       are a duplicate; another status, values the stored transaction lacks, or both are written and counted as
       updated; any other change writes the values that differ and is counted as changed. Only changed rows are
       offered as the table of changed rows.
+- [ ] A row with an operation id whose time is at most 1 second from the stored time, on the same date, has the same
+      time: the stored time stays, and the difference alone makes the row neither updated nor changed. A time 2
+      seconds apart is a change and is written.
+- [ ] A row of a [bank sync](bank-connections.md#sync) whose stored transaction a statement of a file has written is a
+      duplicate, and only a status that differs is written and counted as updated: the amount, the description, and
+      every other value of the file stay. A sync over a transaction only a sync wrote follows the rules above.
+- [ ] A file imported over rows of a sync follows the rules above: the amount of a synced conversion or transfer
+      changes to the one of the file, the row of the fee is added, the category and the rate are filled, and nothing
+      is stored twice. An approved transaction the file only fills stays approved when the rules give it the same
+      result.
 - [ ] Only the values a row gives are compared and written: a file with fewer columns erases no stored value.
 - [ ] Two rows of one file with the same operation id, account, and currency are counted as rows without an id, and
       so is a row whose operation id, account, and currency several stored transactions share.

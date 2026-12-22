@@ -40,7 +40,7 @@ describe('Bank connections page of the gallery', () => {
   it('the gallery shows the page in its states and the dialogs', async () => {
     const screen = await render(<Gallery initialPage="dialogs/bank-connections" />);
 
-    for (const name of ['Connected', 'Syncing', 'Problem', 'Demo open', 'No encryption'])
+    for (const name of ['Connected', 'Syncing', 'Problem', 'Wise', 'Unread operations', 'Demo open', 'No encryption'])
       await expect.element(screen.getByRole('region', { name })).toBeVisible();
     await screen.getByRole('button', { name: 'Open connect dialog' }).click();
     await expect.element(screen.getByRole('dialog', { name: 'Connect a bank' })).toBeVisible();

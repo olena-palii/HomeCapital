@@ -33,7 +33,7 @@ most once an hour, and do not go through this queue.
 - [ ] Requests to different sources do not wait for each other.
 - [ ] A feature can set the shortest time between two requests of one owner, such as a token of a bank. The requests
       to Monobank of one token are 61 seconds apart, and while one waits, the other requests to Monobank wait
-      behind it.
+      behind it. Requests to Wise of one token are one second apart.
 - [ ] A feature can cancel a request that waits for its turn: it is not sent. A request under a cooldown is refused
       without waiting for the turn of its owner.
 - [ ] Identical requests made while one is already waiting or running

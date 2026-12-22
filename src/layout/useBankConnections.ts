@@ -18,6 +18,7 @@ export function useBankConnections(): BankConnectionsProps {
   const [loaded, setLoaded] = useState<Loaded>({ state: null, institutions: [], accounts: [] });
   const [refusal, setRefusal] = useState<string | null>(null);
   const latest = useRef(0);
+  const drafts = useRef(new Map<string, BankProvider>());
 
   const load = useCallback(() => {
     const request = ++latest.current;
@@ -59,11 +60,13 @@ export function useBankConnections(): BankConnectionsProps {
     onSync: (id) => show(window.api.bankConnections.sync(id), providerOf(id)),
     onCheck: async (provider, token) => {
       const result = await window.api.bankConnections.check(provider, token);
+      if (result.ok) drafts.current.set(result.data.draft, provider);
       return result.ok
         ? { ok: true, draft: result.data }
         : { ok: false, refusal: refusalOf(result, provider) as string };
     },
-    onConnect: (draft, choice) => answer(window.api.bankConnections.connect(draft, choice), 'monobank'),
+    onConnect: (draft, choice) =>
+      answer(window.api.bankConnections.connect(draft, choice), drafts.current.get(draft) ?? 'monobank'),
     onLoadAccounts: (id) => window.api.bankConnections.accounts(id),
     onUpdateAccounts: (id, mappings) => answer(window.api.bankConnections.updateAccounts(id, mappings), providerOf(id)),
     onChangeToken: (id, token) => answer(window.api.bankConnections.changeToken(id, token), providerOf(id)),

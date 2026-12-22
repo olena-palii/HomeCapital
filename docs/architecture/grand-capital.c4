@@ -115,6 +115,10 @@ model {
     description 'The accounts and operations of a client, by the personal token of the user'
   }
 
+  wise = external 'Wise API' {
+    description 'The profiles and activities of a client, by the personal token of the user'
+  }
+
   claude = external 'Claude Desktop' {
     description 'Reads the data of the user and changes rules and formats through the MCP proxy, as the user allows in Settings'
   }
@@ -473,6 +477,7 @@ model {
   app.main.clients -[runtime]-> frankfurter 'HTTPS'
   app.main.clients -[runtime]-> yahoo 'HTTPS'
   app.main.clients -[runtime]-> monobank 'HTTPS'
+  app.main.clients -[runtime]-> wise 'HTTPS'
   app.main.secrets -[runtime]-> app.secretsData 'reads and writes'
 
   // Type-only imports across the process boundary (allowed: import type from @ipc and @services)
@@ -489,7 +494,7 @@ views {
   view index {
     title 'Containers'
     description 'The three pieces of code of the app, its data file, and the online sources it calls.'
-    include user, frankfurter, yahoo, monobank, githubReleases, claude, app.*,
+    include user, frankfurter, yahoo, monobank, wise, githubReleases, claude, app.*,
       app.preload -> app.renderer with {
         title 'the events'
       },
@@ -509,7 +514,7 @@ views {
         title 'client interfaces'
       }
     exclude app.main.entry, app.main.logger, app.renderer, app.preload, app.proxy, app.data, app.demoData,
-      app.settings, app.secretsData, app.backupFolder, frankfurter, yahoo, monobank, githubReleases, claude
+      app.settings, app.secretsData, app.backupFolder, frankfurter, yahoo, monobank, wise, githubReleases, claude
     autoLayout TopBottom
   }
 
@@ -518,7 +523,7 @@ views {
     description 'What crosses the edge of the main process: the data file and the demo, the settings and the backup folder, the preload, and the online sources.'
     include app.main.ipc, app.main.clients, app.main.db, app.main.backups, app.main.updates, app.main.demo, app.main.mcp,
       app.main.secrets, app.preload, app.proxy, app.data, app.demoData, app.settings, app.secretsData, app.backupFolder,
-      frankfurter, yahoo, monobank, githubReleases, claude,
+      frankfurter, yahoo, monobank, wise, githubReleases, claude,
       app.preload -> app.main.ipc with {
         title 'ipcRenderer.invoke service:method'
         color ash
@@ -611,7 +616,7 @@ views {
   view everything {
     title 'Everything'
     description 'Every box and every arrow of the model, for reference: open it in the interactive viewer and follow one box at a time.'
-    include user, frankfurter, yahoo, monobank, githubReleases, claude, app.preload, app.proxy, app.data, app.demoData,
+    include user, frankfurter, yahoo, monobank, wise, githubReleases, claude, app.preload, app.proxy, app.data, app.demoData,
       app.settings, app.secretsData, app.backupFolder, app.renderer.*, app.main.*,
       app.main.services.*
     autoLayout TopBottom 160 80
