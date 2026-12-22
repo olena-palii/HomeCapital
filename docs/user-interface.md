@@ -2142,11 +2142,11 @@ The statement files imported on Transactions, one row per file ([Statements](sta
 
 **Columns**: Imported (the [time](#14-value-formats) of the import), File Name, Institution, Accounts (the account of a file with one account, as `Fio - Main CZK 47••••3344`, or "3 accounts"), Period From and Period To (the earliest start and the latest end of its accounts), Created, Updated, and Changed (the counts of transactions, plain numbers in Numeric style).
 
-**Filters**: Institutions (multi-select with search). The account and the transaction set by the related records of Accounts and Transactions, and the imports set by Statements of Balance Check, have no control ([Details Panel](#details-panel)).
+**Filters**: Institutions (multi-select with search), Show Empty Statements (toggle group `No / Yes`, single choice; No leaves out the statements that created, updated, and changed nothing), Show Bank Syncs (toggle group `No / Yes`, single choice; No leaves out the statements of bank syncs). The account and the transaction set by the related records of Accounts and Transactions, and the imports set by Statements of Balance Check, have no control ([Details Panel](#details-panel)).
 
 **Search** looks at the file name.
 
-**Details panel**: the columns; Related records: the transactions once per operation, "3 transactions created", each opening Transactions filtered by the statement and the operation. Then the section **Accounts**: per account of the file its name, its period (`2026-03-01 - 2026-03-31`, Numeric Caption, `text-muted`), its counts ("2 created, 0 updated, 1 changed", Caption, `text-muted`), and a Secondary **Edit period** button (`CalendarRange`).
+**Details panel**: the columns; Related records: the transactions once per operation, "3 transactions created", each opening Transactions filtered by the statement and the operation. Then the section **Accounts**: per account of the file its name, its period (`2026-03-01 - 2026-03-31`, Numeric Caption, `text-muted`), its counts ("2 created, 0 updated, 1 changed", Caption, `text-muted`), and a Secondary **Edit period** button (`CalendarRange`), which a statement of a bank sync does not have.
 
 **Edit Period** dialog: a `text-muted` line naming the account, Statement From and Statement To (date fields, required, in one row), **Cancel** and **Save**. A rejected period stays in the dialog as an error message: "Statement To must not be before Statement From", "Period must include every transaction the statement created". After a save the row and the accounts show the new period.
 

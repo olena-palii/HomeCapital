@@ -64,6 +64,20 @@ describe('StatementImportService.updatePeriod', () => {
     unwrap(services.statementImports.updatePeriod(statementId, { from: '2026-03-20', to: '2026-03-31' }));
   });
 
+  it('keeps the period of a bank sync, whose days tell where the next sync starts', () => {
+    const { services, mono, black } = setup();
+    const importId = importInto(services, mono.id, black.id, [HEADER, row()], {
+      fetched: true,
+      period: { from: '2026-03-04', to: '2026-03-11' },
+    }).statement_import_id as number;
+    const [statement] = services.statementImports.get(importId)?.statements ?? [];
+    const result = services.statementImports.updatePeriod(statement.id, { from: '2026-03-04', to: '2026-03-31' });
+    expect(result.ok ? 'ok' : result.issues).toEqual([
+      { field: 'period', message: 'The period of a bank sync cannot be changed' },
+    ]);
+    expect(periodsOf(services, importId)).toEqual([['2026-03-04', '2026-03-11']]);
+  });
+
   it('rejects a period that ends before it starts', () => {
     const { services, mono, black } = setup();
     const { statementId } = importOneRowOfBlackForMarch(services, { mono: mono.id, black: black.id });

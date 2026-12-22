@@ -80,18 +80,26 @@ files. A bank is connected with the personal API token of the user. Monobank is 
 **Rules.**
 
 - [ ] A sync is imported as a [statement](statements.md) named `Monobank sync`, one for each account and each stretch
-      of at most 31 days that has operations. It follows the rules of a
+      of at most 31 days it read, also when the stretch had no operations: the statement then has its period and no
+      transactions. It follows the rules of a
       [statement import](transactions.md#statement-import): an operation already stored is not stored again, the
       [classification rules](classification-rules.md) propose and approve as for a file, and deleting the statement
       undoes it.
-- [ ] A first sync reads from Import from. A later one reads again the 7 days before the point reached, so an operation
-      that was pending, or appeared late, is picked up. It never reads days before Import from.
-- [ ] An Import from or an account changed during a sync is not overwritten by that sync: the next one reads from
-      the new Import from.
+- [ ] The statements of the syncs of an account are the only record of what was read. A sync starts at the first day
+      from Import from on that no such statement covers, and reads to the end of yesterday. Nothing else remembers
+      the point reached.
+- [ ] Today is not read: its operations come with the sync of the next day, so a statement of a sync holds whole
+      days only. A sync on a day whose yesterday is covered reads no operations and records no statement.
+- [ ] It reads again the last day covered before that and the 7 days before it, so an operation that was pending,
+      or appeared late, is picked up. It never reads days before Import from.
+- [ ] An Import from or an account changed during a sync is not followed by that sync: the next one reads from the
+      new Import from.
 - [ ] Dates and times are those of Kyiv.
 - [ ] A sync that stops keeps what it has imported, and the next one goes on from there.
-- [ ] Operations removed by deleting a synced statement come back only when a later sync reads their days again:
-      within the 7 days above, or after Import from is changed.
+- [ ] Deleting a statement of a sync takes back a sync that went wrong. Its days are read again by the next sync,
+      with every day after them, only when no other statement of a sync covers them: syncs read 7 days again, so the
+      days of an older statement are mostly covered by the next ones, and a transaction deleted with it does not
+      come back.
 - [ ] An account the bank added after the connection appears in Account mapping, not synced.
 
 | The card says                                            | When                                              |
@@ -120,7 +128,8 @@ files. A bank is connected with the personal API token of the user. Monobank is 
 **Rules.**
 
 - [ ] The accounts offered and the refusals are those of [Connect a bank](#connect-a-bank).
-- [ ] A changed account or Import from is read again from Import from by the next sync.
+- [ ] The next sync reads the days from the new Import from on that the statements of the syncs of the chosen account
+      do not cover.
 - [ ] Do not sync keeps the transactions already imported.
 
 ---

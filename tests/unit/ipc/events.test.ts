@@ -173,12 +173,13 @@ describe('forwardEvents', () => {
 
 describe('forwardEvents of bank connections', () => {
   it('sends bank-sync-changed for a change of a connection, and data-changed for a written transaction', async () => {
-    const { services, bank } = setupBank();
+    const { services, bank, clock } = setupBank();
     const sent: string[] = [];
     forwardEvents(services, (channel) => sent.push(channel));
     await connectBank(services);
     expect(sent).toContain('bank-sync-changed');
     expect(sent).not.toContain('data-changed');
+    clock.now = new Date('2026-12-22T12:00:00Z');
     bank.operationsOf = () => [bankOperation({ time: bankSeconds('2026-12-18T10:00:00Z') })];
     sent.length = 0;
 

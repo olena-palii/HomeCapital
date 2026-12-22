@@ -372,6 +372,13 @@
       "when": 1797887836437,
       "tag": "0052_bank_connections",
       "breakpoints": true
+    },
+    {
+      "idx": 53,
+      "version": "6",
+      "when": 1797900261356,
+      "tag": "0053_bank_sync_from_statements",
+      "breakpoints": true
     }
   ]
 }

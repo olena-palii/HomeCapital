@@ -1,0 +1,1 @@
+ALTER TABLE `bank_connection_accounts` DROP COLUMN `synced_to`;

@@ -19,7 +19,7 @@ import type {
   TransactionOrder,
   statementImportsView,
 } from '@db';
-import { statementOperations } from '@db';
+import { origins, statementOperations } from '@db';
 import {
   DEFAULT_DATE_FORMAT,
   DateField,
@@ -54,6 +54,8 @@ export type StatementImportFilters = {
   period?: { from: string; to: string };
   account_id?: number[];
   transaction_id?: number[];
+  empty?: boolean;
+  synced?: boolean;
 };
 
 type StatementImportList = ImportService<StatementImportViewRow, never, Fields>['list'];
@@ -96,11 +98,16 @@ function stillHoldsWritten(value: unknown, written: unknown): boolean {
   return (value ?? null) === (written ?? null);
 }
 
+export const errorPeriodOfSync = 'The period of a bank sync cannot be changed';
 export const errorPeriodCreated = 'Period must include every transaction the statement created';
 
 export const errorUndo = (reason: string) => `The statements cannot be deleted: ${reason}`;
 
 const NO_MATCH_IDS = [0];
+
+const WRITE_COUNTS = ['created', 'updated', 'changed'] as const;
+
+const ORIGINS_OF_FILES = origins.filter((origin) => origin !== 'fetched');
 
 const fields = (now: () => Date) =>
   ({
@@ -243,6 +250,7 @@ export class StatementImportService extends ImportService<StatementImportViewRow
   updatePeriod(statementId: number, period: StatementPeriod): Result<StatementImportDetails> {
     const statement = this.statements.get(statementId);
     if (!statement) return { ok: false, issues: [{ message: errorNotFound(statementId) }] };
+    if (statement.origin === 'fetched') return { ok: false, issues: [{ field: 'period', message: errorPeriodOfSync }] };
     const dates = [period.from, period.to];
     if (dates.some((date) => readDate(date, DEFAULT_DATE_FORMAT) !== date))
       return {
@@ -375,6 +383,8 @@ export class StatementImportService extends ImportService<StatementImportViewRow
       import_id: importIds,
       account_id: accountIds,
       transaction_id: transactionIds,
+      empty,
+      synced,
       ...own
     } = filter ?? {};
     const options = super.toRepoFilter(own);
@@ -387,7 +397,18 @@ export class StatementImportService extends ImportService<StatementImportViewRow
       const ids = this.statements.importIdsOf({ accountIds, transactionIds });
       oneOf.push({ column: 'id', values: ids.length > 0 ? ids : NO_MATCH_IDS });
     }
-    return { ...options, ranges: ranges.length > 0 ? ranges : undefined, oneOf: oneOf.length > 0 ? oneOf : undefined };
+    if (synced === false) oneOf.push({ column: 'origin', values: ORIGINS_OF_FILES });
+    const filled = WRITE_COUNTS.map((column) => ({ ranges: [{ column, gte: 1 }] }));
+    const anyOf = empty === false ? [...(options.anyOf ?? []), filled] : options.anyOf;
+    const emptyOnly = empty === true ? Object.fromEntries(WRITE_COUNTS.map((column) => [column, 0])) : {};
+    const syncedOnly = synced === true ? { origin: 'fetched' as const } : {};
+    return {
+      ...options,
+      filter: { ...options.filter, ...emptyOnly, ...syncedOnly },
+      anyOf,
+      ranges: ranges.length > 0 ? ranges : undefined,
+      oneOf: oneOf.length > 0 ? oneOf : undefined,
+    };
   }
 
   private withAccount<R extends StatementImportViewRow>(rows: R[]): (R & { account: string | null })[] {

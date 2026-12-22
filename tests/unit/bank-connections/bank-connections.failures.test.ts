@@ -18,7 +18,7 @@ import {
 const inWindow = (from: number) => operation({ id: `op-${from}`, time: from + 100, description: `at ${from}` });
 
 describe('BankConnectionService failures', () => {
-  it('a failure in the third window keeps the transactions and synced_to of the first two, and the next sync goes on from there', async () => {
+  it('a failure in the third window keeps the transactions and the statements of the first two, and the next sync goes on from there', async () => {
     const { services, bank } = setup();
     let fail = true;
     bank.operationsOf = ({ from }) => {
@@ -31,11 +31,11 @@ describe('BankConnectionService failures', () => {
     expect(transactionsOf(services)).toHaveLength(2);
     expect(connectionOf(services)).toMatchObject({ problem: { kind: 'bank-error' }, last_sync_at: null });
 
-    const thirdFrom = bank.reads[2].from;
+    expect(services.statementImports.list({}).items).toHaveLength(2);
     fail = false;
     bank.reads = [];
     await syncAgain(services);
-    expect(bank.reads[0].from).toBe(thirdFrom - 7 * 86_400);
+    expect(bank.reads[0].from).toBe(secondsOf('2026-11-24T22:00:00Z'));
     expect(connectionOf(services).problem).toBeNull();
   });
 

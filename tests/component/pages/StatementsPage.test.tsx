@@ -285,6 +285,17 @@ describe('Statements page', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
+  it('a statement of a bank sync has no Edit period', async () => {
+    const synced = statement(1, { origin: 'fetched' });
+    installApi({
+      statementImports: { list: listOf([synced]), get: () => Promise.resolve(detailsOfTwoAccounts(synced)) },
+    });
+    const screen = await render(page());
+    const panel = await openDetailsOfMarchCsv(screen);
+    await expect.element(panel.getByText('2 created, 0 updated, 1 changed')).toBeVisible();
+    expect(panel.getByRole('button', { name: 'Edit period' }).elements()).toHaveLength(0);
+  });
+
   it('Edit period of an account saves the new period, and shows the issue of a rejected one', async () => {
     const updatePeriod = vi
       .fn<Api['statementImports']['updatePeriod']>()
@@ -434,6 +445,33 @@ describe('Statements page', () => {
       .toBeVisible();
   });
 
+  it('statements that wrote nothing are left out until Show Empty Statements is Yes', async () => {
+    const list = listOf([statement(1)]);
+    installApi({ statementImports: { list } });
+    const screen = await render(page());
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ empty: false });
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Show Empty Statements' }).getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('empty');
+    await expect.element(screen.getByRole('button', { name: 'Filters, changed' })).toBeVisible();
+  });
+
+  it('statements of bank syncs are left out until Show Bank Syncs is Yes', async () => {
+    const list = listOf([statement(1)]);
+    installApi({ statementImports: { list } });
+    const screen = await render(page());
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ synced: false });
+
+    await screen.getByRole('button', { name: 'Filters' }).click();
+    await screen.getByRole('group', { name: 'Show Bank Syncs' }).getByRole('radio', { name: 'Yes' }).click();
+
+    await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('synced');
+    await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ empty: false });
+    await expect.element(screen.getByRole('button', { name: 'Filters, changed' })).toBeVisible();
+  });
+
   it('a filter set by a link is shown and is cleared by Clear filters', async () => {
     const list = listOf([]);
     installApi({ statementImports: { list } });
@@ -455,6 +493,7 @@ describe('Statements page', () => {
       <PageLinksContext value={{ open: vi.fn(), filters: { import_id: ['2', '5'] } }}>{page()}</PageLinksContext>,
     );
     await expect.poll(() => list.mock.lastCall?.[0]).toMatchObject({ import_id: [2, 5] });
+    expect(list.mock.lastCall?.[0]).not.toHaveProperty('empty');
 
     await (await shown(screen.getByRole('button', { name: 'Clear search and filters' }))).click();
     await expect.poll(() => list.mock.lastCall?.[0]).not.toHaveProperty('import_id');
