@@ -100,6 +100,14 @@ function withEveryFormatKey() {
           amount_includes_commission: true,
           commission_paid_by: 'other-side',
         },
+        {
+          name: 'Trades',
+          filters: [],
+          columns: { Date: 'date' },
+          fixed: {},
+          sign: 'invert',
+          calculated: { original_amount: { multiply: ['Amount', 'Fee'], divide: 'Fee' } },
+        },
       ],
       time_zone: 'Europe/Prague',
       row_order: 'newest-first',
@@ -151,7 +159,8 @@ describe('McpTools: describe_statement_formats_file', () => {
     };
 
     const byFile = (key: string) => key === 'columns' || key === 'fixed';
-    expect([...keysOf(exported, byFile)].filter((key) => !(key in guide.keys))).toEqual([]);
+    const described = (key: string) => key in guide.keys || key in guide.step_fields;
+    expect([...keysOf(exported, byFile)].filter((key) => !described(key))).toEqual([]);
     const fields = steps.flatMap((step) => [...Object.values(step.columns), ...Object.keys(step.fixed)]);
     expect(fields.filter((field) => !(field in guide.step_fields))).toEqual([]);
   });

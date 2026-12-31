@@ -383,7 +383,11 @@ export function FormatEditor({
 function stepIssues(held: Held, fields: WizardField[]): string[] {
   const required = fields.filter((field) => field.required && !field.institution);
   return held.steps.flatMap((step) => {
-    const given = new Set([...Object.values(step.columns), ...Object.keys(step.fixed)]);
+    const given = new Set([
+      ...Object.values(step.columns),
+      ...Object.keys(step.fixed),
+      ...Object.keys(step.calculated ?? {}),
+    ]);
     return required
       .filter((field) => !given.has(field.key))
       .map((field) => `Step "${step.name}" maps no ${field.label.toLowerCase()}`);

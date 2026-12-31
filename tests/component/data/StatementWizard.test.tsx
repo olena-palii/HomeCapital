@@ -1462,7 +1462,7 @@ describe('StatementWizard: amount includes commission', () => {
     await expect.element(operations.getByRole('cell', { name: '-1010.00' })).not.toBeInTheDocument();
     await expect.element(dialog.getByRole('region', { name: 'Fees' }).getByText(note)).not.toBeInTheDocument();
     expect(previewAmounts).toHaveBeenCalledTimes(1);
-    expect(previewAmounts.mock.calls[0]).toEqual([expect.objectContaining({ name: 'Operations' })]);
+    expect(previewAmounts.mock.calls[0]).toEqual([expect.objectContaining({ name: 'Operations' }), 'sum']);
     await dialog.getByRole('button', { name: 'Import' }).click();
     await expect.poll(() => onImport.mock.calls.length).toBe(1);
     const [steps] = onImport.mock.calls[0] as unknown as Parameters<StatementWizardProps['onImport']>;

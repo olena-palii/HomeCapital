@@ -53,7 +53,7 @@ numbers, or column names by hand first.
       thousands may also be a no-break space. A number without a
       thousands separator is read in a file whose other numbers have one:
       `25000` next to `1 234,5`. A leading minus (`-` or `−`)
-      makes a number negative; a field that does not take negative numbers
+      makes a number negative, and an exponent is read in every format (`-4.2E-7`); a field that does not take negative numbers
       then rejects the row with its own reason.
 - [ ] The format that reads the most values wins, but only if it reads more
       than half of them; otherwise dates are read as `YYYY-MM-DD` and

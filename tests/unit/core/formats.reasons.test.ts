@@ -26,6 +26,13 @@ describe('formats reasons', () => {
     expect(readNumber('1\u202F234,5', NUMBER_FORMATS[3])).toBe(1234.5);
   });
 
+  it('a number may end with an exponent, which a file writes for a tiny number', () => {
+    expect(readNumber('-4.2E-7', NUMBER_FORMATS[0])).toBe(-4.2e-7);
+    expect(readNumber('1,5e+3', NUMBER_FORMATS[2])).toBe(1500);
+    expect(readNumber('5E', NUMBER_FORMATS[0])).toBe(undefined);
+    expect(readNumber('E5', NUMBER_FORMATS[0])).toBe(undefined);
+  });
+
   it('grouped digits are groups of exactly 3 after the first 1-3, or not grouped at all', () => {
     expect(readNumber('1,234,567.5', NUMBER_FORMATS[1])).toBe(1234567.5);
     expect(readNumber('1234567.5', NUMBER_FORMATS[1])).toBe(1234567.5);

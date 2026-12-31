@@ -7,6 +7,8 @@ export { distinctValues, signedRow, VALUE_CHOICE_LIMIT } from './filter';
 export type { AmountSign, ColumnFilter } from './filter';
 export { applyFormat, columnIndex, fittingFormats, stepCounts } from './format';
 export type {
+  Calculation,
+  Calculations,
   CommissionPayer,
   FormatFilter,
   FormatKeys,

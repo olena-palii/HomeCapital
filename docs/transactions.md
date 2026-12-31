@@ -172,6 +172,42 @@ account can be checked against what the institution says, and browse them in one
       `Step "Card": Commission paid by must be This account or The other side`.
 - [ ] A formats file keeps that the amount of a step includes the commission, and writes it only on such a step; who
       paid it is written only when it is the other side.
+- [ ] A step may calculate its amount, its commission, or both from columns of the row, for a file that has no column
+      with them: one or more columns multiplied, and the product divided by one more column when the step names it.
+
+      | Row of a statement in USD                                        | Calculation                                  | Sign rule | Result      |
+      | ---------------------------------------------------------------- | -------------------------------------------- | --------- | ----------- |
+      | 1000 EUR bought at `1.10` USD                                    | Quantity × Price                             | Invert    | `-1100` USD |
+      | 50 shares bought at `10` EUR                                     | Quantity × Price                             | Invert    | `-500` EUR  |
+      | its commission of `-3.27` USD, with a gross amount of `-545` USD | Quantity × Price × Commission ÷ Gross Amount | Invert    | `-3` EUR    |
+
+- [ ] A calculated amount follows the rules of a mapped one: the sign rule takes rows by its sign and changes it, and a
+      commission the step says it includes is taken out after that. A calculated commission has no sign rule.
+- [ ] The columns of a calculation stay free: each may also be mapped to a field, read by the other calculation, or
+      used by a filter. So a step may read quantities for the amount only, without reading trades.
+- [ ] A calculation gives a number only: the step still maps or sets the currency.
+- [ ] The columns are read in one number format, recognised from all the columns the amount is calculated from. A
+      calculated amount is kept to 8 decimals and not rounded to cents, so the sum of small operations agrees with the
+      institution.
+- [ ] A row whose amount or commission cannot be calculated fails with the column that stops it:
+
+      | Cell                           | Reason                                                    |
+      | ------------------------------ | --------------------------------------------------------- |
+      | blank or a dash                | `Amount cannot be calculated: Price is blank`             |
+      | not a number                   | `Amount cannot be calculated: Price is not a number: ten` |
+      | `0` in the column to divide by | `Commission cannot be calculated: Gross Amount is 0`      |
+
+- [ ] A `0` among the multiplied columns gives `0`. A blank one of a calculated commission gives no commission, as a
+      blank cell of a mapped commission does.
+- [ ] The commission kept on an operation is not in the [balance](balances.md). A file that has it in the row of the
+      operation gives it a step of its own, with the same calculation as its amount; Commission of transaction then
+      matches the two exactly, as they are equal and in one currency.
+- [ ] A format is refused when a step calculates another field
+      (`Step "Buy": only the amount and the commission can be calculated`), names no column to multiply
+      (`Step "Buy": a calculated amount needs a column to multiply`), or calculates a field it also maps or sets
+      (`Step "Buy": the amount is both calculated and mapped`).
+- [ ] A formats file keeps the calculations of a step, and writes them only on a step that has one. A format without
+      them reads as before.
 - [ ] The asset, quantity, and price are read from the file of any institution.
 - [ ] A step that maps the column of quantities reads trades, and each of its rows needs a quantity and an asset:
 

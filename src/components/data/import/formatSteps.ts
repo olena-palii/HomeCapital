@@ -1,7 +1,10 @@
 import { autoMap, autoMapMode, columnIndex } from '../../../csv';
+import { formulaText } from './calculation';
+import type { ColumnCalculations } from './calculation';
 import type { WizardField } from './MapStep';
 import type {
   AmountSign,
+  Calculations,
   ColumnFilter,
   CommissionPayer,
   FieldGroup,
@@ -20,6 +23,7 @@ export type StepSetup = {
   held: Record<string, unknown>;
   sign: AmountSign;
   filters: ColumnFilter[];
+  calculated?: ColumnCalculations;
   amount_includes_commission?: boolean;
   commission_paid_by?: CommissionPayer;
 };
@@ -37,6 +41,31 @@ export function columnFilters(filters: FormatFilter[], header: string[]): Column
 
 export function formatFilters(filters: ColumnFilter[], header: string[]): FormatFilter[] {
   return filters.map((filter) => ({ ...filter, column: header[filter.column] ?? '' }));
+}
+
+function columnCalculations(calculated: Calculations | undefined, header: string[]): ColumnCalculations {
+  return Object.fromEntries(
+    Object.entries(calculated ?? {}).flatMap(([key, each]) => {
+      if (!each) return [];
+      const multiply = each.multiply.map((name) => columnIndex(header, name)).filter((index) => index !== -1);
+      const divide = each.divide === undefined ? -1 : columnIndex(header, each.divide);
+      return [[key, { multiply, ...(divide === -1 ? {} : { divide }) }]];
+    }),
+  );
+}
+
+function namedCalculations(calculated: ColumnCalculations, header: string[]): Calculations {
+  return Object.fromEntries(
+    Object.entries(calculated)
+      .filter(([, { multiply }]) => multiply.length > 0)
+      .map(([key, { multiply, divide }]) => [
+        key,
+        {
+          multiply: multiply.map((index) => header[index]),
+          ...(divide === undefined ? {} : { divide: header[divide] }),
+        },
+      ]),
+  );
 }
 
 function startingPayer(fixed: FixedValues, fields: WizardField[], context: Record<string, unknown>): CommissionPayer {
@@ -74,6 +103,7 @@ export function setupOf(
     held: { ...step.fixed },
     sign: step.sign,
     filters: columnFilters(step.filters, header),
+    calculated: columnCalculations(step.calculated, header),
     amount_includes_commission: step.amount_includes_commission === true,
     ...(payerChosenByHand ? { commission_paid_by: payer } : {}),
   };
@@ -84,12 +114,15 @@ const signRulesRemovingMinus: AmountSign[] = ['absolute', 'negative', 'non-posit
 export const commissionFits = (sign: AmountSign, payer: CommissionPayer) =>
   payer === 'other-side' || !signRulesRemovingMinus.includes(sign);
 
+export const calculatedKeys = ({ calculated = {} }: Pick<StepSetup, 'calculated'>): string[] =>
+  Object.keys(calculated).filter((key) => calculated[key].multiply.length > 0);
+
 export function commissionOffered(setup: StepSetup, fields: WizardField[]): boolean {
   const amount = fields.find((field) => field.amount)?.key;
   const commission = fields.find((field) => field.commission)?.key;
   if (amount === undefined || commission === undefined) return false;
-  const mapped = Object.values(setup.mapping);
-  return mapped.includes(amount) && (mapped.includes(commission) || (setup.fixed[commission] ?? '').trim() !== '');
+  const given = [...Object.values(setup.mapping), ...calculatedKeys(setup)];
+  return given.includes(amount) && (given.includes(commission) || (setup.fixed[commission] ?? '').trim() !== '');
 }
 
 export function stepOf(
@@ -100,6 +133,7 @@ export function stepOf(
 ): { step: FormatStep } {
   const columns = Object.fromEntries(Object.entries(setup.mapping).map(([index, key]) => [header[Number(index)], key]));
   const fixed = Object.fromEntries(Object.entries(setup.fixed).filter(([, value]) => value.trim() !== ''));
+  const calculated = namedCalculations(setup.calculated ?? {}, header);
   const payer = payerOf(setup, fields, context);
   const includesCommission =
     setup.amount_includes_commission === true && commissionOffered(setup, fields) && commissionFits(setup.sign, payer);
@@ -110,6 +144,7 @@ export function stepOf(
       columns,
       fixed,
       sign: setup.sign,
+      ...(Object.keys(calculated).length > 0 ? { calculated } : {}),
       ...(includesCommission ? { amount_includes_commission: true } : {}),
       ...(includesCommission && payer === 'other-side' ? { commission_paid_by: payer } : {}),
     },
@@ -196,7 +231,12 @@ export function stepDetails(
     set: Object.entries(step.fixed)
       .filter(([, value]) => value.trim() !== '')
       .map(([key, value]) => ({ field: labels[key] ?? key, value: short(key, value) })),
-    columns: Object.entries(step.columns).map(([column, key]) => ({ column, field: labels[key] ?? key })),
+    columns: [
+      ...Object.entries(step.columns).map(([column, key]) => ({ column, field: labels[key] ?? key })),
+      ...Object.entries(step.calculated ?? {}).flatMap(([key, each]) =>
+        each ? [{ column: formulaText(each.multiply, each.divide), field: labels[key] ?? key }] : [],
+      ),
+    ],
     sign: signs[step.sign],
     includesCommission: step.amount_includes_commission === true,
     commissionPaidBy: step.commission_paid_by ?? 'this-account',

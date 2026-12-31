@@ -27,6 +27,24 @@ export function distinctValues(
   return [...values];
 }
 
+export function productSign(multiplied: string[], divisor?: string): Sign | null {
+  const signs = [...multiplied, ...(divisor === undefined ? [] : [divisor])].map(signOf);
+  if (signs.length === 0 || signs.includes(null)) return null;
+  if (divisor !== undefined && signOf(divisor) === 'zero') return null;
+  if (signs.includes('zero')) return 'zero';
+  return signs.filter((each) => each === 'negative').length % 2 === 1 ? 'negative' : 'positive';
+}
+
+export function takesSign(sign: AmountSign, amount: Sign | null): boolean {
+  const leftForImportToReport = amount === null;
+  return leftForImportToReport || passes[sign].includes(amount);
+}
+
+export function signChange(sign: AmountSign): SignChange | undefined {
+  if (sign === 'invert') return 'invert';
+  return unsigned.includes(sign) ? 'absolute' : undefined;
+}
+
 export function signedRow(row: string[], column: number, sign: AmountSign): string[] | null {
   const amount = signOf(row[column] ?? '');
   const leftForImportToReport = amount === null;
@@ -41,6 +59,8 @@ const minus = /^\s*[-\u2212]\s*/;
 
 type Sign = 'negative' | 'zero' | 'positive';
 
+export type SignChange = 'invert' | 'absolute';
+
 const passes: Record<AmountSign, Sign[]> = {
   'as-is': ['negative', 'zero', 'positive'],
   absolute: ['negative', 'zero', 'positive'],
@@ -53,8 +73,10 @@ const passes: Record<AmountSign, Sign[]> = {
 
 const unsigned: AmountSign[] = ['absolute', 'invert', 'negative', 'non-positive'];
 
+const scientificExponent = /(\d)[eE][+-]?\d+\s*$/;
+
 function signOf(cell: string): Sign | null {
   if (!/\d/.test(cell)) return null;
-  if (!/[1-9]/.test(cell)) return 'zero';
+  if (!/[1-9]/.test(cell.replace(scientificExponent, '$1'))) return 'zero';
   return minus.test(cell) ? 'negative' : 'positive';
 }

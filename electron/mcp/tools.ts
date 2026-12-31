@@ -1,5 +1,5 @@
 import type { DrizzleDB } from '@db';
-import { errorNameNotFound } from '@services';
+import { errorNameNotFound, isCalculatedField } from '@services';
 import type { LinkedRecord, Result, Services } from '@services';
 import { AMOUNTS_NOTE, CATALOG, MAX_PAGE_SIZE, REPORTS, TABLES, UPDATE_FIELDS, inputOf } from './catalog';
 import type { TableKey, ToolAnswer, ToolArgs, ToolName, UpdatedTable } from './catalog';
@@ -423,12 +423,28 @@ export class McpTools {
       period: dates ? { from: dates.from, to: dates.to } : null,
       steps: read.steps.map((step, index) => {
         const [stepHeader = [], ...rows] = step.rows;
+        const firstCalculated = Object.keys(step.calculated ?? {})
+          .filter(isCalculatedField)
+          .map((field) => ({
+            field,
+            amounts: services.transactions.statementAmounts(step, { field }).slice(0, FIRST_ROWS),
+          }));
         return {
           name: step.name,
           rows: read.counts[index]?.rows ?? rows.length,
           also_taken_by_other_steps: read.counts[index]?.overlap ?? 0,
           columns: step.columns,
           first_rows: asObjects(rows.slice(0, FIRST_ROWS), stepHeader),
+          ...(firstCalculated.length === 0
+            ? {}
+            : {
+                calculated: step.calculated,
+                first_calculated: rows
+                  .slice(0, FIRST_ROWS)
+                  .map((_, at) =>
+                    Object.fromEntries(firstCalculated.map(({ field, amounts }) => [field, amounts[at]])),
+                  ),
+              }),
         };
       }),
       untaken: { rows: read.untaken.length - 1, first_rows: asObjects(read.untaken.slice(1, FIRST_ROWS + 1), header) },

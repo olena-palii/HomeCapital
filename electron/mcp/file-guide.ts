@@ -190,8 +190,12 @@ export const FORMATS_GUIDE = {
     columns: 'Header column → transaction field it fills, see step_fields.',
     fixed: 'Transaction field → value set for every step row, see step_fields.',
     sign: 'Rows taken by amount sign + how amount stored, see signs.',
+    calculated:
+      'Optional. original_amount and/or bank_commission_amount → amount worked out from columns of the row: multiply ÷ divide. For amounts no column has, e.g. Quantity × Price of a trade in another currency. The field is then in neither columns nor fixed; columns it reads may also be in columns. sign applies to the calculated amount.',
+    multiply: 'Header columns multiplied, ≥1. Blank or not a number fails the row; blank gives no commission.',
+    divide: 'Optional header column the product is divided by. Blank or 0 fails the row.',
     amount_includes_commission:
-      'true if file amount includes commission; step must map bank_commission_amount. Written only if true.',
+      'true if file amount includes commission; step must give bank_commission_amount. Written only if true.',
     commission_paid_by: 'Who paid included commission, see commission_payers. Written only for other-side.',
     time_zone: 'Time zone of file times, e.g. Europe/Prague. Default UTC.',
     row_order: 'Which end holds oldest row, see row_orders. Default auto.',

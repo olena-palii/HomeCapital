@@ -70,6 +70,7 @@ function timeOf(match: RegExpExecArray | null): string | undefined {
 
 const LEADING_UNICODE_MINUS = /^\u2212/;
 const NO_BREAK_SPACES = /[\u00A0\u202F]/g;
+const SCIENTIFIC_EXPONENT = String.raw`(?:[eE][+-]?\d{1,2})?`;
 
 export function readNumber(value: string, format: NumberFormat): number | undefined {
   const signed = value.replace(LEADING_UNICODE_MINUS, '-');
@@ -77,7 +78,7 @@ export function readNumber(value: string, format: NumberFormat): number | undefi
   const d = escape(format.decimal);
   const groupsOfThreeOrUngrouped = `(?:\\d{1,3}(?:${escape(format.group)}\\d{3})+|\\d+)`;
   const integer = format.group ? groupsOfThreeOrUngrouped : '\\d+';
-  if (!new RegExp(`^-?${integer}(?:${d}\\d+)?$`).test(normalized)) return undefined;
+  if (!new RegExp(`^-?${integer}(?:${d}\\d+)?${SCIENTIFIC_EXPONENT}$`).test(normalized)) return undefined;
   const plain = (format.group ? normalized.split(format.group).join('') : normalized).replace(format.decimal, '.');
   return Number(plain);
 }
