@@ -193,17 +193,28 @@ export const CATALOG = {
   preview_statement_format: {
     title: 'Preview format',
     description:
-      'Reads statement by a format, writes nothing: fitting formats, steps, rows per step, untaken rows, first rows as read, period. Statement: give exactly one of file_path or file_text.',
+      'Reads statement by a format, writes nothing: fitting formats, steps, rows per step, untaken rows, first rows as read, period; without_transactions = account it would cover (period: from user), null if it has transactions. Statement: give exactly one of file_path or file_text.',
     input: statementFile,
   },
   preview_statement_import: {
     title: 'Preview import',
     description:
-      'Real import on a copy: new transactions, duplicates, changed operations, failed rows + reason, rule proposals, auto approvals. Statement: give exactly one of file_path or file_text. Changes nothing; fetches no exchange rates or stock prices.',
+      'Real import on a copy: new transactions, duplicates, changed operations, failed rows + reason, rule proposals, auto approvals; without_transactions = account + period it would cover, null if it has transactions. Statement: give exactly one of file_path or file_text. Changes nothing; fetches no exchange rates or stock prices.',
     input: {
       ...statementFile,
-      period_from: date.optional().describe('Statement start. Default: first row date'),
-      period_to: date.optional().describe('Statement end. Default: last row date'),
+      account_id: z
+        .number()
+        .int()
+        .optional()
+        .describe(
+          'Account (accounts id) of rows that name none, or of statement without transactions. Default: of format',
+        ),
+      period_from: date
+        .optional()
+        .describe('Statement start. Default: first row date; required without transactions, ask user'),
+      period_to: date
+        .optional()
+        .describe('Statement end. Default: last row date; required without transactions, ask user'),
       time_zone: z.string().optional().describe('Time zone of file times, e.g. Europe/Kyiv. Default: of format'),
     },
   },

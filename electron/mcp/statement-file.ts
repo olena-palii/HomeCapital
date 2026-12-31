@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { applyFormat, fittingFormats, readCsv, stepCounts } from '@csv';
 import type { StepRows, StoredFormat } from '@csv';
-import type { Result, StatementImportOptions, StatementStep } from '@services';
+import type { AccountChoice, Result, StatementImportOptions, StatementStep } from '@services';
 
 export type StatementFileInput = { file_path?: string; file_text?: string; file_name?: string };
 
@@ -18,7 +18,7 @@ export type ReadStatement = {
   untaken: string[][];
 };
 
-export type ImportChoices = { period_from?: string; period_to?: string; time_zone?: string };
+export type ImportChoices = { account_id?: number; period_from?: string; period_to?: string; time_zone?: string };
 
 const KEYS = { amount: 'original_amount', currency: 'original_currency' };
 
@@ -57,7 +57,6 @@ export function readStatement(
 ): Result<ReadStatement> {
   const first = readCsv(file.bytes);
   if (first.rows.length === 0) return fail('The file is empty');
-  if (first.rows.length === 1) return fail('The file has no rows to import');
   const fitting = fittingFormats(first.lead, formats);
   const named = formatName?.trim().toLowerCase();
   const chosen =
@@ -99,14 +98,26 @@ function withoutInstitution(step: StepRows): StepRows {
   };
 }
 
+export const withoutTransactions = (read: ReadStatement): boolean => read.steps.every(({ rows }) => rows.length <= 1);
+
+export function accountOf(read: ReadStatement, accounts: AccountChoice[]): AccountChoice | undefined {
+  const { format } = read;
+  const own = accounts.filter((account) => account.institution_id === format.institution_id);
+  if (format.account !== undefined) return own.find(({ id }) => String(id) === format.account);
+  const ofSteps = own.filter(({ id }) => format.steps.some((step) => step.fixed.account_id === String(id)));
+  return ofSteps.length === 1 ? ofSteps[0] : undefined;
+}
+
 export function importArguments(
   read: ReadStatement,
   period: { from?: string; to?: string },
   choices: ImportChoices,
 ): [StatementStep[], StatementImportOptions] {
   const { format } = read;
-  const account = format.account === undefined ? undefined : Number(format.account);
-  const card = account === undefined || format.card === undefined ? undefined : Number(format.card);
+  const ofFormat = format.account === undefined ? undefined : Number(format.account);
+  const account = choices.account_id ?? ofFormat;
+  const card =
+    ofFormat === undefined || account !== ofFormat || format.card === undefined ? undefined : Number(format.card);
   return [
     read.steps,
     {
