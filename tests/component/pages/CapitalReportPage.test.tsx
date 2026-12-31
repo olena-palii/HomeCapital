@@ -393,6 +393,7 @@ describe('CapitalReportPage', () => {
       from: 2024,
       to: 2025,
       current_period: { year: 2025, from: '2025-01-01', to: '2025-10-31' },
+      selected_year: 2025,
     });
   });
 
@@ -793,5 +794,6 @@ describe('CapitalReportPage', () => {
     await expect.element(screen.getByText('Investment Portfolio')).toBeVisible();
     await expect.element(screen.getByText('Liquid Cash')).toBeVisible();
     await expect.element(screen.getByText('Physical Cash')).toBeVisible();
+    await expect.poll(() => document.querySelectorAll('.recharts-area-dots circle[r="4"]').length).toBe(4);
   });
 });

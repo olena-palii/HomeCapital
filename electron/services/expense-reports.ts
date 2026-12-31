@@ -15,6 +15,7 @@ import {
   limitIssues,
   previousCalendarYear,
   reportPeriodMeta,
+  selectedYearGrowth,
   shareOf,
   shareShift,
   shares,
@@ -1175,13 +1176,6 @@ function categoryGrowth(series: YearAmount[], partialYear: number | null, select
   return selectedYear === undefined
     ? firstToLatestWholeYearGrowth(series, partialYear)
     : selectedYearGrowth(series, selectedYear);
-}
-
-function selectedYearGrowth(series: YearAmount[], selectedYear: number): number | null {
-  const curr = series.find((p) => p.year === selectedYear);
-  const prev = series.find((p) => p.year === selectedYear - 1);
-  if (!curr || !prev || (prev.amount === 0 && curr.amount === 0)) return null;
-  return compare(prev.amount, curr.amount).diff_percent;
 }
 
 function firstToLatestWholeYearGrowth(series: YearAmount[], partialYear: number | null): number | null {

@@ -16,7 +16,7 @@ import {
   positiveSum,
   previousCalendarYear,
   reportPeriodMeta,
-  seriesGrowth,
+  flowGrowth,
   shareOf,
   summarizeRateQuality,
   totalsKeyOf,
@@ -207,6 +207,8 @@ export type TaxFeeTrendRow = {
   growth_percent: number | null;
   points: { year: number; amount: number; partial: boolean }[];
 };
+
+export type TaxFeeTrendsOptions = TaxFeeHistoryOptions & { selected_year: number };
 
 export type TaxFeeTrends = { rows: TaxFeeTrendRow[] };
 
@@ -504,7 +506,7 @@ export class TaxFeeReportService {
     return { ok: true, data: points };
   }
 
-  trends(options: TaxFeeHistoryOptions): Result<TaxFeeTrends> {
+  trends(options: TaxFeeTrendsOptions): Result<TaxFeeTrends> {
     const issues = historyIssues(options, this.currencies.defaultCodes());
     if (issues.length > 0) return { ok: false, issues };
     const figures = this.figures(options.currency, {
@@ -513,6 +515,7 @@ export class TaxFeeReportService {
     });
     const partial = partialYear(options.current_period)?.year ?? null;
     const years = yearsInRange(options);
+    const row = (key: TaxFeeTrendKey, points: TaxFeeTrendRow['points']) => trendRow(key, points, options.selected_year);
     const yearly = years.map((year) => {
       const inYear = (part: Month) => part.year === year;
       const totals = totalsOf(figures, inYear);
@@ -522,7 +525,7 @@ export class TaxFeeReportService {
     for (const part of figures.taxes) if (part.count > 0 || part.amount !== 0) presentTaxTypes.add(part.type);
     const taxTypeRows = [...presentTaxTypes]
       .map((type) =>
-        trendRow(
+        row(
           `tax:${type}`,
           yearly.map(({ year, partial: isPartial, by_tax_type }) => ({
             year,
@@ -536,12 +539,12 @@ export class TaxFeeReportService {
       ok: true,
       data: {
         rows: [
-          trendRow(
+          row(
             'taxes',
             yearly.map(({ year, partial: isPartial, totals }) => ({ year, amount: totals.taxes, partial: isPartial })),
           ),
           ...taxTypeRows,
-          trendRow(
+          row(
             'commissions',
             yearly.map(({ year, partial: isPartial, totals }) => ({
               year,
@@ -549,7 +552,7 @@ export class TaxFeeReportService {
               partial: isPartial,
             })),
           ),
-          trendRow(
+          row(
             'hidden_fees',
             yearly.map(({ year, partial: isPartial, totals }) => ({
               year,
@@ -881,11 +884,11 @@ function topFeeRow(row: TaxListRow | CommissionListRow): TopFeeRow {
   };
 }
 
-function trendRow(key: TaxFeeTrendKey, points: { year: number; amount: number; partial: boolean }[]): TaxFeeTrendRow {
+function trendRow(key: TaxFeeTrendKey, points: TaxFeeTrendRow['points'], selectedYear: number): TaxFeeTrendRow {
   return {
     key,
     total: points.reduce((sum, point) => sum + point.amount, 0),
-    growth_percent: seriesGrowth(points.filter((point) => !point.partial)),
+    growth_percent: flowGrowth(points, selectedYear),
     points,
   };
 }

@@ -1,4 +1,4 @@
-import { addDays, historyIssues, monthEnd, percentage, periodReportIssues, seriesGrowth, yearsInRange } from './core';
+import { addDays, historyIssues, monthEnd, balanceGrowth, percentage, periodReportIssues, yearsInRange } from './core';
 import type {
   DateRange,
   Issue,
@@ -117,6 +117,8 @@ export type DebtTrendRow = {
   growth_percent: number | null;
   points: { year: number; amount: number; partial: boolean }[];
 };
+
+export type DebtTrendsOptions = DebtHistoryOptions & { selected_year: number };
 
 export type DebtTrends = { rows: DebtTrendRow[] };
 
@@ -265,7 +267,7 @@ export class DebtReportService {
     };
   }
 
-  trends(options: DebtHistoryOptions): Result<DebtTrends> {
+  trends(options: DebtTrendsOptions): Result<DebtTrends> {
     const history = this.history(options);
     if (!history.ok) return history;
     const hasLent = this.debts.ledger().some((debt) => debt.direction === 'lent');
@@ -275,7 +277,7 @@ export class DebtReportService {
         amount: point[direction][figure],
         partial: point.partial,
       }));
-      return { key, growth_percent: seriesGrowth(points.filter((point) => !point.partial)), points };
+      return { key, growth_percent: balanceGrowth(points, options.selected_year), points };
     });
     return { ok: true, data: { rows } };
   }

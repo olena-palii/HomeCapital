@@ -47,18 +47,17 @@ export function monthlyDivisorNote(wm: MonthlyDateRange): string {
 }
 
 export function sparklineEndpoints(
-  points: { year: number; amount: number; partial: boolean }[],
-  fallbackYear: number,
+  points: { year: number; amount: number }[],
+  selectedYear: number,
 ): { first: { year: number; amount: number }; latest: { year: number; amount: number } } {
-  const whole = points.filter((pt) => !pt.partial);
-  const firstWhole = whole.find((pt) => pt.amount > 0);
-  const latestWhole = whole[whole.length - 1];
-  if (firstWhole && latestWhole && firstWhole.year !== latestWhole.year) {
-    return { first: firstWhole, latest: latestWhole };
-  }
-  const first = points.find((pt) => pt.amount > 0) ?? points[0] ?? { year: fallbackYear, amount: 0 };
-  const latest = points[points.length - 1] ?? { year: fallbackYear, amount: 0 };
-  return { first, latest };
+  const previous = points.find((pt) => pt.year === selectedYear - 1);
+  const current = points.find((pt) => pt.year === selectedYear);
+  if (previous && current) return { first: previous, latest: current };
+  const none = { year: selectedYear, amount: 0 };
+  return {
+    first: points.find((pt) => pt.amount > 0) ?? points[0] ?? none,
+    latest: current ?? points[points.length - 1] ?? none,
+  };
 }
 
 export function findScrollContainer(el: HTMLElement): HTMLElement | null {

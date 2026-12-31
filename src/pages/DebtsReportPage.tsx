@@ -141,7 +141,7 @@ export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsRe
       isEmpty: (data: { items: DebtHistoryPoint[] }) => isHistoryEmpty(data.items),
     },
     trends: {
-      load: (request) => window.api.debtReports.trends(historyOptions(request)),
+      load: (request) => window.api.debtReports.trends({ ...historyOptions(request), selected_year: scope.year }),
       isEmpty: isTrendsEmpty,
     },
   });
@@ -435,6 +435,7 @@ export function DebtsReportPage({ scope, onOpenData, onOpenCurrencies }: DebtsRe
             {(trends) => (
               <CategorySparklineGrid
                 items={trendItems(trends.rows, (key) => TREND_META[key], scope.year)}
+                selectedYear={scope.year}
                 currencySymbol={trends.symbol}
               />
             )}

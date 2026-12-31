@@ -15,7 +15,7 @@ the investments are worth and what they returned; and where the income of a year
 - [Original currency mix](#original-currency-mix) — spending grouped by original currency and exchange rate match quality
 - [Top expenses](#top-expenses) — largest individual expenses in a period, optionally filtered to one category
 - [Expense history](#expense-history) — total, mandatory, and regular spending per year, with YoY change and partial-year run-rate
-- [Expense history by category](#expense-history-by-category) — spending of every category per year with category colors and multi-year growth
+- [Expense history by category](#expense-history-by-category) — spending of every category per year with category colors and the growth of the selected year
 - [Expense comparison](#expense-comparison) — two periods side by side
 - [Trailing monthly average](#trailing-monthly-average) — the spending of the last whole months and its average per month
 - [Income summary](#income-summary) — gross, expected tax, and net income per category and of the dividends, active and passive, for a period
@@ -24,14 +24,14 @@ the investments are worth and what they returned; and where the income of a year
 - [Income currency mix](#income-currency-mix) — income grouped by original currency and exchange rate match quality
 - [Top incomes](#top-incomes) — the largest incomes and dividends of a period, of one row, or passive only
 - [Income history](#income-history) — income per year, with YoY change and partial-year run-rate
-- [Income history by category](#income-history-by-category) — income of every row per year with its growth, and of all passive income
+- [Income history by category](#income-history-by-category) — income of every row per year with the growth of the selected year, and of all passive income
 - [Taxes and fees summary](#taxes-and-fees-summary) — taxes by type and country, fees by type and institution, taxes due, and the effective tax rate of a period
 - [Monthly taxes and fees timeline](#monthly-taxes-and-fees-timeline) — taxes and fees month by month across a year
 - [Taxes by country](#taxes-by-country) — the taxes of a period per country
 - [Bank commissions](#bank-commissions) — the commissions of banks and the hidden fees of transfers per institution
 - [Top taxes, commissions, and hidden fees](#top-taxes-commissions-and-hidden-fees) — the largest taxes, commissions, and hidden fees of a period
 - [Taxes and fees history](#taxes-and-fees-history) — taxes and fees per year, with the effective tax rate, YoY change, and partial-year run-rate
-- [Taxes and fees trends](#taxes-and-fees-trends): the years of the taxes, of every tax type, of the commissions, and of the hidden fees with their growth across whole years
+- [Taxes and fees trends](#taxes-and-fees-trends): the years of the taxes, of every tax type, of the commissions, and of the hidden fees with the growth of the selected year
 - [Investments summary](#investments-summary) — the portfolio at the start and the end of a period, its trades, dividends, commissions, and taxes
 - [Holdings](#holdings) — the open positions on the last day of a period by asset class, stock, or broker
 - [Monthly investments timeline](#monthly-investments-timeline) — trades, cost, value, and dividends month by month across a year
@@ -39,24 +39,24 @@ the investments are worth and what they returned; and where the income of a year
 - [Investment commissions](#investment-commissions) — trading and service commissions of a period per institution
 - [Dividends](#dividends) — gross, taxes, and net dividends of a period per stock
 - [Investments history](#investments-history) — the portfolio at the end of every year and what it did in each
-- [Investments trends](#investments-trends): the years of the portfolio value, the cost basis, the dividends, and the commissions with their growth across whole years
+- [Investments trends](#investments-trends): the years of the portfolio value, the cost basis, the dividends, and the commissions with the growth of the selected year
 - [Investments all time](#investments-all-time) — every position ever held with its net return
 - [Cash flow summary](#cash-flow-summary) — the income of a period and where it went: taxes, fees, expenses, investments, and cash left
 - [Monthly cash flow timeline](#monthly-cash-flow-timeline) — the cash flow month by month across a year
 - [Cash flow history](#cash-flow-history) — the cash flow per year, with the change of the net savings and partial-year run-rate
-- [Cash flow trends](#cash-flow-trends): the years of every cash flow line with its growth across whole years
+- [Cash flow trends](#cash-flow-trends): the years of every cash flow line with the growth of the selected year
 - [Capital summary](#capital-summary) — what is owned on the last day of a period, its change, composition, runway, and what made the change
 - [Capital accounts](#capital-accounts) — the accounts with what they hold on the last day of a period, less the taxes due
 - [Monthly capital timeline](#monthly-capital-timeline) — the capital at the end of every month across a year
 - [Runway scenarios](#runway-scenarios) — how long the capital lasts at three levels of spending, with and without the passive income
 - [Capital history](#capital-history) — the capital at the end of every year, with its change and runway
-- [Capital trends](#capital-trends) — the years of `history` per line with the growth across whole years
+- [Capital trends](#capital-trends) — the years of `history` per line with the growth of the selected year
 - [Debts summary](#debts-summary) — what is owed and owed to the user at the end of a period, how much came back, and
   what the debts cost
 - [Monthly debts timeline](#monthly-debts-timeline) — what is owed at the end of every month across a year
 - [Open and closed debts](#open-and-closed-debts) — the debts open at the end of a period, and those closed in it
 - [Debts history](#debts-history) — what is owed at the end of every year, what was taken on, and what came back
-- [Debts trends](#debts-trends) — the years of the debts history per line with the growth across whole years
+- [Debts trends](#debts-trends) — the years of the debts history per line with the growth of the selected year
 - [Cash flow comparison](#cash-flow-comparison) — the cash flow of two periods side by side, with the shift of where
   the income went
 - [Capital comparison](#capital-comparison) — the capital of two periods side by side, with its runway and its shares
@@ -126,6 +126,19 @@ Every report that compares a period with the year before compares it the same wa
 
 Example: spending of 900 in the 9 whole months of `2026-01-01..2026-10-14` has a run-rate of 1,200: against 1,000 in
 2025 it is 20% more.
+
+## Shared concept: growth of the selected year
+
+The yearly lines of the [expense](#expense-history-by-category) and [income](#income-history-by-category) categories
+and of the trends of the other reports give the growth of the selected year against the year before it:
+
+- `growth_percent` is the change of the amount from the year before the selected year to the selected year. A year in
+  progress is taken with what it has so far, without a run-rate.
+- It is `null` when the years of the range do not hold both years, as for the first year, or when both amounts are 0.
+- From 0 to another amount the growth is 100.
+- Except in Expenses, it is `null` when the year before is below 0.
+- For what is held or owed it is also `null` when the year before is 0: liquid cash in Cash Flow, portfolio value and
+  cost basis in Investments, and every line of Capital and Debts.
 
 ## Shared concept: runway
 
@@ -413,11 +426,12 @@ nearest date, by a cross rate, and not at all, with the share of those by the ra
 **Workflow.**
 
 1. User picks a currency.
-2. The app shows each category's yearly series across the years with its color, cumulative total, and multi-year growth %.
+2. The app shows each category's yearly series across the years with its color, cumulative total, and the
+   [growth of the selected year](#shared-concept-growth-of-the-selected-year).
 
 **Rules.**
 
-- [ ] Categories with spending in at least one year are shown, sorted by name, each carrying `category_id`, `category`, `color`, `total` across the range, and `growth_percent` (comparing `selected_year` against `selected_year - 1` when `selected_year` is given, or first non-zero year to latest non-partial year otherwise; `null` when fewer than two comparable points exist).
+- [ ] Categories with spending in at least one year are shown, sorted by name, each carrying `category_id`, `category`, `color`, `total` across the range, and `growth_percent`, the [growth of the selected year](#shared-concept-growth-of-the-selected-year) (without a selected year, from the first year above 0 to the latest year, a partial year left out, `null` without two such years).
 - [ ] Years are those of the [expense history](#expense-history).
 - [ ] A category without spending in a year shows 0 for that year.
 - [ ] The report gives `subscriptions`: the subscription amount of every year across all categories, its `total` across the range, and `growth_percent` computed as for a category.
@@ -593,10 +607,9 @@ expected from it.
 **Rules.**
 
 - [ ] Rows with a record in at least one year are shown, sorted by name, each with its color, the gross across the
-      range, and the growth from its first year above 0 to its latest year, a partial year left out; `null` without
-      two such years.
+      range, and `growth_percent`, the [growth of the selected year](#shared-concept-growth-of-the-selected-year).
 - [ ] Every year has one total per row, in the order of the rows; a row without income in a year shows 0.
-- [ ] `passive` gives the passive income of every year, its total, and its growth computed as for a row.
+- [ ] `passive` gives the passive income of every year, its total, and `growth_percent` computed as for a row.
 
 ---
 
@@ -724,8 +737,7 @@ expected from it.
 - [ ] Returns a row for all taxes (`taxes`), one row per tax type with activity in the range (`tax:{type}`), one for
       commissions (`commissions`), and one for hidden fees (`hidden_fees`), each with one point per year of the range,
       oldest first, and its cumulative total.
-- [ ] `growth_percent` compares the first whole year above 0 to the latest whole year, leaving out a partial current
-      year; `null` without two such whole years.
+- [ ] `growth_percent` is the [growth of the selected year](#shared-concept-growth-of-the-selected-year).
 
 ---
 
@@ -860,15 +872,15 @@ expected from it.
 
 ### Investments trends
 
-**Purpose.** Show the yearly series and multi-year growth of Portfolio Value, Cost Basis, Dividends, and Commissions.
+**Purpose.** Show the yearly series of Portfolio Value, Cost Basis, Dividends, and Commissions, with the growth of the
+selected year.
 
 **Rules.**
 
 - [ ] Returns four rows in fixed order: `market_value`, `cost_basis`, `dividends`, and `commissions`.
 - [ ] Each row has one point per year of the range, oldest first, equal to the corresponding figures of
       [investments history](#investments-history), with `partial` marking a current year ending before December 31.
-- [ ] `growth_percent` is the percentage change from the first whole year above 0 to the latest whole year, or `null`
-      without two such years.
+- [ ] `growth_percent` is the [growth of the selected year](#shared-concept-growth-of-the-selected-year).
 - [ ] Rejects a non-default currency or a year range out of order, as in [investments history](#investments-history).
 
 ---
@@ -952,7 +964,7 @@ expected from it.
 
 ### Cash flow trends
 
-**Purpose.** Show the multi-year trajectory and overall growth of each cash flow line.
+**Purpose.** Show the multi-year trajectory of each cash flow line and its growth in the selected year.
 
 **Rules.**
 
@@ -960,8 +972,7 @@ expected from it.
       `liquid_cash`.
 - [ ] Each row has one point per year of the range, oldest first, equal to the corresponding year of
       [Cash flow history](#cash-flow-history), with `partial` set for a current period ending before December 31.
-- [ ] `growth_percent` is the change from the first whole year above 0 to the latest whole year, and `null` without
-      two such years.
+- [ ] `growth_percent` is the [growth of the selected year](#shared-concept-growth-of-the-selected-year).
 
 ---
 
@@ -1085,7 +1096,7 @@ without the passive income and 32 months with it: 7 months gained.
 **Rules.**
 
 - [ ] Returns four rows in order: `net_worth`, `investments`, `liquid_cash`, and `cash`, each with one point per year from `history` (oldest first, `partial` on the current period when it ends before December 31).
-- [ ] `growth_percent` is `seriesGrowth` over the whole years (from the first whole year above 0 to the latest whole year; `null` without two such years).
+- [ ] `growth_percent` is the [growth of the selected year](#shared-concept-growth-of-the-selected-year).
 
 ---
 
@@ -1180,7 +1191,7 @@ Left 6,000, and You Owe 6,000.
 - [ ] Gives You Owe (the rest at the end of each year) and Borrowed (To repay of the new Borrowed debts), and Owed to
       You and Lent the same of the Lent debts only when Lent debts exist; each with one point per year of the
       [debts history](#debts-history).
-- [ ] `growth_percent` is `seriesGrowth` over the whole years.
+- [ ] `growth_percent` is the [growth of the selected year](#shared-concept-growth-of-the-selected-year).
 
 ---
 

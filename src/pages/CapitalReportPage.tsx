@@ -251,7 +251,7 @@ export function CapitalReportPage({ scope, onOpenData, onOpenCurrencies, onOpenD
       isEmpty: (d: { items: CapitalHistoryPoint[] }) => isHistoryEmpty(d.items),
     },
     trends: {
-      load: (request) => window.api.capitalReports.trends(historyOptions(request)),
+      load: (request) => window.api.capitalReports.trends({ ...historyOptions(request), selected_year: scope.year }),
       isEmpty: isTrendsEmpty,
     },
   });
@@ -842,7 +842,7 @@ export function CapitalReportPage({ scope, onOpenData, onOpenCurrencies, onOpenD
           >
             {(trends) => {
               const items = trendItems(trends.rows, (key) => TREND_META[key], scope.year);
-              return <CategorySparklineGrid items={items} currencySymbol={trends.symbol} />;
+              return <CategorySparklineGrid items={items} selectedYear={scope.year} currencySymbol={trends.symbol} />;
             }}
           </ReportSection>
         </>

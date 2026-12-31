@@ -459,7 +459,7 @@ export function TaxesFeesReportPage({ scope, onOpenData, onOpenCurrencies }: Tax
         history.points.every((p) => p.taxes === 0 && p.commissions === 0 && p.hidden_fees === 0),
     },
     trends: {
-      load: (request) => window.api.taxFeeReports.trends(request.historyOptions),
+      load: (request) => window.api.taxFeeReports.trends({ ...request.historyOptions, selected_year: year }),
       isEmpty: (trends: TaxFeeTrends) => trends.rows.every((row) => row.points.every((p) => p.amount === 0)),
     },
   });

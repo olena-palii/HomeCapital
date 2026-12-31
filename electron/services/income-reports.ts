@@ -11,7 +11,7 @@ import {
   periodReportIssues,
   previousCalendarYear,
   reportPeriodMeta,
-  seriesGrowth,
+  flowGrowth,
   shareOf,
   shares,
   summarizeRateQuality,
@@ -115,6 +115,8 @@ export type TopIncomeRow = IncomeRowKey & {
   original_currency: string;
   amount: number;
 };
+
+export type IncomeCategoryHistoryOptions = IncomeHistoryOptions & { selected_year: number };
 
 export type IncomeHistoryOptions = YearRange & {
   currency: string;
@@ -381,11 +383,10 @@ export class IncomeReportService {
     return { ok: true, data: points };
   }
 
-  categoryHistory(options: IncomeHistoryOptions): Result<IncomeCategoryHistory> {
+  categoryHistory(options: IncomeCategoryHistoryOptions): Result<IncomeCategoryHistory> {
     const issues = historyIssues(options, this.currencies.defaultCodes());
     if (issues.length > 0) return { ok: false, issues };
     const byYear = this.partsByYear(options);
-    const partial = partialYear(options.current_period)?.year ?? null;
     const years = yearsInRange(options).map((year) => ({ year, parts: byYear.get(year) ?? [] }));
     const names = this.incomeCategories.labelsBy('name');
     const colors = this.incomeCategories.labelsBy('color');
@@ -419,7 +420,7 @@ export class IncomeReportService {
           category: key.category_id === null ? DIVIDENDS : (names.get(key.category_id) ?? ''),
           color: key.category_id === null ? null : (colors.get(key.category_id) ?? null),
           total: series.reduce((sum, point) => sum + point.amount, 0),
-          growth_percent: seriesGrowth(series.filter((point) => point.year !== partial)),
+          growth_percent: flowGrowth(series, options.selected_year),
         };
       })
       .sort((a, b) => a.category.localeCompare(b.category));
@@ -427,7 +428,7 @@ export class IncomeReportService {
     const passivePoints = years.map(({ year, parts }) => ({ year, amount: sumOf(parts).passive }));
     const passive = {
       total: passivePoints.reduce((sum, point) => sum + point.amount, 0),
-      growth_percent: seriesGrowth(passivePoints.filter((point) => point.year !== partial)),
+      growth_percent: flowGrowth(passivePoints, options.selected_year),
       points: passivePoints,
     };
     return { ok: true, data: { rows, points, passive } };

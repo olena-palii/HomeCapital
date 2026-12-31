@@ -8,7 +8,8 @@ import {
   periodReportIssues,
   previousCalendarYear,
   reportPeriodMeta,
-  seriesGrowth,
+  balanceGrowth,
+  flowGrowth,
   wholeMonths,
   yearBounds,
   yearsInRange,
@@ -111,6 +112,8 @@ export type CashFlowTrendRow = {
   growth_percent: number | null;
   points: { year: number; amount: number; partial: boolean }[];
 };
+
+export type CashFlowTrendsOptions = CashFlowHistoryOptions & { selected_year: number };
 
 export type CashFlowTrends = { rows: CashFlowTrendRow[] };
 
@@ -274,7 +277,7 @@ export class CashFlowReportService {
     return { ok: true, data: points };
   }
 
-  trends(options: CashFlowHistoryOptions): Result<CashFlowTrends> {
+  trends(options: CashFlowTrendsOptions): Result<CashFlowTrends> {
     const issues = historyIssues(options, this.currencies.defaultCodes());
     if (issues.length > 0) return { ok: false, issues };
     const { years, partial, amountsByYear } = this.yearlyAmounts(options);
@@ -284,7 +287,8 @@ export class CashFlowReportService {
         amount: amountsByYear.get(year)![key],
         partial: partial?.year === year,
       }));
-      return { key, growth_percent: seriesGrowth(points.filter((point) => !point.partial)), points };
+      const growth = key === 'liquid_cash' ? balanceGrowth : flowGrowth;
+      return { key, growth_percent: growth(points, options.selected_year), points };
     });
     return { ok: true, data: { rows } };
   }

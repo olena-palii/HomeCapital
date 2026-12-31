@@ -566,6 +566,7 @@ describe('InvestmentsReportPage', () => {
       to: 2025,
       currency: 'EUR',
       current_period: { from: '2025-01-01', to: '2025-10-31' },
+      selected_year: 2025,
     });
     expect(spies.allTime).toHaveBeenCalledWith({ as_of: '2025-10-31', currency: 'EUR', group_by: 'asset_class' });
   });

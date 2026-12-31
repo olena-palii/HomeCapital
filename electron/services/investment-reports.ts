@@ -14,7 +14,8 @@ import {
   positiveSum,
   previousCalendarYear,
   reportPeriodMeta,
-  seriesGrowth,
+  balanceGrowth,
+  flowGrowth,
   shareOf,
   totalsKey,
   totalsKeyOf,
@@ -220,6 +221,8 @@ export type InvestmentTrendRow = {
   growth_percent: number | null;
   points: { year: number; amount: number; partial: boolean }[];
 };
+
+export type InvestmentTrendsOptions = InvestmentHistoryOptions & { selected_year: number };
 
 export type InvestmentTrends = { rows: InvestmentTrendRow[] };
 
@@ -657,7 +660,7 @@ export class InvestmentReportService {
     return { ok: true, data: points };
   }
 
-  trends(options: InvestmentHistoryOptions): Result<InvestmentTrends> {
+  trends(options: InvestmentTrendsOptions): Result<InvestmentTrends> {
     const history = this.history(options);
     if (!history.ok) return history;
     const rows = TREND_KEYS.map((key) => {
@@ -666,7 +669,8 @@ export class InvestmentReportService {
         amount: point[key],
         partial: point.partial,
       }));
-      return { key, growth_percent: seriesGrowth(points.filter((point) => !point.partial)), points };
+      const growth = key === 'market_value' || key === 'cost_basis' ? balanceGrowth : flowGrowth;
+      return { key, growth_percent: growth(points, options.selected_year), points };
     });
     return { ok: true, data: { rows } };
   }

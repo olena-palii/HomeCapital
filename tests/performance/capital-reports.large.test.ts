@@ -24,7 +24,13 @@ const INCOMES = 20_000;
 const EXPENSES = 50_000;
 const INVESTMENTS = 5_000;
 const YEAR = { currency: 'EUR', from: '2025-01-01', to: '2025-12-31' };
-const ALL_YEARS = { currency: 'EUR', from: 2016, to: 2026, current_period: { from: '2026-01-01', to: '2026-03-14' } };
+const ALL_YEARS = {
+  currency: 'EUR',
+  from: 2016,
+  to: 2026,
+  current_period: { from: '2026-01-01', to: '2026-03-14' },
+  selected_year: 2026,
+};
 
 const dayOf = (n: number, count: number) => DATES[Math.floor((n * DATES.length) / count)];
 

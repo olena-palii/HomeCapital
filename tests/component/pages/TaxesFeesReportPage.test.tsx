@@ -417,6 +417,7 @@ describe('TaxesFeesReportPage', () => {
       to: 2025,
       currency: 'EUR',
       current_period: { from: '2025-01-01', to: '2025-10-31' },
+      selected_year: 2025,
     });
   });
 
@@ -828,10 +829,10 @@ describe('TaxesFeesReportPage', () => {
     expect(screen.getByText('-10.0%').element().className).toContain('text-success');
   });
 
-  it('History Trends compare whole years, 2023 to 2024, leaving out the partial 2025', async () => {
+  it('History Trends are labeled with the header year in progress and the year before', async () => {
     const screen = await renderHistory();
-    await expect.element(screen.getByText('2023: 12.9k €')).toBeVisible();
     await expect.element(screen.getByText('2024: 15k €')).toBeVisible();
+    await expect.element(screen.getByText('2025: 17.5k €')).toBeVisible();
   });
 
   it('History Trends cards are not buttons or links', async () => {

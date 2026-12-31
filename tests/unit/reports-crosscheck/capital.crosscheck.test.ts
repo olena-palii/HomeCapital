@@ -84,7 +84,7 @@ describe('Capital in several reports', () => {
     const scenarios = unwrap(reports.runwayScenarios(YEAR));
     expect(scenarios).toMatchObject({ net_worth: summary.end.net_worth, liquid_cash: summary.end.liquid_cash });
     const history = unwrap(reports.history({ currency: 'EUR', from: 2024, to: 2025 }));
-    const trends = unwrap(reports.trends({ currency: 'EUR', from: 2024, to: 2025 }));
+    const trends = unwrap(reports.trends({ currency: 'EUR', from: 2024, to: 2025, selected_year: 2025 }));
     for (const row of trends.rows) {
       expect(row.points.map((p) => p.amount)).toEqual(history.map((h) => h[row.key]));
     }
