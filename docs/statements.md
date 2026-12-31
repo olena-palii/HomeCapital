@@ -12,7 +12,7 @@ a transaction has a history.
 
 - [Recording an import](#recording-an-import) — what an imported file leaves behind
 - [List and browse](#list-and-browse) — one row per imported file, with its accounts, period, and counts
-- [Period of a statement](#period-of-a-statement) — change the period of one account of a file
+- [Period and accounts of a statement](#period-and-accounts-of-a-statement) — change the period of an account of a file, and add accounts without transactions
 - [Delete and undo](#delete-and-undo) — deleting a statement undoes what it wrote
 - [History of a transaction](#history-of-a-transaction) — the statements that wrote a transaction, its records, and their approvals
 - [Export and all data](#export-and-all-data) — statements in an exported file and in the folder of all data
@@ -20,12 +20,13 @@ a transaction has a history.
 ## Global rules
 
 - [ ] A **statement** is one file imported into transactions; it holds a **period** of each account it has rows of,
-      or of the account the user names when the file has no transactions.
+      or of the account the user names when the file has no transactions, and of each account
+      [added](#period-and-accounts-of-a-statement) to it.
 - [ ] What a statement did to a transaction is one **operation**: **created**; **updated**, when it filled values the
       transaction lacked or wrote a new status; or **changed**, when it wrote another value than the stored one.
 - [ ] A statement comes only from the import of a file on Transactions or from a sync of a
       [bank connection](bank-connections.md#sync), which counts as a file named `Monobank sync` or `Wise sync`: it cannot be added or
-      imported on its own, and only the period of its accounts can be edited.
+      imported on its own, and only its accounts and their periods can be edited.
 - [ ] Transactions stay as the institutions wrote them: only an import and the undo of an import write them.
 
 ---
@@ -99,29 +100,43 @@ the account.
 
 ---
 
-### Period of a statement
+### Period and accounts of a statement
 
-**Purpose.** Correct the period of one account of a file, such as a statement that covers a whole month.
+**Purpose.** Correct the period of an account of a file, such as a statement that covers a whole month, and add the
+accounts of the bank that had no transactions in it: a file of several accounts names only those with rows.
 
 **Workflow — success.**
 
-1. User opens Edit period of an account in the details of a statement and sets Statement From and Statement To.
-2. The app saves the period; the period of the statement follows it.
+1. User opens Edit period and accounts in the details of a statement.
+2. User ticks the accounts of the institution the statement covers too, and sets Statement From and Statement To of
+   each account.
+3. The app saves the accounts with their periods; the period of the statement and Balance Check follow them.
 
 **Workflow — failure.**
 
-1. The period ends before it starts, or leaves out a transaction the statement created.
-2. The app keeps the period and shows the reason in the dialog.
+1. A period ends before it starts, or leaves out a transaction the statement created.
+2. The app changes nothing and shows the reason by the account in the dialog.
 
 **Rules.**
 
+- [ ] An account the file has rows of cannot be removed, also when its rows were all duplicates: a change without it is
+      rejected with `An account the file has rows of cannot be removed`.
+- [ ] Every other account of the institution of the statement, a closed one too, can be added, and an added one can be
+      removed. An account is added only by the user: the file does not say which accounts it was made for.
+- [ ] An added account starts with the period of the statement, from the earliest start to the latest end of its
+      accounts, and has no operations.
+- [ ] The account of a file without transactions counts as an added one: it can be replaced by another.
+- [ ] A statement covers at least one account: a change that leaves none is rejected with
+      `A statement covers at least one account`.
+- [ ] The accounts of statements stored before accounts could be added all had rows in their file, so none of them can
+      be removed.
 - [ ] A period that ends before it starts is rejected with `Statement To must not be before Statement From`.
 - [ ] The period is in the dates of the file: a period that leaves out the date of a transaction the statement
       created is rejected with `Period must include every transaction the statement created`; a transaction it only
       updated or changed does not hold the period.
-- [ ] The period of a statement of a [sync of a bank](bank-connections.md) cannot be changed: its days tell where
-      the next sync starts. Its details have no Edit period, and a change is rejected with
-      `The period of a bank sync cannot be changed`.
+- [ ] The period and accounts of a statement of a [sync of a bank](bank-connections.md) cannot be changed: its days
+      tell where the next sync starts. Its details have no Edit period and accounts, and a change is rejected with
+      `The period and accounts of a bank sync cannot be changed`.
 
 ---
 
@@ -134,7 +149,7 @@ the account.
 1. User selects statements and deletes them.
 2. The app asks, naming how many transactions will be deleted, and how many values will go back and how many will
    stay when there are any.
-3. On confirm, the app undoes the statements and deletes them with their periods.
+3. On confirm, the app undoes the statements and deletes them with their periods, those of added accounts too.
 
 **Rules.**
 

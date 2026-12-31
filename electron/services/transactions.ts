@@ -812,6 +812,7 @@ export class TransactionService extends ConvertedService<
                   statements: coveredAccounts.map((accountId) => ({
                     account_id: accountId,
                     period,
+                    added: withoutTransactions,
                     writes: written
                       .filter((write) => write.account_id === accountId)
                       .map(({ transaction_id, operation, changes, row }) => ({

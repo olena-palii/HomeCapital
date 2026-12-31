@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- Edit period and accounts of a statement, which covers accounts of its bank without transactions.
+
 ### Fixed
 
 - A statement without transactions can be imported and covers its period in Balance Check.

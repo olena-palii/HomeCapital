@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { unwrap } from '../helpers';
 import { HEADER, importInto, row, setup } from './helpers';
 import type { Services } from './helpers';
+import { updatePeriod } from '../statement-imports/helpers';
 
 const sequences = (services: Services) =>
   services.transactions
@@ -71,12 +72,12 @@ describe('TransactionService: the sequence of the transactions after each write'
       ['first', 2],
     ]);
     const statementId = services.statementImports.get(first)?.statements[0].id as number;
-    unwrap(services.statementImports.updatePeriod(statementId, { from: '2026-03-01', to: '2026-03-31' }));
+    unwrap(updatePeriod(services, statementId, { from: '2026-03-01', to: '2026-03-31' }));
     expect(sequences(services)).toEqual([
       ['first', 1],
       ['second', 2],
     ]);
-    unwrap(services.statementImports.updatePeriod(statementId, { from: '2026-03-04', to: '2026-03-31' }));
+    unwrap(updatePeriod(services, statementId, { from: '2026-03-04', to: '2026-03-31' }));
     expect(sequences(services)).toEqual([
       ['second', 1],
       ['first', 2],

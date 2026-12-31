@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
+import { updatePeriod } from '../statement-imports/helpers';
 
 const HEADER = ['date', 'original_amount', 'original_currency'];
 
@@ -74,9 +75,9 @@ describe('BalanceCheckService: an imported statement without transactions', () =
     expect(listed({ empty: false })).not.toContain(id);
     expect(listed({})).toContain(id);
     const [stored] = services.statements.statementsOf(id!);
-    unwrap(services.statementImports.updatePeriod(stored.id, { from: '2025-08-01', to: '2025-12-31' }));
+    unwrap(updatePeriod(services, stored.id, { from: '2025-08-01', to: '2025-12-31' }));
     expect(details().coverage).toBe('partly');
-    unwrap(services.statementImports.updatePeriod(stored.id, SECOND_HALF));
+    unwrap(updatePeriod(services, stored.id, SECOND_HALF));
     expect(details().coverage).toBe('covered');
     unwrap(services.statementImports.batchDelete([id!]));
     expect(details().coverage).toBe('partly');

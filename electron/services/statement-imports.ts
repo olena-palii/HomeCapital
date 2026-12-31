@@ -33,9 +33,9 @@ import {
   readDate,
 } from './core';
 import { log } from '@logger';
-import type { BatchDeleteResult, FieldsOf, FilterDtoOf, Result, TableSelection, Transact } from './core';
+import type { BatchDeleteResult, FieldsOf, FilterDtoOf, Issue, Result, TableSelection, Transact } from './core';
 import { errorPeriodOrder } from './statements';
-import type { StatementPeriod, StatementService, StatementWithCounts } from './statements';
+import type { StatementService, StatementWithCounts } from './statements';
 import type { TransactionService } from './transactions';
 import { ACCOUNT_LABEL } from './accounts';
 import type { AccountService } from './accounts';
@@ -48,6 +48,8 @@ export type StatementImportRow = StatementImportViewRow & { account: string | nu
 export type StatementImportDetails = StatementImportRow & {
   statements: (StatementWithCounts & { account: string })[];
 };
+
+export type CoveredAccount = { account_id: number; period_from: string; period_to: string };
 
 export type StatementImportFilters = {
   import_id?: number[];
@@ -98,8 +100,14 @@ function stillHoldsWritten(value: unknown, written: unknown): boolean {
   return (value ?? null) === (written ?? null);
 }
 
-export const errorPeriodOfSync = 'The period of a bank sync cannot be changed';
+export const errorCoverageOfSync = 'The period and accounts of a bank sync cannot be changed';
+export const errorNoAccount = 'A statement covers at least one account';
+export const errorLockedAccount = 'An account the file has rows of cannot be removed';
+export const errorAccountTwice = 'An account can be given once';
+export const errorAccountOfStatement = 'Account must be of the institution of the statement';
 export const errorPeriodCreated = 'Period must include every transaction the statement created';
+
+const accountIssue = (accountId: number, message: string): Issue => ({ field: `accounts.${accountId}`, message });
 
 export const errorUndo = (reason: string) => `The statements cannot be deleted: ${reason}`;
 
@@ -247,24 +255,70 @@ export class StatementImportService extends ImportService<StatementImportViewRow
     return { ...row, statements };
   }
 
-  updatePeriod(statementId: number, period: StatementPeriod): Result<StatementImportDetails> {
-    const statement = this.statements.get(statementId);
-    if (!statement) return { ok: false, issues: [{ message: errorNotFound(statementId) }] };
-    if (statement.origin === 'fetched') return { ok: false, issues: [{ field: 'period', message: errorPeriodOfSync }] };
-    const dates = [period.from, period.to];
-    if (dates.some((date) => readDate(date, DEFAULT_DATE_FORMAT) !== date))
-      return {
-        ok: false,
-        issues: [{ field: 'period', message: errorFormat('period', dates.join(' - '), 'YYYY-MM-DD') }],
-      };
-    if (period.to < period.from) return { ok: false, issues: [{ field: 'period', message: errorPeriodOrder }] };
-    const outside = this.statements
-      .createdBy(statementId)
-      .map((id) => this.transactions.get(id)?.date)
-      .some((date) => date !== undefined && (date < period.from || date > period.to));
-    if (outside) return { ok: false, issues: [{ field: 'period', message: errorPeriodCreated }] };
-    this.order.moving(() => this.statements.setPeriod(statementId, period));
-    return { ok: true, data: this.get(statement.import_id) as StatementImportDetails };
+  updateCoverage(importId: number, accounts: CoveredAccount[]): Result<StatementImportDetails> {
+    const [stored] = this.repository.find({ id: importId });
+    if (!stored) return { ok: false, issues: [{ message: errorNotFound(importId) }] };
+    if (stored.origin === 'fetched') return { ok: false, issues: [{ message: errorCoverageOfSync }] };
+    if (accounts.length === 0) return { ok: false, issues: [{ message: errorNoAccount }] };
+    const statements = new Map(this.statements.statementsOf(importId).map((each) => [each.account_id, each]));
+    const issues = this.coverageIssues(stored.institution_id, statements, accounts);
+    if (issues.length > 0) return { ok: false, issues };
+    const kept = new Set(accounts.map((account) => account.account_id));
+    this.order.moving(() => {
+      this.statements.removeAccounts(
+        [...statements.values()].filter((each) => !kept.has(each.account_id)).map((each) => each.id),
+      );
+      for (const { account_id, period_from: from, period_to: to } of accounts) {
+        const statement = statements.get(account_id);
+        if (statement) this.statements.setPeriod(statement.id, { from, to });
+        else this.statements.addAccount(importId, account_id, { from, to });
+      }
+    });
+    return { ok: true, data: this.get(importId) as StatementImportDetails };
+  }
+
+  private coverageIssues(
+    institutionId: number,
+    statements: Map<number, StatementWithCounts>,
+    accounts: CoveredAccount[],
+  ): Issue[] {
+    const kept = new Set(accounts.map((account) => account.account_id));
+    const removed = [...statements.values()]
+      .filter((each) => each.locked && !kept.has(each.account_id))
+      .map((each) => accountIssue(each.account_id, errorLockedAccount));
+    const ofInstitution = new Set(
+      this.accounts
+        .choices()
+        .filter((account) => account.institution_id === institutionId)
+        .map((account) => account.id),
+    );
+    const given = new Set<number>();
+    const wrong = accounts.flatMap((account) => {
+      const { account_id } = account;
+      if (given.has(account_id)) return [accountIssue(account_id, errorAccountTwice)];
+      given.add(account_id);
+      const statement = statements.get(account_id);
+      if (!statement && !ofInstitution.has(account_id)) return [accountIssue(account_id, errorAccountOfStatement)];
+      const message = this.periodProblem(account, statement);
+      return message === undefined ? [] : [accountIssue(account_id, message)];
+    });
+    return [...removed, ...wrong];
+  }
+
+  private periodProblem(
+    { period_from: from, period_to: to }: CoveredAccount,
+    statement: StatementWithCounts | undefined,
+  ): string | undefined {
+    if ([from, to].some((date) => readDate(date, DEFAULT_DATE_FORMAT) !== date))
+      return errorFormat('period', `${from} - ${to}`, 'YYYY-MM-DD');
+    if (to < from) return errorPeriodOrder;
+    const outside =
+      statement &&
+      this.statements
+        .createdBy(statement.id)
+        .map((id) => this.transactions.get(id)?.date)
+        .some((date) => date !== undefined && (date < from || date > to));
+    return outside ? errorPeriodCreated : undefined;
   }
 
   undoCounts(

@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import type { InferInsertModel, InferSelectModel } from 'drizzle-orm';
 import { bankProviders } from '@db';
 import type { BankProvider, ReadRepository, Repository, bankConnectionAccounts, bankConnections } from '@db';
-import type { statements, transactions } from '@db';
+import type { Origin, statements, transactions } from '@db';
 import { log } from '@logger';
 import { problemOf, statementStepOf, syncWindows } from './bank-sync';
 import type { BankProblem, SyncWindow } from './bank-sync';
@@ -684,10 +684,11 @@ export class BankConnectionService {
     if (accountId === null) return this.firstSyncFrom(provider);
     const latest = { page: 1, size: 1 };
     const account = { account_id: accountId };
-    const endOf = (origin: 'imported' | 'fetched') =>
+    const endOf = (...values: Origin[]) =>
       this.storedStatements.list({
         ...latest,
-        filter: { ...account, origin },
+        filter: account,
+        oneOf: [{ column: 'origin', values }],
         sort: [{ column: 'period_to', order: 'desc' }],
       }).items[0]?.period_to;
     const [transaction] = this.storedTransactions.list({
@@ -695,7 +696,7 @@ export class BankConnectionService {
       filter: account,
       sort: [{ column: 'date', order: 'desc' }],
     }).items;
-    const [ofFiles, ofSyncs, written] = [endOf('imported'), endOf('fetched'), transaction?.date];
+    const [ofFiles, ofSyncs, written] = [endOf('imported', 'manual'), endOf('fetched'), transaction?.date];
     const notBefore = (day: string, ...others: (string | undefined)[]) =>
       others.every((other) => other === undefined || day >= other);
     const dayAfter = (day: string) =>
