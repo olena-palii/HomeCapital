@@ -194,6 +194,13 @@ these docs.
 - [ ] A file no format fits answers that, with the header of the file; a named format that does not fit or does not
       exist answers which.
 - [ ] The period of an import preview is the first and the last date of the rows, unless Claude gives one.
+- [ ] The account of an import preview is the account of the format, unless Claude gives one of the same institution.
+- [ ] A file with only a header, or with no row a step takes, is a statement without transactions: both previews
+      answer that, and the account it would cover. A file with nothing in it answers `The file is empty`.
+- [ ] The import preview of a statement without transactions also answers the period it would cover. As in the import,
+      it needs both ends of the period, and an account: the one Claude gives, else the one of the format, else the only
+      one the steps set.
+- [ ] A file whose rows all fail is not a statement without transactions.
 - [ ] Preview of the format needs Statement Formats: Read; Preview of the import also needs Other Data Tables: Read,
       as it answers transactions.
 - [ ] After a preview the transactions, the statements, the rates, and the formats of the user are as they were.
