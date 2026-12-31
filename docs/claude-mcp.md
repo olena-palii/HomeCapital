@@ -25,6 +25,7 @@ the switches the user set. A version is kept before every change of the rules an
       `HomeCapital is not open. Open HomeCapital and try again.`, and the next call after the app opens works without
       a restart of Claude Desktop.
 - [ ] Claude Desktop lists the tools with their descriptions also while the app is closed.
+- [ ] The text of a request and of an answer arrives with every letter as written, in any language and at any size.
 - [ ] Claude works on the data that is open: the own data of the user, or the demo while it is open. Get status says
       which.
 - [ ] A tool whose switch does not allow it changes nothing and answers which switch it needs:

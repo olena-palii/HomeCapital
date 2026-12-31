@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import { StringDecoder } from 'node:string_decoder';
 import { createHash } from 'node:crypto';
 import type { ToolAnswer } from './catalog';
 
@@ -28,8 +29,9 @@ export function socketPathFor(
 
 export function readLines(onLine: (line: string) => void): (chunk: Buffer | string) => void {
   let buffered = '';
+  const decoder = new StringDecoder('utf8');
   return (chunk) => {
-    buffered += chunk.toString();
+    buffered += decoder.write(chunk);
     let end = buffered.indexOf('\n');
     while (end >= 0) {
       const line = buffered.slice(0, end).trim();

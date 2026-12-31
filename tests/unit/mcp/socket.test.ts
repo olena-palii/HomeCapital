@@ -3,7 +3,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { McpSocket, socketPathFor } from '../../../electron/mcp/socket';
+import { McpSocket, readLines, socketPathFor } from '../../../electron/mcp/socket';
 
 const opened: McpSocket[] = [];
 
@@ -62,6 +62,37 @@ describe('McpSocket: safety', () => {
       id: 2,
       answer: { ok: true, data: 'get_status' },
     });
+  });
+});
+
+describe('readLines', () => {
+  it('keeps a character that is split between two chunks', () => {
+    const line = JSON.stringify({ header: 'Призначення платежу', note: 'Částka' });
+    const bytes = Buffer.from(`${line}\n`);
+    const insideCharacter = bytes.indexOf(Buffer.from('П')) + 1;
+    const lines: string[] = [];
+    const read = readLines((each) => lines.push(each));
+
+    read(bytes.subarray(0, insideCharacter));
+    read(bytes.subarray(insideCharacter));
+
+    expect(lines).toEqual([line]);
+  });
+
+  it('keeps the unfinished character of one reader out of another', () => {
+    const bytes = Buffer.from('Дата\n');
+    const first: string[] = [];
+    const second: string[] = [];
+    const readFirst = readLines((each) => first.push(each));
+    const readSecond = readLines((each) => second.push(each));
+
+    readFirst(bytes.subarray(0, 1));
+    readSecond('Сума\n');
+    readSecond(bytes);
+    readFirst(bytes.subarray(1));
+
+    expect(first).toEqual(['Дата']);
+    expect(second).toEqual(['Сума', 'Дата']);
   });
 });
 
