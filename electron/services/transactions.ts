@@ -302,7 +302,7 @@ class TransactionAmountField extends SignedNumberField {
 }
 
 function readAmountCell(trimmedText: string, format: Formats['numberFormat']): AmountCell | undefined {
-  const match = /^(?:([A-Za-z]{3})\s*)?([^A-Za-z]+?)(?:\s*([A-Za-z]{3}))?$/.exec(trimmedText);
+  const match = /^(?:([A-Za-z]{3})\s*)?([^A-Za-z]+?(?:\d[eE][+-]?\d{1,2})?)(?:\s*([A-Za-z]{3}))?$/.exec(trimmedText);
   if (!match) return undefined;
   const [, before, number, after] = match;
   if (before && after) return undefined;

@@ -31,6 +31,26 @@ describe('formats reasons', () => {
     expect(readNumber('1,5e+3', NUMBER_FORMATS[2])).toBe(1500);
     expect(readNumber('5E', NUMBER_FORMATS[0])).toBe(undefined);
     expect(readNumber('E5', NUMBER_FORMATS[0])).toBe(undefined);
+    expect(readNumber('12E4-7', NUMBER_FORMATS[0])).toBe(undefined);
+  });
+
+  it('a number with an exponent has no thousands separator', () => {
+    expect(readNumber('1.234E-7', NUMBER_FORMATS[0])).toBe(1.234e-7);
+    expect(readNumber('1.234E-7', NUMBER_FORMATS[4])).toBe(undefined);
+    expect(readNumber('1234E+2', NUMBER_FORMATS[4])).toBe(123400);
+  });
+
+  it('numbers with an exponent do not change the format the other numbers of a file are read in', () => {
+    expect(guessNumberFormat(['1,23', '1.0E-4'])).toBe(NUMBER_FORMATS[2]);
+    expect(guessNumberFormat(['1,23', '1.0E-4', '2.0E-4', '3.0E-4'])).toBe(NUMBER_FORMATS[2]);
+    expect(guessNumberFormat(['1.5', '1,234.5', '4.2E-7'])).toBe(NUMBER_FORMATS[1]);
+  });
+
+  it('numbers with an exponent decide only when the other numbers fit several formats, or there are none', () => {
+    expect(guessNumberFormat(['15', '20', '1,5E-3'])).toBe(NUMBER_FORMATS[2]);
+    expect(guessNumberFormat(['1,5E-3'])).toBe(NUMBER_FORMATS[2]);
+    expect(guessNumberFormat(['-', '1,5E-3', '2,5E-3'])).toBe(NUMBER_FORMATS[2]);
+    expect(guessNumberFormat(['4.2E-7', '15'])).toBe(NUMBER_FORMATS[0]);
   });
 
   it('grouped digits are groups of exactly 3 after the first 1-3, or not grouped at all', () => {
