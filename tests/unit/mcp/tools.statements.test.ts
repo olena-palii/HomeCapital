@@ -98,6 +98,39 @@ describe('McpTools: the statement file of a preview', () => {
   });
 });
 
+describe('McpTools: a format with a calculated amount', () => {
+  it('previews its amounts and imports a formats file that has it', async () => {
+    const { tools, services, english } = setup({ formats: 'write' });
+    const calculated = { original_amount: { multiply: ['Quantity', 'Price'] } };
+    const trades = {
+      name: 'Trades',
+      institution: 'Northbank',
+      account: 'Current 26••••1111',
+      header: ['Date', 'Quantity', 'Price'],
+      steps: [{ name: 'Trades', filters: [], columns: { Date: 'date' }, fixed: {}, sign: 'invert', calculated }],
+    };
+    const file = {
+      file_text: 'Date,Quantity,Price\n2026-03-05,50,10\n2026-03-06,-2,1.5\n2026-03-07,,3\n',
+      format_json: JSON.stringify(trades),
+    };
+
+    const preview = (await dataOf(tools.call('preview_statement_format', file))) as { steps: unknown[] };
+    expect(preview.steps[0]).toMatchObject({
+      rows: 3,
+      calculated: { original_amount: { multiply: ['Quantity', 'Price'], sign: 'invert' } },
+      first_calculated: [{ original_amount: -500 }, { original_amount: 3 }, { original_amount: null }],
+    });
+
+    const outcome = JSON.stringify(await dataOf(tools.call('preview_statement_import', file)));
+    expect(outcome).toContain('Amount cannot be calculated: Quantity is blank');
+
+    unwrap(services.statementFormats.create(english));
+    await dataOf(tools.call('import_statement_formats', { formats_json: JSON.stringify({ formats: [trades] }) }));
+    expect(services.statementFormats.all().map((each) => each.steps[0].calculated)).toEqual([calculated]);
+    expect(services.versions.list('statement_formats')).not.toEqual([]);
+  });
+});
+
 describe('McpTools: preview_statement_format', () => {
   it('answers the steps, rows per step, untaken rows, first rows, and period, and writes nothing', async () => {
     const { tools, services, english } = setup();

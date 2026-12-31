@@ -191,6 +191,8 @@ these docs.
 - [ ] A preview takes exactly one of a file path and a file text; with neither or both it answers which to give.
 - [ ] A file and its text give the same preview.
 - [ ] A format given as JSON is used for the preview only; it is never saved.
+- [ ] A step that [calculates fields](transactions.md#statement-import) also shows the calculated
+      values of its first rows, and nothing where one cannot be calculated.
 - [ ] A file no format fits answers that, with the header of the file; a named format that does not fit or does not
       exist answers which.
 - [ ] The period of an import preview is the first and the last date of the rows, unless Claude gives one.

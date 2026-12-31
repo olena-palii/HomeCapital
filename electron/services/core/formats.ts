@@ -70,6 +70,8 @@ function timeOf(match: RegExpExecArray | null): string | undefined {
 
 const LEADING_UNICODE_MINUS = /^\u2212/;
 const NO_BREAK_SPACES = /[\u00A0\u202F]/g;
+const SCIENTIFIC_EXPONENT = String.raw`[eE][+-]?\d{1,2}`;
+const SCIENTIFIC_NUMBER = new RegExp(String.raw`\d${SCIENTIFIC_EXPONENT}$`);
 
 export function readNumber(value: string, format: NumberFormat): number | undefined {
   const signed = value.replace(LEADING_UNICODE_MINUS, '-');
@@ -77,13 +79,23 @@ export function readNumber(value: string, format: NumberFormat): number | undefi
   const d = escape(format.decimal);
   const groupsOfThreeOrUngrouped = `(?:\\d{1,3}(?:${escape(format.group)}\\d{3})+|\\d+)`;
   const integer = format.group ? groupsOfThreeOrUngrouped : '\\d+';
-  if (!new RegExp(`^-?${integer}(?:${d}\\d+)?$`).test(normalized)) return undefined;
+  const ordinary = `${integer}(?:${d}\\d+)?`;
+  const scientific = `\\d+(?:${d}\\d+)?${SCIENTIFIC_EXPONENT}`;
+  if (!new RegExp(`^-?(?:${ordinary}|${scientific})$`).test(normalized)) return undefined;
   const plain = (format.group ? normalized.split(format.group).join('') : normalized).replace(format.decimal, '.');
   return Number(plain);
 }
 
 export function guessNumberFormat(values: string[]): NumberFormat {
-  return pickFormat(values, NUMBER_FORMATS, DEFAULT_NUMBER_FORMAT, readNumber, () => 0);
+  const scientific = sample(values.filter((value) => SCIENTIFIC_NUMBER.test(value.trim())));
+  const ordinary = values.filter((value) => !SCIENTIFIC_NUMBER.test(value.trim()));
+  const scientificRead = (_: number[], index: number) =>
+    scientific.filter((value) => readNumber(value, NUMBER_FORMATS[index]) !== undefined).length;
+  return (
+    findFormat(ordinary, NUMBER_FORMATS, readNumber, scientificRead) ??
+    findFormat(values, NUMBER_FORMATS, readNumber, () => 0) ??
+    DEFAULT_NUMBER_FORMAT
+  );
 }
 
 const POPULAR_DATE_FORMATS = [
@@ -133,16 +145,6 @@ export function guessDateFormat(values: string[], today: string): string {
   const score = (dates: dayjs.Dayjs[], index: number) => dateScore(dates, index, today);
   const readsValuesAsWritten = findFormat(values, DATE_FORMATS, parseAsWritten, score);
   return readsValuesAsWritten ?? findFormat(values, DATE_FORMATS, parseDateLenientTime, score) ?? DEFAULT_DATE_FORMAT;
-}
-
-function pickFormat<F, T>(
-  values: string[],
-  candidates: readonly F[],
-  fallback: F,
-  readFn: (value: string, format: F) => T | undefined,
-  score: (parsed: T[], index: number) => number,
-): F {
-  return findFormat(values, candidates, readFn, score) ?? fallback;
 }
 
 function findFormat<F, T>(

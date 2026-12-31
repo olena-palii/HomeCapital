@@ -1,10 +1,14 @@
 import type { ReactNode } from 'react';
 import { missingGroups, missingNeeds, missingRequired } from '../../../csv';
 import type { FieldGroup, FixedValues, ImportField, ImportMode, Mapping } from '../../../csv';
+import { CalculationInput } from './CalculationInput';
+import { calculationStartingWith, withCalculated } from './calculation';
+import type { ColumnCalculation, ColumnCalculations } from './calculation';
 import { FieldLabelHidden, MessageBox, Select, TextInput } from '../../base';
 
 const doNotImportOption = '-';
 const setAValueOption = '=';
+const calculateOption = '*';
 
 type OtherFieldValues = Record<string, unknown>;
 type ModeKey = string;
@@ -33,6 +37,7 @@ export type WizardField = ImportField & {
   institution?: true;
   account?: true;
   commission?: true;
+  number?: true;
 };
 
 export type MapStepProps = {
@@ -44,7 +49,13 @@ export type MapStepProps = {
   mapping: Mapping;
   fixed: FixedValues;
   held?: Record<string, unknown>;
-  onChange: (mapping: Mapping, fixed: FixedValues, held: Record<string, unknown>) => void;
+  calculated?: ColumnCalculations;
+  onChange: (
+    mapping: Mapping,
+    fixed: FixedValues,
+    held: Record<string, unknown>,
+    calculated: ColumnCalculations,
+  ) => void;
   context?: Record<string, unknown>;
   checked: boolean;
 };
@@ -58,19 +69,27 @@ export function MapStep({
   mapping,
   fixed,
   held = {},
+  calculated = {},
   onChange,
   context = {},
   checked,
 }: MapStepProps) {
   const header = rows[0] ?? [];
-  const missing = missingRequired(mapping, fields, fixed);
-  const missingOf = mode ? [] : missingGroups(mapping, fields, oneOf, fixed);
-  const missingNeeded = mode ? missingNeeds(mapping, fields, mode, fixed) : [];
+  const given = withCalculated(fixed, calculated);
+  const missing = missingRequired(mapping, fields, given);
+  const missingOf = mode ? [] : missingGroups(mapping, fields, oneOf, given);
+  const missingNeeded = mode ? missingNeeds(mapping, fields, mode, given) : [];
   const labelOf = new Map(fields.map((field) => [field.key, field.label]));
   const columnOf = (key: string) => Object.keys(mapping).find((index) => mapping[Number(index)] === key);
-  const unmapped = header.filter((_, index) => mapping[index] === undefined);
+  const readByCalculations = Object.values(calculated).flatMap((terms) => terms.map(({ column }) => column));
+  const unmapped = header.filter((_, index) => mapping[index] === undefined && !readByCalculations.includes(index));
 
-  const changeWithControlCells = (nextMapping: Mapping, nextFixed: FixedValues, nextHeld: Record<string, unknown>) =>
+  const changeWithControlCells = (
+    nextMapping: Mapping,
+    nextFixed: FixedValues,
+    nextHeld: Record<string, unknown>,
+    nextCalculated = calculated,
+  ) =>
     onChange(
       nextMapping,
       Object.fromEntries(
@@ -82,21 +101,37 @@ export function MapStep({
         }),
       ),
       nextHeld,
+      nextCalculated,
     );
 
   const setSource = (key: string, source: string) => {
     const nextMapping = Object.fromEntries(Object.entries(mapping).filter(([, mapped]) => mapped !== key));
     const { [key]: value, ...nextFixed } = fixed;
     const { [key]: heldValue, ...nextHeld } = held;
+    const { [key]: calculation, ...nextCalculated } = calculated;
+    if (source === calculateOption) {
+      const mappedColumn = columnOf(key);
+      const start =
+        calculation ?? calculationStartingWith(mappedColumn === undefined ? undefined : Number(mappedColumn));
+      return changeWithControlCells(nextMapping, nextFixed, nextHeld, { ...nextCalculated, [key]: start });
+    }
     if (source === setAValueOption) {
       const control = fields.find((field) => field.key === key)?.control;
       const start = heldValue ?? control?.start ?? '';
       const text = value ?? (control ? control.text(start, { ...context, ...nextHeld }, mode?.key) : '');
-      return changeWithControlCells(nextMapping, { ...nextFixed, [key]: text }, { ...nextHeld, [key]: start });
+      return changeWithControlCells(
+        nextMapping,
+        { ...nextFixed, [key]: text },
+        { ...nextHeld, [key]: start },
+        nextCalculated,
+      );
     }
     if (source !== doNotImportOption) nextMapping[Number(source)] = key;
-    changeWithControlCells(nextMapping, nextFixed, nextHeld);
+    changeWithControlCells(nextMapping, nextFixed, nextHeld, nextCalculated);
   };
+
+  const setCalculation = (key: string, calculation: ColumnCalculation) =>
+    changeWithControlCells(mapping, fixed, held, { ...calculated, [key]: calculation });
 
   const setValue = (field: WizardField, value: unknown) =>
     changeWithControlCells(mapping, { ...fixed, [field.key]: String(value) }, { ...held, [field.key]: value });
@@ -130,16 +165,19 @@ export function MapStep({
         const field = fields.find((each) => each.key === key);
         if (!field) return [];
         const set = field.key in fixed;
+        const calculation = calculated[field.key];
+        const source = set ? setAValueOption : calculation ? calculateOption : columnOf(field.key);
         return (
           <li key={field.key} className="flex flex-col gap-2 px-3 py-2">
             <div className="flex items-center justify-between gap-4">
               <span className="font-body shrink-0 text-text">{field.required ? `${field.label} *` : field.label}</span>
               <Select
                 aria-label={`Column for ${field.label}`}
-                value={set ? setAValueOption : (columnOf(field.key) ?? doNotImportOption)}
+                value={source ?? doNotImportOption}
                 options={[
                   { value: doNotImportOption, label: 'Do not import' },
                   { value: setAValueOption, label: 'Set a value' },
+                  ...(field.number ? [{ value: calculateOption, label: 'Calculate a value' }] : []),
                   ...(field.handOnly ? [] : header).map((column, index) => {
                     const mappedToOtherField = mapping[index] !== undefined && mapping[index] !== field.key;
                     return {
@@ -152,7 +190,7 @@ export function MapStep({
                     };
                   }),
                 ]}
-                onChange={(source) => setSource(field.key, source)}
+                onChange={(chosen) => setSource(field.key, chosen)}
               />
             </div>
             {set && (
@@ -160,6 +198,14 @@ export function MapStep({
                 <span className="font-body shrink-0 text-text-muted">Value for every row</span>
                 <div className="flex w-60 max-w-full min-w-0 flex-col items-end">{valueInput(field)}</div>
               </div>
+            )}
+            {calculation && (
+              <CalculationInput
+                label={field.label}
+                header={header}
+                value={calculation}
+                onChange={(next) => setCalculation(field.key, next)}
+              />
             )}
           </li>
         );

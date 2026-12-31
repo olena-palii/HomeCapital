@@ -132,7 +132,7 @@ const fields: WizardField[] = [
   },
   { key: 'acct_no', label: 'Account Number', required: false },
   { key: 'day', label: 'Date', required: true },
-  { key: 'sum', label: 'Amount', required: true, amount: true },
+  { key: 'sum', label: 'Amount', required: true, amount: true, number: true },
   { key: 'ccy', label: 'Currency', required: false, currency: true },
   { key: 'kind', label: 'Kind', required: false },
   { key: 'memo', label: 'Description', required: false },
@@ -577,6 +577,17 @@ const cardBothSides: StoredFormat = {
   ],
 };
 
+const cardCalculated: StoredFormat = {
+  ...card,
+  steps: [
+    {
+      ...card.steps[0],
+      columns: Object.fromEntries(Object.entries(card.steps[0].columns).filter(([, key]) => key !== 'sum')),
+      calculated: { sum: { multiply: ['Amount (EUR)'] } },
+    },
+  ],
+};
+
 const westbank = formatOf(5);
 const westbankFile = readScenario('in-out', westbank);
 
@@ -892,6 +903,21 @@ export function StatementWizardPage() {
               onChange={noop}
               others={card.steps.map((step) => step.name)}
               taken={applyFormat(cardFile.rows, cardBothSides, keys).steps[2]}
+              checkRequired
+              mode={modes[0]}
+              onBack={noop}
+              onDone={noop}
+            />
+          </Screen>
+          <Screen title="A step: Map, with an amount calculated from columns" bare>
+            <StepView
+              fields={fields}
+              rows={cardFile.rows}
+              hasFile
+              setup={setupOf(cardCalculated.steps[0], cardFile.rows[0] ?? [])}
+              onChange={noop}
+              others={[]}
+              taken={applyFormat(cardFile.rows, cardCalculated, keys).steps[0]}
               checkRequired
               mode={modes[0]}
               onBack={noop}

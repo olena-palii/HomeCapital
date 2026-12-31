@@ -15,6 +15,7 @@ export type StoredFormatStep = {
   columns: Record<string, string>;
   fixed: Record<string, string>;
   sign: string;
+  calculated?: Partial<Record<string, { multiply: string[]; divide?: string[] }>>;
   amount_includes_commission?: boolean;
   commission_paid_by?: string;
 };

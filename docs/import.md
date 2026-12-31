@@ -55,6 +55,11 @@ numbers, or column names by hand first.
       `25000` next to `1 234,5`. A leading minus (`-` or `−`)
       makes a number negative; a field that does not take negative numbers
       then rejects the row with its own reason.
+- [ ] A number may be in scientific notation, with `E` or `e`: `-4.2E-7`,
+      `1.2E+5`. It is written without a thousands separator. Such numbers
+      do not change the format the other numbers of the file are read in:
+      they count only when the others fit several formats or there are no
+      others. In a field that is no number, `12E4` stays text.
 - [ ] The format that reads the most values wins, but only if it reads more
       than half of them; otherwise dates are read as `YYYY-MM-DD` and
       numbers as `1234.5`.

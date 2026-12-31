@@ -5,6 +5,8 @@ import type { WizardField } from './MapStep';
 import { PREVIEW_ROW_COUNT } from './formatSteps';
 import { PreviewTable } from './PreviewTable';
 
+const notCalculated = 'Cannot be calculated';
+
 export type ConfirmField = { key: string; label: string };
 
 export type ConfirmStepProps = {
@@ -13,17 +15,30 @@ export type ConfirmStepProps = {
   title: string;
   mapping: Mapping;
   fixed?: FixedValues;
-  amounts?: (number | null)[];
+  amounts?: Partial<Record<string, (number | null)[]>>;
+  calculated?: string[];
   note?: string;
 };
 
-export function ConfirmStep({ fields, rows, title, mapping, fixed = {}, amounts, note }: ConfirmStepProps) {
+export function ConfirmStep({
+  fields,
+  rows,
+  title,
+  mapping,
+  fixed = {},
+  amounts = {},
+  calculated = [],
+  note,
+}: ConfirmStepProps) {
   const indexOf = new Map(Object.entries(mapping).map(([index, key]) => [key, Number(index)]));
   const valueOf = new Map(fixedFields(fixed, fields).map(({ field, value }) => [field.key, value]));
-  const shown = fields.filter((field) => !field.handOnly && (indexOf.has(field.key) || valueOf.has(field.key)));
+  const shown = fields.filter(
+    (field) => !field.handOnly && (indexOf.has(field.key) || valueOf.has(field.key) || calculated.includes(field.key)),
+  );
   const cell = (row: string[], at: number, field: WizardField) => {
-    const amount = field.amount ? amounts?.[at] : undefined;
+    const amount = amounts[field.key]?.[at];
     if (amount !== undefined && amount !== null) return String(amount);
+    if (calculated.includes(field.key)) return amount === null ? notCalculated : '';
     const index = indexOf.get(field.key);
     return index === undefined ? (valueOf.get(field.key) ?? '') : (row[index] ?? '');
   };

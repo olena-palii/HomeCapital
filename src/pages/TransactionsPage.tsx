@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Undo2 } from 'lucide-react';
 import type {
   AccountChoice,
+  CalculatedField,
   CardChoice,
   InstitutionDto,
   Result,
@@ -655,6 +656,17 @@ const modeOfKind = Object.fromEntries(Object.entries(modeKinds).map(([mode, kind
 
 const accountGroups = [{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }];
 
+const calculatedFields: Record<CalculatedField, true> = {
+  original_amount: true,
+  bank_commission_amount: true,
+  bank_quantity: true,
+  bank_price: true,
+  bank_original_amount: true,
+  bank_exchange_rate: true,
+  bank_balance_after: true,
+  bank_counterparty_amount: true,
+};
+
 const flagged = (fields: WizardField[]): WizardField[] =>
   fields.map((field) => ({
     ...field,
@@ -662,6 +674,7 @@ const flagged = (fields: WizardField[]): WizardField[] =>
     account: field.key === 'account_id' || undefined,
     currency: field.key === 'original_currency' || undefined,
     commission: field.key === 'bank_commission_amount' || undefined,
+    number: field.key in calculatedFields || undefined,
   }));
 
 function statementFields(
@@ -692,7 +705,8 @@ function statementInstitutions(choices: Partial<Pick<TransactionChoices, 'instit
   }));
 }
 
-const previewAmounts = (step: StepRows) => window.api.transactions.statementAmounts(withoutInstitution(step));
+const previewAmounts = (step: StepRows, field: string) =>
+  window.api.transactions.statementAmounts(withoutInstitution(step), { field: field as CalculatedField });
 
 function withoutInstitution(step: StepRows): StatementStep {
   const [header = []] = step.rows;
@@ -701,6 +715,7 @@ function withoutInstitution(step: StepRows): StatementStep {
     name: step.name,
     rows: step.rows.map((row) => row.filter((_, index) => keep[index])),
     columns: Object.fromEntries(Object.entries(step.columns).filter(([, key]) => key !== 'institution_id')),
+    ...(step.calculated ? { calculated: step.calculated } : {}),
     ...(step.amount_includes_commission ? { amount_includes_commission: true } : {}),
     ...(step.commission_paid_by ? { commission_paid_by: step.commission_paid_by } : {}),
     positions: step.positions,

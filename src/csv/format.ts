@@ -1,5 +1,5 @@
-import { blankDash, signedRow } from './filter';
-import type { AmountSign } from './filter';
+import { blankDash, productSign, signChange, signedRow, takesSign } from './filter';
+import type { AmountSign, SignChange } from './filter';
 import { HEADER_ROW_CHOICES } from './header';
 import { uniqueHeaders } from './read';
 
@@ -18,12 +18,22 @@ type CommissionFields = {
   commission_paid_by?: CommissionPayer;
 };
 
+export type Calculation = { multiply: string[]; divide?: string[] };
+
+export type Calculations = Partial<Record<string, Calculation>>;
+
+const calculationColumns = ({ multiply, divide = [] }: Calculation): string[] => [...multiply, ...divide];
+
+const calculatedColumns = (calculated: Calculations = {}): string[] =>
+  Object.values(calculated).flatMap((each) => (each ? calculationColumns(each) : []));
+
 export type FormatStep = {
   name: string;
   filters: FormatFilter[];
   columns: HeaderToFieldKey;
   fixed: FieldKeyToValue;
   sign: AmountSign;
+  calculated?: Calculations;
 } & CommissionFields;
 
 export type RowOrder = 'auto' | 'oldest-first' | 'newest-first';
@@ -48,7 +58,10 @@ export function fittingFormats(
   formats: StoredFormat[],
 ): { format: StoredFormat; headerRow: number }[] {
   const fitting = formats.flatMap((format) => {
-    const assigned = format.steps.flatMap((each) => Object.keys(each.columns));
+    const assigned = format.steps.flatMap((each) => [
+      ...Object.keys(each.columns),
+      ...calculatedColumns(each.calculated),
+    ]);
     if (assigned.length === 0) return [];
     const filtered = format.steps.flatMap((each) => each.filters.map((f) => f.column));
     const used = [...new Set([...assigned, ...filtered])];
@@ -89,6 +102,7 @@ export type StepRows = {
   rows: HeaderFirst;
   columns: HeaderToFieldKey;
   positions: RowNumberAfterHeaderFromOne[];
+  calculated?: Record<string, Calculation & { sign?: SignChange }>;
 } & CommissionFields;
 
 export type FormatKeys = { amount: string; currency: string };
@@ -121,6 +135,7 @@ export function applyFormat(
         ...currencyInAmountHeader(),
         ...notBlank(each.fixed),
       }),
+      ...calculatedOfHeader(each, header, keys),
       ...(each.amount_includes_commission ? { amount_includes_commission: true } : {}),
       ...(each.amount_includes_commission && each.commission_paid_by === 'other-side'
         ? { commission_paid_by: each.commission_paid_by }
@@ -128,6 +143,25 @@ export function applyFormat(
     };
   });
   return { steps, untaken: [header, ...rows.slice(1).filter((row) => !taken.has(row))] };
+}
+
+function calculatedOfHeader(step: FormatStep, header: string[], keys: FormatKeys): Pick<StepRows, 'calculated'> {
+  const calculations = Object.entries(step.calculated ?? {}).flatMap(([key, each]) => (each ? [{ key, each }] : []));
+  if (calculations.length === 0) return {};
+  const ofFile = (name: string) => header[columnIndex(header, name)] ?? name;
+  const change = signChange(step.sign);
+  return {
+    calculated: Object.fromEntries(
+      calculations.map(({ key, each }) => [
+        key,
+        {
+          multiply: each.multiply.map(ofFile),
+          ...(each.divide?.length ? { divide: each.divide.map(ofFile) } : {}),
+          ...(key === keys.amount && change ? { sign: change } : {}),
+        },
+      ]),
+    ),
+  };
 }
 
 export function stepCounts(
@@ -149,10 +183,23 @@ function takenRows(rows: string[][], format: StatementFormat, keys: FormatKeys) 
   return format.steps.map((step) => {
     const amount = Object.entries(step.columns).find(([, key]) => key === keys.amount)?.[0];
     const amountColumn = amount === undefined ? undefined : columnIndex(header, amount);
+    const calculation = step.calculated?.[keys.amount];
+    const cellOf = (row: string[], name: string) => row[columnIndex(header, name)] ?? '';
+    const rowOfCalculatedAmount = ({ multiply, divide = [] }: Calculation, row: string[]) => {
+      const amountSign = productSign(
+        multiply.map((name) => cellOf(row, name)),
+        divide.map((name) => cellOf(row, name)),
+      );
+      return takesSign(step.sign, amountSign) ? row : null;
+    };
+    const signedOf = (row: string[]) => {
+      if (calculation) return rowOfCalculatedAmount(calculation, row);
+      return amountColumn === undefined ? row : signedRow(row, amountColumn, step.sign);
+    };
     const keeps = takes(step.filters);
     const kept = data.flatMap((row, at) => {
       if (!keeps(row)) return [];
-      const signed = amountColumn === undefined ? row : signedRow(row, amountColumn, step.sign);
+      const signed = signedOf(row);
       return signed ? [{ row, signed, number: at + 1 }] : [];
     });
     return { step, amountColumn, kept };

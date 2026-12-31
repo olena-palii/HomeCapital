@@ -3,8 +3,9 @@ import { missingGroups, missingRequired } from '../../../csv';
 import type { CommissionPayer, FieldGroup, ImportMode, StepRows } from '../../../csv';
 import { FileText } from 'lucide-react';
 import { Button, DialogBody, DialogFooter, EmptyState, TextInput } from '../../base';
+import { withCalculated } from './calculation';
 import { FilterStep } from './FilterStep';
-import { commissionFits, commissionOffered, nameIssue, payerOf } from './formatSteps';
+import { calculatedKeys, commissionFits, commissionOffered, nameIssue, payerOf } from './formatSteps';
 import type { StepSetup } from './formatSteps';
 import { MapStep } from './MapStep';
 import type { WizardField } from './MapStep';
@@ -71,9 +72,12 @@ export function StepView({
       })
       .join(' '),
   };
+  const given = withCalculated(setup.fixed, setup.calculated);
   const missing =
-    (checkRequired && missingRequired(setup.mapping, fieldsBesidesInstitution, setup.fixed).length > 0) ||
-    missingGroups(setup.mapping, fieldsBesidesInstitution, oneOf, setup.fixed).length > 0;
+    (checkRequired && missingRequired(setup.mapping, fieldsBesidesInstitution, given).length > 0) ||
+    missingGroups(setup.mapping, fieldsBesidesInstitution, oneOf, given).length > 0;
+  const amountComesFromColumns =
+    amountKey !== undefined && [...Object.values(setup.mapping), ...calculatedKeys(setup)].includes(amountKey);
 
   return (
     <>
@@ -103,8 +107,11 @@ export function StepView({
                 mapping={setup.mapping}
                 fixed={setup.fixed}
                 held={setup.held}
+                calculated={setup.calculated}
                 context={context}
-                onChange={(mapping, fixed, held) => onChange({ ...setup, mapping, fixed, held })}
+                onChange={(mapping, fixed, held, calculated) =>
+                  onChange({ ...setup, mapping, fixed, held, calculated })
+                }
                 checked={issuesShown}
               />
             </div>
@@ -114,9 +121,7 @@ export function StepView({
               <h3 className="font-subheading text-heading">{setup.name}</h3>
               <FilterStep
                 rows={rows}
-                sign={
-                  amountKey !== undefined && Object.values(setup.mapping).includes(amountKey) ? setup.sign : undefined
-                }
+                sign={amountComesFromColumns ? setup.sign : undefined}
                 onSignChange={(sign) => onChange({ ...setup, sign })}
                 {...(commissionOffered(setup, fields)
                   ? {

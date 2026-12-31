@@ -35,6 +35,7 @@ describe('formatAmount', () => {
   it('shows a value that rounds to zero without a sign', () => {
     expect(formatAmount(-0.004)).toBe('0.00');
     expect(formatAmount(-0)).toBe('0.00');
+    expect(formatAmount(-4.2e-7)).toBe('0.00');
   });
 });
 

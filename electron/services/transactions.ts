@@ -32,6 +32,7 @@ import {
   errorFutureDate,
   errorFutureTime,
   errorNotFound,
+  errorRequired,
   errorRowOrder,
   localDate,
   errorUnrecognized,
@@ -138,6 +139,26 @@ export const errorCardOfFileAccount = 'Card must belong to the account of the fi
 export const errorPeriod = 'Period must include every transaction of the file';
 export const errorPeriodDate = 'Period must be YYYY-MM-DD dates';
 export const errorAccountOfInstitution = 'Account is not of the institution';
+export const CALCULATED_FIELDS = {
+  original_amount: 'Amount',
+  bank_commission_amount: 'Commission',
+  bank_quantity: 'Quantity',
+  bank_price: 'Price',
+  bank_original_amount: 'Bank original amount',
+  bank_exchange_rate: 'Exchange rate',
+  bank_balance_after: 'Balance after',
+  bank_counterparty_amount: 'Counterparty amount',
+} as const;
+
+export type CalculatedField = keyof typeof CALCULATED_FIELDS;
+
+const calculatedFieldKeys = Object.keys(CALCULATED_FIELDS) as CalculatedField[];
+
+export const isCalculatedField = (key: string): key is CalculatedField =>
+  (calculatedFieldKeys as string[]).includes(key);
+
+export const errorNotCalculated = (field: CalculatedField, reason: string) =>
+  `${CALCULATED_FIELDS[field]} cannot be calculated: ${reason}`;
 export const errorWithCurrency = (amount: string, currency: string) =>
   `${readableName(currency)} must be set with ${readableName(amount)}`;
 
@@ -210,6 +231,42 @@ const COMMISSION_FIELDS = [
   'bank_commission_description',
 ] as const;
 
+export type StepCalculation = { multiply: string[]; divide?: string[]; sign?: 'invert' | 'absolute' };
+
+const NOT_CALCULATED_PREFIX = addedHeader('not-calculated:');
+
+const reasonNotCalculated = (cell: unknown): string | undefined =>
+  typeof cell === 'string' && cell.startsWith(NOT_CALCULATED_PREFIX)
+    ? cell.slice(NOT_CALCULATED_PREFIX.length)
+    : undefined;
+
+type Calculated = { amount: number } | { reason: string } | null;
+
+function calculate(
+  { multiply, divide = [], sign }: StepCalculation,
+  field: CalculatedField,
+  cellOf: (column: string) => string,
+  format: Formats['numberFormat'],
+): Calculated {
+  const columns = [...multiply, ...divide];
+  if (field !== 'original_amount' && columns.some((column) => cellOf(column) === '')) return null;
+  const numbers = new Map<string, number>();
+  for (const column of columns) {
+    const cell = cellOf(column);
+    if (cell === '') return { reason: `${column} is blank` };
+    const number = readNumber(cell, format);
+    if (number === undefined) return { reason: `${column} is not a number: ${cell}` };
+    numbers.set(column, number);
+  }
+  const numberOf = (column: string) => numbers.get(column) as number;
+  const zeroDivisor = divide.find((column) => numberOf(column) === 0);
+  if (zeroDivisor !== undefined) return { reason: `${zeroDivisor} is 0` };
+  const productOf = (factors: string[]) => factors.reduce((result, column) => result * numberOf(column), 1);
+  const amount = productOf(multiply) / productOf(divide);
+  const signed = sign === 'invert' ? -amount : sign === 'absolute' ? Math.abs(amount) : amount;
+  return { amount: withoutNegativeZero(withoutFloatError(signed)) };
+}
+
 type AmountCell = { amount: number; currency?: string };
 
 type ImportClock = { now: string; tomorrow: string };
@@ -227,7 +284,7 @@ class AmountWithCurrencyField extends Field {
     };
     const schema = z.object(
       { amount: z.number(), currency: z.string().optional() },
-      { error: (i) => errorUnrecognized(this.name, i.input, 'number') },
+      { error: (i) => reasonNotCalculated(i.input) ?? errorUnrecognized(this.name, i.input, 'number') },
     );
     return z.preprocess(read, this.isOptional ? schema.optional() : schema);
   }
@@ -237,8 +294,28 @@ class AmountWithCurrencyField extends Field {
   }
 }
 
+class StatementNumberField extends SignedNumberField {
+  constructor(private readonly key: CalculatedField) {
+    super(key);
+  }
+
+  schemaImport({ numberFormat }: Formats): z.ZodType {
+    const read = (v: unknown): unknown => {
+      if (typeof v !== 'string' || !v.trim()) return undefined;
+      return readNumber(v.trim(), numberFormat) ?? v;
+    };
+    const schema = z.number({
+      error: (i) => {
+        if (i.input === undefined) return errorRequired(this.key);
+        return reasonNotCalculated(i.input) ?? errorUnrecognized(this.key, i.input, 'number');
+      },
+    });
+    return z.preprocess(read, this.isOptional ? schema.optional() : schema);
+  }
+}
+
 function readAmountCell(trimmedText: string, format: Formats['numberFormat']): AmountCell | undefined {
-  const match = /^(?:([A-Za-z]{3})\s*)?([^A-Za-z]+?)(?:\s*([A-Za-z]{3}))?$/.exec(trimmedText);
+  const match = /^(?:([A-Za-z]{3})\s*)?([^A-Za-z]+?(?:\d[eE][+-]?\d{1,2})?)(?:\s*([A-Za-z]{3}))?$/.exec(trimmedText);
   if (!match) return undefined;
   const [, before, number, after] = match;
   if (before && after) return undefined;
@@ -252,7 +329,7 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
   ({
     date: new DateField('date', now).notBefore(earliestRecordDate),
     time: new TimeField('time').nullable(),
-    original_amount: new SignedNumberField('original_amount'),
+    original_amount: new StatementNumberField('original_amount'),
     original_currency: new CurrencyCodeField('original_currency', currencyCodes).optional(),
     account_id: new AccountIdCellField(),
     bank_description: new StringField('bank_description').nullable(),
@@ -266,10 +343,10 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
     bank_transaction_type: new StringField('bank_transaction_type').nullable(),
     bank_counterparty: new StringField('bank_counterparty').nullable(),
     bank_counterparty_account: new StringField('bank_counterparty_account').nullable(),
-    bank_original_amount: new SignedNumberField('bank_original_amount').nullable(),
+    bank_original_amount: new StatementNumberField('bank_original_amount').nullable(),
     bank_original_currency: new CurrencyCodeField('bank_original_currency', currencyCodes).nullable(),
-    bank_exchange_rate: new SignedNumberField('bank_exchange_rate').nullable(),
-    bank_balance_after: new SignedNumberField('bank_balance_after').nullable(),
+    bank_exchange_rate: new StatementNumberField('bank_exchange_rate').nullable(),
+    bank_balance_after: new StatementNumberField('bank_balance_after').nullable(),
     bank_category: new StringField('bank_category').nullable(),
     bank_commission_amount: new AmountWithCurrencyField('bank_commission_amount').nullable(),
     bank_commission_currency: new CurrencyCodeField('bank_commission_currency', currencyCodes).nullable(),
@@ -279,8 +356,8 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
     bank_counterparty_currency: new CurrencyCodeField('bank_counterparty_currency', currencyCodes).nullable(),
     bank_external_commission: new StringField('bank_external_commission').nullable(),
     bank_asset: new StringField('bank_asset').nullable(),
-    bank_quantity: new SignedNumberField('bank_quantity').nullable(),
-    bank_price: new SignedNumberField('bank_price').nullable(),
+    bank_quantity: new StatementNumberField('bank_quantity').nullable(),
+    bank_price: new StatementNumberField('bank_price').nullable(),
     ignored: new BooleanField('ignored').optional(),
   }) as const satisfies FieldsOf<
     Omit<TransactionDto, 'ignored_at' | 'utc_datetime' | 'statement_position'> & { ignored: boolean }
@@ -431,6 +508,7 @@ export type StatementStep = {
   columns: Record<string, string>;
   amount_includes_commission?: boolean;
   commission_paid_by?: CommissionPayer;
+  calculated?: Partial<Record<string, StepCalculation>>;
   positions?: number[];
 };
 
@@ -734,6 +812,8 @@ export class TransactionService extends ConvertedService<
               const dateAt = keys.indexOf('date');
               const timeFromDate = !keys.includes('time') && dateAt >= 0;
               const currencyAt = keys.indexOf('original_currency');
+              const calculatedFields = calculatedFieldKeys.filter((key) => step.calculated?.[key]);
+              const calculatedCells = this.calculatedCells(step, options.numberFormat);
               const readCells = (row: string[], index: number) => {
                 const cells = header.map((_, i) => row[i] ?? '');
                 const time = timeFromDate ? [readTimeAfterDate(row[dateAt] ?? '') ?? ''] : [];
@@ -741,33 +821,41 @@ export class TransactionService extends ConvertedService<
                 const currency =
                   (currencyAt >= 0 ? (row[currencyAt] ?? '').trim() : '') || account.card?.currency || '';
                 const position = options.file_rows ? [String(step.positions?.[index] ?? index + 1)] : [];
-                return [...cells, account.cell, currency, ...time, ...position];
+                const calculated = calculatedFields.map((key) => calculatedCells.cell(row, key));
+                return [...cells, account.cell, currency, ...time, ...calculated, ...position];
               };
               const mapping = Object.fromEntries(
                 header.map((h, i) => [
                   h,
-                  ROW_ACCOUNT_FIELDS.includes(keys[i]) || keys[i] === 'original_currency' ? NOT_READ : keys[i],
+                  ROW_ACCOUNT_FIELDS.includes(keys[i]) ||
+                  keys[i] === 'original_currency' ||
+                  (calculatedFields as string[]).includes(keys[i])
+                    ? NOT_READ
+                    : keys[i],
                 ]),
               );
               const added = [
                 ACCOUNT_ID_CELL,
                 CURRENCY_CELL,
                 ...(timeFromDate ? [TIME_CELL] : []),
+                ...calculatedFields.map(addedHeader),
                 ...(options.file_rows ? [POSITION_CELL] : []),
               ];
               const addedColumns = {
                 [ACCOUNT_ID_CELL]: 'account_id',
                 [CURRENCY_CELL]: 'original_currency',
                 ...(timeFromDate ? { [TIME_CELL]: 'time' } : {}),
+                ...Object.fromEntries(calculatedFields.map((key) => [addedHeader(key), key])),
               };
               this.commissionPayer =
                 step.amount_includes_commission === true ? (step.commission_paid_by ?? 'this-account') : null;
-              this.readsTrades = keys.includes('bank_quantity');
+              this.readsTrades = keys.includes('bank_quantity') || calculatedFields.includes('bank_quantity');
               this.fileRows = step.positions;
               try {
                 const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
                   ...options,
                   dateFormat,
+                  ...(calculatedFields.length > 0 ? { numberFormat: calculatedCells.format } : {}),
                   columns: { ...mapping, ...addedColumns },
                   onDuplicate: 'skip',
                   origin: 'imported',
@@ -967,21 +1055,51 @@ export class TransactionService extends ConvertedService<
     return dates.length === 0 ? null : { dateFormat, from: dates[0], to: dates[dates.length - 1] };
   }
 
-  statementAmounts(step: StatementStep): (number | null)[] {
+  statementAmounts(
+    step: StatementStep,
+    { field = 'original_amount' }: { field?: CalculatedField } = {},
+  ): (number | null)[] {
     const [header = [], ...rows] = step.rows;
     const columnOf = (key: string) => header.findIndex((h) => step.columns[h] === key);
-    const [amountAt, commissionAt] = [columnOf('original_amount'), columnOf('bank_commission_amount')];
-    const cellOf = (row: string[], at: number) => (at < 0 ? '' : importCell(row[at]));
-    const format = guessNumberFormat(rows.map((row) => cellOf(row, amountAt)));
+    const { value, format } = this.calculatedCells(step);
+    const amountOf = (row: string[], key: CalculatedField): number | null | undefined => {
+      if (step.calculated?.[key]) {
+        const calculated = value(row, key);
+        return calculated === null ? undefined : 'amount' in calculated ? calculated.amount : null;
+      }
+      const cell = importCell(row[columnOf(key)]);
+      if (key === 'original_amount') return readNumber(cell, format) ?? null;
+      return cell === '' ? undefined : (readAmountCell(cell, format)?.amount ?? null);
+    };
     return rows.map((row) => {
-      const amount = readNumber(cellOf(row, amountAt), format);
-      if (amount === undefined) return null;
-      const commission = cellOf(row, commissionAt);
-      if (step.amount_includes_commission !== true || commission === '') return amount;
-      const read = readAmountCell(commission, format);
-      if (read === undefined) return null;
-      return withoutCommission(amount, read.amount, step.commission_paid_by ?? 'this-account') ?? null;
+      const asked = amountOf(row, field) ?? null;
+      if (field !== 'original_amount' || asked === null || step.amount_includes_commission !== true) return asked;
+      const commission = amountOf(row, 'bank_commission_amount');
+      if (commission === undefined) return asked;
+      if (commission === null) return null;
+      return withoutCommission(asked, commission, step.commission_paid_by ?? 'this-account') ?? null;
     });
+  }
+
+  private calculatedCells(step: StatementStep, numberFormat?: Formats['numberFormat']) {
+    const [header = [], ...rows] = step.rows;
+    const at = new Map(header.map((name, index) => [name, index]));
+    const cellOf = (row: string[], column: string) => importCell(row[at.get(column) ?? -1]);
+    const calculation = step.calculated?.original_amount;
+    const amountColumns = calculation
+      ? [...calculation.multiply, ...(calculation.divide ?? [])]
+      : header.filter((name) => step.columns[name] === 'original_amount').slice(0, 1);
+    const format =
+      numberFormat ?? guessNumberFormat(rows.flatMap((row) => amountColumns.map((column) => cellOf(row, column))));
+    const value = (row: string[], field: CalculatedField) =>
+      calculate(step.calculated?.[field] as StepCalculation, field, (column) => cellOf(row, column), format);
+    const cell = (row: string[], field: CalculatedField): string => {
+      const calculated = value(row, field);
+      if (calculated === null) return '';
+      if ('reason' in calculated) return NOT_CALCULATED_PREFIX + errorNotCalculated(field, calculated.reason);
+      return String(calculated.amount).replace(DEFAULT_NUMBER_FORMAT.decimal, format.decimal);
+    };
+    return { format, value, cell };
   }
 
   override import(data: string[][], options: ImportOptions = {}): ImportResult {

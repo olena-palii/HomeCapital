@@ -8,7 +8,13 @@ import type { FileService, SaveFileResult } from './files';
 import type { SkippedItem, VersionStore } from './versions';
 import type { AccountChoice, AccountDto } from './accounts';
 import { shownNumber } from './accounts';
-import { commissionPayers, errorAccountOfInstitution, errorCommissionPayer } from './transactions';
+import {
+  CALCULATED_FIELDS,
+  commissionPayers,
+  errorAccountOfInstitution,
+  errorCommissionPayer,
+  isCalculatedField,
+} from './transactions';
 import type { CommissionPayer } from './transactions';
 import { errorStepAccount, takesOtherSide } from './institutions';
 import type { InstitutionService } from './institutions';
@@ -21,12 +27,15 @@ export type FormatFilter =
   | { column: string; condition: 'one-of' | 'not-one-of'; values: string[] }
   | { column: string; condition: 'contains' | 'not-contains'; text: string };
 
+export type FormatCalculation = { multiply: string[]; divide?: string[] };
+
 export type FormatStep = {
   name: string;
   filters: FormatFilter[];
   columns: Record<string, string>;
   fixed: Record<string, string>;
   sign: 'as-is' | 'absolute' | 'invert' | 'negative' | 'positive' | 'non-negative' | 'non-positive';
+  calculated?: Partial<Record<string, FormatCalculation>>;
   amount_includes_commission?: boolean;
   commission_paid_by?: CommissionPayer;
 };
@@ -91,6 +100,9 @@ const FORMATS_FILE = z.object({
           columns: z.record(z.string(), z.string()),
           fixed: z.record(z.string(), z.string()),
           sign: z.enum(['as-is', 'absolute', 'invert', 'negative', 'positive', 'non-negative', 'non-positive']),
+          calculated: z
+            .record(z.string(), z.object({ multiply: z.array(z.string()), divide: z.array(z.string()).optional() }))
+            .optional(),
           amount_includes_commission: z.boolean().optional(),
           commission_paid_by: z.enum(commissionPayers).optional(),
         }),
@@ -167,6 +179,12 @@ export const errorStepMaps = (step: string, field: string) => `Step "${step}" ma
 export const errorCommissionSign = (step: string) =>
   `Step "${step}": Amount includes commission needs As is, Invert, Only positive, or Non-negative`;
 
+export const errorCalculatedField = (step: string, field: string) =>
+  `Step "${step}": ${field} is not a number, so it cannot be calculated`;
+export const errorCalculatedColumns = (step: string) => `Step "${step}": a calculated field needs a column to multiply`;
+export const errorCalculatedTwice = (step: string, field: string) =>
+  `Step "${step}": ${field} is both calculated and mapped`;
+
 const SIGNS_DROPPING_MINUS_OF_MONEY_OUT: FormatStep['sign'][] = ['absolute', 'negative', 'non-positive'];
 
 const REQUIRED_FIELD_LABELS = [
@@ -176,13 +194,32 @@ const REQUIRED_FIELD_LABELS = [
 
 const ACCOUNT_FIELDS = ['account_id', 'card_number', 'account_number'];
 
-function givenFields(step: FormatStep): Set<string> {
+function mappedOrSetFields(step: FormatStep): Set<string> {
   return new Set([
     ...Object.values(step.columns ?? {}),
     ...Object.entries(step.fixed ?? {})
       .filter(([, value]) => value.trim() !== '')
       .map(([key]) => key),
   ]);
+}
+
+function givenFields(step: FormatStep): Set<string> {
+  return new Set([...mappedOrSetFields(step), ...Object.keys(step.calculated ?? {})]);
+}
+
+function calculationIssue(step: FormatStep): string | undefined {
+  const mapped = mappedOrSetFields(step);
+  for (const [key, calculation] of Object.entries(step.calculated ?? {})) {
+    if (!isCalculatedField(key)) return errorCalculatedField(step.name, key);
+    if (!calculation?.multiply.length) return errorCalculatedColumns(step.name);
+    if (mapped.has(key)) return errorCalculatedTwice(step.name, CALCULATED_FIELDS[key]);
+  }
+  return undefined;
+}
+
+function withoutDefaults({ calculated, ...step }: FormatStep): FormatStep {
+  const anyCalculated = calculated !== undefined && Object.keys(calculated).length > 0;
+  return withoutDefaultCommissionFlags({ ...step, ...(anyCalculated ? { calculated } : {}) });
 }
 
 function withoutDefaultCommissionFlags({
@@ -502,6 +539,11 @@ export class StatementFormatService {
       return [{ field: 'steps', message: `Step "${step.name}": ${message}` }];
     });
     if (accountIssues.length > 0) return accountIssues;
+    const calculationIssues = format.steps.flatMap((step) => {
+      const message = calculationIssue(step);
+      return message ? [{ field: 'steps', message }] : [];
+    });
+    if (calculationIssues.length > 0) return calculationIssues;
     const stepIssues = format.steps.flatMap((step) => {
       const given = givenFields(step);
       const missing: string[] = REQUIRED_FIELD_LABELS.filter(([key]) => !given.has(key)).map(([, label]) => label);
@@ -537,7 +579,7 @@ export class StatementFormatService {
       account_id: format.account ? Number(format.account) : null,
       card_id: format.card ? Number(format.card) : null,
       header: format.header,
-      steps: format.steps.map(withoutDefaultCommissionFlags),
+      steps: format.steps.map(withoutDefaults),
       time_zone: format.time_zone ?? UTC,
       row_order: format.row_order ?? 'auto',
       last_used_at: null,

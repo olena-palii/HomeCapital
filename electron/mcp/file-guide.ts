@@ -1,6 +1,6 @@
 import { commissionTypes, debtDirections, ruleOperators, ruleTransferTypes, taxBases, taxTypes } from '@db';
 import type { BuiltInRuleKind, RuleOperator, RuleTable, RowOrder } from '@db';
-import { RULE_FIELDS, RULE_OPERATORS, valueCount } from '@services';
+import { CALCULATED_FIELDS, RULE_FIELDS, RULE_OPERATORS, valueCount } from '@services';
 import type { CommissionPayer, RuleFieldKind } from '@services';
 import type { AmountSign, FormatFilter } from '@csv';
 
@@ -190,8 +190,13 @@ export const FORMATS_GUIDE = {
     columns: 'Header column → transaction field it fills, see step_fields.',
     fixed: 'Transaction field → value set for every step row, see step_fields.',
     sign: 'Rows taken by amount sign + how amount stored, see signs.',
+    calculated: `Optional. Transaction field that is a number → value worked out from columns of the row: multiply ÷ divide. Fields: ${Object.keys(CALCULATED_FIELDS).join(', ')}. For values no column has, e.g. Quantity × Price of a trade in another currency. The field is then in neither columns nor fixed; columns it reads may also be in columns. sign applies to the calculated amount.`,
+    multiply:
+      'Header columns multiplied, ≥1. Not a number fails the row. Blank fails the row of an amount, leaves any other field empty.',
+    divide:
+      'Optional header columns the product is divided by, one after another. 0 fails the row; blank as in multiply.',
     amount_includes_commission:
-      'true if file amount includes commission; step must map bank_commission_amount. Written only if true.',
+      'true if file amount includes commission; step must give bank_commission_amount. Written only if true.',
     commission_paid_by: 'Who paid included commission, see commission_payers. Written only for other-side.',
     time_zone: 'Time zone of file times, e.g. Europe/Prague. Default UTC.',
     row_order: 'Which end holds oldest row, see row_orders. Default auto.',
