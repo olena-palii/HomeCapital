@@ -1173,6 +1173,33 @@ describe('Transactions page import', () => {
     });
   });
 
+  it('a statement without rows is imported with its institution, account, and the period given by hand', async () => {
+    const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
+      Promise.resolve({ ok: true, data: importResult({}) }),
+    );
+    installApi({
+      statementFormats: { all: () => Promise.resolve([cardFormat]) },
+      transactions: { list: listStub(), statementDates: () => Promise.resolve(null), importStatement },
+    });
+    const screen = await render(page());
+    const file = new File(['Date,Amount,Description\n'], 'empty.csv', { type: 'text/csv' });
+    const wizard = await openWizard(screen, file);
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('button', { name: 'Next' }).click();
+    await wizard.getByRole('textbox', { name: 'Statement From' }).fill('2025-04-01');
+    await wizard.getByRole('textbox', { name: 'Statement To' }).fill('2025-04-30');
+    await wizard.getByRole('button', { name: 'Import' }).click();
+
+    await expect.poll(() => importStatement.mock.calls.length).toBe(1);
+    const [, options] = importStatement.mock.lastCall ?? [];
+    expect(options).toMatchObject({
+      institution_id: 1,
+      account_id: 1,
+      file_name: 'empty.csv',
+      period: { from: '2025-04-01', to: '2025-04-30' },
+    });
+  });
+
   it('the import sends the chosen time zone', async () => {
     const importStatement = vi.fn<Api['transactions']['importStatement']>(() =>
       Promise.resolve({ ok: true, data: importResult({ imported: 2 }) }),

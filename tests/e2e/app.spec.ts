@@ -596,6 +596,76 @@ test('Balance Check shows a row of an imported statement, and a written balance 
   await expect(details.getByText('+5.00 EUR')).toBeVisible();
 });
 
+test('a statement without transactions imported through the wizard makes its account Covered in Balance Check', async ({
+  window: page,
+}) => {
+  await page.evaluate(async () => {
+    const bank = await window.api.institutions.create({ name: 'Northbank', kind: 'bank' });
+    if (!bank.ok) throw new Error('No bank');
+    const account = await window.api.accounts.create({
+      institution_id: bank.data.id,
+      name: 'Current',
+      currency: 'EUR',
+      start_balances: [{ date: '2025-01-01', amount: 100, currency: 'EUR' }],
+    });
+    if (!account.ok) throw new Error('No account');
+    const columns = { Date: 'date', Amount: 'original_amount', Description: 'bank_description' };
+    const imported = await window.api.transactions.importStatement(
+      [
+        {
+          name: 'Transactions',
+          rows: [
+            ['Date', 'Amount', 'Description'],
+            ['2025-03-10', '-45', 'Groceries'],
+          ],
+          columns,
+        },
+      ],
+      {
+        institution_id: bank.data.id,
+        account_id: account.data.id,
+        file_name: 'first-half.csv',
+        period: { from: '2025-01-01', to: '2025-06-30' },
+      },
+    );
+    if (!imported.ok) throw new Error(imported.issues.map((issue) => issue.message).join('; '));
+    const format = await window.api.statementFormats.create({
+      name: 'Northbank current',
+      institution_id: bank.data.id,
+      header: Object.keys(columns),
+      steps: [{ name: 'All', filters: [], columns, fixed: { account_id: String(account.data.id) }, sign: 'as-is' }],
+    });
+    if (!format.ok) throw new Error(format.issues.map((issue) => issue.message).join('; '));
+  });
+  const coverage = () =>
+    page.evaluate(async () => {
+      const period = { from: '2025-01-01', to: '2025-12-31' };
+      const { items } = await window.api.balanceChecks.list({ period });
+      return items.map((item) => item.coverage);
+    });
+  await page.getByRole('region', { name: 'Accounts' }).getByRole('button', { name: 'Accounts' }).click();
+  await page.getByRole('region', { name: 'Statements' }).getByRole('button', { name: 'Transactions' }).click();
+  expect(await coverage()).toEqual(['partly']);
+  await page.getByRole('button', { name: 'Import CSV' }).click();
+  const wizard = page.getByRole('dialog', { name: 'Import Statement' });
+  await wizard.getByLabel('CSV file').setInputFiles({
+    name: 'second-half.csv',
+    mimeType: 'text/csv',
+    buffer: Buffer.from('Date,Amount,Description\n'),
+  });
+  await expect(wizard.getByRole('combobox', { name: 'Format' })).toHaveText('Northbank current');
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await wizard.getByRole('button', { name: 'Next' }).click();
+  await expect(wizard.getByText('The file has no transactions.')).toBeVisible();
+  await expect(wizard.getByRole('combobox', { name: 'Account' })).toContainText('Current');
+  await wizard.getByRole('textbox', { name: 'Statement From' }).fill('2025-07-01');
+  await wizard.getByRole('textbox', { name: 'Statement To' }).fill('2025-12-31');
+  await wizard.getByRole('button', { name: 'Import' }).click();
+
+  await expect(wizard.getByText('Import Successful!')).toBeVisible();
+  expect(await coverage()).toEqual(['covered']);
+});
+
 test.describe('a new install', () => {
   test.use({ welcome: true });
 

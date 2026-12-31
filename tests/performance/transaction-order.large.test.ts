@@ -4,6 +4,7 @@ import { unwrap } from '../unit/helpers';
 import { days } from '../unit/rates/helpers';
 import { importInto, setup } from '../unit/transactions/helpers';
 import { count, scaled } from './scale';
+import { updatePeriod } from '../unit/statement-imports/helpers';
 
 const HEADER = ['date', 'time', 'original_amount', 'original_currency', 'bank_description', 'bank_transaction_id'];
 const STATEMENTS = 20;
@@ -151,9 +152,7 @@ describe(`The order of ${count(STORED)} transactions`, () => {
 
   it('widens the period of the oldest statement', () => {
     const { to } = periodOf(0);
-    const { elapsed } = timed(() =>
-      unwrap(services.statementImports.updatePeriod(statementIds[0], { from: '2015-12-01', to })),
-    );
+    const { elapsed } = timed(() => unwrap(updatePeriod(services, statementIds[0], { from: '2015-12-01', to })));
     expect(elapsed).toBeLessThan(30_000);
   }, 60_000);
 

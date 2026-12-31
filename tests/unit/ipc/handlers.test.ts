@@ -222,7 +222,7 @@ describe('registerHandlers', () => {
           'ignore',
           'restore',
         ].map((m) => `transactions:${m}`),
-        ...['list', 'get', 'choices', 'relations', 'export', 'updatePeriod', 'undoCounts', 'batchDelete'].map(
+        ...['list', 'get', 'choices', 'relations', 'export', 'updateCoverage', 'undoCounts', 'batchDelete'].map(
           (m) => `statementImports:${m}`,
         ),
         ...['list', 'all', 'get', 'create', 'update', 'batchDelete', 'exportFile', 'importFile'].map(

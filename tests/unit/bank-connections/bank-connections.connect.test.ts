@@ -114,6 +114,31 @@ describe('BankConnectionService connect', () => {
     expect(services.bankConnections.importFrom('monobank', null)).toBe('2026-11-20');
   });
 
+  it('Import from is the day after a statement without transactions, or one the account was added to', () => {
+    const { services } = setup();
+    const mono = addBank(services);
+    const black = addAccount(services, { institution_id: mono.id });
+    const white = addAccount(services, { institution_id: mono.id, name: 'White' });
+    const { statement_import_id: importId } = unwrap(
+      services.transactions.importStatement([], {
+        institution_id: mono.id,
+        account_id: black.id,
+        file_name: 'november.csv',
+        period: { from: '2026-11-01', to: '2026-11-30' },
+      }),
+    );
+    const period = { period_from: '2026-11-01', period_to: '2026-11-30' };
+    unwrap(
+      services.statementImports.updateCoverage(importId!, [
+        { account_id: black.id, ...period },
+        { account_id: white.id, ...period },
+      ]),
+    );
+
+    expect(services.bankConnections.importFrom('monobank', black.id)).toBe('2026-12-01');
+    expect(services.bankConnections.importFrom('monobank', white.id)).toBe('2026-12-01');
+  });
+
   it('Import from of an account without transactions and statements is 31 days ago', () => {
     const { services } = setup();
     const black = addAccount(services, { institution_id: addBank(services).id });
