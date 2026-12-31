@@ -33,7 +33,7 @@ export type StatementImportRecord = {
   file_name: string;
   institution_id: number;
   fetched?: boolean;
-  statements: { account_id: number; period: StatementPeriod; writes: StatementWrite[] }[];
+  statements: { account_id: number; period: StatementPeriod; writes: StatementWrite[]; added?: boolean }[];
 };
 
 export type StatementHistoryEntry = {
@@ -50,6 +50,7 @@ export type StatementWithCounts = {
   account_id: number;
   period_from: string;
   period_to: string;
+  locked: boolean;
   created: number;
   updated: number;
   changed: number;
@@ -64,6 +65,8 @@ const fields = (now: () => Date) =>
   }) as const satisfies FieldsOf<StatementDto>;
 
 type Fields = ReturnType<typeof fields>;
+
+const ORIGIN_OF_ADDED = 'manual' as const;
 
 export const errorPeriodOrder = 'Statement To must not be before Statement From';
 
@@ -99,7 +102,7 @@ export class StatementService extends ReadService<StatementDto, StatementInsert,
           account_id: statement.account_id,
           period_from: statement.period.from,
           period_to: statement.period.to,
-          origin,
+          origin: statement.added ? ORIGIN_OF_ADDED : origin,
         },
       ]).inserted;
       if (statement.writes.length > 0)
@@ -186,6 +189,7 @@ export class StatementService extends ReadService<StatementDto, StatementInsert,
         account_id: statement.account_id,
         period_from: statement.period_from,
         period_to: statement.period_to,
+        locked: statement.origin !== ORIGIN_OF_ADDED,
         ...counts,
       };
     });
@@ -222,6 +226,22 @@ export class StatementService extends ReadService<StatementDto, StatementInsert,
 
   createdBy(statementId: number): number[] {
     return this.writes.find({ statement_id: statementId, operation: 'created' }).map((write) => write.transaction_id);
+  }
+
+  addAccount(importId: number, accountId: number, period: StatementPeriod): void {
+    this.repository.insert([
+      {
+        import_id: importId,
+        account_id: accountId,
+        period_from: period.from,
+        period_to: period.to,
+        origin: ORIGIN_OF_ADDED,
+      },
+    ]);
+  }
+
+  removeAccounts(statementIds: number[]): void {
+    if (statementIds.length > 0) this.repository.delete(statementIds);
   }
 
   setPeriod(statementId: number, period: StatementPeriod): void {

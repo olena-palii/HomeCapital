@@ -118,6 +118,8 @@ const POSITION_CELL = addedHeader('position');
 export const errorCurrencyRequired = 'Currency is required';
 export const errorAccountNumberDigits = 'Account number needs four digits';
 export const errorAccountRequired = 'Account is required';
+export const errorEmptyStatementPeriod =
+  'Statement From and Statement To are required for a statement without transactions';
 export const errorQuantityRequired = 'Quantity is required';
 export const errorQuantityZero = 'Quantity cannot be 0';
 export const errorAssetRequired = 'Asset is required';
@@ -742,6 +744,11 @@ export class TransactionService extends ConvertedService<
     });
     const stepAccountIssue = this.stepAccountIssue(read, institution.id);
     if (stepAccountIssue) return { ok: false, issues: [stepAccountIssue] };
+    const withoutTransactions = read.every(({ rows }) => rows.length === 0);
+    if (withoutTransactions && !(options.period?.from && options.period.to))
+      return { ok: false, issues: [{ field: 'period', message: errorEmptyStatementPeriod }] };
+    if (withoutTransactions && options.account_id === undefined)
+      return { ok: false, issues: [{ field: 'account_id', message: errorAccountRequired }] };
 
     const cardsOfInstitution = this.cards.choices().filter((card) => card.institution_id === institution.id);
     const rowAccountCell = (
@@ -880,25 +887,31 @@ export class TransactionService extends ConvertedService<
           };
           if (anyRowRead && (period.from > fileDates[0] || period.to < fileDates[fileDates.length - 1]))
             return { ok: false, issues: [PERIOD_ISSUE] };
-          const statementImportId = anyRowRead
-            ? this.statements.record({
-                file_name: options.file_name,
-                institution_id: institution.id,
-                fetched: options.fetched,
-                statements: [...new Set(readRows.map((row) => row.account_id))].map((accountId) => ({
-                  account_id: accountId,
-                  period,
-                  writes: written
-                    .filter((write) => write.account_id === accountId)
-                    .map(({ transaction_id, operation, changes, row }) => ({
-                      transaction_id,
-                      operation,
-                      changes,
-                      row,
-                    })),
-                })),
-              })
-            : null;
+          const coveredAccounts =
+            withoutTransactions && options.account_id !== undefined
+              ? [options.account_id]
+              : [...new Set(readRows.map((row) => row.account_id))];
+          const statementImportId =
+            coveredAccounts.length > 0
+              ? this.statements.record({
+                  file_name: options.file_name,
+                  institution_id: institution.id,
+                  fetched: options.fetched,
+                  statements: coveredAccounts.map((accountId) => ({
+                    account_id: accountId,
+                    period,
+                    added: withoutTransactions,
+                    writes: written
+                      .filter((write) => write.account_id === accountId)
+                      .map(({ transaction_id, operation, changes, row }) => ({
+                        transaction_id,
+                        operation,
+                        changes,
+                        row,
+                      })),
+                  })),
+                })
+              : null;
           if (options.format_id !== undefined) this.markFormatUsed(options.format_id);
           const writtenIds = [...new Set(this.writtenUntilImportEnds ?? [])];
           this.writtenUntilImportEnds = null;

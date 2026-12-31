@@ -722,14 +722,6 @@ function withoutInstitution(step: StepRows): StatementStep {
   };
 }
 
-function institutionOf(steps: StepRows[]): number {
-  for (const step of steps) {
-    const at = (step.rows[0] ?? []).findIndex((name) => step.columns[name] === 'institution_id');
-    if (at >= 0 && step.rows[1]) return Number(step.rows[1][at]);
-  }
-  return Number.NaN;
-}
-
 function StatementImport({ fields, choices, onImported, onDownload, onClose }: ImportDialogProps<TransactionChoices>) {
   const [formats, setFormats] = useState<StoredFormat[] | null>(null);
   const [zones, setZones] = useState<{ choices: TimeZoneChoice[]; local: string } | null>(null);
@@ -796,7 +788,7 @@ function StatementImport({ fields, choices, onImported, onDownload, onClose }: I
         }}
         onImport={async (steps, more) => {
           const options: StatementImportOptions = {
-            institution_id: institutionOf(steps),
+            institution_id: more.institutionId,
             ...(more.account === undefined ? {} : { account_id: Number(more.account) }),
             ...(more.card === undefined ? {} : { card_id: Number(more.card) }),
             file_name: more.fileName,

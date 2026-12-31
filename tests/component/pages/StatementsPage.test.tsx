@@ -12,6 +12,8 @@ type StatementRow = Awaited<ReturnType<Api['statementImports']['list']>>['items'
 type StatementDetails = NonNullable<Awaited<ReturnType<Api['statementImports']['get']>>>;
 type InstitutionChoice = Awaited<ReturnType<Api['institutions']['choices']>>[number];
 
+type AccountChoice = Awaited<ReturnType<Api['accounts']['choices']>>[number];
+
 const IMPORTED_2026_03_31_18_40_LOCAL = new Date(2026, 2, 31, 18, 40).getTime() / 1000;
 
 const statement = (id: number, fields: Partial<StatementRow> = {}): StatementRow => ({
@@ -55,6 +57,7 @@ const detailsOfTwoAccounts = (row: StatementRow): StatementDetails => ({
       account: 'Monobank - Black •• 1234',
       period_from: '2026-03-01',
       period_to: '2026-03-31',
+      locked: true,
       created: 2,
       updated: 0,
       changed: 1,
@@ -65,11 +68,29 @@ const detailsOfTwoAccounts = (row: StatementRow): StatementDetails => ({
       account: 'Monobank - White •• 5678',
       period_from: '2026-03-05',
       period_to: '2026-03-31',
+      locked: true,
       created: 1,
       updated: 0,
       changed: 0,
     },
   ],
+});
+
+const account = (id: number, name: string, fields: Partial<AccountChoice> = {}): AccountChoice => ({
+  id,
+  name,
+  institution_id: 1,
+  institution_name: 'Monobank',
+  institution_kind: 'bank',
+  currency: null,
+  account_number: null,
+  iban: null,
+  status: 'active',
+  label: `Monobank - ${name}`,
+  created_at: 0,
+  updated_at: null,
+  origin: 'manual',
+  ...fields,
 });
 
 const listOf = (items: StatementRow[]) =>
@@ -81,6 +102,16 @@ const installApi = (stubs: ApiStubs = {}) =>
   installFakeApi({
     ...stubs,
     institutions: { choices: () => Promise.resolve([institution(1, 'Monobank'), institution(2, 'Wise')]) },
+    accounts: {
+      choices: () =>
+        Promise.resolve([
+          account(4, 'Black'),
+          account(5, 'White'),
+          account(6, 'Savings'),
+          account(7, 'Old', { status: 'closed' }),
+          account(8, 'Travel', { institution_id: 2, institution_name: 'Wise' }),
+        ]),
+    },
     statementImports: {
       list: listOf([statement(1)]),
       relations: () =>
@@ -247,7 +278,7 @@ describe('Statements page', () => {
     await expect.element(related.getByRole('button', { name: '5 transactions created' })).toBeVisible();
   });
 
-  it('Edit period and the related records of the statement before do nothing until those of the next one load', async () => {
+  it('Edit period and accounts and the related records of the statement before do nothing until those of the next one load', async () => {
     let answerAccounts: (loaded: StatementDetails) => void = () => {};
     let answerRelations: (relations: Awaited<ReturnType<Api['statementImports']['relations']>>) => void = () => {};
     installApi({
@@ -274,9 +305,9 @@ describe('Statements page', () => {
 
     await userEvent.keyboard('{ArrowDown}');
     await expect.element(panel.getByText('april.csv').first()).toBeVisible();
-    await panel.getByRole('button', { name: 'Edit period' }).first().click();
+    await panel.getByRole('button', { name: 'Edit period and accounts' }).click();
     await panel.getByRole('button', { name: '3 transactions created' }).click();
-    expect(screen.getByRole('dialog', { name: 'Edit Period' }).elements()).toHaveLength(0);
+    expect(screen.getByRole('dialog', { name: 'Edit Period and Accounts' }).elements()).toHaveLength(0);
     expect(open).not.toHaveBeenCalled();
 
     answerAccounts(detailsOfTwoAccounts(statement(2)));
@@ -285,7 +316,7 @@ describe('Statements page', () => {
     expect(open).toHaveBeenCalledTimes(1);
   });
 
-  it('a statement of a bank sync has no Edit period', async () => {
+  it('a statement of a bank sync has no Edit period and accounts', async () => {
     const synced = statement(1, { origin: 'fetched' });
     installApi({
       statementImports: { list: listOf([synced]), get: () => Promise.resolve(detailsOfTwoAccounts(synced)) },
@@ -293,33 +324,76 @@ describe('Statements page', () => {
     const screen = await render(page());
     const panel = await openDetailsOfMarchCsv(screen);
     await expect.element(panel.getByText('2 created, 0 updated, 1 changed')).toBeVisible();
-    expect(panel.getByRole('button', { name: 'Edit period' }).elements()).toHaveLength(0);
+    expect(panel.getByRole('button', { name: 'Edit period and accounts' }).elements()).toHaveLength(0);
   });
 
-  it('Edit period of an account saves the new period, and shows the issue of a rejected one', async () => {
-    const updatePeriod = vi
-      .fn<Api['statementImports']['updatePeriod']>()
-      .mockResolvedValueOnce({
-        ok: false,
-        issues: [{ field: 'period', message: 'Period must include every transaction the statement created' }],
-      })
-      .mockResolvedValueOnce({ ok: true, data: detailsOfTwoAccounts(statement(1)) });
-    installApi({ statementImports: { updatePeriod } });
+  async function openCoverage(updateCoverage = vi.fn<Api['statementImports']['updateCoverage']>()) {
+    installApi({ statementImports: { updateCoverage } });
     const screen = await render(page());
     const panel = await openDetailsOfMarchCsv(screen);
-    await panel.getByRole('button', { name: 'Edit period' }).first().click();
-    const dialog = screen.getByRole('dialog', { name: 'Edit Period' });
-    const from = dialog.getByRole('textbox', { name: /^Statement From/ });
+    await panel.getByRole('button', { name: 'Edit period and accounts' }).click();
+    return { dialog: screen.getByRole('dialog', { name: 'Edit Period and Accounts' }), updateCoverage };
+  }
+
+  const saved = { ok: true as const, data: detailsOfTwoAccounts(statement(1)) };
+
+  it('Edit period and accounts ticks and locks the accounts with rows, and offers the others of the institution', async () => {
+    const { dialog } = await openCoverage();
+    const box = (name: RegExp) => dialog.getByRole('checkbox', { name });
+    await expect.element(box(/Black/)).toBeChecked();
+    await expect.element(box(/Black/)).toBeDisabled();
+    await expect.element(box(/White/)).toBeDisabled();
+    await expect.element(box(/Savings/)).not.toBeChecked();
+    await expect.element(box(/Savings/)).toBeEnabled();
+    await expect.element(box(/Old.*Closed/)).not.toBeChecked();
+    expect(box(/Travel/).elements()).toHaveLength(0);
+    expect(dialog.getByRole('textbox', { name: /Savings/ }).elements()).toHaveLength(0);
+  });
+
+  it('an added account starts with the period of the statement, and Save sends every ticked account', async () => {
+    const { dialog, updateCoverage } = await openCoverage(
+      vi.fn<Api['statementImports']['updateCoverage']>(() => Promise.resolve(saved)),
+    );
+    await dialog.getByRole('checkbox', { name: /Savings/ }).click();
+    await expect
+      .element(dialog.getByRole('textbox', { name: /^Statement From of .*Savings/ }))
+      .toHaveValue('2026-03-01');
+    await dialog.getByRole('textbox', { name: /^Statement To of .*Savings/ }).fill('2026-03-20');
+    await dialog.getByRole('checkbox', { name: /Old/ }).click();
+    await dialog.getByRole('checkbox', { name: /Old/ }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    expect(updateCoverage.mock.calls).toEqual([
+      [
+        1,
+        [
+          { account_id: 4, period_from: '2026-03-01', period_to: '2026-03-31' },
+          { account_id: 5, period_from: '2026-03-05', period_to: '2026-03-31' },
+          { account_id: 6, period_from: '2026-03-01', period_to: '2026-03-20' },
+        ],
+      ],
+    ]);
+  });
+
+  it('a rejected period stays in the dialog with its message by its account', async () => {
+    const message = 'Period must include every transaction the statement created';
+    const { dialog, updateCoverage } = await openCoverage(
+      vi
+        .fn<Api['statementImports']['updateCoverage']>()
+        .mockResolvedValueOnce({ ok: false, issues: [{ field: 'accounts.4', message }] })
+        .mockResolvedValueOnce(saved),
+    );
+    const from = dialog.getByRole('textbox', { name: /^Statement From of .*Black/ });
     await from.fill('2026-03-15');
     await dialog.getByRole('button', { name: 'Save' }).click();
-    await expect.element(dialog.getByText('Period must include every transaction the statement created')).toBeVisible();
+    await expect.element(dialog.getByRole('group', { name: /Black/ }).getByText(message)).toBeVisible();
 
     await from.fill('2026-02-15');
     await dialog.getByRole('button', { name: 'Save' }).click();
     await expect.element(dialog).not.toBeInTheDocument();
-    expect(updatePeriod.mock.calls.map(([id, period]) => [id, period])).toEqual([
-      [11, { from: '2026-03-15', to: '2026-03-31' }],
-      [11, { from: '2026-02-15', to: '2026-03-31' }],
+    expect(updateCoverage.mock.calls.map(([, accounts]) => accounts[0].period_from)).toEqual([
+      '2026-03-15',
+      '2026-02-15',
     ]);
   });
 

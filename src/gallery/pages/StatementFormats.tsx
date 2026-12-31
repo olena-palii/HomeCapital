@@ -3,7 +3,7 @@ import { Building2, CreditCard, FileText, Landmark, PiggyBank, Undo2, Wallet } f
 import type { ReactNode } from 'react';
 import { applyFormat, fittingFormats, readCsv, stepCounts } from '../../csv';
 import type { AmountSign, CommissionPayer, ImportMode, StatementFormat, StepRows, StoredFormat } from '../../csv';
-import { Button, Checkbox, DateField, EmptyState, FormRow, Select } from '../../components/base';
+import { Button, Checkbox, DateField, EmptyState, FormRow, Select, MessageBox } from '../../components/base';
 import {
   FilterStep,
   FormatEditor,
@@ -24,6 +24,7 @@ import {
   StepView,
   UploadStep,
   timeZoneOptions,
+  EmptyStatementNote,
 } from '../../components/data';
 import type { StatementOutcome, StepCounts, TimeZoneChoice, WizardField } from '../../components/data';
 import { Section } from '../chrome';
@@ -769,7 +770,7 @@ export function StatementWizardPage() {
               timeZone={timeZoneField('UTC')}
               file={formatFile(cardFile)}
               onFile={noop}
-              fileError="The file has no rows to import."
+              fileError="The file is empty."
             />
           </Screen>
           <Screen title="Format: No format, the institution not chosen after Next" steps={wizardSteps} current={1}>
@@ -866,7 +867,7 @@ export function StatementWizardPage() {
               issues={groupIssues(westbank.steps, accountGroups)}
             />
           </Screen>
-          <Screen title="Steps: Next with no row in any step" steps={wizardSteps} current={2}>
+          <Screen title="Steps: no step takes a row, Next goes on to Preview" steps={wizardSteps} current={2}>
             <StepsStep
               steps={stepItems(cardNothing, cardFile.rows, card.account)}
               accountColumn
@@ -875,8 +876,7 @@ export function StatementWizardPage() {
               onDelete={noop}
               onAdd={noop}
               onDownload={noop}
-              checked
-              issues={['No step takes a row of the file']}
+              checked={false}
             />
           </Screen>
           <Screen title="A step: Map, with its own indicator (Filter and Preview open from it)" bare>
@@ -938,6 +938,22 @@ export function StatementWizardPage() {
                 steps={importSteps(cardNoFees, cardFile.rows)}
                 untaken={applyFormat(cardFile.rows, cardNoFees, keys).untaken}
               />
+            </div>
+          </Screen>
+          <Screen
+            title="Preview: a statement without transactions, after Import with nothing filled"
+            steps={wizardSteps}
+            current={3}
+          >
+            <div className="flex flex-col gap-6">
+              <EmptyStatementNote onlyHeader />
+              <MessageBox kind="error">
+                <p>Account is required</p>
+                <p>Statement From is required</p>
+                <p>Statement To is required</p>
+              </MessageBox>
+              {accountInput(String(card.institution_id), undefined)}
+              <PreviewDates steps={[]} />
             </div>
           </Screen>
           <Screen title="Result: the import runs" steps={wizardSteps} current={4}>

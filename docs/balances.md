@@ -131,7 +131,8 @@ Every balance is kept converted into each default currency, by the rate of its d
 **Rules.**
 
 - [ ] A statement covers its account over its [period](statements.md), so days without operations inside the period
-      are covered. The coverage is of the account: every currency row of it has the same.
+      are covered, also when the statement has no transactions at all. The coverage is of the account: every currency
+      row of it has the same.
 - [ ] Only statements of the institution of the account count. A statement of a bank that wrote other sides on an
       account of Cash or of a crypto exchange gives it no coverage, no start, and no last day of a closed account,
       and is not named among its statements. The money it wrote is in the balance.

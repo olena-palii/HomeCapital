@@ -165,7 +165,7 @@ export function FormatSetupStep({
       {fileError && <p className="font-body text-danger-light">{fileError}</p>}
       {file && (
         <>
-          <FileSettings rows={file.rows} lead={file.lead} settings={file.settings} onChange={file.onSettingsChange} />
+          <FileSettings lead={file.lead} settings={file.settings} onChange={file.onSettingsChange} />
           <section aria-label={PREVIEW_HEADING} className="flex flex-col gap-2">
             <h3 className="font-subheading text-heading">{PREVIEW_HEADING}</h3>
             <PreviewTable columns={header} rows={data.slice(0, PREVIEW_ROW_COUNT)} />

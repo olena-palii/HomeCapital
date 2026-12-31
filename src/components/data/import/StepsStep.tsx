@@ -24,14 +24,17 @@ import type { PreviewAmounts } from './StepPreview';
 export type StepsStepProps = StepListProps & {
   untaken?: string[][];
   onDownload?: () => void;
+  needed?: boolean;
   checked: boolean;
   issues?: string[];
 };
 
-export function StepsStep({ untaken, onDownload, checked, issues = [], ...list }: StepsStepProps) {
+export function StepsStep({ untaken, onDownload, needed = true, checked, issues = [], ...list }: StepsStepProps) {
   return (
     <div className="flex flex-col gap-4">
-      {list.steps.length === 0 && <MessageBox kind={checked ? 'error' : 'warning'}>Add at least one step</MessageBox>}
+      {needed && list.steps.length === 0 && (
+        <MessageBox kind={checked ? 'error' : 'warning'}>Add at least one step</MessageBox>
+      )}
       <StepList {...list} />
       {issues.length > 0 && (
         <MessageBox kind="error">

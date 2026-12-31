@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [1.9.0] - 2026-12-31 - Calculated Statement Values
+## [1.10.0] - 2026-12-31 - Calculated Statement Values
 
 ### Added
 
@@ -14,6 +14,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Fixed
 
 - Numbers in scientific notation, such as `-4.2E-7`, are read in imported files.
+
+## [1.9.1] - 2026-12-31 - Claude MCP Empty Statements
+
+### Fixed
+
+- Claude MCP previews read a statement without transactions, as the import does.
+
+## [1.9.0] - 2026-12-31 - Statement Coverage
+
+### Added
+
+- Accounts without transactions can be added to a statement, which then covers them in Balance Check.
+
+### Fixed
+
+- A statement without transactions can be imported and covers its period in Balance Check.
 
 ## [1.8.1] - 2026-12-31 - Claude MCP Text Encoding
 

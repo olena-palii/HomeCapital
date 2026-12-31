@@ -7,7 +7,7 @@ import { FORMATS_GUIDE, RULES_GUIDE } from './file-guide';
 import { inCopy } from './sandbox';
 import { AREA_TITLES } from './settings';
 import type { McpArea, McpSettings } from './settings';
-import { importArguments, readStatement, statementFile } from './statement-file';
+import { accountOf, importArguments, readStatement, statementFile, withoutTransactions } from './statement-file';
 import type { ImportChoices, ReadStatement, StatementFileInput } from './statement-file';
 
 export type McpDeps = {
@@ -415,12 +415,14 @@ export class McpTools {
     const asObjects = (rows: string[][], columns: string[]) =>
       rows.map((row) => Object.fromEntries(columns.map((name, index) => [name, row[index] ?? ''])));
     const dates = services.transactions.statementDates(read.steps);
+    const account = accountOf(read, services.accounts.choices());
     return {
       format: read.format.name,
       fitting_formats: read.fitting,
       header,
       rows: read.rows.length - 1,
       period: dates ? { from: dates.from, to: dates.to } : null,
+      without_transactions: withoutTransactions(read) ? { account: account?.label ?? null, period: null } : null,
       steps: read.steps.map((step, index) => {
         const [stepHeader = [], ...rows] = step.rows;
         const firstCalculated = Object.keys(step.calculated ?? {})
@@ -467,7 +469,11 @@ export class McpTools {
       const read = this.readIn(copy, args);
       if (!read.ok) return answerOf(read);
       const dates = copy.transactions.statementDates(read.data.steps);
+      const empty = withoutTransactions(read.data);
+      const accounts = copy.accounts.choices();
+      const accountId = args.account_id ?? (empty ? accountOf(read.data, accounts)?.id : undefined);
       const choices: ImportChoices = {
+        ...(accountId === undefined ? {} : { account_id: accountId }),
         ...(args.period_from === undefined ? {} : { period_from: args.period_from }),
         ...(args.period_to === undefined ? {} : { period_to: args.period_to }),
         ...(args.time_zone === undefined ? {} : { time_zone: args.time_zone }),
@@ -488,6 +494,9 @@ export class McpTools {
       return ok({
         format: read.data.format.name,
         period: options.period,
+        without_transactions: empty
+          ? { account: accounts.find(({ id }) => id === accountId)?.label ?? null, period: options.period }
+          : null,
         imported: result.imported,
         duplicates: result.duplicates,
         changed: result.changed,

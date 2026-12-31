@@ -93,6 +93,15 @@ describe('readStatement', () => {
     });
   });
 
+  it('an empty file answers that it is empty', () => {
+    const { services } = setup();
+
+    expect(readStatement(unwrap(statementFile({ file_text: '' })), services.statementFormats.all())).toEqual({
+      ok: false,
+      issues: [{ message: 'The file is empty' }],
+    });
+  });
+
   it('a named format that does not exist or does not fit answers which', () => {
     const { services, ukrainian } = setup();
     unwrap(services.statementFormats.create({ ...ukrainian, name: 'Ukrainian' }));

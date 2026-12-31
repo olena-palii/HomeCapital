@@ -43,8 +43,41 @@ function importForReal(services: ReturnType<typeof setup>['services']) {
 
 const transactionCount = (services: ReturnType<typeof setup>['services']) => services.transactions.list().total;
 
+type WithoutTransactions = { account: string | null; period: { from: string; to: string } | null } | null;
+
+const ONLY_HEADER = 'Date,Description,Amount\n';
+const ONLY_HEADER_WITH_ACCOUNT = 'Date,Description,Amount,Account\n';
+const ONLY_TOTALS = 'Date,Description,Amount\n,Total,0.00\n';
+const JANUARY = { period_from: '2026-01-01', period_to: '2026-01-31' };
+
+const withoutTotals = (format: StatementFormat): StatementFormat => ({
+  ...format,
+  steps: format.steps.map((step) => ({
+    ...step,
+    filters: [{ column: 'Description', condition: 'not-one-of', values: ['Total'] }],
+  })),
+});
+
+const accountByColumn = (format: StatementFormat): StatementFormat => ({
+  ...format,
+  account: undefined,
+  header: [...format.header, 'Account'],
+  steps: format.steps.map((step) => ({ ...step, columns: { ...step.columns, Account: 'account_number' } })),
+});
+
+const accountsBySteps = (format: StatementFormat, accounts: number[]): StatementFormat => ({
+  ...format,
+  account: undefined,
+  steps: accounts.map((id, index) => ({
+    ...format.steps[0],
+    name: `Step ${index + 1}`,
+    fixed: { account_id: String(id) },
+  })),
+});
+
 type Preview = {
   format: string;
+  without_transactions: WithoutTransactions;
   period: { from: string; to: string } | null;
   steps: { name: string; rows: number; first_rows: Record<string, string>[] }[];
   untaken: { rows: number };
@@ -118,7 +151,36 @@ describe('McpTools: preview_statement_format', () => {
       }),
     ]);
     expect(preview.untaken.rows).toBe(0);
+    expect(preview.without_transactions).toBeNull();
     expect(transactionCount(services)).toBe(0);
+  });
+
+  it.each([
+    ['only a header', ONLY_HEADER, 0],
+    ['no row a step takes', ONLY_TOTALS, 1],
+  ])('a file with %s answers that it has no transactions, and the account it would cover', async (_, text, untaken) => {
+    const { tools, services, english } = setup();
+    unwrap(services.statementFormats.create(withoutTotals(english)));
+
+    const preview = (await dataOf(tools.call('preview_statement_format', { file_text: text }))) as Preview;
+
+    expect(preview).toMatchObject({ format: 'English', period: null, untaken: { rows: untaken } });
+    expect(preview.steps).toEqual([expect.objectContaining({ name: 'Cards', rows: 0, first_rows: [] })]);
+    expect(preview.without_transactions).toEqual({
+      account: expect.stringContaining('Current') as string,
+      period: null,
+    });
+  });
+
+  it('a file without transactions whose format names no account answers no account', async () => {
+    const { tools, services, english } = setup();
+    unwrap(services.statementFormats.create(accountByColumn(english)));
+
+    const preview = (await dataOf(
+      tools.call('preview_statement_format', { file_text: ONLY_HEADER_WITH_ACCOUNT }),
+    )) as Preview;
+
+    expect(preview.without_transactions).toEqual({ account: null, period: null });
   });
 
   it('a given format JSON is used without saving it', async () => {
@@ -154,12 +216,13 @@ describe('McpTools: preview_statement_format', () => {
 });
 
 type ImportPreview = {
+  without_transactions: WithoutTransactions;
   imported: number;
   duplicates: number;
   failed: number;
   failed_rows: string[][];
   auto_approved: { approved: number; ignored: number } | null;
-  transactions: { total: number; listed: { description: string; proposal: unknown }[] };
+  transactions: { total: number; listed: { description: string; account: string; proposal: unknown }[] };
 };
 
 describe('McpTools: preview_statement_import', () => {
@@ -208,6 +271,98 @@ describe('McpTools: preview_statement_import', () => {
 
     expect(preview.auto_approved?.ignored).toBe(1);
     expect(services.transactions.list().total).toBe(0);
+  });
+
+  it.each([
+    ['only a header', ONLY_HEADER],
+    ['no row a step takes', ONLY_TOTALS],
+  ])('a file with %s answers the account and the period it would cover, and stores nothing', async (_, text) => {
+    const { tools, services, english } = setup();
+    unwrap(services.statementFormats.create(withoutTotals(english)));
+
+    const preview = (await dataOf(
+      tools.call('preview_statement_import', { file_text: text, ...JANUARY }),
+    )) as ImportPreview;
+
+    expect(preview).toMatchObject({ imported: 0, duplicates: 0, failed: 0, transactions: { total: 0 } });
+    expect(preview.without_transactions).toEqual({
+      account: expect.stringContaining('Current') as string,
+      period: { from: '2026-01-01', to: '2026-01-31' },
+    });
+    expect(services.statementImports.list({}).total).toBe(0);
+  });
+
+  it('a file without transactions needs both ends of the period', async () => {
+    const { tools, services, english } = setup();
+    unwrap(services.statementFormats.create(english));
+
+    for (const period of [{}, { period_from: '2026-01-01' }, { period_to: '2026-01-31' }])
+      expect(await messageOf(tools.call('preview_statement_import', { file_text: ONLY_HEADER, ...period }))).toContain(
+        'Statement From and Statement To are required for a statement without transactions',
+      );
+  });
+
+  it('a file without transactions whose format names no account needs account_id', async () => {
+    const { tools, services, english, current } = setup();
+    unwrap(services.statementFormats.create(accountByColumn(english)));
+    const file = { file_text: ONLY_HEADER_WITH_ACCOUNT, ...JANUARY };
+
+    expect(await messageOf(tools.call('preview_statement_import', file))).toContain('Account is required');
+    const preview = (await dataOf(
+      tools.call('preview_statement_import', { ...file, account_id: current.id }),
+    )) as ImportPreview;
+    expect(preview.without_transactions?.account).toContain('Current');
+  });
+
+  it('a file without transactions takes the account of the steps when they set only one', async () => {
+    const { tools, services, english, north, current } = setup();
+    const savings = addAccount(services, { institution_id: north.id, name: 'Savings', currency: 'EUR' });
+    const file = { file_text: ONLY_HEADER, ...JANUARY };
+    unwrap(services.statementFormats.create({ ...accountsBySteps(english, [savings.id, savings.id]), name: 'One' }));
+    unwrap(services.statementFormats.create({ ...accountsBySteps(english, [savings.id, current.id]), name: 'Two' }));
+
+    const one = (await dataOf(
+      tools.call('preview_statement_import', { ...file, format_name: 'One' }),
+    )) as ImportPreview;
+
+    expect(one.without_transactions?.account).toContain('Savings');
+    expect(await messageOf(tools.call('preview_statement_import', { ...file, format_name: 'Two' }))).toContain(
+      'Account is required',
+    );
+  });
+
+  it('a given account_id goes before the account of the format, and must be of its institution', async () => {
+    const { tools, services, english, north } = setup();
+    const savings = addAccount(services, { institution_id: north.id, name: 'Savings', currency: 'EUR' });
+    const south = addAccount(services, {
+      institution_id: addBank(services, 'Southbank').id,
+      name: 'Abroad',
+      currency: 'EUR',
+    });
+    unwrap(services.statementFormats.create(english));
+
+    const preview = (await dataOf(
+      tools.call('preview_statement_import', { file_path: FILE, account_id: savings.id }),
+    )) as ImportPreview;
+
+    expect(preview.without_transactions).toBeNull();
+    expect(preview.transactions.listed.map((row) => row.account)).toEqual([
+      expect.stringContaining('Savings'),
+      expect.stringContaining('Savings'),
+    ]);
+    expect(
+      await messageOf(tools.call('preview_statement_import', { file_path: FILE, account_id: south.id })),
+    ).toContain('Account is not of the institution');
+  });
+
+  it('a file whose rows all fail is not a statement without transactions', async () => {
+    const { tools, services, english } = setup();
+    unwrap(services.statementFormats.create(english));
+    const text = 'Date,Description,Amount\n08.03.2026,Broken,not a number\n';
+
+    const preview = (await dataOf(tools.call('preview_statement_import', { file_text: text }))) as ImportPreview;
+
+    expect(preview).toMatchObject({ failed: 1, without_transactions: null });
   });
 
   it('needs Read of Statement Formats and of Other Data Tables', async () => {

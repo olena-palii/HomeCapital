@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { addRate, HEADER, importInto, oneStep, picked, row, setup } from './helpers';
+import { updatePeriod } from '../statement-imports/helpers';
 
 const TIMED = ['date', 'time', 'original_amount', 'original_currency', 'bank_description'];
 
@@ -79,9 +80,7 @@ describe('TransactionService.importStatement in a time zone', () => {
     expect(picked(services, ['date'])).toEqual([{ date: '2026-01-01' }]);
     const [statement] = services.statementImports.get(result.statement_import_id!)!.statements;
     expect([statement.period_from, statement.period_to]).toEqual([period.from, period.to]);
-    expect(services.statementImports.updatePeriod(statement.id, { from: '2026-01-01', to: '2026-01-02' }).ok).toBe(
-      true,
-    );
+    expect(updatePeriod(services, statement.id, { from: '2026-01-01', to: '2026-01-02' }).ok).toBe(true);
   });
 
   it('a row with a bank_transaction_id imported again with another zone is a duplicate and keeps its utc_datetime', () => {

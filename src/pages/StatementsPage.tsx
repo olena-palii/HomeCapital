@@ -1,13 +1,20 @@
 import { useMemo, useState } from 'react';
 import { CalendarRange } from 'lucide-react';
-import type { BatchDeleteResult, InstitutionDto, Result, StatementImportDetails, UndoCounts } from '@services';
+import type {
+  AccountChoice,
+  BatchDeleteResult,
+  InstitutionDto,
+  Result,
+  StatementImportDetails,
+  UndoCounts,
+} from '@services';
 import {
   Button,
+  Checkbox,
   DateField,
   Dialog,
   DialogBody,
   DialogFooter,
-  FormRow,
   FormStack,
   MessageBox,
   SearchMultiSelect,
@@ -19,6 +26,7 @@ import { countOf, formatDate, formatDateTime } from '../format/formatters';
 import { DataPage } from './data/DataPage';
 import { alsoDeletes } from './transactions/links';
 import type { DataPageConfig, DataScope, ListPage } from './data/useDataPage';
+import { accountOption } from './accounts/accountOption';
 import { institutionOption, institutionsByName } from './accounts/institutions';
 
 type StatementRow = Awaited<ReturnType<typeof window.api.statementImports.list>>['items'][number];
@@ -177,14 +185,24 @@ export function StatementsPage({ scope, onWrite }: StatementsPageProps) {
 }
 
 function StatementAccounts({ row, answer, onSaved }: { row: StatementRow; answer: unknown; onSaved: () => void }) {
-  const { data: details, loaded } = usePanelLoad(row.id, () => window.api.statementImports.get(row.id), [answer]);
-  const [editing, setEditing] = useState<StatementImportDetails['statements'][number]>();
-  const statements = details?.statements;
+  const { data, loaded } = usePanelLoad(
+    row.id,
+    async () => {
+      const [details, accounts] = await Promise.all([
+        window.api.statementImports.get(row.id),
+        window.api.accounts.choices(),
+      ]);
+      return { details, accounts };
+    },
+    [answer],
+  );
+  const [editing, setEditing] = useState(false);
+  const details = data?.details;
   return (
     <section aria-label="Accounts" className="flex flex-col gap-2 border-t border-border p-5">
       <h3 className="font-overline text-text-muted uppercase">Accounts</h3>
       <ul className="flex flex-col gap-3">
-        {statements?.map((statement) => (
+        {details?.statements.map((statement) => (
           <li key={statement.id} className="flex flex-col gap-1">
             <span data-part className="text-text">
               {statement.account}
@@ -195,21 +213,22 @@ function StatementAccounts({ row, answer, onSaved }: { row: StatementRow; answer
             <span data-part className="font-caption text-text-muted">
               {`${statement.created} created, ${statement.updated} updated, ${statement.changed} changed`}
             </span>
-            {row.origin !== 'fetched' && (
-              <span>
-                <Button variant="secondary" icon={CalendarRange} onClick={() => loaded && setEditing(statement)}>
-                  Edit period
-                </Button>
-              </span>
-            )}
           </li>
         ))}
       </ul>
-      {editing && (
-        <PeriodDialog
-          statement={editing}
+      {details && row.origin !== 'fetched' && (
+        <span>
+          <Button variant="secondary" icon={CalendarRange} onClick={() => loaded && setEditing(true)}>
+            Edit period and accounts
+          </Button>
+        </span>
+      )}
+      {editing && details && (
+        <CoverageDialog
+          details={details}
+          accounts={data.accounts}
           onClose={(saved) => {
-            setEditing(undefined);
+            setEditing(false);
             if (saved) onSaved();
           }}
         />
@@ -218,35 +237,131 @@ function StatementAccounts({ row, answer, onSaved }: { row: StatementRow; answer
   );
 }
 
-function PeriodDialog({
-  statement,
+type CoverageLine = {
+  account_id: number;
+  label: string;
+  closed: boolean;
+  locked: boolean;
+  covered: boolean;
+  from: string;
+  to: string;
+};
+
+function coverageLines(details: StatementImportDetails, accounts: AccountChoice[]): CoverageLine[] {
+  const ofInstitution = accounts.filter((account) => account.institution_id === details.institution_id);
+  const choices = new Map(ofInstitution.map((account) => [account.id, account]));
+  const withoutInstitution = (account: AccountChoice) => accountOption(account, 'account').label;
+  const stored = details.statements.map((statement) => {
+    const account = choices.get(statement.account_id);
+    return {
+      account_id: statement.account_id,
+      label: account ? withoutInstitution(account) : statement.account,
+      closed: account?.status === 'closed',
+      locked: statement.locked,
+      covered: true,
+      from: statement.period_from,
+      to: statement.period_to,
+    };
+  });
+  const storedIds = new Set(stored.map((line) => line.account_id));
+  const others = ofInstitution
+    .filter((account) => !storedIds.has(account.id))
+    .map((account) => ({
+      account_id: account.id,
+      label: withoutInstitution(account),
+      closed: account.status === 'closed',
+      locked: false,
+      covered: false,
+      from: details.period_from,
+      to: details.period_to,
+    }));
+  return [...stored, ...others];
+}
+
+const issueField = (accountId: number) => `accounts.${accountId}`;
+
+function CoverageDialog({
+  details,
+  accounts,
   onClose,
 }: {
-  statement: StatementImportDetails['statements'][number];
+  details: StatementImportDetails;
+  accounts: AccountChoice[];
   onClose: (saved: boolean) => void;
 }) {
-  const [from, setFrom] = useState(statement.period_from);
-  const [to, setTo] = useState(statement.period_to);
-  const { saving, message, save } = useSave(async () => {
-    const result = await window.api.statementImports.updatePeriod(statement.id, { from, to });
+  const [lines, setLines] = useState(() => coverageLines(details, accounts));
+  const { saving, fieldErrors, message, save, clearError } = useSave(async () => {
+    const covered = lines
+      .filter((line) => line.covered)
+      .map(({ account_id, from, to }) => ({ account_id, period_from: from, period_to: to }));
+    const result = await window.api.statementImports.updateCoverage(details.id, covered);
     if (result.ok) {
       onClose(true);
       return null;
     }
-    return { fields: {}, message: result.issues.map((issue) => issue.message).join('\n') };
+    const shown = new Set(covered.map((account) => issueField(account.account_id)));
+    const ofLines = result.issues.flatMap(({ field, message }) =>
+      field !== undefined && shown.has(field) ? [[field, message] as const] : [],
+    );
+    const others = result.issues.filter(({ field }) => field === undefined || !shown.has(field));
+    return {
+      fields: Object.fromEntries(ofLines),
+      message: others.length > 0 ? others.map((issue) => issue.message).join('\n') : null,
+    };
   });
+  const change = (accountId: number, changed: Partial<CoverageLine>) => {
+    clearError(issueField(accountId));
+    setLines(lines.map((line) => (line.account_id === accountId ? { ...line, ...changed } : line)));
+  };
   return (
-    <Dialog title="Edit Period" onClose={() => onClose(false)} busy={saving}>
+    <Dialog title="Edit Period and Accounts" size="wide" onClose={() => onClose(false)} busy={saving}>
       <DialogBody>
         <FormStack>
           {message && <MessageBox kind="error">{message}</MessageBox>}
           <p className="font-body text-text-muted">
-            The period of the statement of <strong className="text-text">{statement.account}</strong>.
+            The accounts <strong className="text-text">{details.file_name}</strong> covers. Tick an account of the bank
+            that had no transactions in the period. Accounts the file has rows of cannot be removed.
           </p>
-          <FormRow>
-            <DateField label="Statement From" required value={from} onChange={setFrom} disabled={saving} />
-            <DateField label="Statement To" required value={to} onChange={setTo} disabled={saving} />
-          </FormRow>
+          <div className="flex flex-col divide-y divide-border rounded-md border border-border">
+            {lines.map((line) => {
+              const error = fieldErrors[issueField(line.account_id)];
+              return (
+                <div
+                  key={line.account_id}
+                  role="group"
+                  aria-label={line.label}
+                  className="flex flex-col gap-1 px-3 py-2"
+                >
+                  <div className="flex min-h-9 flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                    <Checkbox
+                      label={line.closed ? `${line.label} (Closed)` : line.label}
+                      checked={line.covered}
+                      disabled={line.locked || saving}
+                      onChange={(covered) => change(line.account_id, { covered })}
+                    />
+                    {line.covered && (
+                      <div className="flex items-center gap-2">
+                        <DateField
+                          aria-label={`Statement From of ${line.label}`}
+                          value={line.from}
+                          onChange={(from) => change(line.account_id, { from })}
+                          disabled={saving}
+                        />
+                        <span className="text-text-muted">-</span>
+                        <DateField
+                          aria-label={`Statement To of ${line.label}`}
+                          value={line.to}
+                          onChange={(to) => change(line.account_id, { to })}
+                          disabled={saving}
+                        />
+                      </div>
+                    )}
+                  </div>
+                  {error && <p className="font-caption text-danger-light">{error}</p>}
+                </div>
+              );
+            })}
+          </div>
         </FormStack>
       </DialogBody>
       <DialogFooter>

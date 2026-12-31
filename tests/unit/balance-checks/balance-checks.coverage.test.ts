@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { DateRange } from '@services/core/periods';
 import { addExchangeAccount, bothSides, checkSetup, statement, unwrap, YEAR_2025 } from './helpers';
+import { updatePeriod } from '../statement-imports/helpers';
 
 function coverageSetup() {
   const setup = checkSetup();
@@ -175,7 +176,7 @@ describe('BalanceCheckService coverage', () => {
     start(black.id, '2025-01-01', 0);
     const importId = cover(black.id, '2025-01-01', '2025-12-31');
     const [stored] = services.statementImports.get(importId)!.statements;
-    unwrap(services.statementImports.updatePeriod(stored.id, { from: '2025-01-01', to: '2025-06-30' }));
+    unwrap(updatePeriod(services, stored.id, { from: '2025-01-01', to: '2025-06-30' }));
     expect(coverage(black.id)).toBe('partly');
   });
 
