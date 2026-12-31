@@ -19,7 +19,8 @@ a transaction has a history.
 
 ## Global rules
 
-- [ ] A **statement** is one file imported into transactions; it holds a **period** of each account it has rows of.
+- [ ] A **statement** is one file imported into transactions; it holds a **period** of each account it has rows of,
+      or of the account the user names when the file has no transactions.
 - [ ] What a statement did to a transaction is one **operation**: **created**; **updated**, when it filled values the
       transaction lacked or wrote a new status; or **changed**, when it wrote another value than the stored one.
 - [ ] A statement comes only from the import of a file on Transactions or from a sync of a
@@ -51,6 +52,9 @@ the account.
 **Rules.**
 
 - [ ] A file with at least one row read is stored as a statement; a file whose rows all fail stores none.
+- [ ] A file without transactions, with only a header or with no row a step of the format takes, is stored as a
+      statement of one account with no operations. The user gives its Statement From and Statement To, and the account
+      when the format names none; without them the import is refused and stores nothing.
 - [ ] Each account the file has rows of gets the period of the import, also when an earlier statement covers it and
       also when its rows were all duplicates. An account of Cash or of a crypto exchange a step wrote to gets one too.
 - [ ] Each transaction the file created, updated, or changed gets one operation; a duplicate gets none.
@@ -82,7 +86,7 @@ the account.
 - [ ] A year keeps the statements whose period has a day in it.
 - [ ] A statement that created, updated, and changed nothing is left out of the list until Show Empty Statements is
       Yes. Such a statement still covers its period: a [sync of a bank](bank-connections.md) records one for every
-      stretch it read without operations, and a file imported again records one. A list opened from Related Records
+      stretch it read without operations, and a file without transactions or imported again records one. A list opened from Related Records
       or from Balance Check with its imports shows them all.
 - [ ] A statement of a [sync of a bank](bank-connections.md) is left out of the list until Show Bank Syncs is Yes,
       whatever it wrote. A list opened from Related Records or from Balance Check with its imports shows them all.

@@ -282,12 +282,12 @@ describe('StatementWizard: Steps', () => {
 
   it('a file picked on Format that cannot be read says why there, and Back to Upload clears it', async () => {
     const dialog = await opened();
-    await userEvent.upload(dialog.getByLabelText('File', { exact: true }), csvFile('Date,Amount', 'header.csv'));
-    await expect.element(dialog.getByText('The file has no rows to import.')).toBeVisible();
+    await userEvent.upload(dialog.getByLabelText('File', { exact: true }), csvFile('', 'nothing.csv'));
+    await expect.element(dialog.getByText('The file is empty.')).toBeVisible();
     await expect.element(dialog.getByRole('button', { name: 'File: statement.csv' })).toBeVisible();
     await dialog.getByRole('button', { name: 'Back' }).click();
     await expect.element(dialog.getByText('Drop your CSV file here')).toBeVisible();
-    await expect.element(dialog.getByText('The file has no rows to import.')).not.toBeInTheDocument();
+    await expect.element(dialog.getByText('The file is empty.')).not.toBeInTheDocument();
   });
 
   it('Format shows the settings of the file and a preview of its table', async () => {
@@ -386,8 +386,8 @@ describe('StatementWizard: Steps', () => {
     ]);
   });
 
-  it('Next with no step, or with no row in any step, stays on Steps with a message', async () => {
-    let dialog = await opened();
+  it('Next with no step stays on Steps with a message while the file has rows', async () => {
+    const dialog = await opened();
     await choose(dialog, 'Format', 'No format');
     await dialog.getByRole('button', { name: 'Next' }).click();
     await expect.element(dialog.getByRole('status')).toHaveTextContent('Add at least one step');
@@ -395,16 +395,120 @@ describe('StatementWizard: Steps', () => {
     await dialog.getByRole('button', { name: 'Next' }).click();
     await expect.element(dialog.getByRole('alert')).toHaveTextContent('Add at least one step');
     expect(indicator(dialog).find((step) => step.current)?.name).toBe('Steps');
+  });
+});
+
+const periodFields = [
+  { key: 'from', label: 'Statement From' },
+  { key: 'to', label: 'Statement To' },
+];
+
+const headerOnly = 'Date,Kind,Amount (EUR),Description';
+
+describe('StatementWizard: a statement without transactions', () => {
+  const emptyProps = (props: Partial<StatementWizardProps> = {}) => ({
+    oneOf: [{ name: 'account', fields: ['acct', 'acct_no'] }],
+    confirmFields: periodFields,
+    confirmValues: vi.fn(() => Promise.resolve({})),
+    ...props,
+  });
+
+  const fillPeriod = async (dialog: Locator) => {
+    await dialog.getByRole('textbox', { name: 'Statement From' }).fill('2026-04-01');
+    await dialog.getByRole('textbox', { name: 'Statement To' }).fill('2026-04-30');
+  };
+
+  it('a file with only a header goes on to Preview, which asks the account and the period before the import', async () => {
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const dialog = await atSteps(headerOnly, emptyProps({ onImport }));
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('status').filter({ hasText: 'The file has no transactions.' })).toBeVisible();
+
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    const alert = dialog.getByRole('alert');
+    await expect.element(alert).toBeVisible();
+    expect([...alert.element().querySelectorAll('p')].map((each) => each.textContent)).toEqual([
+      'Account is required',
+      'Statement From is required',
+      'Statement To is required',
+    ]);
+    expect(onImport).not.toHaveBeenCalled();
+
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('Black');
+    await fillPeriod(dialog);
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    const [steps, more] = onImport.mock.calls[0] as unknown as Parameters<StatementWizardProps['onImport']>;
+    expect(steps.map((step) => step.rows.length)).toEqual([1, 1]);
+    expect(more).toMatchObject({
+      institutionId: 7,
+      account: 'Black',
+      values: { from: '2026-04-01', to: '2026-04-30' },
+    });
+  });
+
+  it('a file whose rows no step takes goes on to Preview, which says so and shows the rows', async () => {
+    const totals = [headerOnly, '2026-04-30,Total,0.00,'].join('\n');
+    const dialog = await atSteps(totals, emptyProps());
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect
+      .element(dialog.getByRole('status').filter({ hasText: 'No step takes a row of the file.' }))
+      .toBeVisible();
+    await expect.element(unmatched(dialog)).toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Statement From' })).toHaveValue('');
+  });
+
+  it('the account the format names is filled, whether for the file or in a step', async () => {
+    const ofFile = await atSteps(headerOnly, emptyProps({ formats: [{ ...cardFormat, account: 'White' }] }));
+    await ofFile.getByRole('button', { name: 'Next' }).click();
+    await expect.element(ofFile.getByRole('textbox', { name: 'Account' })).toHaveValue('White');
     await cleanup();
 
-    const empty: StoredFormat = {
-      ...cardFormat,
-      steps: [{ ...cardFormat.steps[0], filters: [{ column: 'Kind', condition: 'one-of', values: ['Cash'] }] }],
-    };
-    dialog = await atSteps(cardCsv, { formats: [empty] });
+    const steps = cardFormat.steps.map((step) => ({ ...step, fixed: { ...step.fixed, acct: 'Black' } }));
+    const ofSteps = await atSteps(headerOnly, emptyProps({ formats: [{ ...cardFormat, steps }] }));
+    await ofSteps.getByRole('button', { name: 'Next' }).click();
+    await expect.element(ofSteps.getByRole('textbox', { name: 'Account' })).toHaveValue('Black');
+  });
+
+  it('steps that name different accounts leave the account to the user', async () => {
+    const steps = cardFormat.steps.map((step, index) => ({
+      ...step,
+      fixed: { ...step.fixed, acct: ['Black', 'White'][index] },
+    }));
+    const dialog = await atSteps(headerOnly, emptyProps({ formats: [{ ...cardFormat, steps }] }));
     await dialog.getByRole('button', { name: 'Next' }).click();
-    await expect.element(dialog.getByRole('alert')).toHaveTextContent('No step takes a row of the file');
-    expect(indicator(dialog).find((step) => step.current)?.name).toBe('Steps');
+    await expect.element(dialog.getByRole('textbox', { name: 'Account' })).toHaveValue('');
+  });
+
+  it('a file with only a header that no format fits needs no step', async () => {
+    const onImport = vi.fn(() => Promise.resolve(outcome()));
+    const dialog = await opened('No transactions in the period', emptyProps({ onImport }));
+    await choose(dialog, 'Institution', 'Southbank');
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('table', { name: 'Steps' })).toBeVisible();
+    await expect.element(dialog.getByText('Add at least one step')).not.toBeInTheDocument();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('textbox', { name: 'Account' }).fill('Black');
+    await fillPeriod(dialog);
+    await dialog.getByRole('button', { name: 'Import' }).click();
+    await expect.poll(() => onImport.mock.calls.length).toBe(1);
+    const [steps, more] = onImport.mock.calls[0] as unknown as Parameters<StatementWizardProps['onImport']>;
+    expect([steps, more.institutionId]).toEqual([[], 8]);
+  });
+
+  it('Header row names the last row of the file when a format finds its header there', async () => {
+    const dialog = await opened(['Account,123,,', headerOnly].join('\n'), emptyProps());
+    await expect
+      .element(dialog.getByRole('combobox', { name: 'Header row' }))
+      .toHaveTextContent('2: Date, Kind, Amount (EUR), Description');
+  });
+
+  it('a file with transactions asks no account and shows no warning on Preview', async () => {
+    const dialog = await atSteps(cardCsv, { confirmFields: periodFields });
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await expect.element(dialog.getByRole('textbox', { name: 'Statement From' })).toBeVisible();
+    await expect.element(dialog.getByRole('textbox', { name: 'Account' })).not.toBeInTheDocument();
+    await expect.element(dialog.getByRole('status')).not.toBeInTheDocument();
   });
 });
 
@@ -690,6 +794,7 @@ describe('StatementWizard: without a format', () => {
       ],
       {
         fileName: 'statement.csv',
+        institutionId: 8,
         rows: southbankCsvNoFormatFits.split('\n').map((line) => line.split(',')),
         values: {},
         timeZone: 'Europe/Kyiv',
@@ -863,6 +968,7 @@ describe('StatementWizard: Preview and Result', () => {
     });
     expect(more).toEqual({
       fileName: 'statement.csv',
+      institutionId: 7,
       rows: cardCsv.split('\n').map((line) => line.split(',')),
       values: {},
       account: 'Black',

@@ -31,6 +31,7 @@ import type { StepSetup } from './formatSteps';
 import { FormatSetupStep } from './FormatSetupStep';
 import type { WizardField } from './MapStep';
 import { FailedStep, ResultStep } from './ResultStep';
+import { EmptyStatementNote } from './EmptyStatementNote';
 import type { DownloadKind, DownloadOutcome, ImportOutcome, ImportQuestion, NotSaved, StepCounts } from './ResultStep';
 import { RunningStep } from './RunningStep';
 import { StepIndicator } from './StepIndicator';
@@ -45,6 +46,7 @@ import type { TimeZoneChoice } from './timeZones';
 
 export type StatementMore = {
   fileName: string;
+  institutionId: number;
   rows: string[][];
   values: Record<string, string>;
   account?: string;
@@ -125,6 +127,7 @@ type Step =
   | {
       kind: 'confirm';
       session: Session;
+      issuesShown?: boolean;
       question?: ImportQuestion;
     }
   | { kind: 'running'; fileName: string; rowCount: number }
@@ -198,7 +201,6 @@ export function StatementWizard({
     }
     const first = readCsv(bytes);
     if (first.rows.length === 0) return setUploadError('The file is empty.');
-    if (first.rows.length === 1) return setUploadError('The file has no rows to import.');
     setUploadError(null);
     const fitting = fittingFormats(first.lead, formats);
     const loaded = { file, bytes, ...first, fitting };
@@ -243,12 +245,20 @@ export function StatementWizard({
 
   const accountValues = (draft: Draft) => (institutionKey === undefined ? {} : { [institutionKey]: draft.institution });
 
-  const accountOf = (draft: Draft): string | undefined => {
-    if (!accountField || draft.account === undefined) return undefined;
+  const fileAccount = (account: unknown, draft: Draft): string | undefined => {
+    if (!accountField || account === undefined) return undefined;
     const text = accountField.control
-      ? (accountField.control.fileText ?? accountField.control.text)(draft.account, accountValues(draft))
-      : asTextFieldValue(draft.account);
+      ? (accountField.control.fileText ?? accountField.control.text)(account, accountValues(draft))
+      : asTextFieldValue(account);
     return text.trim() === '' ? undefined : text;
+  };
+
+  const accountOf = (draft: Draft) => fileAccount(draft.account, draft);
+
+  const onlyAccountOfSteps = (draft: Draft): string | undefined => {
+    if (!accountField) return undefined;
+    const accounts = new Set(draft.steps.flatMap((each) => fileAccount(each.fixed[accountField.key], draft) ?? []));
+    return accounts.size === 1 ? [...accounts][0] : undefined;
   };
 
   const cardOf = (draft: Draft): string | undefined =>
@@ -256,10 +266,13 @@ export function StatementWizard({
 
   const fileOf = (draft: Draft) => JSON.stringify([accountOf(draft), cardOf(draft)]);
 
-  const withDraft = (current: Extract<Step, { kind: 'format' }>, next: Draft, loaded = current.session.loaded) =>
-    setStep({ ...current, session: { ...current.session, loaded, draft: next } });
+  const withDraft = (
+    current: Extract<Step, { kind: 'format' | 'confirm' }>,
+    next: Draft,
+    loaded = current.session.loaded,
+  ) => setStep({ ...current, session: { ...current.session, loaded, draft: next } });
 
-  const accountInput = (current: Extract<Step, { kind: 'format' }>) => {
+  const accountInput = (current: Extract<Step, { kind: 'format' | 'confirm' }>, none = FROM_ROWS) => {
     if (!accountField) return undefined;
     const { draft } = current.session;
     const onChange = (account: unknown) => withDraft(current, { ...draft, account });
@@ -267,13 +280,13 @@ export function StatementWizard({
       value: draft.account,
       onChange,
       values: accountValues(draft),
-      none: FROM_ROWS,
+      none,
     });
     if (control !== null && control !== undefined && control !== false) return control;
     return (
       <TextInput
         label={accountField.label}
-        placeholder={FROM_ROWS}
+        placeholder={none}
         value={asTextFieldValue(draft.account)}
         onChange={onChange}
       />
@@ -328,6 +341,7 @@ export function StatementWizard({
     setStep({ kind: 'running', fileName: loaded.file.name, rowCount });
     const more: StatementMore = {
       fileName: loaded.file.name,
+      institutionId: Number(draft.institution),
       rows: loaded.rows,
       values,
       ...(accountOf(draft) === undefined ? {} : { account: accountOf(draft) }),
@@ -419,17 +433,33 @@ export function StatementWizard({
 
   const needed = (draft: Draft) => (accountOf(draft) === undefined ? oneOf : []);
 
+  const onlyHeader = rows?.length === 1;
+  const withoutTransactions = onlyHeader || (read.steps.length > 0 && read.steps.every((each) => each.rows.length < 2));
+
   const stepsIssues = (draft: Draft) => {
-    const general = issueOf(read);
-    return [...(general ? [general] : []), ...groupIssues(draft.steps, needed(draft))];
+    if (withoutTransactions) return [];
+    return draft.steps.length === 0 ? ['Add at least one step'] : groupIssues(draft.steps, needed(draft));
+  };
+
+  const confirmIssues = ({ draft, values }: Session) => {
+    if (!withoutTransactions) return [];
+    return [
+      ...(accountField && accountOf(draft) === undefined ? [accountField.label] : []),
+      ...confirmFields.filter((field) => !values[field.key]?.trim()).map((field) => field.label),
+    ].map((label) => `${label} is required`);
   };
 
   const fromSteps = (current: Extract<Step, { kind: 'steps' }>) => {
     if (stepsIssues(current.session.draft).length > 0) return setStep({ ...current, issuesShown: true });
-    const opened: Step = { kind: 'confirm', session: current.session };
+    const { draft } = current.session;
+    const session =
+      withoutTransactions && accountOf(draft) === undefined
+        ? { ...current.session, draft: { ...draft, account: onlyAccountOfSteps(draft) } }
+        : current.session;
+    const opened: Step = { kind: 'confirm', session };
     setStep(opened);
     if (!confirmValues) return;
-    void confirmValues(importSteps(current.session))
+    void confirmValues(importSteps(session))
       .then((values) =>
         setStep((shown) => {
           const stillOnThisConfirm = shown === opened;
@@ -559,6 +589,7 @@ export function StatementWizard({
               }
               onAdd={() => edit(step, step.session.draft.steps.length)}
               onDownload={() => void onDownload('unmatched', read.untaken)}
+              needed={!onlyHeader}
               checked={step.issuesShown === true}
               issues={
                 step.issuesShown && step.session.draft.steps.length > 0 ? stepsIssues(step.session.draft) : undefined
@@ -574,6 +605,15 @@ export function StatementWizard({
                   ))}
                 </MessageBox>
               )}
+              {withoutTransactions && <EmptyStatementNote onlyHeader={onlyHeader} />}
+              {step.issuesShown && confirmIssues(step.session).length > 0 && (
+                <MessageBox kind="error">
+                  {confirmIssues(step.session).map((issue) => (
+                    <p key={issue}>{issue}</p>
+                  ))}
+                </MessageBox>
+              )}
+              {withoutTransactions && accountInput(step, 'No account')}
               {confirmFields.length > 0 && (
                 <FormRow tracks={confirmFields.map(() => 'max-content')}>
                   {confirmFields.map((field) => (
@@ -678,7 +718,12 @@ export function StatementWizard({
             <Button variant="secondary" onClick={() => setStep({ kind: 'steps', session: step.session })}>
               Back
             </Button>
-            <Button variant="primary" onClick={() => void run(step)}>
+            <Button
+              variant="primary"
+              onClick={() =>
+                confirmIssues(step.session).length > 0 ? setStep({ ...step, issuesShown: true }) : void run(step)
+              }
+            >
               Import
             </Button>
           </>
@@ -754,11 +799,6 @@ function isChanged(draft: Draft, loaded: Loaded, fileOf: (draft: Draft) => strin
 const asTextFieldValue = (value: unknown) => (typeof value === 'string' ? value : '');
 
 const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
-function issueOf({ steps }: ReturnType<typeof applyFormat>): string | undefined {
-  if (steps.length === 0) return 'Add at least one step';
-  if (steps.every((each) => each.rows.length < 2)) return 'No step takes a row of the file';
-}
 
 function keysOf(fields: WizardField[]): FormatKeys {
   return {
