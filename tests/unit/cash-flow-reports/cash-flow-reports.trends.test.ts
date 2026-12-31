@@ -16,7 +16,7 @@ describe('CashFlowReportService.trends', () => {
     expense(5000, { date: '2024-05-01' });
     buy(2000, { date: '2024-06-01' });
 
-    const trends = unwrap(reports.trends({ currency: 'EUR', from: 2022, to: 2024 }));
+    const trends = unwrap(reports.trends({ currency: 'EUR', from: 2022, to: 2024, selected_year: 2024 }));
     expect(trends.rows.map((row) => row.key)).toEqual([
       'gross_income',
       'taxes',
@@ -41,7 +41,7 @@ describe('CashFlowReportService.trends', () => {
     expect(byKey.get('liquid_cash')?.points.map((p) => p.amount)).toEqual([2900, 0, 4800]);
   });
 
-  function trendsOf2022To2025WithPartial2025() {
+  function trendsOf2022To2025WithPartial2025(selectedYear: number) {
     const { reports, income, expense, buy } = newCashFlowServices();
     income(10000, { date: '2023-06-01' });
     expense(4000, { date: '2023-07-01' });
@@ -59,6 +59,7 @@ describe('CashFlowReportService.trends', () => {
         from: 2022,
         to: 2025,
         current_period: { from: '2025-01-01', to: '2025-03-15' },
+        selected_year: selectedYear,
       }),
     );
     return new Map(trends.rows.map((row) => [row.key, row]));
@@ -66,32 +67,40 @@ describe('CashFlowReportService.trends', () => {
 
   const growthPercent = (from: number, to: number) => ((to - from) / from) * 100;
 
-  it('gross income grows from the first whole year above 0 (2023) to the latest whole year (2024); the current year is partial', () => {
-    const byKey = trendsOf2022To2025WithPartial2025();
+  it('compares a selected year in the middle of the range with the year before', () => {
+    const byKey = trendsOf2022To2025WithPartial2025(2024);
     expect(byKey.get('gross_income')?.growth_percent).toBeCloseTo(growthPercent(10000, 12500));
+    expect(byKey.get('expenses')?.growth_percent).toBeCloseTo(growthPercent(4000, 5000));
+    expect(byKey.get('net_savings')?.growth_percent).toBeCloseTo(growthPercent(10000 - 4000, 12500 - 5000));
+    expect(byKey.get('liquid_cash')?.growth_percent).toBeCloseTo(growthPercent(6000, 5500));
+    expect(byKey.get('net_invested')?.growth_percent, 'from 0 to another value').toBe(100);
+    expect(byKey.get('taxes')?.growth_percent, '0 in both years').toBeNull();
+  });
+
+  it('compares the year in progress with the whole year before', () => {
+    const byKey = trendsOf2022To2025WithPartial2025(2025);
+    expect(byKey.get('gross_income')?.growth_percent).toBeCloseTo(growthPercent(12500, 3000));
     expect(byKey.get('gross_income')?.points[3]).toEqual({ year: 2025, amount: 3000, partial: true });
   });
 
-  it('expenses and net savings grow from 2023 to 2024', () => {
-    const byKey = trendsOf2022To2025WithPartial2025();
-    expect(byKey.get('expenses')?.growth_percent).toBeCloseTo(growthPercent(4000, 5000));
-    expect(byKey.get('net_savings')?.growth_percent).toBeCloseTo(growthPercent(10000 - 4000, 12500 - 5000));
+  it('has no percent for the first year of the range', () => {
+    const byKey = trendsOf2022To2025WithPartial2025(2022);
+    expect([...byKey.values()].map((row) => row.growth_percent)).toEqual(Array(7).fill(null));
   });
 
-  it('net invested has no growth with only one whole year above 0, as the partial current year does not count', () => {
-    const byKey = trendsOf2022To2025WithPartial2025();
-    expect(byKey.get('net_invested')?.growth_percent).toBeNull();
-    expect(byKey.get('net_invested')?.points[3]).toEqual({ year: 2025, amount: 1000, partial: true });
-  });
-
-  it('taxes and fees, never above 0, have no growth', () => {
-    const byKey = trendsOf2022To2025WithPartial2025();
-    expect(byKey.get('taxes')?.growth_percent).toBeNull();
-    expect(byKey.get('fees')?.growth_percent).toBeNull();
-  });
-
-  it('liquid cash falls from 2023 to 2024', () => {
-    const byKey = trendsOf2022To2025WithPartial2025();
-    expect(byKey.get('liquid_cash')?.growth_percent).toBeCloseTo(growthPercent(6000, 5500));
+  it('has no percent after a year below 0, and none for liquid cash after a year at 0', () => {
+    const { reports, income, expense } = newCashFlowServices();
+    expense(100, { date: '2023-07-01' });
+    income(500, { date: '2024-06-01' });
+    const rows = (selectedYear: number) =>
+      new Map(
+        unwrap(reports.trends({ currency: 'EUR', from: 2022, to: 2024, selected_year: selectedYear })).rows.map(
+          (row) => [row.key, row.growth_percent],
+        ),
+      );
+    expect(rows(2024).get('net_savings')).toBeNull();
+    expect(rows(2024).get('liquid_cash')).toBeNull();
+    expect(rows(2023).get('liquid_cash')).toBeNull();
+    expect(rows(2023).get('expenses')).toBe(100);
   });
 });

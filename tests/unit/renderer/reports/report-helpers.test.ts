@@ -13,27 +13,22 @@ describe('trendItems', () => {
     savings: { name: 'Net Savings', color: '#16a34a' },
   };
 
-  it('trend items take their endpoints from whole years and their name, color, and direction from the meta', () => {
-    const items = trendItems(
-      [
-        {
-          key: 'taxes' as const,
-          growth_percent: 50,
-          points: [
-            { year: 2023, amount: 0, partial: false },
-            { year: 2024, amount: 100, partial: false },
-            { year: 2025, amount: 150, partial: false },
-            { year: 2026, amount: 40, partial: true },
-          ],
-        },
-        { key: 'savings' as const, growth_percent: null, points: [{ year: 2026, amount: 10, partial: true }] },
+  const rows = [
+    {
+      key: 'taxes' as const,
+      growth_percent: 50,
+      points: [
+        { year: 2023, amount: 0, partial: false },
+        { year: 2024, amount: 100, partial: false },
+        { year: 2025, amount: 150, partial: false },
+        { year: 2026, amount: 40, partial: true },
       ],
-      (key) => meta[key],
-      2026,
-    );
+    },
+  ];
+  const endpointsOf = (selectedYear: number) => trendItems(rows, (key) => meta[key], selectedYear)[0];
 
-    expect(items).toHaveLength(2);
-    expect(items[0]).toMatchObject({
+  it('trend items are labeled with the selected year and the year before, and take their name, color, and direction from the meta', () => {
+    expect(endpointsOf(2025)).toMatchObject({
       key: 'taxes',
       name: 'Taxes',
       color: '#dc2626',
@@ -44,14 +39,17 @@ describe('trendItems', () => {
       latestYear: 2025,
       latestAmount: 150,
     });
-    expect(items[0].points).toHaveLength(4);
-    expect(items[1], 'without two whole years the card shows the points it has').toMatchObject({
-      name: 'Net Savings',
-      firstYear: 2026,
+    expect(endpointsOf(2025).points).toHaveLength(4);
+    expect(endpointsOf(2026), 'the year in progress').toMatchObject({
+      firstYear: 2025,
+      firstAmount: 150,
       latestYear: 2026,
-      latestAmount: 10,
+      latestAmount: 40,
     });
-    expect(items[1].favorable).toBeUndefined();
+  });
+
+  it('without a year before, the labels are the first year above 0 and the selected year', () => {
+    expect(endpointsOf(2023)).toMatchObject({ firstYear: 2024, firstAmount: 100, latestYear: 2023, latestAmount: 0 });
   });
 
   it('a row without points is labeled with the selected year', () => {

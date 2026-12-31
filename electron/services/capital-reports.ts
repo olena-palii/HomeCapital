@@ -9,7 +9,7 @@ import {
   periodReportIssues,
   positiveSum,
   runwayFromMonthly,
-  seriesGrowth,
+  balanceGrowth,
   shareOf,
   trailingWholeMonths,
   yearsInRange,
@@ -163,6 +163,8 @@ export type CapitalTrendRow = {
   growth_percent: number | null;
   points: { year: number; amount: number; partial: boolean }[];
 };
+
+export type CapitalTrendsOptions = CapitalHistoryOptions & { selected_year: number };
 
 export type CapitalTrends = { rows: CapitalTrendRow[] };
 
@@ -373,7 +375,7 @@ export class CapitalReportService {
     };
   }
 
-  trends(options: CapitalHistoryOptions): Result<CapitalTrends> {
+  trends(options: CapitalTrendsOptions): Result<CapitalTrends> {
     const history = this.history(options);
     if (!history.ok) return history;
     const rows = TREND_KEYS.map((key) => {
@@ -382,7 +384,7 @@ export class CapitalReportService {
         amount: point[key],
         partial: point.partial,
       }));
-      return { key, growth_percent: seriesGrowth(points.filter((point) => !point.partial)), points };
+      return { key, growth_percent: balanceGrowth(points, options.selected_year), points };
     });
     return { ok: true, data: { rows } };
   }

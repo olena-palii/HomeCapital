@@ -168,7 +168,13 @@ describe('Investments in several reports', () => {
 
   it('the points of the trends are equal to the years of the history', () => {
     const { reports } = investmentsData();
-    const options = { currency: 'EUR', from: 2024, to: 2025, current_period: { from: '2025-01-01', to: '2025-06-15' } };
+    const options = {
+      currency: 'EUR',
+      from: 2024,
+      to: 2025,
+      current_period: { from: '2025-01-01', to: '2025-06-15' },
+      selected_year: 2025,
+    };
     const history = unwrap(reports.history(options));
     const trends = unwrap(reports.trends(options));
     for (const row of trends.rows) {

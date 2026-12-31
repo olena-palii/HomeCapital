@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newTaxFeeReportServices, unwrap } from './helpers';
 
-const RANGE = { currency: 'EUR', from: 2023, to: 2025 };
+const RANGE = { currency: 'EUR', from: 2023, to: 2025, selected_year: 2025 };
 
 describe('TaxFeeReportService.trends', () => {
   it('the trends have a row of all the taxes, a row per tax type with something in the range, the commissions, and the hidden fees, each with a point per year, oldest first', () => {
@@ -23,7 +23,7 @@ describe('TaxFeeReportService.trends', () => {
       {
         key: 'taxes',
         total: 340,
-        growth_percent: 100,
+        growth_percent: 400,
         points: [
           { year: 2023, amount: 100, partial: false },
           { year: 2024, amount: 40, partial: false },
@@ -33,7 +33,7 @@ describe('TaxFeeReportService.trends', () => {
       {
         key: 'tax:tax',
         total: 240,
-        growth_percent: 40,
+        growth_percent: 100,
         points: [
           { year: 2023, amount: 100, partial: false },
           { year: 2024, amount: 0, partial: false },
@@ -73,26 +73,30 @@ describe('TaxFeeReportService.trends', () => {
     ]);
   });
 
-  it('the growth of a row is from its first whole year above 0 to the latest whole year, and none without two such years; the current year is partial', () => {
+  it('the growth of a row compares the selected year with the year before, the year in progress too', () => {
     const { reports, tax, commission } = newTaxFeeReportServices();
     tax(100, { type: 'tax', date: '2023-03-10' });
     tax(120, { type: 'tax', date: '2024-03-10' });
     tax(30, { type: 'tax', date: '2025-01-10' });
-    const socialInOneWholeYearOnly = 50;
-    tax(socialInOneWholeYearOnly, { type: 'social', date: '2024-05-01' });
+    tax(50, { type: 'social', date: '2024-05-01' });
     tax(80, { type: 'social', date: '2025-01-15' });
-    const commissionsOnlyIn2023 = { type: 'banking', date: '2023-06-01' };
-    commission(10, commissionsOnlyIn2023);
+    commission(10, { type: 'banking', date: '2023-06-01' });
+    const growthOf = (selected_year: number) => {
+      const result = unwrap(
+        reports.trends({ ...RANGE, selected_year, current_period: { from: '2025-01-01', to: '2025-02-15' } }),
+      );
+      return Object.fromEntries(result.rows.map((row) => [row.key, row.growth_percent]));
+    };
 
-    const result = unwrap(reports.trends({ ...RANGE, current_period: { from: '2025-01-01', to: '2025-02-15' } }));
-    const byKey = new Map(result.rows.map((row) => [row.key, row]));
-
-    const growth = (from: number, to: number) => ((to - from) / from) * 100;
-    expect(byKey.get('taxes')?.growth_percent).toBe(growth(100, 120 + 50));
-    expect(byKey.get('taxes')?.points[2]).toEqual({ year: 2025, amount: 110, partial: true });
-    expect(byKey.get('tax:tax')?.growth_percent).toBe(growth(100, 120));
-    expect(byKey.get('tax:social')?.growth_percent).toBeNull();
-    expect(byKey.get('commissions')?.growth_percent, 'the latest whole year 2024 is 0').toBe(growth(10, 0));
-    expect(byKey.get('hidden_fees')?.growth_percent).toBeNull();
+    expect(growthOf(2024)).toEqual({
+      taxes: 70,
+      'tax:tax': 20,
+      'tax:social': 100,
+      commissions: -100,
+      hidden_fees: null,
+    });
+    expect(growthOf(2025)['tax:tax']).toBe(-75);
+    expect(growthOf(2025)['tax:social']).toBe(60);
+    expect(Object.values(growthOf(2023))).toEqual(Array(5).fill(null));
   });
 });

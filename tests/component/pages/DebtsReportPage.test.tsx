@@ -255,4 +255,14 @@ describe('DebtsReportPage', () => {
     await closed.getByText('Loan').click();
     expect(onOpenData.mock.lastCall?.[0]).toEqual({ page: 'data/debts', filters: {}, details: 3 });
   });
+
+  it('Trends compares the header year with the year before and highlights its dot', async () => {
+    const calls = setup();
+    const screen = await render(<DebtsReportPage scope={scope2026} />);
+    await screen.getByRole('tab', { name: 'History' }).click();
+
+    await expect.element(screen.getByRole('region', { name: 'Trends' })).toBeVisible();
+    expect(vi.mocked(calls.trends).mock.lastCall?.[0].selected_year).toBe(2026);
+    await expect.poll(() => document.querySelectorAll('.recharts-area-dots circle[r="4"]').length).toBe(2);
+  });
 });

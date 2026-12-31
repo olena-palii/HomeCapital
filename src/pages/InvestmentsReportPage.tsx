@@ -421,7 +421,7 @@ export function InvestmentsReportPage({ scope, onOpenData, onOpenCurrencies }: I
         h.points.every((p) => p.market_value === 0 && p.cost_basis === 0 && p.dividends === 0 && p.commissions === 0),
     },
     trends: {
-      load: (request) => window.api.investmentReports.trends(request.historyOptions),
+      load: (request) => window.api.investmentReports.trends({ ...request.historyOptions, selected_year: year }),
       isEmpty: (t: InvestmentTrends) => t.rows.every((row) => row.points.every((point) => point.amount === 0)),
     },
   });

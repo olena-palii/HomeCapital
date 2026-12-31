@@ -94,7 +94,13 @@ describe('Taxes and fees in several reports', () => {
 
   it('the points of the trends are equal to the years of the history', () => {
     const { reports } = taxesFeesData();
-    const options = { currency: 'EUR', from: 2024, to: 2026, current_period: { from: '2026-01-01', to: '2026-06-15' } };
+    const options = {
+      currency: 'EUR',
+      from: 2024,
+      to: 2026,
+      current_period: { from: '2026-01-01', to: '2026-06-15' },
+      selected_year: 2026,
+    };
     const history = unwrap(reports.history(options));
     const trends = unwrap(reports.trends(options));
     const byKey = new Map(trends.rows.map((row) => [row.key, row]));

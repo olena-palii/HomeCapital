@@ -33,7 +33,7 @@ describe('IncomeReportService options', () => {
     '%s rejects a currency that is not a default one and a range of years out of order',
     (method) => {
       const { reports } = newIncomeReportServices();
-      expect(reports[method]({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
+      expect(reports[method]({ currency: 'PLN', from: 2025, to: 2024, selected_year: 2025 })).toEqual({
         ok: false,
         issues: [
           { field: 'currency', message: 'Currency PLN is not a default currency' },
@@ -50,6 +50,7 @@ describe('IncomeReportService options', () => {
         currency: 'EUR',
         from: 2024,
         to: 2025,
+        selected_year: 2025,
         current_period: { from: '2025-06-01', to: '2025-05-01' },
       }),
     ).toEqual({

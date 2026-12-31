@@ -465,10 +465,13 @@ export function IncomesReportPage({ scope, onOpenData, onOpenCurrencies }: Incom
     },
     categoryHistory: {
       load: async (request) =>
-        mapResult(await window.api.incomeReports.categoryHistory(request.historyOptions), (data) => ({
-          ...data,
-          partialYear: request.partialYear,
-        })),
+        mapResult(
+          await window.api.incomeReports.categoryHistory({ ...request.historyOptions, selected_year: year }),
+          (data) => ({
+            ...data,
+            partialYear: request.partialYear,
+          }),
+        ),
       isEmpty: (ch: IncomeCategoryHistory & { partialYear: number | null }) => ch.rows.length === 0,
     },
   });

@@ -41,7 +41,7 @@ describe('TaxFeeReportService options', () => {
     '%s rejects a currency that is not a default one and a range of years out of order',
     (method) => {
       const { reports } = newTaxFeeReportServices();
-      expect(reports[method]({ currency: 'PLN', from: 2025, to: 2024 })).toEqual({
+      expect(reports[method]({ currency: 'PLN', from: 2025, to: 2024, selected_year: 2025 })).toEqual({
         ok: false,
         issues: [
           { field: 'currency', message: 'Currency PLN is not a default currency' },

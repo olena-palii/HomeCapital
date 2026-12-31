@@ -384,6 +384,7 @@ describe('IncomesReportPage', () => {
       to: 2025,
       currency: 'EUR',
       current_period: { from: '2025-01-01', to: '2025-10-31' },
+      selected_year: 2025,
     });
   });
 
@@ -795,7 +796,7 @@ describe('IncomesReportPage', () => {
     expect(onOpenData).toHaveBeenCalledWith({ page: 'data/incomes', filters: { passive: 'yes' } }, { scrollTop: 0 });
   });
 
-  it('Trends cards label the first whole year above 0 and latest whole year matching growth_percent even if history fails', async () => {
+  it('Trends cards label the header year and the year before matching growth_percent even if history fails', async () => {
     backend({
       history: () => Promise.resolve({ ok: false, issues: [{ field: '', message: 'history failed' }] }),
       categoryHistory: () =>
@@ -809,7 +810,7 @@ describe('IncomesReportPage', () => {
                 category: 'Salary',
                 color: '#2563eb',
                 total: 850,
-                growth_percent: 300,
+                growth_percent: -62.5,
               },
             ],
             points: [
@@ -826,9 +827,9 @@ describe('IncomesReportPage', () => {
 
     await screen.getByRole('tab', { name: 'History' }).click();
     const trends = screen.getByRole('region', { name: 'Trends' });
-    await expect.element(trends.getByText('+300.0%')).toBeVisible();
-    await expect.element(trends.getByText('2022: 100 €')).toBeVisible();
+    await expect.element(trends.getByText('-62.5%')).toBeVisible();
     await expect.element(trends.getByText('2024: 400 €')).toBeVisible();
+    await expect.element(trends.getByText('2025: 150 €')).toBeVisible();
   });
 
   it('Export PNG of Incomes by Category saves incomes-by-category-{year}-{currency}.png and shows alert on failure', async () => {

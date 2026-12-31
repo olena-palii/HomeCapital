@@ -49,6 +49,7 @@ import {
   monthBars,
   recordsNote,
   shownOf,
+  sparklineEndpoints,
 } from './reports/report-helpers';
 import type {
   CategoryHistory,
@@ -381,22 +382,17 @@ function sparklineItemsOf(
       amount: pt[key] ?? 0,
       partial: partialYears.has(pt.year),
     }));
-    const prevPt = points.find((pt) => pt.year === selectedYear - 1);
-    const currPt = points.find((pt) => pt.year === selectedYear);
-    const firstFallback = points.find((pt) => pt.amount > 0) ?? points[0];
-    const latestFallback = currPt ?? points[points.length - 1];
-    const left = prevPt && currPt ? prevPt : firstFallback;
-    const right = prevPt && currPt ? currPt : latestFallback;
+    const { first, latest } = sparklineEndpoints(points, selectedYear);
     return {
       key: String(cat.category_id),
       name: cat.category,
       color: cat.color ?? chartSeriesColors.other,
       points,
       growthPercent: cat.growth_percent,
-      firstYear: left?.year ?? selectedYear,
-      firstAmount: left?.amount ?? 0,
-      latestYear: right?.year ?? selectedYear,
-      latestAmount: right?.amount ?? 0,
+      firstYear: first.year,
+      firstAmount: first.amount,
+      latestYear: latest.year,
+      latestAmount: latest.amount,
     };
   });
 
@@ -406,22 +402,17 @@ function sparklineItemsOf(
       amount: pt.amount,
       partial: partialYears.has(pt.year),
     }));
-    const prevPt = subPoints.find((pt) => pt.year === selectedYear - 1);
-    const currPt = subPoints.find((pt) => pt.year === selectedYear);
-    const firstFallback = subPoints.find((pt) => pt.amount > 0) ?? subPoints[0];
-    const latestFallback = currPt ?? subPoints[subPoints.length - 1];
-    const left = prevPt && currPt ? prevPt : firstFallback;
-    const right = prevPt && currPt ? currPt : latestFallback;
+    const { first, latest } = sparklineEndpoints(subPoints, selectedYear);
     const allSubsItem: CategorySparklineItem = {
       key: 'subscriptions',
       name: 'All Subscriptions',
       color: chartSeriesColors.subscription,
       points: subPoints,
       growthPercent: ch.subscriptions.growth_percent,
-      firstYear: left?.year ?? selectedYear,
-      firstAmount: left?.amount ?? 0,
-      latestYear: right?.year ?? selectedYear,
-      latestAmount: right?.amount ?? 0,
+      firstYear: first.year,
+      firstAmount: first.amount,
+      latestYear: latest.year,
+      latestAmount: latest.amount,
     };
     return [allSubsItem, ...categoryItems];
   }

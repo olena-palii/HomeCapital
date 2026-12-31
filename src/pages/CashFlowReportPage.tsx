@@ -368,7 +368,7 @@ export function CashFlowReportPage({ scope, onOpenCurrencies }: CashFlowReportPa
       isEmpty: (history: { points: CashFlowHistoryPoint[] }) => history.points.every((p) => isZeroFlows(p)),
     },
     trends: {
-      load: (request) => window.api.cashFlowReports.trends(request.historyOptions),
+      load: (request) => window.api.cashFlowReports.trends({ ...request.historyOptions, selected_year: year }),
       isEmpty: (trends: CashFlowTrends) => trends.rows.every((row) => row.points.every((p) => p.amount === 0)),
     },
   });

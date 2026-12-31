@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { newIncomeReportServices, unwrap } from './helpers';
 
-const RANGE = { currency: 'EUR', from: 2023, to: 2025 };
+const RANGE = { currency: 'EUR', from: 2023, to: 2025, selected_year: 2025 };
 
 describe('IncomeReportService.categoryHistory', () => {
   it('has the gross of every row per year with its growth, and the same for all passive income together', () => {
@@ -32,7 +32,7 @@ describe('IncomeReportService.categoryHistory', () => {
         category: 'Salary',
         color: salary.color,
         total: 2500,
-        growth_percent: 50,
+        growth_percent: 100,
       },
     ]);
     expect(history.points).toEqual([
@@ -63,16 +63,25 @@ describe('IncomeReportService.categoryHistory', () => {
     expect(history.points.map((point) => point.totals)).toEqual([[0], [1000], [0]]);
   });
 
-  it('the growth leaves out a partial current year', () => {
+  it('compares the selected year with the year before, the year in progress too', () => {
     const { reports, category, income } = newIncomeReportServices();
     const salary = category('Salary');
     income(salary.id, 1000, { date: '2023-03-10' });
-    income(salary.id, 1200, { date: '2024-03-10' });
-    income(salary.id, 100, { date: '2025-01-10' });
-    const history = unwrap(
-      reports.categoryHistory({ ...RANGE, current_period: { from: '2025-01-01', to: '2025-02-15' } }),
-    );
-    expect(history.rows[0].growth_percent).toBe(20);
+    income(salary.id, 1200, { date: '2024-03-10', passive: true });
+    income(salary.id, 300, { date: '2025-01-10', passive: true });
+    const growthOf = (selected_year: number) => {
+      const history = unwrap(
+        reports.categoryHistory({
+          ...RANGE,
+          selected_year,
+          current_period: { from: '2025-01-01', to: '2025-02-15' },
+        }),
+      );
+      return { row: history.rows[0].growth_percent, passive: history.passive.growth_percent };
+    };
+    expect(growthOf(2024)).toEqual({ row: 20, passive: 100 });
+    expect(growthOf(2025)).toEqual({ row: -75, passive: -75 });
+    expect(growthOf(2023)).toEqual({ row: null, passive: null });
   });
 });
 

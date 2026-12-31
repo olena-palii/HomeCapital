@@ -111,7 +111,13 @@ describe('Debts in several reports', () => {
         expect(points[points.length - 1][side].rest).toBeCloseTo(summary.progress[side].left, 9);
       }
     }
-    const options = { currency: 'EUR', from: 2024, to: 2025, current_period: { from: '2025-01-01', to: '2025-11-15' } };
+    const options = {
+      currency: 'EUR',
+      from: 2024,
+      to: 2025,
+      current_period: { from: '2025-01-01', to: '2025-11-15' },
+      selected_year: 2025,
+    };
     const history = unwrap(reports.history(options));
     for (const point of history) {
       const year = {

@@ -215,13 +215,23 @@ export function positiveSum(amounts: number[]): number {
   return amounts.reduce((sum, amount) => sum + Math.max(0, amount), 0);
 }
 
-export function seriesGrowth(wholeYearsOldestFirst: { amount: number }[]): number | null {
-  const series = wholeYearsOldestFirst;
-  const firstIndex = series.findIndex((point) => point.amount > 0);
-  const noYearAboveZeroBeforeLatest = firstIndex === -1 || firstIndex >= series.length - 1;
-  if (noYearAboveZeroBeforeLatest) return null;
-  const first = series[firstIndex].amount;
-  return percentage(series[series.length - 1].amount - first, first);
+type YearAmount = { year: number; amount: number };
+
+export function selectedYearGrowth(series: YearAmount[], selectedYear: number): number | null {
+  const curr = series.find((p) => p.year === selectedYear);
+  const prev = series.find((p) => p.year === selectedYear - 1);
+  if (!curr || !prev || (prev.amount === 0 && curr.amount === 0)) return null;
+  return compare(prev.amount, curr.amount).diff_percent;
+}
+
+export function flowGrowth(series: YearAmount[], selectedYear: number): number | null {
+  const previous = series.find((p) => p.year === selectedYear - 1);
+  return previous && previous.amount < 0 ? null : selectedYearGrowth(series, selectedYear);
+}
+
+export function balanceGrowth(series: YearAmount[], selectedYear: number): number | null {
+  const previous = series.find((p) => p.year === selectedYear - 1);
+  return previous && previous.amount <= 0 ? null : selectedYearGrowth(series, selectedYear);
 }
 
 export function mergeUnconverted(parts: UnconvertedSummary[]): UnconvertedSummary {

@@ -2261,6 +2261,8 @@ Money lent and borrowed ([Debts](debts.md)), under Accounts next to Accounts in 
 
 ## 6. Report Pages
 
+**Trend cards.** The sparkline cards on the **History** tabs compare the header year with the year before: the change % ([growth of the selected year](reports.md#shared-concept-growth-of-the-selected-year)) beside the name, and the two years with their amounts under the line. When the years of the range do not hold both, as for the first year, there is no %, and the card is labeled with the first year above 0 and the header year. The line keeps every year, solid through whole years and dashed to a year in progress, and the dot of the header year is larger.
+
 ### 6.1 Reports: Expenses
 
 Open it from **Reports tab → REPORTS → Expenses**. Follows the [report page](#47-report-page) pattern.
@@ -2321,7 +2323,7 @@ Below the context area, the report is organized into three tabs with icons: **Ov
    - **Export PNG** downloads `expense-history-{first year}-{last year}-{currency}.png`.
 2. **Category History Over Years (Small Multiples)**:
    - 3-column grid of compact area sparkline cards (powered by `categoryHistory`), ordered by cumulative total descending, showing all categories with spending across the range.
-   - Each card shows the category color dot and name, the selected year vs. previous year change %, a sparkline solid through completed years and dashed to a partial current year (with the selected year dot highlighted), and previous vs. selected year amounts. Clicking a card opens **Data → Expenses** filtered to that category.
+   - Each is a trend card ([6](#6-report-pages)) with the category color dot and name. Clicking a card opens **Data → Expenses** filtered to that category.
    - **Export PNG** downloads `expense-category-history-{first year}-{last year}-{currency}.png`.
 
 ### 6.2 Reports: Incomes
@@ -2353,7 +2355,7 @@ Open it from **Reports tab → REPORTS → Incomes**. Follows the [report page](
 #### Tab 3: History
 
 1. **Income History**: stacked bar per year of the year list with `Active / Passive` and `Net / Tax` toggle; selected year highlighted, YoY % above completed years (`success` up, `danger` down), dashed run-rate cap above an in-progress year. **Export PNG** downloads `income-history-{first year}-{last year}-{currency}.png`.
-2. **Trends**: grid of sparkline cards, one per row (largest first) plus **All Passive Income**, with favorable-up growth colors. Clicking opens **Data → Incomes** for the category, **Data → Dividends** for dividends, or **Data → Incomes** with Passive: Yes for the passive card. **Export PNG** downloads `income-trends-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of trend cards ([6](#6-report-pages)), one per row (largest first) plus **All Passive Income**, with favorable-up growth colors. Clicking opens **Data → Incomes** for the category, **Data → Dividends** for dividends, or **Data → Incomes** with Passive: Yes for the passive card. **Export PNG** downloads `income-trends-{first year}-{last year}-{currency}.png`.
 
 ### 6.3 Reports: Taxes & Fees
 
@@ -2391,7 +2393,7 @@ The report has three groups used by composition and breakdown: **Taxes** (by tax
 #### Tab 3: History
 
 1. **Taxes & Fees History**: stacked bar per year of the year list with `Taxes / Fees` and `By Tax Type` toggle; selected year highlighted, effective tax rate above whole years, dashed run-rate cap above an in-progress year, effective tax rate in tooltip. **Export PNG** downloads `taxes-fees-history-{first year}-{last year}-{currency}.png`.
-2. **Trends**: grid of sparkline cards (Total Taxes, each tax type with activity, Commissions, Hidden Fee) with cost-oriented growth colors (`danger` up, `success` down), labeled with the compared whole years; cards are not links. **Export PNG** downloads `taxes-fees-trends-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of trend cards ([6](#6-report-pages)) (Total Taxes, each tax type with activity, Commissions, Hidden Fee) with cost-oriented growth colors (`danger` up, `success` down); cards are not links. **Export PNG** downloads `taxes-fees-trends-{first year}-{last year}-{currency}.png`.
 
 ### 6.4 Reports: Investments
 
@@ -2417,7 +2419,7 @@ Open it from **Reports tab → REPORTS → Investments**. Follows the [report pa
 #### Tab 3: History
 
 1. **Portfolio Growth**: stacked bar per year of the year list with `Basis / Gain` (default) and `Total` toggle; selected year highlighted, the return of the year end above a bar in `Basis / Gain` and the value change against the year before in `Total` (`success` above zero, `danger` below, muted at zero, omitted when `null`), partial year at reduced opacity. Loss years stack Market Value and solid red Unrealized Loss up to Cost Basis. **Export PNG** downloads `investments-growth-{first year}-{last year}-{currency}.png`.
-2. **Trends**: sparkline grid for Portfolio Value, Cost Basis, Dividends (favorable up), and Commissions (favorable down). Cards are not links. **Export PNG** downloads `investments-trends-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of trend cards ([6](#6-report-pages)) for Portfolio Value, Cost Basis, Dividends (favorable up), and Commissions (favorable down). Cards are not links. **Export PNG** downloads `investments-trends-{first year}-{last year}-{currency}.png`.
 
 #### Tab 4: All-Time
 
@@ -2447,7 +2449,7 @@ Gross income is split into five parts, always in this order and fixed color: **E
 #### Tab 3: History
 
 1. **Cash Flow History**: stacked bar of the five parts per year of the year list, selected year highlighted, savings rate above completed years, dashed run-rate cap above an in-progress year, Net Savings and Savings Rate in tooltip. **Export PNG** downloads `cash-flow-history-{first year}-{last year}-{currency}.png`.
-2. **Trends**: grid of sparkline cards for Gross Income, Taxes, Fees, Net Savings, Expenses, Invested, and Liquid Cash; a rise is unfavorable for Taxes, Fees, and Expenses and favorable for the others. **Export PNG** downloads `cash-flow-trends-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of trend cards ([6](#6-report-pages)) for Gross Income, Taxes, Fees, Net Savings, Expenses, Invested, and Liquid Cash; a rise is unfavorable for Taxes, Fees, and Expenses and favorable for the others. **Export PNG** downloads `cash-flow-trends-{first year}-{last year}-{currency}.png`.
 
 ### 6.6 Reports: Capital
 
@@ -2472,7 +2474,7 @@ Open it from **Reports tab → REPORTS → Capital**. Follows the [report page](
 #### Tab 3: History
 
 1. **Capital History**: stacked bar of Investments, Banks, and Cash per year with selected year highlighted, net worth YoY % above each bar, partial year at reduced opacity, and Net Worth in tooltip. **Export PNG** downloads `capital-history-{first year}-{last year}-{currency}.png`.
-2. **Trends**: sparkline grid for Net Worth, Investment Portfolio, Liquid Cash, and Physical Cash (favorable up). Cards are not links. **Export PNG** downloads `capital-trends-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of trend cards ([6](#6-report-pages)) for Net Worth, Investment Portfolio, Liquid Cash, and Physical Cash (favorable up). Cards are not links. **Export PNG** downloads `capital-trends-{first year}-{last year}-{currency}.png`.
 
 ### 6.7 Reports: Debts
 
@@ -2495,7 +2497,7 @@ Open it from **Reports tab → REPORTS → Debts**, after Capital (icon `Handsha
 #### Tab 3: History
 
 1. **Debts History**: a bar per year of the rest at its end with the selected year highlighted and the toggle `Borrowed` / `Lent`, and a table of Year, Owed at End, New, Repaid, Difference; the current year is of its period, marked `YTD`. **Export CSV** downloads `debts-history-{direction}-{first year}-{last year}.csv`.
-2. **Trends**: sparkline grid for You Owe and Borrowed, and Owed to You and Lent with Lent debts (a drop is favorable). **Export PNG** downloads `debts-trends-{first year}-{last year}-{currency}.png`.
+2. **Trends**: grid of trend cards ([6](#6-report-pages)) for You Owe and Borrowed, and Owed to You and Lent with Lent debts (a drop is favorable). **Export PNG** downloads `debts-trends-{first year}-{last year}-{currency}.png`.
 
 ### 6.8 Comparison: Years
 

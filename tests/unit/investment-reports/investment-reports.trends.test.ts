@@ -13,7 +13,7 @@ describe('InvestmentReportService.trends', () => {
     close('VT', '2023-12-29', 120);
     close('VT', '2024-12-31', 150);
 
-    const trends = unwrap(reports.trends({ currency: 'EUR', from: 2022, to: 2024 }));
+    const trends = unwrap(reports.trends({ currency: 'EUR', from: 2022, to: 2024, selected_year: 2024 }));
     expect(trends.rows.map((row) => row.key)).toEqual(['market_value', 'cost_basis', 'dividends', 'commissions']);
     expect(trends.rows[0].points).toEqual([
       { year: 2022, amount: 0, partial: false },
@@ -37,7 +37,7 @@ describe('InvestmentReportService.trends', () => {
     ]);
   });
 
-  it('computes growth from the first whole year above 0 to the latest whole year, and null without two such years; the current year is partial', () => {
+  it('compares the selected year with the year before, without a percent for values after a year at 0', () => {
     const { reports, buy, dividend, commission, close, stock } = investmentSetup();
     const first = buy(10, 100, { date: '2023-05-10' });
     commission(2, { date: '2023-05-10', investment_id: first.id });
@@ -50,24 +50,36 @@ describe('InvestmentReportService.trends', () => {
     close('VT', '2023-12-29', 120);
     close('VT', '2024-12-31', 150);
     close('VT', '2025-03-10', 160);
+    const trendsOf = (selected_year: number) => {
+      const trends = unwrap(
+        reports.trends({
+          currency: 'EUR',
+          from: 2022,
+          to: 2025,
+          current_period: { from: '2025-01-01', to: '2025-03-15' },
+          selected_year,
+        }),
+      );
+      return new Map(trends.rows.map((row) => [row.key, row]));
+    };
+    const growthOf = (selected_year: number) =>
+      Object.fromEntries([...trendsOf(selected_year)].map(([key, row]) => [key, row.growth_percent]));
 
-    const trends = unwrap(
-      reports.trends({
-        currency: 'EUR',
-        from: 2022,
-        to: 2025,
-        current_period: { from: '2025-01-01', to: '2025-03-15' },
-      }),
-    );
-    const byKey = new Map(trends.rows.map((row) => [row.key, row]));
-    const growthPercent = (from: number, to: number) => ((to - from) / from) * 100;
-    const [marketValue2023, marketValue2024] = [10 * 120, 20 * 150];
-    expect(byKey.get('market_value')?.growth_percent).toBeCloseTo(growthPercent(marketValue2023, marketValue2024));
-    expect(byKey.get('cost_basis')?.growth_percent).toBeCloseTo(growthPercent(1000, 2000));
-    const dividendsAbove0OnlyIn2024 = byKey.get('dividends');
-    expect(dividendsAbove0OnlyIn2024?.growth_percent).toBeNull();
-    expect(byKey.get('commissions')?.growth_percent).toBeCloseTo(growthPercent(2, 5));
-    expect(byKey.get('market_value')?.points[3]).toEqual({ year: 2025, amount: 4000, partial: true });
-    expect(byKey.get('dividends')?.points[3]).toEqual({ year: 2025, amount: 60, partial: true });
+    expect(growthOf(2024)).toEqual({
+      market_value: 150,
+      cost_basis: 100,
+      dividends: 100,
+      commissions: 150,
+    });
+    expect(growthOf(2025).market_value).toBeCloseTo(((4000 - 3000) / 3000) * 100);
+    expect(growthOf(2025).dividends).toBe(50);
+    expect(trendsOf(2025).get('market_value')?.points[3]).toEqual({ year: 2025, amount: 4000, partial: true });
+    expect(growthOf(2023)).toEqual({
+      market_value: null,
+      cost_basis: null,
+      dividends: null,
+      commissions: 100,
+    });
+    expect(Object.values(growthOf(2022))).toEqual(Array(4).fill(null));
   });
 });

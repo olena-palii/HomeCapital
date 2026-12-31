@@ -342,6 +342,7 @@ describe('CashFlowReportPage', () => {
       to: 2025,
       currency: 'EUR',
       current_period: { from: '2025-01-01', to: '2025-11-15' },
+      selected_year: 2025,
     });
   });
 
