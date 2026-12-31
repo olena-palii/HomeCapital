@@ -5,15 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.9.0] - 2026-12-31 - Statement Coverage
 
 ### Added
 
-- Edit period and accounts of a statement, which covers accounts of its bank without transactions.
+- Accounts without transactions can be added to a statement, which then covers them in Balance Check.
 
 ### Fixed
 
 - A statement without transactions can be imported and covers its period in Balance Check.
+
+## [1.8.1] - 2026-12-31 - Claude MCP Text Encoding
+
+### Fixed
+
+- Claude MCP no longer damages non-Latin letters in large requests and answers.
 
 ## [1.8.0] - 2026-12-22 - Wise Connection
 
