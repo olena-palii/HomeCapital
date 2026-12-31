@@ -137,7 +137,16 @@ export const errorCardOfFileAccount = 'Card must belong to the account of the fi
 export const errorPeriod = 'Period must include every transaction of the file';
 export const errorPeriodDate = 'Period must be YYYY-MM-DD dates';
 export const errorAccountOfInstitution = 'Account is not of the institution';
-export const CALCULATED_FIELDS = { original_amount: 'Amount', bank_commission_amount: 'Commission' } as const;
+export const CALCULATED_FIELDS = {
+  original_amount: 'Amount',
+  bank_commission_amount: 'Commission',
+  bank_quantity: 'Quantity',
+  bank_price: 'Price',
+  bank_original_amount: 'Bank original amount',
+  bank_exchange_rate: 'Exchange rate',
+  bank_balance_after: 'Balance after',
+  bank_counterparty_amount: 'Counterparty amount',
+} as const;
 
 export type CalculatedField = keyof typeof CALCULATED_FIELDS;
 
@@ -220,7 +229,7 @@ const COMMISSION_FIELDS = [
   'bank_commission_description',
 ] as const;
 
-export type StepCalculation = { multiply: string[]; divide?: string; sign?: 'invert' | 'absolute' };
+export type StepCalculation = { multiply: string[]; divide?: string[]; sign?: 'invert' | 'absolute' };
 
 const NOT_CALCULATED_PREFIX = addedHeader('not-calculated:');
 
@@ -232,14 +241,15 @@ const reasonNotCalculated = (cell: unknown): string | undefined =>
 type Calculated = { amount: number } | { reason: string } | null;
 
 function calculate(
-  { multiply, divide, sign }: StepCalculation,
+  { multiply, divide = [], sign }: StepCalculation,
   field: CalculatedField,
   cellOf: (column: string) => string,
   format: Formats['numberFormat'],
 ): Calculated {
-  if (field === 'bank_commission_amount' && multiply.some((column) => cellOf(column) === '')) return null;
+  const columns = [...multiply, ...divide];
+  if (field !== 'original_amount' && columns.some((column) => cellOf(column) === '')) return null;
   const numbers = new Map<string, number>();
-  for (const column of [...multiply, ...(divide === undefined ? [] : [divide])]) {
+  for (const column of columns) {
     const cell = cellOf(column);
     if (cell === '') return { reason: `${column} is blank` };
     const number = readNumber(cell, format);
@@ -247,9 +257,10 @@ function calculate(
     numbers.set(column, number);
   }
   const numberOf = (column: string) => numbers.get(column) as number;
-  if (divide !== undefined && numberOf(divide) === 0) return { reason: `${divide} is 0` };
-  const product = multiply.reduce((result, column) => result * numberOf(column), 1);
-  const amount = divide === undefined ? product : product / numberOf(divide);
+  const zeroDivisor = divide.find((column) => numberOf(column) === 0);
+  if (zeroDivisor !== undefined) return { reason: `${zeroDivisor} is 0` };
+  const productOf = (factors: string[]) => factors.reduce((result, column) => result * numberOf(column), 1);
+  const amount = productOf(multiply) / productOf(divide);
   const signed = sign === 'invert' ? -amount : sign === 'absolute' ? Math.abs(amount) : amount;
   return { amount: withoutNegativeZero(withoutFloatError(signed)) };
 }
@@ -281,9 +292,9 @@ class AmountWithCurrencyField extends Field {
   }
 }
 
-class TransactionAmountField extends SignedNumberField {
-  constructor() {
-    super('original_amount');
+class StatementNumberField extends SignedNumberField {
+  constructor(private readonly key: CalculatedField) {
+    super(key);
   }
 
   schemaImport({ numberFormat }: Formats): z.ZodType {
@@ -293,11 +304,11 @@ class TransactionAmountField extends SignedNumberField {
     };
     const schema = z.number({
       error: (i) => {
-        if (i.input === undefined) return errorRequired('original_amount');
-        return reasonNotCalculated(i.input) ?? errorUnrecognized('original_amount', i.input, 'number');
+        if (i.input === undefined) return errorRequired(this.key);
+        return reasonNotCalculated(i.input) ?? errorUnrecognized(this.key, i.input, 'number');
       },
     });
-    return z.preprocess(read, schema);
+    return z.preprocess(read, this.isOptional ? schema.optional() : schema);
   }
 }
 
@@ -316,7 +327,7 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
   ({
     date: new DateField('date', now).notBefore(earliestRecordDate),
     time: new TimeField('time').nullable(),
-    original_amount: new TransactionAmountField(),
+    original_amount: new StatementNumberField('original_amount'),
     original_currency: new CurrencyCodeField('original_currency', currencyCodes).optional(),
     account_id: new AccountIdCellField(),
     bank_description: new StringField('bank_description').nullable(),
@@ -330,10 +341,10 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
     bank_transaction_type: new StringField('bank_transaction_type').nullable(),
     bank_counterparty: new StringField('bank_counterparty').nullable(),
     bank_counterparty_account: new StringField('bank_counterparty_account').nullable(),
-    bank_original_amount: new SignedNumberField('bank_original_amount').nullable(),
+    bank_original_amount: new StatementNumberField('bank_original_amount').nullable(),
     bank_original_currency: new CurrencyCodeField('bank_original_currency', currencyCodes).nullable(),
-    bank_exchange_rate: new SignedNumberField('bank_exchange_rate').nullable(),
-    bank_balance_after: new SignedNumberField('bank_balance_after').nullable(),
+    bank_exchange_rate: new StatementNumberField('bank_exchange_rate').nullable(),
+    bank_balance_after: new StatementNumberField('bank_balance_after').nullable(),
     bank_category: new StringField('bank_category').nullable(),
     bank_commission_amount: new AmountWithCurrencyField('bank_commission_amount').nullable(),
     bank_commission_currency: new CurrencyCodeField('bank_commission_currency', currencyCodes).nullable(),
@@ -343,8 +354,8 @@ const fields = (now: () => Date, currencyCodes: readonly string[]) =>
     bank_counterparty_currency: new CurrencyCodeField('bank_counterparty_currency', currencyCodes).nullable(),
     bank_external_commission: new StringField('bank_external_commission').nullable(),
     bank_asset: new StringField('bank_asset').nullable(),
-    bank_quantity: new SignedNumberField('bank_quantity').nullable(),
-    bank_price: new SignedNumberField('bank_price').nullable(),
+    bank_quantity: new StatementNumberField('bank_quantity').nullable(),
+    bank_price: new StatementNumberField('bank_price').nullable(),
     ignored: new BooleanField('ignored').optional(),
   }) as const satisfies FieldsOf<
     Omit<TransactionDto, 'ignored_at' | 'utc_datetime' | 'statement_position'> & { ignored: boolean }
@@ -831,7 +842,7 @@ export class TransactionService extends ConvertedService<
               };
               this.commissionPayer =
                 step.amount_includes_commission === true ? (step.commission_paid_by ?? 'this-account') : null;
-              this.readsTrades = keys.includes('bank_quantity');
+              this.readsTrades = keys.includes('bank_quantity') || calculatedFields.includes('bank_quantity');
               this.fileRows = step.positions;
               try {
                 const result = this.importRows([[...header, ...added], ...rows.map(readCells)], {
@@ -1063,7 +1074,7 @@ export class TransactionService extends ConvertedService<
     const cellOf = (row: string[], column: string) => importCell(row[at.get(column) ?? -1]);
     const calculation = step.calculated?.original_amount;
     const amountColumns = calculation
-      ? [...calculation.multiply, ...(calculation.divide === undefined ? [] : [calculation.divide])]
+      ? [...calculation.multiply, ...(calculation.divide ?? [])]
       : header.filter((name) => step.columns[name] === 'original_amount').slice(0, 1);
     const format =
       numberFormat ?? guessNumberFormat(rows.flatMap((row) => amountColumns.map((column) => cellOf(row, column))));

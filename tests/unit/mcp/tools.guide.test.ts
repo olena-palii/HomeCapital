@@ -106,7 +106,7 @@ function withEveryFormatKey() {
           columns: { Date: 'date' },
           fixed: {},
           sign: 'invert',
-          calculated: { original_amount: { multiply: ['Amount', 'Fee'], divide: 'Fee' } },
+          calculated: { original_amount: { multiply: ['Amount', 'Fee'], divide: ['Fee'] } },
         },
       ],
       time_zone: 'Europe/Prague',

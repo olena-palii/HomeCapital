@@ -604,7 +604,11 @@ describe('FormatEditor: row order', () => {
 });
 
 describe('FormatEditor: amount includes commission', () => {
-  const withFee: WizardField[] = [...fields, { key: 'fee', label: 'Commission', required: false, commission: true }];
+  const withFee: WizardField[] = [
+    ...fields.map((field) => (field.key === 'sum' ? { ...field, number: true as const } : field)),
+    { key: 'fee', label: 'Commission', required: false, commission: true, number: true },
+    { key: 'price', label: 'Price', required: false, number: true },
+  ];
   const cardFormatWithAFeeColumnNoStepMapsYet: StatementFormat = {
     ...cardFormat,
     header: [...cardFormat.header, 'Fee'],
@@ -826,7 +830,11 @@ describe('FormatEditor: amount includes commission', () => {
 });
 
 describe('FormatEditor: a calculated amount', () => {
-  const withFee: WizardField[] = [...fields, { key: 'fee', label: 'Commission', required: false, commission: true }];
+  const withFee: WizardField[] = [
+    ...fields.map((field) => (field.key === 'sum' ? { ...field, number: true as const } : field)),
+    { key: 'fee', label: 'Commission', required: false, commission: true, number: true },
+    { key: 'price', label: 'Price', required: false, number: true },
+  ];
   const tradesFile = new File(
     [
       [
@@ -853,7 +861,7 @@ describe('FormatEditor: a calculated amount', () => {
         ...tradesFormat.steps[0],
         calculated: {
           sum: { multiply: ['Quantity', 'Price'] },
-          fee: { multiply: ['Quantity', 'Price', 'Fee'], divide: 'Gross' },
+          fee: { multiply: ['Quantity', 'Price', 'Fee'], divide: ['Gross'] },
         },
       },
     ],
@@ -864,8 +872,8 @@ describe('FormatEditor: a calculated amount', () => {
     await lineButton(dialog, 'Trades', 'Edit').click();
   };
 
-  const multiplied = (dialog: Locator, field: string) =>
-    dialog.getByRole('group', { name: `Columns to multiply for ${field}` }).getByRole('button');
+  const calculation = (dialog: Locator, field: string) =>
+    dialog.getByRole('group', { name: `Calculation of ${field}` });
 
   it('Map calculates the amount from chosen columns, shows the formula, and Save keeps it', async () => {
     const onSave = vi.fn<FormatEditorProps['onSave']>(() => Promise.resolve({ ok: true }));
@@ -873,18 +881,21 @@ describe('FormatEditor: a calculated amount', () => {
     await openStepOf(dialog);
     await expect.element(dialog.getByText('Please map all required fields: Amount')).toBeVisible();
 
-    await choose(dialog, 'Column for Amount', 'Calculate from columns');
+    await choose(dialog, 'Column for Amount', 'Calculate a value');
     await expect.element(dialog.getByText('Please map all required fields: Amount')).toBeVisible();
-    await multiplied(dialog, 'Amount').click();
-    await page.getByRole('menuitemcheckbox', { name: 'Quantity' }).click();
-    await page.getByRole('menuitemcheckbox', { name: 'Price' }).click();
-    await userEvent.keyboard('{Escape}');
+    const amount = calculation(dialog, 'Amount');
+    await expect.element(amount.getByText('Calculated for every row')).toBeVisible();
+    await choose(amount, 'Column 1', 'Quantity');
+    await choose(amount, 'Column 2', 'Price');
     await expect.element(dialog.getByText('Amount = Quantity × Price', { exact: true })).toBeVisible();
     await expect.element(dialog.getByText('Not imported: Gross, Fee')).toBeVisible();
 
-    await choose(dialog, 'Column to divide by for Amount', 'Gross');
+    await amount.getByRole('button', { name: 'Add column' }).click();
+    await choose(amount, 'Column 3', 'Gross');
+    await choose(amount, 'Operation 2', '÷');
     await expect.element(dialog.getByText('Amount = Quantity × Price ÷ Gross', { exact: true })).toBeVisible();
-    await choose(dialog, 'Column to divide by for Amount', 'Nothing');
+    await amount.getByRole('button', { name: 'Remove column' }).nth(2).click();
+    await expect.element(dialog.getByText('Amount = Quantity × Price', { exact: true })).toBeVisible();
 
     await dialog.getByRole('button', { name: 'Next' }).click();
     await expect.element(dialog.getByRole('combobox', { name: 'Amount' })).toHaveTextContent('Invert');
@@ -913,15 +924,45 @@ describe('FormatEditor: a calculated amount', () => {
     expect(onSave.mock.lastCall?.[0].steps[0].calculated).not.toHaveProperty('fee');
   });
 
-  it('Calculate from columns starts with the column the field was mapped to, and only amounts offer it', async () => {
+  it('Calculate a value starts with the column the field was mapped to, and only number fields offer it', async () => {
     const mapped = { ...tradesFormat, steps: [{ ...tradesFormat.steps[0], columns: { Date: 'day', Gross: 'sum' } }] };
     const dialog = await editor({ fields: withFee, format: mapped });
     await openStepOf(dialog);
-    await choose(dialog, 'Column for Amount', 'Calculate from columns');
+    await choose(dialog, 'Column for Amount', 'Calculate a value');
     await expect.element(dialog.getByText('Amount = Gross', { exact: true })).toBeVisible();
     await dialog.getByRole('combobox', { name: 'Column for Description' }).click();
     await expect.element(page.getByRole('option', { name: 'Set a value' })).toBeVisible();
-    expect(page.getByRole('option', { name: 'Calculate from columns' }).elements()).toEqual([]);
+    expect(page.getByRole('option', { name: 'Calculate a value' }).elements()).toEqual([]);
+  });
+
+  it('a stored calculation opens as its chain, and another number field takes one with two columns divided by', async () => {
+    const onSave = vi.fn<FormatEditorProps['onSave']>(() => Promise.resolve({ ok: true }));
+    const dialog = await editor({ fields: withFee, format: calculatedFormat, onSave });
+    await openStepOf(dialog);
+    const fee = calculation(dialog, 'Commission');
+    const shown = [...fee.element().querySelectorAll('[role=combobox]')].map((each) => each.textContent);
+    expect(shown).toEqual(['Quantity', '×', 'Price', '×', 'Fee', '÷', 'Gross']);
+
+    await choose(dialog, 'Column for Price', 'Calculate a value');
+    const price = calculation(dialog, 'Price');
+    await choose(price, 'Column 1', 'Gross');
+    await choose(price, 'Operation 1', '÷');
+    await choose(price, 'Column 2', 'Quantity');
+    await price.getByRole('button', { name: 'Add column' }).click();
+    await choose(price, 'Operation 2', '÷');
+    await choose(price, 'Column 3', 'Fee');
+    await expect.element(dialog.getByText('Price = Gross ÷ Quantity ÷ Fee', { exact: true })).toBeVisible();
+    await fee.getByRole('button', { name: 'Remove column' }).first().click();
+    await expect.element(dialog.getByText('Commission = Price × Fee ÷ Gross', { exact: true })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await finishStep(dialog);
+    await dialog.getByRole('button', { name: 'Next' }).click();
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    expect(onSave.mock.lastCall?.[0].steps[0].calculated).toEqual({
+      sum: { multiply: ['Quantity', 'Price'] },
+      fee: { multiply: ['Price', 'Fee'], divide: ['Gross'] },
+      price: { multiply: ['Gross'], divide: ['Quantity', 'Fee'] },
+    });
   });
 
   it('the preview shows the amounts and the commissions the app answers, and says where one cannot be calculated', async () => {

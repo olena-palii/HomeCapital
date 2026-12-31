@@ -27,10 +27,10 @@ export function distinctValues(
   return [...values];
 }
 
-export function productSign(multiplied: string[], divisor?: string): Sign | null {
-  const signs = [...multiplied, ...(divisor === undefined ? [] : [divisor])].map(signOf);
+export function productSign(multiplied: string[], divisors: string[] = []): Sign | null {
+  const signs = [...multiplied, ...divisors].map(signOf);
   if (signs.length === 0 || signs.includes(null)) return null;
-  if (divisor !== undefined && signOf(divisor) === 'zero') return null;
+  if (divisors.some((cell) => signOf(cell) === 'zero')) return null;
   if (signs.includes('zero')) return 'zero';
   return signs.filter((each) => each === 'negative').length % 2 === 1 ? 'negative' : 'positive';
 }

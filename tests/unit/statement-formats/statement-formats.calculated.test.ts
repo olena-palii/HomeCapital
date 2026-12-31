@@ -20,7 +20,7 @@ const HEADER = [
 const KEYS = { amount: 'original_amount', currency: 'original_currency' };
 
 const PRODUCT = { multiply: ['Quantity', 'Price'] };
-const COMMISSION_IN_PRICE_CURRENCY = { multiply: ['Commission', 'Quantity', 'Price'], divide: 'Gross Amount' };
+const COMMISSION_IN_PRICE_CURRENCY = { multiply: ['Commission', 'Quantity', 'Price'], divide: ['Gross Amount'] };
 
 const ofTypes = (...values: string[]) => ({ column: 'Type', condition: 'one-of' as const, values });
 const withCommission = { column: 'Commission', condition: 'not-one-of' as const, values: [''] };
@@ -236,6 +236,72 @@ describe('a step that calculates the amount from columns', () => {
     expect(errorsOf(result.failedRows)).toEqual(['Commission cannot be calculated: Gross Amount is 0']);
   });
 
+  it('every number field can be calculated, with several columns multiplied and several divided by', () => {
+    const { services, result } = imported(
+      [
+        step({
+          name: 'Trades',
+          columns: { Date: 'date', Symbol: 'bank_asset' },
+          fixed: { original_currency: 'EUR', bank_original_currency: 'USD', bank_counterparty_currency: 'USD' },
+          calculated: {
+            original_amount: { multiply: ['Gross Amount'] },
+            bank_quantity: { multiply: ['Net Amount'], divide: ['Price'] },
+            bank_price: { multiply: ['Net Amount'], divide: ['Quantity'] },
+            bank_original_amount: { multiply: ['Quantity', 'Price', 'Commission'] },
+            bank_exchange_rate: { multiply: ['Gross Amount'], divide: ['Quantity', 'Price'] },
+            bank_balance_after: { multiply: ['Net Amount', 'Price'], divide: ['Commission', 'Quantity'] },
+            bank_counterparty_amount: { multiply: ['Net Amount'] },
+          },
+        }),
+      ],
+      [['2026-03-02', 'Buy', 'ABCD', '4.0', '5.0', 'EUR', '30.0', '2.0', '20.0']],
+    );
+    expect(result.failed).toBe(0);
+    expect(storedRows(services)[0]).toMatchObject({
+      original_amount: 30,
+      bank_quantity: 4,
+      bank_price: 5,
+      bank_original_amount: 40,
+      bank_exchange_rate: 1.5,
+      bank_balance_after: 12.5,
+      bank_counterparty_amount: 20,
+    });
+  });
+
+  it('a field that may be empty stays empty when a column it is calculated from is blank, and fails on text or a division by 0', () => {
+    const priced = step({
+      name: 'Rows',
+      columns: { Date: 'date', 'Net Amount': 'original_amount' },
+      fixed: { original_currency: 'EUR' },
+      calculated: { bank_price: { multiply: ['Gross Amount'], divide: ['Quantity'] } },
+    });
+    const of = (quantity: string, gross: string) => ['2026-03-02', 'Buy', 'ABCD', quantity, '', '', gross, '', '20.0'];
+    const { services, result } = imported(
+      [priced],
+      [of('4.0', '10.0'), of('-', '10.0'), of('4.0', ''), of('0', '10.0'), of('four', '10.0')],
+    );
+    expect(storedRows(services).map((each) => each.bank_price)).toEqual([2.5, null, null]);
+    expect(errorsOf(result.failedRows)).toEqual([
+      'Price cannot be calculated: Quantity is 0',
+      'Price cannot be calculated: Quantity is not a number: four',
+    ]);
+  });
+
+  it('a step that calculates the quantity reads trades, so each row needs an asset and a quantity', () => {
+    const trades = step({
+      name: 'Trades',
+      columns: { Date: 'date', Symbol: 'bank_asset', 'Gross Amount': 'original_amount' },
+      fixed: { original_currency: 'EUR' },
+      calculated: { bank_quantity: { multiply: ['Gross Amount'], divide: ['Price'] } },
+    });
+    const { services, result } = imported(
+      [trades],
+      [row('Buy', 'ABCD', '', '5.0', 'EUR', '30.0', ''), row('Buy', '', '', '5.0', 'EUR', '30.0', '')],
+    );
+    expect(storedRows(services).map((each) => each.bank_quantity)).toEqual([6]);
+    expect(result.failed).toBe(1);
+  });
+
   it('the commission of a trade is in the currency of the trade, and its own transaction is found as the commission of it', () => {
     const { services } = imported([TRADES, TRADE_COMMISSIONS], [trade('50.0', '10.0', 'EUR', '-545.0', '-3.27')]);
     const [operation, commission] = storedRows(services);
@@ -331,19 +397,19 @@ describe('a format with a calculated step', () => {
 
   it.each([
     {
-      why: 'a field that is no amount',
-      given: step({ calculated: { bank_price: PRODUCT } }),
-      message: 'Step "Transactions": only the amount and the commission can be calculated',
+      why: 'a field that is no number',
+      given: step({ calculated: { bank_asset: PRODUCT } }),
+      message: 'Step "Transactions": bank_asset is not a number, so it cannot be calculated',
     },
     {
       why: 'no column to multiply',
       given: step({ columns: { Date: 'date' }, calculated: { original_amount: { multiply: [] } } }),
-      message: 'Step "Transactions": a calculated amount needs a column to multiply',
+      message: 'Step "Transactions": a calculated field needs a column to multiply',
     },
     {
       why: 'an amount also mapped',
       given: step({ calculated: { original_amount: PRODUCT } }),
-      message: 'Step "Transactions": the amount is both calculated and mapped',
+      message: 'Step "Transactions": Amount is both calculated and mapped',
     },
     {
       why: 'a commission also set by hand',
@@ -351,7 +417,7 @@ describe('a format with a calculated step', () => {
         fixed: { bank_commission_amount: '1' },
         calculated: { bank_commission_amount: PRODUCT },
       }),
-      message: 'Step "Transactions": the commission is both calculated and mapped',
+      message: 'Step "Transactions": Commission is both calculated and mapped',
     },
   ])('$why is refused', ({ given, message }) => {
     const { services, institution, account } = broker();

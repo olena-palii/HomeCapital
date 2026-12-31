@@ -131,7 +131,7 @@ const fields: WizardField[] = [
   },
   { key: 'acct_no', label: 'Account Number', required: false },
   { key: 'day', label: 'Date', required: true },
-  { key: 'sum', label: 'Amount', required: true, amount: true },
+  { key: 'sum', label: 'Amount', required: true, amount: true, number: true },
   { key: 'ccy', label: 'Currency', required: false, currency: true },
   { key: 'kind', label: 'Kind', required: false },
   { key: 'memo', label: 'Description', required: false },

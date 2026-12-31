@@ -27,7 +27,7 @@ export type FormatFilter =
   | { column: string; condition: 'one-of' | 'not-one-of'; values: string[] }
   | { column: string; condition: 'contains' | 'not-contains'; text: string };
 
-export type FormatCalculation = { multiply: string[]; divide?: string };
+export type FormatCalculation = { multiply: string[]; divide?: string[] };
 
 export type FormatStep = {
   name: string;
@@ -101,7 +101,7 @@ const FORMATS_FILE = z.object({
           fixed: z.record(z.string(), z.string()),
           sign: z.enum(['as-is', 'absolute', 'invert', 'negative', 'positive', 'non-negative', 'non-positive']),
           calculated: z
-            .record(z.string(), z.object({ multiply: z.array(z.string()), divide: z.string().optional() }))
+            .record(z.string(), z.object({ multiply: z.array(z.string()), divide: z.array(z.string()).optional() }))
             .optional(),
           amount_includes_commission: z.boolean().optional(),
           commission_paid_by: z.enum(commissionPayers).optional(),
@@ -179,12 +179,11 @@ export const errorStepMaps = (step: string, field: string) => `Step "${step}" ma
 export const errorCommissionSign = (step: string) =>
   `Step "${step}": Amount includes commission needs As is, Invert, Only positive, or Non-negative`;
 
-export const errorCalculatedField = (step: string) =>
-  `Step "${step}": only the amount and the commission can be calculated`;
-export const errorCalculatedColumns = (step: string) =>
-  `Step "${step}": a calculated amount needs a column to multiply`;
+export const errorCalculatedField = (step: string, field: string) =>
+  `Step "${step}": ${field} is not a number, so it cannot be calculated`;
+export const errorCalculatedColumns = (step: string) => `Step "${step}": a calculated field needs a column to multiply`;
 export const errorCalculatedTwice = (step: string, field: string) =>
-  `Step "${step}": the ${field} is both calculated and mapped`;
+  `Step "${step}": ${field} is both calculated and mapped`;
 
 const SIGNS_DROPPING_MINUS_OF_MONEY_OUT: FormatStep['sign'][] = ['absolute', 'negative', 'non-positive'];
 
@@ -211,9 +210,9 @@ function givenFields(step: FormatStep): Set<string> {
 function calculationIssue(step: FormatStep): string | undefined {
   const mapped = mappedOrSetFields(step);
   for (const [key, calculation] of Object.entries(step.calculated ?? {})) {
-    if (!isCalculatedField(key)) return errorCalculatedField(step.name);
+    if (!isCalculatedField(key)) return errorCalculatedField(step.name, key);
     if (!calculation?.multiply.length) return errorCalculatedColumns(step.name);
-    if (mapped.has(key)) return errorCalculatedTwice(step.name, CALCULATED_FIELDS[key].toLowerCase());
+    if (mapped.has(key)) return errorCalculatedTwice(step.name, CALCULATED_FIELDS[key]);
   }
   return undefined;
 }

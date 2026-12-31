@@ -18,14 +18,11 @@ type CommissionFields = {
   commission_paid_by?: CommissionPayer;
 };
 
-export type Calculation = { multiply: string[]; divide?: string };
+export type Calculation = { multiply: string[]; divide?: string[] };
 
 export type Calculations = Partial<Record<string, Calculation>>;
 
-const calculationColumns = ({ multiply, divide }: Calculation): string[] => [
-  ...multiply,
-  ...(divide === undefined ? [] : [divide]),
-];
+const calculationColumns = ({ multiply, divide = [] }: Calculation): string[] => [...multiply, ...divide];
 
 const calculatedColumns = (calculated: Calculations = {}): string[] =>
   Object.values(calculated).flatMap((each) => (each ? calculationColumns(each) : []));
@@ -159,7 +156,7 @@ function calculatedOfHeader(step: FormatStep, header: string[], keys: FormatKeys
         key,
         {
           multiply: each.multiply.map(ofFile),
-          ...(each.divide === undefined ? {} : { divide: ofFile(each.divide) }),
+          ...(each.divide?.length ? { divide: each.divide.map(ofFile) } : {}),
           ...(key === keys.amount && change ? { sign: change } : {}),
         },
       ]),
@@ -188,10 +185,10 @@ function takenRows(rows: string[][], format: StatementFormat, keys: FormatKeys) 
     const amountColumn = amount === undefined ? undefined : columnIndex(header, amount);
     const calculation = step.calculated?.[keys.amount];
     const cellOf = (row: string[], name: string) => row[columnIndex(header, name)] ?? '';
-    const rowOfCalculatedAmount = ({ multiply, divide }: Calculation, row: string[]) => {
+    const rowOfCalculatedAmount = ({ multiply, divide = [] }: Calculation, row: string[]) => {
       const amountSign = productSign(
         multiply.map((name) => cellOf(row, name)),
-        divide === undefined ? undefined : cellOf(row, divide),
+        divide.map((name) => cellOf(row, name)),
       );
       return takesSign(step.sign, amountSign) ? row : null;
     };

@@ -656,6 +656,17 @@ const modeOfKind = Object.fromEntries(Object.entries(modeKinds).map(([mode, kind
 
 const accountGroups = [{ name: 'account', fields: ['account_id', 'account_number', 'card_number'] }];
 
+const calculatedFields: Record<CalculatedField, true> = {
+  original_amount: true,
+  bank_commission_amount: true,
+  bank_quantity: true,
+  bank_price: true,
+  bank_original_amount: true,
+  bank_exchange_rate: true,
+  bank_balance_after: true,
+  bank_counterparty_amount: true,
+};
+
 const flagged = (fields: WizardField[]): WizardField[] =>
   fields.map((field) => ({
     ...field,
@@ -663,6 +674,7 @@ const flagged = (fields: WizardField[]): WizardField[] =>
     account: field.key === 'account_id' || undefined,
     currency: field.key === 'original_currency' || undefined,
     commission: field.key === 'bank_commission_amount' || undefined,
+    number: field.key in calculatedFields || undefined,
   }));
 
 function statementFields(

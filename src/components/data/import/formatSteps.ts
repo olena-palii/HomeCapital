@@ -1,6 +1,6 @@
 import { autoMap, autoMapMode, columnIndex } from '../../../csv';
-import { formulaText } from './calculation';
-import type { ColumnCalculations } from './calculation';
+import { calculationStartingWith, formulaText, isCalculated, namedCalculation } from './calculation';
+import type { ColumnCalculations, Operation } from './calculation';
 import type { WizardField } from './MapStep';
 import type {
   AmountSign,
@@ -47,9 +47,13 @@ function columnCalculations(calculated: Calculations | undefined, header: string
   return Object.fromEntries(
     Object.entries(calculated ?? {}).flatMap(([key, each]) => {
       if (!each) return [];
-      const multiply = each.multiply.map((name) => columnIndex(header, name)).filter((index) => index !== -1);
-      const divide = each.divide === undefined ? -1 : columnIndex(header, each.divide);
-      return [[key, { multiply, ...(divide === -1 ? {} : { divide }) }]];
+      const terms = (operation: Operation, names: string[] = []) =>
+        names.flatMap((name) => {
+          const column = columnIndex(header, name);
+          return column === -1 ? [] : [{ operation, column }];
+        });
+      const calculation = [...terms('multiply', each.multiply), ...terms('divide', each.divide)];
+      return [[key, calculation.length > 1 ? calculation : calculationStartingWith(calculation[0]?.column)]];
     }),
   );
 }
@@ -57,14 +61,8 @@ function columnCalculations(calculated: Calculations | undefined, header: string
 function namedCalculations(calculated: ColumnCalculations, header: string[]): Calculations {
   return Object.fromEntries(
     Object.entries(calculated)
-      .filter(([, { multiply }]) => multiply.length > 0)
-      .map(([key, { multiply, divide }]) => [
-        key,
-        {
-          multiply: multiply.map((index) => header[index]),
-          ...(divide === undefined ? {} : { divide: header[divide] }),
-        },
-      ]),
+      .filter(([, calculation]) => isCalculated(calculation))
+      .map(([key, calculation]) => [key, namedCalculation(calculation, header)]),
   );
 }
 
@@ -115,7 +113,7 @@ export const commissionFits = (sign: AmountSign, payer: CommissionPayer) =>
   payer === 'other-side' || !signRulesRemovingMinus.includes(sign);
 
 export const calculatedKeys = ({ calculated = {} }: Pick<StepSetup, 'calculated'>): string[] =>
-  Object.keys(calculated).filter((key) => calculated[key].multiply.length > 0);
+  Object.keys(calculated).filter((key) => isCalculated(calculated[key]));
 
 export function commissionOffered(setup: StepSetup, fields: WizardField[]): boolean {
   const amount = fields.find((field) => field.amount)?.key;
@@ -234,7 +232,7 @@ export function stepDetails(
     columns: [
       ...Object.entries(step.columns).map(([column, key]) => ({ column, field: labels[key] ?? key })),
       ...Object.entries(step.calculated ?? {}).flatMap(([key, each]) =>
-        each ? [{ column: formulaText(each.multiply, each.divide), field: labels[key] ?? key }] : [],
+        each ? [{ column: formulaText(each), field: labels[key] ?? key }] : [],
       ),
     ],
     sign: signs[step.sign],

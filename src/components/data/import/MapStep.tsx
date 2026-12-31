@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { missingGroups, missingNeeds, missingRequired } from '../../../csv';
 import type { FieldGroup, FixedValues, ImportField, ImportMode, Mapping } from '../../../csv';
 import { CalculationInput } from './CalculationInput';
-import { withCalculated } from './calculation';
+import { calculationStartingWith, withCalculated } from './calculation';
 import type { ColumnCalculation, ColumnCalculations } from './calculation';
 import { FieldLabelHidden, MessageBox, Select, TextInput } from '../../base';
 
@@ -37,6 +37,7 @@ export type WizardField = ImportField & {
   institution?: true;
   account?: true;
   commission?: true;
+  number?: true;
 };
 
 export type MapStepProps = {
@@ -80,7 +81,7 @@ export function MapStep({
   const missingNeeded = mode ? missingNeeds(mapping, fields, mode, given) : [];
   const labelOf = new Map(fields.map((field) => [field.key, field.label]));
   const columnOf = (key: string) => Object.keys(mapping).find((index) => mapping[Number(index)] === key);
-  const readByCalculations = Object.values(calculated).flatMap(({ multiply, divide }) => [...multiply, divide]);
+  const readByCalculations = Object.values(calculated).flatMap((terms) => terms.map(({ column }) => column));
   const unmapped = header.filter((_, index) => mapping[index] === undefined && !readByCalculations.includes(index));
 
   const changeWithControlCells = (
@@ -110,7 +111,8 @@ export function MapStep({
     const { [key]: calculation, ...nextCalculated } = calculated;
     if (source === calculateOption) {
       const mappedColumn = columnOf(key);
-      const start = calculation ?? { multiply: mappedColumn === undefined ? [] : [Number(mappedColumn)] };
+      const start =
+        calculation ?? calculationStartingWith(mappedColumn === undefined ? undefined : Number(mappedColumn));
       return changeWithControlCells(nextMapping, nextFixed, nextHeld, { ...nextCalculated, [key]: start });
     }
     if (source === setAValueOption) {
@@ -164,7 +166,6 @@ export function MapStep({
         if (!field) return [];
         const set = field.key in fixed;
         const calculation = calculated[field.key];
-        const calculable = field.amount === true || field.commission === true;
         const source = set ? setAValueOption : calculation ? calculateOption : columnOf(field.key);
         return (
           <li key={field.key} className="flex flex-col gap-2 px-3 py-2">
@@ -176,7 +177,7 @@ export function MapStep({
                 options={[
                   { value: doNotImportOption, label: 'Do not import' },
                   { value: setAValueOption, label: 'Set a value' },
-                  ...(calculable ? [{ value: calculateOption, label: 'Calculate from columns' }] : []),
+                  ...(field.number ? [{ value: calculateOption, label: 'Calculate a value' }] : []),
                   ...(field.handOnly ? [] : header).map((column, index) => {
                     const mappedToOtherField = mapping[index] !== undefined && mapping[index] !== field.key;
                     return {
